@@ -6,7 +6,9 @@
 // J0's second test is the card's [I] check: on another clone, FR2's second source is imported with
 // the default plan and every AI call must come from the run's cassette (`journeys-f6` unless
 // MEMORA_JOURNEYS_CASSETTE names another). A miss fails it, names the task types that missed and
-// means the orchestrator records `journeys-f6` (R4).
+// means the orchestrator records `journeys-f6` (R4). It is also a profile of the journeys record
+// (`j0-second-source`, D79: `recordProfiles`, `recordGrep`): a record pass pays the calls this launch
+// misses and carries the import to its settled library before the app quits, as J2 does.
 import { expect, test } from "@playwright/test";
 
 import {
@@ -19,7 +21,13 @@ import {
   secondSourceKey,
   waitForDatabase
 } from "./support/app.js";
-import { j0SecondSourceTitle, journeysCassette } from "./support/record.js";
+import {
+  j0SecondSourceTitle,
+  journeysCassette,
+  recordMode,
+  recordTestTimeoutMs,
+  recordTimeout
+} from "./support/record.js";
 import { countRows, openProfileDb, waitForSettled, type ProfileDb } from "./support/db.js";
 import { installGestureCounter, readGestures } from "./support/gestures.js";
 import { readIpcTrace } from "./support/ipc-trace.js";
@@ -84,7 +92,9 @@ test("J0 smoke: a clone of BASE-J opens and shows the shell", async () => {
 });
 
 test(j0SecondSourceTitle(journeysCassette()), async () => {
-  test.setTimeout(75 * 60_000);
+  // A record run: longer waits, the import carried to its end (global setup checked its credential).
+  const recording = recordMode();
+  test.setTimeout(recording ? recordTestTimeoutMs : 75 * 60_000);
   const run = journeysRun();
   // The run's copy of the cassette: BASE-J left no miss there (the setup fails otherwise), and J0's
   // first test calls no AI, so what this test adds is the second source's.
@@ -92,13 +102,17 @@ test(j0SecondSourceTitle(journeysCassette()), async () => {
   const before = await cassetteMisses(cassetteDir);
   const session = await openClone(run, "j0-second-source");
   let db: ProfileDb | null = null;
+  let importStarted = false;
+  let settledTake = false;
   try {
     await waitForDatabase(session.page, 180_000);
     db = await openProfileDb(session.userDataDir);
     const sourcesBefore = await countRows(db, "source_items");
     await invokeApp(session.page, "knowledgeControls.update", { paused: false, autonomy: "auto" });
+    importStarted = true;
     await importGoldenSource(session, secondSourceKey);
-    const settled = await waitForSettled(db, { timeoutMs: 60 * 60_000 });
+    const settled = await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) });
+    settledTake = true;
     const sourcesAfter = await countRows(db, "source_items");
     await invokeApp(session.page, "knowledgeControls.update", { paused: true, autonomy: "off" });
     const after = await cassetteMisses(cassetteDir);
@@ -121,6 +135,16 @@ test(j0SecondSourceTitle(journeysCassette()), async () => {
         "record journeys-f6 (R4)"
     ).toBe(0);
   } finally {
+    // A record run whose test stopped after the import began still lets its work settle: work left running at
+    // quit is a reason to void the take, but a stop of this test alone is not.
+    if (recording && importStarted && !settledTake && db)
+      await waitForSettled(db, { timeoutMs: recordTimeout(60 * 60_000, recording) }).catch(
+        (error: unknown) => {
+          console.error(
+            `J0 second source record: the import did not settle (${error instanceof Error ? error.message : String(error)})`
+          );
+        }
+      );
     await db?.close();
     await session.close();
   }

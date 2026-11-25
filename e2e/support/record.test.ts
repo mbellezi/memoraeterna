@@ -67,13 +67,38 @@ describe("the run's cassette", () => {
     );
   });
 
-  it("names itself in J0's second test, which no record run's grep selects", () => {
+  it("names itself in J0's second test, which a record run's grep selects whatever the cassette", () => {
     for (const cassette of [defaultCassette, "journeys-f5"]) {
       const title = j0SecondSourceTitle(cassette);
       expect(title).toContain(cassette);
-      expect(new RegExp(recordGrep, "u").test(title)).toBe(false);
+      expect(new RegExp(recordGrep, "u").test(title)).toBe(true);
     }
     expect(j0SecondSourceTitle("journeys-f5")).not.toContain("journeys-f6");
+  });
+
+  it("selects J0's second test and not its smoke test, nor the journeys that record nothing", () => {
+    // The titles are the specs' own (`e2e/*.spec.ts`), matched as Playwright's --grep matches a title.
+    const grep = new RegExp(recordGrep, "u");
+    for (const title of [
+      "J0 smoke: a clone of BASE-J opens and shows the shell",
+      "J3 path with 0 clicks (X2): each of the five kinds shows the path of objects.locate, by deep link and by Cmd-K",
+      "J5 Inbox triage: seeded through the real writers, D33 routing, D34 keys, each verdict in its store",
+      "J5 readback: each Inbox verdict of J5 is exported once with its value, and nothing else appears",
+      "J6 ask and jump to citation: the answer streams",
+      "J7 Settings: search, the changed marker and restore, asks before deleting, theme, deep links, X10 and X12",
+      "J-idle: 60 s idle in each destination and Settings, no invocation without a cause",
+      "a source is deleted from its panel: what goes goes, what stays stays, and no AI call is made"
+    ])
+      expect(grep.test(title), title).toBe(false);
+    for (const title of [
+      "J1 first run: the three onboarding steps in the first-run view",
+      "J2 import to tree: Add through Cmd-N pushes the Source at once",
+      "J3 read topic: a navigator topic, its member note beside it",
+      "J4 follow a relation: the card opens the target beside it",
+      "J8 Map > Relations: a topic opens in the Map",
+      j0SecondSourceTitle(defaultCassette)
+    ])
+      expect(grep.test(title), title).toBe(true);
   });
 });
 
@@ -121,15 +146,15 @@ describe("record mode", () => {
 
   it("launches only BASE-J and the journeys whose calls the gate replays, each on the one take", () => {
     const launch = { cassette: "journeys-f5", selected: "journeys-f5", fakeRemote: false };
-    for (const profile of ["base", "j1", "j2", "j3", "j4", "j8"])
+    for (const profile of ["base", "j1", "j2", "j3", "j4", "j8", "j0-second-source"])
       expect(recordLaunchRefusal({ ...launch, profile })).toBeNull();
-    // J3's X2 test (fake remote, no cassette), J6 (the same) and the journeys with no call to
-    // record stay out; the refusal names the record's grep.
+    // J3's X2 test (fake remote, no cassette), J6 (the same), J0's smoke test (profile j0, no AI call) and the
+    // journeys with no call to record stay out; the refusal names the record's grep.
     for (const profile of ["j3-x2", "j5", "j6", "j7", "j-idle", "j0", "base-empty"])
       expect(recordLaunchRefusal({ ...launch, profile })).toContain(
-        `only base, j1, j2, j3, j4, j8 (not ${profile}): run it with --grep "J1|J2|J3 read|J4|J8"`
+        `only base, j1, j2, j3, j4, j8, j0-second-source (not ${profile}): run it with --grep "J1|J2|J3 read|J4|J8|J0 second source"`
       );
-    expect(recordGrep).toBe("J1|J2|J3 read|J4|J8");
+    expect(recordGrep).toBe("J1|J2|J3 read|J4|J8|J0 second source");
     expect(recordLaunchRefusal({ ...launch, profile: "j1", cassette: false })).toMatch(
       /never without a cassette/
     );
