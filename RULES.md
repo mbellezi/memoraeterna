@@ -17,7 +17,7 @@ This is the small contract that applies to every repository task. Read it with
   contracts into rules.
 - `docs/plan.md` describes the target architecture, the roadmap and the current
   phase. Rules describe what must stay true while it is built.
-- Project documentation and rules are written in English.
+- Project documentation and rules are written in English; the owner's trial guide follows his language (pt-BR).
 
 ## 2. Product invariants
 
