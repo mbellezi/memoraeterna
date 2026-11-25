@@ -456,6 +456,8 @@ export interface Progress {
   startedAt: string;
   /** F3: refreshed on every 30 s heartbeat; `recover`'s window ends a heartbeat after it. */
   heartbeatAt: string;
+  /** The monotonic clock's reading at that heartbeat (both clocks, T194b round 2): absent before the first. */
+  heartbeatMonotonicMs?: number;
   /** Ruling 6: the build's state; a runner that died with it `started` is red when recovered. */
   build: "not-started" | "started" | "done";
   locked: boolean;
@@ -483,6 +485,15 @@ function validateProgress(value: unknown, where: string): Progress {
   if (!isIso(progress.heartbeatAt)) bad("heartbeatAt is not an ISO instant");
   if (Date.parse(progress.heartbeatAt as string) < Date.parse(progress.startedAt as string))
     bad("heartbeatAt is before startedAt");
+  if (
+    progress.heartbeatMonotonicMs !== undefined &&
+    !(
+      typeof progress.heartbeatMonotonicMs === "number" &&
+      Number.isFinite(progress.heartbeatMonotonicMs) &&
+      progress.heartbeatMonotonicMs >= 0
+    )
+  )
+    bad("heartbeatMonotonicMs is not a non-negative number");
   if (!["not-started", "started", "done"].includes(progress.build as string))
     bad("build must be not-started, started or done");
   if (typeof progress.locked !== "boolean") bad("locked is not a boolean");

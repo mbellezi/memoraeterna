@@ -286,9 +286,59 @@ table follows with T194b's merge, before provisioning.
 
 ### Step table
 
-*To fill:* the step table of `scripts/nightly/plan.json` — T194b (chain link 4), with its merge: after T210 (the night
-of Wed 11-25 or Thu 11-26), before provisioning and I-01 (the night of Fri 11-27). T194b's
-doc-sync test asserts that this table equals the file.
+The steps of `scripts/nightly/plan.json` (T194b), in run order. `scripts/nightly/plan.test.ts` renders this table from
+the file (`stepTableMarkdown`) and asserts that the lines between the markers equal it; edit the file, then the table.
+Templates: `{worktree}` the runner worktree, `{run}` the run's scratch folder
+(`.cache/f6/scratch/nightly/<run-id>`), `{step}` the step's folder in it, `{clone:<alias>}` the run's APFS clone of a
+provisioned base, `{cassette:<name>}` the run's clone of a cassette, `{connection}` a read-only sidecar's 0600
+connection file, `{journeysRun}` the step's journeys run id. Every step also gets `PATH` (the provisioned node first),
+`HOME`, `TMPDIR` (in the run), `LANG` and `MEMORA_SLOT_HOLDER=nightly:<run-id>`, and nothing else. The prepare step
+clones every base and cassette the plan names; the gating KPI read runs after the last gating step (`jidle`), the
+reported steps after it.
+
+Fatal jobs (registered before I-01; T194b round 2): `s0` and `tpg` declare any failed job (`any`): the app run is the
+step, and nothing else judges a job it leaves failed. `firstrun` declares its failed `topic-name`, `topic-areas`,
+`topic-label-embed`, `relation-match`, `relation-link`, `relation-promote`, `relation-retype`, `relation-composite`,
+`relation-labels`, `relation-rematch` and `relation-explain-backfill` jobs (topic naming and every relation job type of
+the kind table; T194b round 3). Every other step declares none: its own report or assertions judge its
+failed work (the replay's audit, the matching evaluation, the soak report, a journeys spec's assertions, the ratchet,
+contrast and parity exits), so a failed job there is that report's failure, not a second count. Only the ratchet's exit
+code is reported (`ratchet.exitCode`, it fails on any metric's growth); every other gating step's non-zero exit fails
+its unit, `soak-report` included (every gating step exits 0). The run's hard end is the earlier of start + 9 h and
+08:30 local (F7: 08:00; `--hard-end hh:mm` replaces the wall-clock end), checked in every phase. Without `--hard-end`,
+a start between that wall-clock end and `nightStart` (20:00 local) is refused before its folder (exit 3): a working
+day's run never starts. After the hard end one budget, `postHardEndMinutes` (45), counts the runner's awake time from
+its instant (a sleep the heartbeat detects counts nothing, so a run that wakes long after the hard end still has 45
+minutes and its recorded sleep makes it inconclusive; T194b round 4) across everything the runner still does (the
+step's end, KPI reads, the tally's database reads, the observation after the tally, the record); when it runs out, a
+read in flight is aborted (a read stopped at its own timeout is aborted too),
+what was not read is unmeasured with the reason "past the hard end's budget", and the record and the line are written.
+Such an unmeasured read reads as the verdict rules below already say: an unmeasured tally is red (rule 1; the
+observation after the tally not read leaves every started step's tally unmeasured), an unmeasured KPI is red (rule 3).
+
+<!-- plan-step-table:start -->
+| Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Fatal jobs | Cassettes | Bases (clones) | KPI lines |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| prepare | prepare | prepare | - | 30 | - | - | - | - |
+| ratchet | gating, exit code reported | `node scripts/quality-ratchet.mjs` | - | 10 | none | - | - | rawPaletteClasses@tree, pollers@tree, ratchet.exitCode@tree |
+| contrast | gating | `npx tsx scripts/contrast/check-contrast.ts` | - | 10 | none | - | - | - |
+| parity | gating | `npx vitest run --config scripts/nightly/vitest.parity.config.ts` | - | 10 | none | - | - | - |
+| replay | gating | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --out {step}/reports` | - | 60 | none | - | - | unsorted.replay@replay, shape.replay.meanDepth@replay, shape.replay.fanOutInTarget@replay, shape.replay.fanOutLowestSeed@replay, shape.replay.singleChildChains@replay, churn.replay@replay, reachability.replay@replay |
+| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 180 | topic-name, topic-areas, topic-label-embed, relation-match, relation-link, relation-promote, relation-retype, relation-composite, relation-labels, relation-rematch, relation-explain-backfill | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
+| s0 | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 80 | any | m2-s0n2 | env-f | reachability.tree@env-f, topicsOnPath.tree@env-f |
+| s0-evaluate | gating | `npx tsx scripts/golden/evaluate-matching.ts --db {connection} --label env-f --json {step}/matching.json` | - | 20 | none | - | env-f | matching.heldOutFound@env-f, matching.forbiddenFound@env-f |
+| tpg | gating, timing | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_AI_CASSETTE_TIMING, MEMORA_AI_LANES, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_LINK, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 60 | any | m2-tpg1 | env-g | tpg.minutes@env-g, reachability.tree@env-g, topicsOnPath.tree@env-g |
+| envc | gating | read | - | 40 | none | - | env-c | reachability.tree@env-c, topicsOnPath.tree@env-c, unsorted.tree@env-c, shape.tree.meanDepth@env-c, inbox.countMs@env-c, jobs.stuck.db@env-c |
+| soak | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_FAKE_REMOTE, MEMORA_SOAK, MEMORA_SOAK_PROFILE, MEMORA_SOAK_DATA_ROOT, MEMORA_SOAK_RUN | 170 | none | - | env-g-local-m2b | reachability.tree@soak-style, topicsOnPath.tree@soak-style |
+| soak-report | gating | `npx tsx scripts/soak/report.ts {run}/soak/f6/soak/{runId} --json {step}/soak-report.json --out {step}/soak-report.md` | - | 20 | none | - | - | undoDrill@soak-style, e1.blocked@soak-style, jobs.stuck@soak-style, quarantine.share@soak-style, unsorted.soak@soak-style, shape.soak.meanDepth@soak-style, shape.soak.fanOutInTarget@soak-style, shape.soak.singleChildChains@soak-style, e1.exposure@soak-style, undoDrill.exactShare@soak-style, soakStyle.hostSleeps@soak-style |
+| j1 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j1-first-run.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | - |
+| j2 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j2-import.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | import.gestures@base-j |
+| j5 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j5-inbox.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | j5.verdict@base-j |
+| jidle | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j-idle.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | jidle.uncaused@base-j |
+| replay-undo | reported | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --undo-check --naming --out {step}/reports` | - | 90 | none | - | - | undo.replay.exactShare@replay, renameDrift.replay@replay |
+| omni | reported | `npm run bench:omni -- --profile {clone:env-c} --out-dir {step}/omni` | - | 40 | none | - | env-c | omni.question.p95@env-c, omni.search.worstKind.p95@env-c |
+| cmdk | reported | `npx playwright test -c e2e/playwright.config.ts e2e/cmdk-latency.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM, MEMORA_CMDK_PROFILE | 30 | none | journeys-f6 (journeys) | base-j, env-c-cmdk=env-c | cmdk.p95@base-j, cmdk.longestInterKeyWait@base-j, cmdk.keysWaitedOver1s@base-j |
+<!-- plan-step-table:end -->
 
 What the file holds (spec 3.8):
 
