@@ -107,8 +107,11 @@ do que você me contar e do que o próprio app mostra nos Ajustes.
    Ajustes). Você não precisa copiar nada de lá; basta me dizer o que viu, ou me mandar uma captura:
    - "Registro de chamadas de IA": uma tabela das últimas chamadas a um modelo, local ou na nuvem, com as
      colunas "Quando", "Trabalho", "Modelo", "Tempo", "Tokens" e "Resultado". O filtro "Só com falha"
-     deixa só as que falharam, e "Todas" volta à lista inteira. É só de leitura; "Apagar registros
-     antigos…" existe, mas você não precisa usar.
+     deixa só as que falharam, e "Todas" volta à lista inteira. Clicar numa linha abre os detalhes
+     daquela chamada ali mesmo: quando foi, quanto durou, o motivo quando falhou, tokens e custo, e as
+     fontes. O prompt e a resposta só aparecem se "Prompts e respostas completos" estava ligado quando
+     a chamada foi feita. É só de leitura; "Apagar registros antigos…" existe, mas você não precisa
+     usar.
    - "Histórico de trabalhos": uma tabela dos trabalhos em segundo plano que terminaram, com "Quando",
      "Trabalho", "Resultado" e "Duração". O dia a dia fica na Atividade.
    - Atividade: é o botão de status no alto da janela, entre a busca e "Adicionar" (o texto dele muda, por
