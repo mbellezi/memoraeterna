@@ -152,6 +152,56 @@ export function planInputs(plan: RunPlan, nodeModules: readonly string[]): PlanI
   return inputs;
 }
 
+/** Inputs placed as one tree: another input's target may lie inside theirs. */
+const enclosingKinds: ReadonlySet<InputKind> = new Set([
+  "tree",
+  "cassette",
+  "node_modules",
+  "base"
+]);
+
+const strictlyInside = (path: string, folder: string) => {
+  const rel = relative(folder, path);
+  return rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep) && rel !== "..";
+};
+
+/**
+ * How the inputs are placed (B1), by rule and not by their order: an input whose target lies
+ * inside another tree input's target is covered by it (the enclosing clone brings it) when its
+ * source lies at the same place inside that input's source, as the golden cassettes
+ * (`.cache/golden/cassettes/m2-*`) lie inside `.cache/golden`; any other nesting, or two inputs
+ * with one target, is a plan defect. The enclosing inputs are placed first; a covered one is not
+ * placed again (its digest is still its own).
+ */
+export function placementOf(
+  inputs: readonly PlanInput[]
+): { input: PlanInput; coveredBy: string | null }[] {
+  const placed = inputs.filter((input) => input.kind !== "helper");
+  const out = placed.map((input) => {
+    let coveredBy: PlanInput | null = null;
+    for (const other of placed) {
+      if (other === input) continue;
+      if (other.target === input.target)
+        throw new ProvisionError(
+          `plan defect: ${input.key} and ${other.key} both place ${input.target}`
+        );
+      if (!enclosingKinds.has(other.kind) || !strictlyInside(input.target, other.target)) continue;
+      const expected = join(other.source as string, relative(other.target, input.target));
+      if (input.source !== expected)
+        throw new ProvisionError(
+          `plan defect: ${input.key} (${input.target}) lies inside ${other.key} (${other.target}) but comes from ${String(input.source)}, not ${expected}`
+        );
+      // The outermost enclosing input covers it.
+      if (coveredBy === null || strictlyInside(coveredBy.target, other.target)) coveredBy = other;
+    }
+    return { input, coveredBy: coveredBy?.key ?? null };
+  });
+  return [
+    ...out.filter((entry) => entry.coveredBy === null),
+    ...out.filter((entry) => entry.coveredBy !== null)
+  ];
+}
+
 export interface DryRunEntry {
   input: PlanInput;
   /** Absolute path checked. */
@@ -703,8 +753,12 @@ export async function provision(
       `missing inputs: ${dry.missing.map((entry) => `${entry.input.key} (${entry.detail})`).join("; ")}`
     );
   const inputs = planInputs(plan, nodeModules);
-  for (const input of inputs) {
-    if (input.kind === "helper" || input.kind === "base") continue;
+  for (const { input, coveredBy } of placementOf(inputs)) {
+    if (input.kind === "base") continue;
+    if (coveredBy !== null) {
+      ports.log(`covered ${input.key}: placed with ${coveredBy}`);
+      continue;
+    }
     // The runbook's bootstrap clones node_modules first (provision.ts itself runs on them): a tree
     // whose packages are the main checkout's (same paths and name@version) stays as it is.
     if (

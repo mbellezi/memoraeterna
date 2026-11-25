@@ -19,6 +19,7 @@ import {
   hiddenLockfileCheck,
   neverIndexName,
   observe,
+  placementOf,
   planInputs,
   provision,
   ProvisionError,
@@ -30,6 +31,7 @@ import {
   type ProvisionPorts
 } from "./provision.ts";
 import { fakePlan } from "./run-fakes.ts";
+import { readRunPlan } from "./run.ts";
 import { commitA } from "./test-fixtures.ts";
 
 const metallibSha = `${expectedMetallib.prefix}${"0".repeat(64 - expectedMetallib.prefix.length - expectedMetallib.suffix.length)}${expectedMetallib.suffix}`;
@@ -297,6 +299,79 @@ describe("provision", () => {
   it("refuses a node_modules that is not the commit's lockfile", async () => {
     await writeFile(join(worktree, "package-lock.json"), lock("2.0.0"));
     await expect(provision(options(), ports())).rejects.toThrow(/package-lock/u);
+  });
+});
+
+describe("provisioning the real plan (B1)", () => {
+  const realPlan = () =>
+    readRunPlan(JSON.parse(readFileSync(join(import.meta.dirname, "plan.json"), "utf8")));
+
+  /** A main checkout holding every input of the real plan, made from the dry run's own list. */
+  async function realFixture() {
+    const plan = realPlan();
+    for (const entry of dryRun(plan, main, worktree, ["node_modules"]).entries) {
+      const { input, path } = entry;
+      if (input.kind === "helper" || input.kind === "node_modules") continue;
+      if (input.kind === "files")
+        for (const file of input.files ?? []) await put(join(path, file), file);
+      else if (input.requiredFiles)
+        for (const file of input.requiredFiles) await put(join(path, file), file);
+      else if (input.kind === "file") await put(path, "{}");
+      else if (input.kind === "cassette") await put(join(path, "entries", "a.json"), "{}");
+      else if (input.kind === "base") {
+        const name = input.key.slice("base:".length);
+        const base = plan.bases[name];
+        if (base?.layout === "journeys") {
+          await put(join(path, "base-j.json"), JSON.stringify({ cassette: base.cassette }));
+          await mkdir(join(path, "profiles", "base"), { recursive: true });
+          await mkdir(join(path, "profiles", "base-empty"), { recursive: true });
+        } else await put(join(path, "database", "postgres-data", "PG_VERSION"), "18\n");
+      } else await put(join(path, "x.txt"), input.key);
+    }
+    return plan;
+  }
+
+  it("places the golden cassettes with .cache/golden, whatever the plan's order (P5)", () => {
+    const order = placementOf(planInputs(realPlan(), ["node_modules"]));
+    const golden = order.findIndex((entry) => entry.input.key === "input:golden");
+    for (const name of ["m2-s0n2", "m2-tpg1"]) {
+      const at = order.findIndex((entry) => entry.input.key === `cassette:${name}`);
+      expect(order[at]?.coveredBy).toBe("input:golden");
+      expect(at).toBeGreaterThan(golden);
+    }
+    expect(order[golden]?.coveredBy).toBeNull();
+  });
+
+  it("provisions the real plan from an empty target in one pass (P5b)", async () => {
+    const plan = await realFixture();
+    expect(dryRun(plan, main, worktree, ["node_modules"]).missing).toEqual([]);
+    const logs: string[] = [];
+    const record = await provision(
+      { mainRoot: main, worktree, plan, helperRoute: "b", refresh: false },
+      ports({ log: (message) => logs.push(message) })
+    );
+    expect(logs).toContain("covered cassette:m2-s0n2: placed with input:golden");
+    for (const name of ["m2-s0n2", "m2-tpg1"]) {
+      const placed = join(worktree, ".cache", "golden", "cassettes", name);
+      expect(existsSync(join(placed, "entries", "a.json"))).toBe(true);
+      expect(existsSync(join(placed, name))).toBe(false);
+      expect(record.cassettes[name]).toMatch(/^[0-9a-f]{64}$/u);
+    }
+    expect(Object.keys(record.bases).sort()).toEqual(Object.keys(plan.bases).sort());
+  });
+
+  it("refuses by rule an input inside another's tree that comes from elsewhere", () => {
+    const inputs = planInputs(
+      readRunPlan({
+        ...fakePlan(),
+        cassettes: { ...fakePlan().cassettes, "m2-s0n2": { root: ".cache/golden/cassettes" } },
+        inputs: [{ id: "golden", path: ".cache/golden", kind: "tree", readBy: ["firstrun"] }]
+      }),
+      ["node_modules"]
+    ).map((input) =>
+      input.key === "cassette:m2-s0n2" ? { ...input, source: ".cache/elsewhere/m2-s0n2" } : input
+    );
+    expect(() => placementOf(inputs)).toThrow(/plan defect: cassette:m2-s0n2/u);
   });
 });
 
