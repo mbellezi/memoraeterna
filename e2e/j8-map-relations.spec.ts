@@ -326,8 +326,20 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
     await steps.step("map-relations-source");
 
     // 6. A note opened from the table (a double click on its cell) stands beside the Map, which
-    // becomes the previous panel and reports its compact form.
-    await rowsOf(page).first().locator("td").first().dblclick();
+    // becomes the previous panel and reports its compact form. Under 1180 px the table stacks its
+    // two notes, De over Para, in the row's second cell and the first cell is the relation's kind
+    // (T214, `RelationsTable.tsx` `stacked`: such a row has two cells): the note to open is then
+    // the first block of that second cell, else the row's first cell.
+    const firstRow = rowsOf(page).first();
+    const stackedRow = (await firstRow.locator("td").count()) === 2;
+    const noteCell = stackedRow
+      ? firstRow.locator("td").nth(1).locator("> div > div").first()
+      : firstRow.locator("td").first();
+    test.info().annotations.push({
+      type: "relations table",
+      description: stackedRow ? "stacked" : "columns"
+    });
+    await noteCell.dblclick();
     await expectStack(
       page,
       "map",
