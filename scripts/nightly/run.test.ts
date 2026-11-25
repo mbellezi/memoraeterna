@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- records read back from JSON are walked loosely in assertions */
 // The run process (T194b): one run through `runOne` on a fake machine (run-fakes.ts), the run's
 // series (`--runs`), the nightly loop (`--nightly`), templates and the step environment.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -18,9 +18,17 @@ import {
   writeFirstrunReport,
   type FakeMachine
 } from "./run-fakes.ts";
+import { heartbeatMs } from "./host.ts";
 import {
   atOnce,
+  dataDirOfCommand,
+  endOnSignal,
   hardEndOf,
+  installSignalHandlers,
+  pastBudgetReason,
+  pastWallEndRefusal,
+  postmasterVerdicts,
+  staleMark,
   isLocalTime,
   journeysRunId,
   nextLocalTime,
@@ -56,6 +64,9 @@ const record = (m: FakeMachine, runId: string) =>
 const progressOf = (m: FakeMachine, runId: string) =>
   JSON.parse(readFileSync(join(m.logDir, runId, "progress.json"), "utf8")) as Progress;
 const lines = (m: FakeMachine) => readRunLog(join(m.logDir, runLogName)).lines;
+/** A `postmaster.pid` as PostgreSQL writes it: pid, data directory, start epoch (s), port. */
+const pidFile = (pid: number, dir: string, startedAtMs: number) =>
+  `${pid}\n${dir}\n${Math.floor(startedAtMs / 1000)}\n5432\n`;
 const stepOf = (saved: Record<string, any>, id: string) =>
   (saved.steps as { id: string }[]).find((step) => step.id === id) as Record<string, any>;
 
@@ -641,14 +652,16 @@ describe("M3: the runner signals only what it can show it started", () => {
     m.behaviours.firstrun = {
       ...pass,
       act: async (spec, fake) => {
+        // One start for the row and the file (the clock moves while the files are written).
+        const startedAt = fake.wallMs;
         await pass?.act?.(spec, fake);
         const report = spec.argv[spec.argv.indexOf("--report") + 1] as string;
         dataDir = join(report, "..", "work", "profile", "database", "postgres-data");
-        await writeFile(join(dataDir, "postmaster.pid"), "7777\n");
+        await writeFile(join(dataDir, "postmaster.pid"), pidFile(7777, dataDir, startedAt));
         fake.rows.push({
           pid: 7777,
           ppid: 1,
-          startedAtMs: fake.wallMs,
+          startedAtMs: startedAt,
           command: `${fake.worktree}/vendor/sidecars/postgres/darwin-arm64/postgresql-18.4/bin/postgres -D ${dataDir}`
         });
       }
@@ -662,7 +675,7 @@ describe("M3: the runner signals only what it can show it started", () => {
     const m = await make();
     const outside = join(m.root, "outside", "pgdata");
     await mkdir(outside, { recursive: true });
-    await writeFile(join(outside, "postmaster.pid"), "7778\n");
+    await writeFile(join(outside, "postmaster.pid"), pidFile(7778, outside, m.wallMs));
     m.behaviours.ratchet = {
       durationMs: 60_000,
       act: async (_spec, fake) => {
@@ -690,13 +703,14 @@ describe("M3: the runner signals only what it can show it started", () => {
     m.behaviours.ratchet = {
       durationMs: 60_000,
       act: async (_spec, fake) => {
+        const startedAt = fake.wallMs;
         const data = join(runDir(fake), "tmp", "pg");
         await mkdir(data, { recursive: true });
-        await writeFile(join(data, "postmaster.pid"), "7779\n");
+        await writeFile(join(data, "postmaster.pid"), pidFile(7779, data, startedAt));
         fake.rows.push({
           pid: 7779,
           ppid: 1,
-          startedAtMs: fake.wallMs,
+          startedAtMs: startedAt,
           command: `${fake.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
         });
       }
@@ -825,7 +839,8 @@ describe("M4: the hard end, in every phase, on clocks that diverge", () => {
         };
         tick();
       });
-      m.wallMs += 10 * 3_600_000;
+      // Past the hard end, inside the budget after it (a jump past the budget: round 3's tests).
+      m.wallMs = hardEndOf(m.plan, "informational", fakeT0) + 60_000;
       return neverSettles();
     };
     const result = await runOne(m.options(), m.ports);
@@ -1042,6 +1057,413 @@ describe("also now", () => {
       });
       m.behaviours.firstrun = { throws: "spawn EAGAIN" };
       await expect(runOne(m.options(), m.ports)).rejects.toThrow("spawn EAGAIN");
+      expect(stopped).toBe(1);
+    } finally {
+      await m.cleanup();
+    }
+  });
+});
+
+describe("T194b round 3", () => {
+  const sidecarPlan = () =>
+    fakePlan({}, [
+      ...fakePlan().steps.map((step) =>
+        step.id === "firstrun" ? { ...step, sidecar: "fr" } : step
+      )
+    ]);
+  const missingReason = (saved: Record<string, any>, id: string) =>
+    (saved.kpis as { id: string; status: string; reason?: string }[]).find(
+      (line) => line.id === id
+    );
+
+  it("P1: a stale postmaster.pid whose pid is now a foreign PostgreSQL is listed and never pg_ctl-stopped", async () => {
+    const m = await make();
+    const foreign = join(m.root, "Application Support", "Memora", "postgres-data");
+    await mkdir(foreign, { recursive: true });
+    const data = join(runDir(m), "tmp", "pg");
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: async (_spec, fake) => {
+        // The step's own server was SIGKILLed: its postmaster.pid stays, naming its start.
+        const startedAt = fake.wallMs;
+        await mkdir(data, { recursive: true });
+        await writeFile(join(data, "postmaster.pid"), pidFile(6000, data, startedAt));
+        // Its pid now belongs to the owner's PostgreSQL, started three hours before the run.
+        fake.rows.push({
+          pid: 6000,
+          ppid: 1,
+          startedAtMs: fakeT0 - 3 * 3_600_000,
+          command: `/Applications/Memora.app/Contents/Resources/postgres/bin/postgres -D ${foreign}`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.pgStops).toEqual([]);
+    expect(m.signals.some((signal) => signal.startsWith("6000 "))).toBe(false);
+    const survivors = (stepOf(record(m, "I-01"), "ratchet").survivors as string[]).join("\n");
+    expect(survivors).toContain(`${staleMark} ${data}`);
+    expect(survivors).toContain("left alone, nothing signalled");
+  });
+
+  it("P1's mirror: the step's own server (start after the step's, the file's start, its directory) is pg_ctl-stopped", async () => {
+    const m = await make();
+    const data = join(runDir(m), "tmp", "pg");
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: async (_spec, fake) => {
+        const startedAt = fake.wallMs + 400;
+        await mkdir(data, { recursive: true });
+        await writeFile(join(data, "postmaster.pid"), pidFile(6001, data, startedAt));
+        fake.rows.push({
+          pid: 6001,
+          ppid: 1,
+          startedAtMs: startedAt,
+          command: `${fake.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data} -p 5432`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.pgStops).toEqual([data]);
+    expect(m.signals.some((signal) => signal.startsWith("6001 "))).toBe(false);
+  });
+
+  it("pg_ctl needs all three conditions: each one failing alone leaves the file alone", async () => {
+    const m = await make();
+    const dir = join(m.root, "run", "pg");
+    const other = join(m.root, "run", "other");
+    await mkdir(dir, { recursive: true });
+    await mkdir(other, { recursive: true });
+    const notBefore = fakeT0;
+    const start = fakeT0 + 5_000;
+    const postgres = (extra = ` -D ${dir}`) => `/x/bin/postgres${extra}`;
+    const verdict = (
+      file: string,
+      row: { startedAtMs: number | null; command: string } | null,
+      roots = [join(m.root, "run")]
+    ) => {
+      writeFileSync(join(dir, "postmaster.pid"), file);
+      return postmasterVerdicts(
+        [join(m.root, "run")],
+        row === null ? [] : [{ pid: 7100, ppid: 1, ...row }],
+        roots,
+        notBefore
+      );
+    };
+    const ok = verdict(pidFile(7100, dir, start), { startedAtMs: start, command: postgres() });
+    expect(ok.stop).toEqual([{ dir, pid: 7100 }]);
+    // The row shows no -D: the file's own line 2 still has to hold.
+    expect(
+      verdict(pidFile(7100, dir, start), { startedAtMs: start, command: postgres("") }).stop
+    ).toHaveLength(1);
+    const left = [
+      // (1) the row started before the step (a reused pid), or is no postgres, or is gone.
+      verdict(pidFile(7100, dir, notBefore - 1_000), {
+        startedAtMs: notBefore - 1_000,
+        command: postgres()
+      }),
+      verdict(pidFile(7100, dir, start), { startedAtMs: start, command: "/x/bin/node -D " + dir }),
+      verdict(pidFile(7100, dir, start), null),
+      // (2) the file's start is not the row's (beyond one second).
+      verdict(pidFile(7100, dir, start - 2_000), { startedAtMs: start, command: postgres() }),
+      // (3) line 2 names another directory, or the row runs on another one.
+      verdict(`7100\n${other}\n${Math.floor(start / 1000)}\n`, {
+        startedAtMs: start,
+        command: postgres()
+      }),
+      verdict(pidFile(7100, dir, start), { startedAtMs: start, command: postgres(` -D ${other}`) }),
+      // ... and the directory lies inside the run's folders.
+      verdict(pidFile(7100, dir, start), { startedAtMs: start, command: postgres() }, [other])
+    ];
+    for (const result of left) {
+      expect(result.stop).toEqual([]);
+      expect(result.stale[0]).toContain(staleMark);
+    }
+    expect(dataDirOfCommand("/a/postgres -D /x/Application Support/pg -p 5432")).toBe(
+      "/x/Application Support/pg"
+    );
+    expect(dataDirOfCommand("/a/postgres -p 5432")).toBeNull();
+  });
+
+  it("P2: after the hard end one budget bounds the reads and the tally; caffeinate ends with it", async () => {
+    const plan = fakePlan({ readTimeoutMinutes: 30 });
+    const m = await make(plan);
+    const hardEnd = hardEndOf(plan, "informational", fakeT0);
+    const budgetEnd = hardEnd + plan.postHardEndMinutes * 60_000;
+    m.behaviours.firstrun = {
+      durationMs: 4 * 3_600_000,
+      act: async (spec, fake) => {
+        await passingBehaviours().firstrun?.act?.(spec, fake);
+        // A sleep across the hard end: the wall clock jumps, the monotonic one does not.
+        fake.wallMs = hardEnd + 3 * 60_000;
+      }
+    };
+    let aborted = 0;
+    m.ports.readKpis = (_read, context) => {
+      context.signal?.addEventListener("abort", () => {
+        aborted += 1;
+      });
+      return neverSettles();
+    };
+    let observed = 0;
+    const observe = m.ports.observe;
+    m.ports.observe = () => {
+      observed += 1;
+      return observe();
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    const endAt = Date.parse(saved.times.endAt);
+    // The ratchet's read times out (30 min), the first run's runs into the budget: aborted both.
+    expect(endAt).toBeGreaterThanOrEqual(budgetEnd);
+    expect(endAt).toBeLessThanOrEqual(budgetEnd + heartbeatMs);
+    expect(m.caffeinated[0]?.stopMs).toBeLessThanOrEqual(budgetEnd + heartbeatMs);
+    expect(aborted).toBe(2);
+    expect(missingReason(saved, "firstrun.replay1.minutes")).toMatchObject({
+      status: "missing",
+      reason: pastBudgetReason
+    });
+    expect(missingReason(saved, "pollers")?.reason).toContain("timeout");
+    const unmeasured = saved.tally.unmeasured as { step: string; reason: string }[];
+    expect(unmeasured.find((entry) => entry.step === "firstrun")?.reason).toContain(
+      pastBudgetReason
+    );
+    expect(observed).toBe(1);
+    expect(result.line?.verdict).toBe("red");
+  });
+
+  it("the budget on clocks that diverge: a wall jump past it stops at once; a wall set back stops on the monotonic clock", async () => {
+    for (const shift of [2 * 3_600_000, -2 * 3_600_000]) {
+      const plan = fakePlan({ readTimeoutMinutes: 60 });
+      const m = await fakeMachine(plan);
+      try {
+        const hardEnd = hardEndOf(plan, "informational", fakeT0);
+        let monoAtHardEnd = 0;
+        m.behaviours.firstrun = {
+          durationMs: 4 * 3_600_000,
+          act: (_spec, fake) => {
+            fake.wallMs = hardEnd + 60_000;
+            monoAtHardEnd = fake.monoMs;
+          }
+        };
+        let first = true;
+        m.ports.readKpis = () => {
+          if (first) m.wallMs += shift;
+          first = false;
+          return neverSettles();
+        };
+        let monoAtStop = 0;
+        const caffeinate = m.ports.caffeinate;
+        m.ports.caffeinate = (pid) => {
+          const held = caffeinate(pid);
+          return {
+            stop: () => {
+              monoAtStop = m.monoMs;
+              held.stop();
+            }
+          };
+        };
+        await runOne(m.options(), m.ports);
+        const saved = record(m, "I-01");
+        const monoAfter = monoAtStop - monoAtHardEnd;
+        expect(missingReason(saved, "pollers")?.reason).toBe(pastBudgetReason);
+        if (shift > 0) expect(monoAfter).toBeLessThan(5 * 60_000);
+        else {
+          expect(monoAfter).toBeGreaterThanOrEqual(plan.postHardEndMinutes * 60_000);
+          expect(monoAfter).toBeLessThanOrEqual(plan.postHardEndMinutes * 60_000 + 2 * heartbeatMs);
+        }
+      } finally {
+        await m.cleanup();
+      }
+    }
+  });
+
+  it("a read that times out before the hard end is aborted and the server it started is stopped", async () => {
+    const m = await make();
+    const data = join(runDir(m), "steps", "ratchet", "read-server", "pg");
+    let aborted = false;
+    const read = m.ports.readKpis;
+    m.ports.readKpis = async (planRead, context) => {
+      if (context.step.id !== "ratchet") return read(planRead, context);
+      context.signal?.addEventListener("abort", () => {
+        aborted = true;
+      });
+      const startedAt = m.wallMs;
+      await mkdir(data, { recursive: true });
+      await writeFile(join(data, "postmaster.pid"), pidFile(7200, data, startedAt));
+      m.rows.push({
+        pid: 7200,
+        ppid: 1,
+        startedAtMs: startedAt,
+        command: `${m.worktree}/vendor/sidecars/postgres/bin/postgres -D ${data}`
+      });
+      return neverSettles();
+    };
+    await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(kindsOf(saved)).not.toContain("hard-end");
+    expect(aborted).toBe(true);
+    expect(m.pgStops).toEqual([data]);
+    expect(missingReason(saved, "pollers")?.reason).toContain("timeout");
+  });
+
+  it("a start past the wall-clock end and before 20:00 is refused before its folder; --hard-end lets it run", async () => {
+    const plan = fakePlan();
+    const at = (hours: number, minutes: number) => new Date(2026, 11, 3, hours, minutes).getTime();
+    expect(pastWallEndRefusal(plan, "informational", at(8, 31))).toContain("08:30");
+    expect(pastWallEndRefusal(plan, "exit", at(8, 30))).not.toBeNull();
+    expect(pastWallEndRefusal(plan, "exit", at(19, 59))).not.toBeNull();
+    expect(pastWallEndRefusal(plan, "exit", at(8, 29))).toBeNull();
+    expect(pastWallEndRefusal(plan, "exit", at(20, 0))).toBeNull();
+    expect(pastWallEndRefusal(plan, "exit", at(0, 30))).toBeNull();
+    expect(pastWallEndRefusal(plan, "f7", at(8, 0))).not.toBeNull();
+    expect(pastWallEndRefusal(plan, "f7", at(7, 59))).toBeNull();
+    expect(pastWallEndRefusal(plan, "exit", at(8, 31), "17:00")).toBeNull();
+    // --hard-end is the wall-clock end; start + 9 h still caps it.
+    expect(hardEndOf(plan, "exit", at(8, 31), "23:00")).toBe(at(8, 31) + 9 * 3_600_000);
+    const m = await make();
+    m.wallMs = at(8, 31);
+    await expect(runOne(m.options(), m.ports)).rejects.toMatchObject({
+      name: "StartRefused",
+      condition: "past-wall-end"
+    });
+    expect(existsSync(join(m.logDir, "I-01"))).toBe(false);
+    expect(m.spawned).toEqual([]);
+    const result = await runOne(m.options({ hardEnd: "17:00" }), m.ports);
+    expect(result.line?.verdict).toBe("green");
+    expect(record(m, "I-01").times.hardEndAt).toBe(new Date(at(17, 0)).toISOString());
+  });
+
+  it("R1: a report written one second before its step's start stamp is not this run's", async () => {
+    const m = await make();
+    const pass = m.behaviours.firstrun;
+    m.behaviours.firstrun = {
+      ...pass,
+      act: async (spec, fake) => {
+        await pass?.act?.(spec, fake);
+        const report = spec.argv[spec.argv.indexOf("--report") + 1] as string;
+        const stamp = statSync(join(runDir(fake), "steps", "firstrun", ".started")).mtimeMs;
+        const before = (stamp - 1000) / 1000;
+        for (const index of [1, 2])
+          await utimes(join(report, `replay-${index}`, "report.json"), before, before);
+      }
+    };
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(unitsOf(saved, "firstrun").map((unit) => unit.reportReadable)).toEqual([false, false]);
+    expect(missingReason(saved, "firstrun.replay1.minutes")?.status).toBe("missing");
+    expect(result.line?.verdict).toBe("red");
+  });
+
+  it("R4: a worktree process started two seconds before the step is listed and left alone", async () => {
+    const m = await make();
+    m.behaviours.ratchet = {
+      durationMs: 60_000,
+      act: (_spec, fake) => {
+        fake.rows.push({
+          pid: 55_557,
+          ppid: 1,
+          startedAtMs: fake.wallMs - 2_000,
+          command: `node ${fake.worktree}/scripts/nightly/provision.ts --check`
+        });
+      }
+    };
+    await runOne(m.options(), m.ports);
+    expect(m.signals.some((signal) => signal.startsWith("55557 "))).toBe(false);
+    expect(stepOf(record(m, "I-01"), "ratchet").survivors[0]).toContain("left alone");
+  });
+
+  it("SIGTERM in a run takes the exception's path: sidecar and group ended, lock line and caffeinate released, then exit 143", async () => {
+    const m = await fakeMachine(sidecarPlan());
+    try {
+      const order: string[] = [];
+      const lock = () => existsSync(m.lockPath);
+      m.ports.startSidecar = async () => ({
+        stop: async () => {
+          order.push(`sidecar stop lock:${lock()}`);
+        }
+      });
+      const signalGroup = m.ports.signalGroup;
+      m.ports.signalGroup = (pgid, signal) => {
+        order.push(`${signal} group lock:${lock()}`);
+        signalGroup(pgid, signal);
+      };
+      const caffeinate = m.ports.caffeinate;
+      m.ports.caffeinate = (pid) => {
+        const held = caffeinate(pid);
+        return {
+          stop: () => {
+            order.push("caffeinate stop");
+            held.stop();
+          }
+        };
+      };
+      let defect: Record<string, any> | null = null;
+      const sleep = m.ports.sleep;
+      let fired = false;
+      m.ports.sleep = async (ms) => {
+        await sleep(ms);
+        if (fired || !m.spawned.some((spawned) => spawned.spec.stepId === "firstrun")) return;
+        fired = true;
+        order.length = 0; // the earlier steps' own ends are not this signal's
+        await endOnSignal(
+          "SIGTERM",
+          () => undefined,
+          (code) => order.push(`exit ${code} lock:${lock()}`)
+        );
+        defect = JSON.parse(readFileSync(join(m.logDir, "I-01", "defect.json"), "utf8"));
+        throw new Error("the process has exited"); // process.exit: nothing runs after it
+      };
+      await expect(runOne(m.options(), m.ports)).rejects.toThrow();
+      expect(order[0]).toBe("sidecar stop lock:true");
+      expect(order).toContain("SIGTERM group lock:true");
+      const exit = order.findIndex((entry) => entry.startsWith("exit"));
+      expect(order[exit]).toBe("exit 143 lock:false");
+      expect(order.indexOf("caffeinate stop")).toBeLessThan(exit);
+      expect(defect).toMatchObject({ step: "firstrun" });
+      expect((defect as unknown as { error: string }).error).toContain("SIGTERM");
+      expect(lines(m)).toEqual([]);
+    } finally {
+      await m.cleanup();
+    }
+  });
+
+  it("the signal handlers cover SIGTERM, SIGINT and SIGHUP in every mode; with no run in flight they exit at once", async () => {
+    const handlers = new Map<string, () => void>();
+    const codes: number[] = [];
+    installSignalHandlers(
+      () => undefined,
+      (code) => codes.push(code),
+      (signal, handler) => handlers.set(signal, handler)
+    );
+    expect([...handlers.keys()]).toEqual(["SIGTERM", "SIGINT", "SIGHUP"]);
+    handlers.get("SIGHUP")?.();
+    handlers.get("SIGINT")?.();
+    await new Promise((resolveTick) => setImmediate(resolveTick));
+    expect(codes).toEqual([129, 130]);
+    expect(readFileSync(new URL("./run.ts", import.meta.url), "utf8")).toMatch(
+      /installSignalHandlers\(ports\.log, \(code\) => process\.exit\(code\)\);\n {2}if \(values\.nightly\)/u
+    );
+  });
+
+  it("a throw between the sidecar's start and the step's registration (the command file) stops the sidecar", async () => {
+    const m = await fakeMachine(sidecarPlan());
+    try {
+      let stopped = 0;
+      m.ports.startSidecar = async () => ({
+        stop: async () => {
+          stopped += 1;
+        }
+      });
+      m.behaviours.ratchet = {
+        durationMs: 60_000,
+        act: async (_spec, fake) => {
+          // The step's command.json cannot be written: a directory holds its name.
+          await mkdir(join(fake.logDir, "I-01", "steps", "firstrun", "command.json"), {
+            recursive: true
+          });
+        }
+      };
+      await expect(runOne(m.options(), m.ports)).rejects.toThrow(/EISDIR|directory/u);
       expect(stopped).toBe(1);
     } finally {
       await m.cleanup();

@@ -13,6 +13,16 @@ import { PlanError, readRunPlan, stepTableMarkdown, templatesOf, type RunPlan } 
 import { parityTests } from "./vitest.parity.config.ts";
 import { repoRoot } from "./negative-controls/support.ts";
 
+/** The kind table's relation family (`relation-*`) and topic naming (`topic-name`, `topic-areas`, `topic-label-embed`). */
+const firstrunFatalJobs = () =>
+  Object.keys(gardenerTaskKinds)
+    .filter(
+      (type) =>
+        type.startsWith("relation-") ||
+        ["topic-name", "topic-areas", "topic-label-embed"].includes(type)
+    )
+    .sort();
+
 const raw = () =>
   JSON.parse(readFileSync(join(repoRoot, "scripts", "nightly", "plan.json"), "utf8")) as RunPlan;
 const plan = readRunPlan(raw());
@@ -36,6 +46,18 @@ describe("plan.json", () => {
       doc
     );
     expect(match?.[1]).toBe(stepTableMarkdown(plan));
+  });
+
+  it("docs/kpi-f6.md's fatal-jobs sentence names exactly firstrun's fatal jobs", () => {
+    const doc = readFileSync(join(repoRoot, "docs", "kpi-f6.md"), "utf8").replace(/\s+/gu, " ");
+    const sentence = /`firstrun` declares its failed (.*?) jobs \(/u.exec(doc)?.[1] ?? "";
+    const named = [...sentence.matchAll(/`([a-z][a-z0-9-]*)`/gu)].map((found) => found[1]).sort();
+    const declared = plan.steps.find((step) => step.id === "firstrun")?.fatalJobs as string[];
+    expect(named).toEqual([...declared].sort());
+  });
+
+  it("the budget after the hard end and the night's start", () => {
+    expect(plan).toMatchObject({ postHardEndMinutes: 45, nightStart: "20:00" });
   });
 
   it("names only scripts, specs and packages the repository holds", () => {
@@ -111,13 +133,12 @@ describe("plan.json's registered rulings (T194b round 2, M5)", () => {
   it("fatal jobs: any in s0 and tpg, topic naming and relations in firstrun, none elsewhere", () => {
     expect(step("s0")?.fatalJobs).toEqual(["any"]);
     expect(step("tpg")?.fatalJobs).toEqual(["any"]);
+    // Every job type of the relations family and of topic naming the product's kind table holds
+    // (round 3: relation-labels, relation-rematch and relation-explain-backfill included).
     const firstrun = step("firstrun")?.fatalJobs as string[];
+    expect([...firstrun].sort()).toEqual(firstrunFatalJobs());
     expect(firstrun).toEqual(
-      expect.arrayContaining(["topic-name", "topic-areas", "relation-match", "relation-link"])
-    );
-    for (const type of firstrun) expect(Object.keys(gardenerTaskKinds)).toContain(type);
-    expect(firstrun.every((type) => /^(?:topic-name|topic-areas|relation-)/u.test(type))).toBe(
-      true
+      expect.arrayContaining(["relation-labels", "relation-rematch", "relation-explain-backfill"])
     );
     for (const other of plan.steps)
       if (!["s0", "tpg", "firstrun"].includes(other.id)) expect(other.fatalJobs).toEqual([]);
@@ -173,6 +194,12 @@ describe("readRunPlan refuses", () => {
     });
     refuses(/observeTimeoutMinutes/u, (value) => {
       delete value.observeTimeoutMinutes;
+    });
+    refuses(/postHardEndMinutes/u, (value) => {
+      value.postHardEndMinutes = 0;
+    });
+    refuses(/nightStart/u, (value) => {
+      value.nightStart = "8pm";
     });
   });
 

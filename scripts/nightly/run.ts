@@ -175,6 +175,17 @@ export interface RunPlan extends PlanJson {
   readTimeoutMinutes: number;
   /** The bound of C7/C8's observation (the digests), at the start and after the tally. */
   observeTimeoutMinutes: number;
+  /**
+   * The budget after the hard end (minutes from its instant) for everything the runner still does:
+   * the step's end, KPI reads, the tally, the observation, the record. Past it, a read is
+   * unmeasured (`past the hard end's budget`) and the record and the line are written.
+   */
+  postHardEndMinutes: number;
+  /**
+   * The local hh:mm from which a run may start without `--hard-end`: a start between the kind's
+   * wall-clock end and this time is refused (a working day's run).
+   */
+  nightStart: string;
   startLoadThreshold: number;
   minFreeDiskGiB: number;
   registeredLengthMinutes: number | null;
@@ -290,11 +301,12 @@ export function readRunPlan(value: unknown): RunPlan {
     "startLoadThreshold",
     "minFreeDiskGiB",
     "readTimeoutMinutes",
-    "observeTimeoutMinutes"
+    "observeTimeoutMinutes",
+    "postHardEndMinutes"
   ] as const)
     if (!(typeof raw[field] === "number" && raw[field] > 0))
       bad(`${field} must be a positive number`);
-  for (const field of ["f7HardEnd", "nightHardEnd"] as const)
+  for (const field of ["f7HardEnd", "nightHardEnd", "nightStart"] as const)
     if (!isLocalTime(raw[field])) bad(`${field} must be a local time hh:mm (00:00-23:59)`);
   if (raw.registeredLengthMinutes !== null && !(typeof raw.registeredLengthMinutes === "number"))
     bad("registeredLengthMinutes must be a number or null");
@@ -619,6 +631,8 @@ export interface ReadContext {
   runId: string;
   notBefore: Date;
   expand(text: string): string;
+  /** Aborted when the runner stops waiting for the read (its timeout, the hard end, the budget): stop its server. */
+  signal?: AbortSignal;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -648,7 +662,7 @@ export interface StepRecord {
   argvEnvSha256: string | null;
   processExitCode: number | null;
   signal: string | null;
-  stoppedBy: "timeout" | "hard-end" | "f7-electron" | null;
+  stoppedBy: "timeout" | "hard-end" | "f7-electron" | "budget" | null;
   journeysRun: string | null;
   units: UnitRecord[];
   survivors: string[];
@@ -703,6 +717,33 @@ export function hardEndOf(
   return Math.min(startMs + plan.hardEndHours * 3_600_000, nextLocalTime(startMs, wallEnd));
 }
 
+/**
+ * A start past the kind's wall-clock end (round 3): without `--hard-end`, a start between that end
+ * (08:30, F7 08:00) and the plan's `nightStart` (20:00) local is a working day's run and is refused
+ * before its folder (exit 3); `hardEndOf` would give it start + 9 h. With `--hard-end` given, that
+ * time is the wall-clock end (the 9 h cap still applies). Returns why, or null.
+ */
+export function pastWallEndRefusal(
+  plan: RunPlan,
+  kind: RunKind,
+  startMs: number,
+  override: string | null = null
+): string | null {
+  if (override !== null) return null;
+  const wallEnd = kind === "f7" ? plan.f7HardEnd : plan.nightHardEnd;
+  const minutes = (hhmm: string) => {
+    const [hours, mins] = hhmm.split(":").map(Number) as [number, number];
+    return hours * 60 + mins;
+  };
+  const date = new Date(startMs);
+  const now = date.getHours() * 60 + date.getMinutes();
+  const end = minutes(wallEnd);
+  const night = minutes(plan.nightStart);
+  const inside = end <= night ? now >= end && now < night : now >= end || now < night;
+  if (!inside) return null;
+  return `the start ${iso(startMs)} lies between the ${kind} run's wall-clock end ${wallEnd} and ${plan.nightStart} local: a working day's run is not started (give --hard-end hh:mm to run now with that end)`;
+}
+
 export interface RunResult {
   runId: string;
   line: RunLogLine | null;
@@ -713,7 +754,7 @@ export interface RunResult {
 /** A start refused before the run's folder (a live `runs.jsonl.lock`): no line can be written. */
 export class StartRefused extends Error {
   public constructor(
-    public readonly condition: RefusalCondition,
+    public readonly condition: RefusalCondition | "past-wall-end",
     message: string
   ) {
     super(message);
@@ -794,6 +835,11 @@ interface RunState {
   onBattery: boolean;
   f7Stopped: boolean;
   hardEnded: boolean;
+  /** The monotonic reading at the hard end's first observation (the budget's second clock). */
+  hardEndMono: number | null;
+  budgetLogged: boolean;
+  /** A signal to the runner (SIGTERM, SIGINT, SIGHUP): no new step or process starts. */
+  signalled: string | null;
   lockLine: string | null;
   lockAtMs: number | null;
   lastProgressWrite: number;
@@ -871,6 +917,7 @@ function hardEndReached(state: RunState): boolean {
   const now = state.ports.wall();
   if (now < state.hardEndMs) return false;
   state.hardEnded = true;
+  state.hardEndMono = state.ports.monotonic();
   state.hostEvents.push({
     kind: "hard-end",
     atMs: now,
@@ -880,15 +927,44 @@ function hardEndReached(state: RunState): boolean {
   return true;
 }
 
-type StopReason = "hard-end" | "f7-electron" | "timeout";
+/** The reason a read not done after the budget gives (its KPI, its tally). */
+export const pastBudgetReason = "past the hard end's budget";
 
-/** What stops a bounded phase now: the hard end, F7's owner, or its own deadline (monotonic). */
-function stopReason(
-  state: RunState,
-  limits: { deadlineMono: number | null; stopAtHardEnd: boolean }
-): StopReason | null {
+/**
+ * Whether the budget after the hard end (`postHardEndMinutes`, round 3) is spent: it counts from
+ * the hard-end instant across everything the runner still does (the step's end, KPI reads, the
+ * tally, the observation, the record), on the wall clock from the planned hard end and on the
+ * monotonic clock from its first observation, whichever runs out first (a sleep moves the wall).
+ */
+function budgetSpent(state: RunState): boolean {
+  if (!hardEndReached(state)) return false;
+  const budgetMs = state.options.plan.postHardEndMinutes * 60_000;
+  const spent =
+    state.ports.wall() >= state.hardEndMs + budgetMs ||
+    state.ports.monotonic() >= (state.hardEndMono ?? state.ports.monotonic()) + budgetMs;
+  if (spent && !state.budgetLogged) {
+    state.budgetLogged = true;
+    state.ports.log(
+      `the budget after the hard end (${state.options.plan.postHardEndMinutes} min) is spent at ${iso(state.ports.wall())}: what is not read is unmeasured`
+    );
+  }
+  return spent;
+}
+
+type StopReason = "hard-end" | "f7-electron" | "timeout" | "budget";
+
+interface Limits {
+  deadlineMono: number | null;
+  stopAtHardEnd: boolean;
+  /** Stop when the budget after the hard end is spent (default true; `pg_ctl` keeps its own bound). */
+  stopAtBudget?: boolean;
+}
+
+/** What stops a bounded phase now: the hard end, F7's owner, the budget after the hard end, or its own deadline (monotonic). */
+function stopReason(state: RunState, limits: Limits): StopReason | null {
   if (limits.stopAtHardEnd && hardEndReached(state)) return "hard-end";
   if (limits.stopAtHardEnd && state.f7Stopped) return "f7-electron";
+  if (limits.stopAtBudget !== false && budgetSpent(state)) return "budget";
   if (limits.deadlineMono !== null && state.ports.monotonic() >= limits.deadlineMono)
     return "timeout";
   return null;
@@ -925,7 +1001,7 @@ type Bounded<T> =
 async function beatWhile<T>(
   state: RunState,
   work: Promise<T>,
-  limits: { deadlineMono: number | null; stopAtHardEnd: boolean },
+  limits: Limits,
   abort?: () => void
 ): Promise<Bounded<T>> {
   const box: { settled: Bounded<T> | null } = { settled: null };
@@ -1058,24 +1134,125 @@ export function dataFoldersUnder(roots: readonly string[], depth = 5): string[] 
   return [...out].sort();
 }
 
-/** A live PostgreSQL on a data folder: its `postmaster.pid` names a running `postgres` (never a reused pid). */
-export function livePostmasters(
+/** The same directory by `realpath` (a path that cannot be resolved is never the same). */
+function sameDirectory(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+}
+
+/** The data directory a `postgres` command line shows (`-D <dir>`), or null when it shows none. */
+export function dataDirOfCommand(command: string): string | null {
+  const match = /(?:^|\s)-D\s+(.+?)(?=\s+-[A-Za-z]\b|\s*$)/u.exec(command);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Which `postmaster.pid` files under the folders the runner may `pg_ctl stop` (M3, round 3). A
+ * file is the run's own server only when all three hold: (1) the process row of its pid is a
+ * `postgres` started at or after `notBeforeMs` (the step's start, or the runner's own read or tally
+ * server's start); (2) the start epoch on the file's line 3 equals that row's start within one
+ * second; (3) the data directory on its line 2, and the row's `-D` when it shows one, is the file's
+ * own directory by `realpath`, which lies inside `roots` with no link on the way. Otherwise the
+ * file is stale (a SIGKILLed server's, its pid perhaps reused by a foreign PostgreSQL): it is
+ * listed, and nothing is signalled.
+ */
+export function postmasterVerdicts(
   folders: readonly string[],
-  rows: readonly HostProcess[]
-): { dir: string; pid: number }[] {
-  const out: { dir: string; pid: number }[] = [];
+  rows: readonly HostProcess[],
+  roots: readonly string[],
+  notBeforeMs: number
+): { stop: { dir: string; pid: number }[]; stale: string[] } {
+  const stop: { dir: string; pid: number }[] = [];
+  const stale: string[] = [];
+  const seen = new Set<string>();
   for (const folder of folders)
     for (const dir of postmasterDirs(folder)) {
-      let pid: number;
+      if (seen.has(dir)) continue;
+      seen.add(dir);
+      let lines: string[];
       try {
-        pid = Number(readFileSync(join(dir, "postmaster.pid"), "utf8").split("\n")[0]);
+        lines = readFileSync(join(dir, "postmaster.pid"), "utf8").split("\n");
       } catch {
         continue;
       }
+      const pid = Number(lines[0]);
+      const fileDir = lines[1] ?? "";
+      const epochMs = Number(lines[2]) * 1000;
       const row = rows.find((candidate) => candidate.pid === pid);
-      if (row !== undefined && isPostgres(row)) out.push({ dir, pid });
+      const why: string[] = [];
+      if (!provenInside(dir, roots))
+        why.push("not proven inside the run's folders (a link, or outside)");
+      if (row === undefined || !isPostgres(row))
+        why.push(`pid ${String(lines[0])} is no running postgres`);
+      else {
+        if (row.startedAtMs === null || row.startedAtMs < notBeforeMs)
+          why.push(
+            `pid ${pid} started ${row.startedAtMs === null ? "at an unreadable time" : iso(row.startedAtMs)}, before ${iso(notBeforeMs)}`
+          );
+        if (
+          !Number.isFinite(epochMs) ||
+          row.startedAtMs === null ||
+          Math.abs(epochMs - row.startedAtMs) > 1000
+        )
+          why.push(`the file's start (line 3: ${String(lines[2])}) is not pid ${pid}'s start`);
+        const shown = dataDirOfCommand(row.command);
+        if (shown !== null && !sameDirectory(shown, dir))
+          why.push(`pid ${pid} runs on ${shown}, not on this directory`);
+      }
+      if (!sameDirectory(fileDir, dir)) why.push(`the file's line 2 names ${fileDir}`);
+      if (why.length === 0) stop.push({ dir, pid });
+      else stale.push(`${staleMark} ${dir} (${why.join("; ")}): left alone, nothing signalled`);
     }
-  return out;
+  return { stop, stale };
+}
+
+/** The record's mark of a `postmaster.pid` the runner may not show is its own server's. */
+export const staleMark = "stale postmaster.pid";
+
+/** `pg_ctl stop`'s own bound (`-t`, seconds) and the bound of the call around it. */
+export const pgStopWaitSeconds = 60;
+const pgStopCallMs = (pgStopWaitSeconds + 30) * 1000;
+
+/**
+ * Stops the run's own PostgreSQL servers under `folders` (`postmasterVerdicts`), each `pg_ctl` call
+ * awaited with the heartbeat beating and bounded; stale files are listed in `record`.
+ */
+async function stopOwnPostmasters(
+  state: RunState,
+  record: StepRecord,
+  folders: readonly string[],
+  roots: readonly string[],
+  notBeforeMs: number
+): Promise<void> {
+  const verdicts = postmasterVerdicts(folders, state.ports.host.processes(), roots, notBeforeMs);
+  record.survivors.push(...verdicts.stale);
+  for (const { dir } of verdicts.stop) {
+    const result = await beatWhile(state, state.ports.pgStopImmediate(dir), {
+      deadlineMono: state.ports.monotonic() + pgStopCallMs,
+      stopAtHardEnd: false,
+      stopAtBudget: false
+    });
+    const detail =
+      result.kind === "value"
+        ? result.value
+        : result.kind === "error"
+          ? `failed: ${(result.error as Error).message}`
+          : `not answered in ${pgStopCallMs / 1000} s`;
+    record.killed.push(`pg_ctl stop -m immediate ${dir}: ${detail}`);
+  }
+}
+
+/** The folders a step's servers may lie in, and its journeys run folder (the roots `pg_ctl` may act in). */
+function runRoots(state: RunState, record: StepRecord): string[] {
+  return [
+    state.paths.run,
+    ...(record.journeysRun === null
+      ? []
+      : [join(state.options.worktree, ".cache", "f6", "scratch", "journeys", record.journeysRun)])
+  ];
 }
 
 const isPostgres = (row: HostProcess) =>
@@ -1144,27 +1321,12 @@ async function endOfStep(
             killed.startedAtMs === row.startedAtMs
         )
       );
-  const roots = [
-    state.paths.run,
-    ...(record.journeysRun === null
-      ? []
-      : [join(options.worktree, ".cache", "f6", "scratch", "journeys", record.journeysRun)])
-  ];
-  const postmasters = () =>
-    livePostmasters(folders, ports.host.processes()).filter(({ dir }) => {
-      if (provenInside(dir, roots)) return true;
-      record.survivors.push(
-        `PostgreSQL on ${dir}: not proven inside the run's folders (a link, or outside): left alone`
-      );
-      return false;
-    });
-  if (stillThere().length > 0 || postmasters().length > 0) await waitBeating(state, stopGraceMs);
-  for (const { dir } of postmasters()) {
-    const detail = await ports
-      .pgStopImmediate(dir)
-      .catch((error: unknown) => `failed: ${(error as Error).message}`);
-    record.killed.push(`pg_ctl stop -m immediate ${dir}: ${detail}`);
-  }
+  const roots = runRoots(state, record);
+  // pg_ctl only on the step's own server: the three conditions of `postmasterVerdicts`.
+  const ownServers = () =>
+    postmasterVerdicts(folders, ports.host.processes(), roots, notBefore).stop.length;
+  if (stillThere().length > 0 || ownServers() > 0) await waitBeating(state, stopGraceMs);
+  await stopOwnPostmasters(state, record, folders, roots, notBefore);
   for (const row of stillThere()) {
     ports.signal(row.pid, "SIGKILL");
     record.killed.push(`SIGKILL ${identity(row)}`);
@@ -1386,16 +1548,20 @@ async function runStep(
         context.connection as string
       );
     }
-    const env = stepEnv(step, context, options.nodeBinDir, options.home);
-    const argv = (step.argv ?? []).map((arg) => expandTemplate(arg, context));
-    const command = expandTemplate(step.command as string, context);
-    record.argvEnvSha256 = argvEnvSha256(command, argv, env);
-    await writeFile(
-      join(logs, "command.json"),
-      `${JSON.stringify({ command, argv, env: Object.keys(env).sort() }, null, 2)}\n`
-    );
     let spawned: Spawned;
     try {
+      // From the sidecar's start to the step's registration (state.current), a throw (the
+      // environment, the command file, the spawn, a signal) stops the sidecar before it goes up.
+      if (state.signalled !== null)
+        throw new Error(`the runner received ${state.signalled}: the step does not start`);
+      const env = stepEnv(step, context, options.nodeBinDir, options.home);
+      const argv = (step.argv ?? []).map((arg) => expandTemplate(arg, context));
+      const command = expandTemplate(step.command as string, context);
+      record.argvEnvSha256 = argvEnvSha256(command, argv, env);
+      await writeFile(
+        join(logs, "command.json"),
+        `${JSON.stringify({ command, argv, env: Object.keys(env).sort() }, null, 2)}\n`
+      );
       spawned = ports.spawn({
         stepId: step.id,
         command,
@@ -1623,19 +1789,44 @@ async function readStep(
         journeysRun: record.journeysRun
       })
   };
+  let readStopped: StopReason | null = null;
   for (const read of step.reads ?? []) {
+    // Past the budget after the hard end no read starts: its KPIs are unmeasured.
+    if (budgetSpent(state)) {
+      readStopped = "budget";
+      if (bound !== null) stop = "budget";
+      state.ports.log(`read ${read.reader} of ${step.id} not started: ${pastBudgetReason}`);
+      break;
+    }
     const limits = bound ?? {
       deadlineMono: state.ports.monotonic() + state.options.plan.readTimeoutMinutes * 60_000,
       stopAtHardEnd: false
     };
-    const result = await beatWhile(state, state.ports.readKpis(read, context), limits);
+    const controller = new AbortController();
+    const readStartWall = state.ports.wall();
+    const result = await beatWhile(
+      state,
+      state.ports.readKpis(read, { ...context, signal: controller.signal }),
+      limits,
+      () => controller.abort()
+    );
     if (result.kind === "value") lines.push(...result.value);
     else if (result.kind === "error")
       state.ports.log(
         `read ${read.reader} of ${step.id} failed: ${(result.error as Error).message}`
       );
     else {
-      state.ports.log(`read ${read.reader} of ${step.id} stopped (${result.by})`);
+      // A read stopped for any reason (its timeout included) is aborted, and a server it started
+      // is stopped under the three conditions (its own start bounds it).
+      state.ports.log(`read ${read.reader} of ${step.id} stopped (${result.by}): aborted`);
+      readStopped = result.by;
+      await stopOwnPostmasters(
+        state,
+        record,
+        stepFolders(state, step, record),
+        runRoots(state, record),
+        startResolutionFloor(readStartWall)
+      );
       if (bound !== null) {
         stop = result.by;
         break;
@@ -1666,7 +1857,11 @@ async function readStep(
           kpi.id,
           kpi.profile,
           step.id,
-          stop === null ? "the step's read gave no line" : `the step's read stopped (${stop})`
+          readStopped === "budget"
+            ? pastBudgetReason
+            : readStopped === null
+              ? "the step's read gave no line"
+              : `the step's read stopped (${readStopped})`
         )
       );
   const out = [...kept.values()];
@@ -1875,6 +2070,17 @@ export function realReadKpis(worktree: string): RunPorts["readKpis"] {
           connectionString: server.connectionString,
           options: "-c default_transaction_read_only=on -c statement_timeout=120000"
         });
+        // An aborted read (the runner stopped waiting) ends its connection and its server now.
+        let ended = false;
+        const endRead = async () => {
+          if (ended) return;
+          ended = true;
+          await client.end().catch(() => undefined);
+          await server.stop();
+        };
+        const onAbort = () => void endRead().catch(() => undefined);
+        if (context.signal?.aborted) onAbort();
+        else context.signal?.addEventListener("abort", onAbort, { once: true });
         try {
           await client.connect();
           const report = await collectKpi(client, {
@@ -1896,8 +2102,8 @@ export function realReadKpis(worktree: string): RunPorts["readKpis"] {
           });
           return report.kpis;
         } finally {
-          await client.end().catch(() => undefined);
-          await server.stop();
+          context.signal?.removeEventListener("abort", onAbort);
+          await endRead();
         }
       }
       default:
@@ -2108,13 +2314,103 @@ async function endAfterException(state: RunState, error: unknown): Promise<void>
  * One run, from its start refusals to its log line (the ports carry every machine effect). Throws
  * only on a runner defect (then the folder has no line and `recover` reads it red, 3.4).
  */
+/**
+ * The runs in flight in this process, from the claim of the run's folder to the end of `runOne`:
+ * a signal to the runner ends them through `endOnSignal`.
+ */
+interface ActiveRun {
+  state: RunState | null;
+  buildPid: number | null;
+  release: (() => Promise<unknown>) | null;
+  caffeinate: { stop(): void } | null;
+}
+const activeRuns = new Set<ActiveRun>();
+
+/** The exit code of a signal (128 + its number). */
+export const signalExitCode = (signal: "SIGTERM" | "SIGINT" | "SIGHUP") =>
+  128 + (signal === "SIGTERM" ? 15 : signal === "SIGINT" ? 2 : 1);
+
+/**
+ * SIGTERM, SIGINT or SIGHUP to the runner, in every mode (round 3): the same path as an exception.
+ * Each run in flight is marked (no new step starts), its build's group or its running step (group,
+ * sidecar, the processes the step can be shown to have started) is ended and listed in
+ * `defect.json`, its lock line is released and `caffeinate` stopped; then `exit` with 128 + the
+ * signal's number. The folder keeps no line: `recover` reads it.
+ */
+export async function endOnSignal(
+  signal: "SIGTERM" | "SIGINT" | "SIGHUP",
+  log: (message: string) => void,
+  exit: (code: number) => void
+): Promise<void> {
+  for (const run of [...activeRuns]) {
+    activeRuns.delete(run);
+    const state = run.state;
+    if (state !== null) {
+      state.signalled = signal;
+      try {
+        if (run.buildPid !== null && signallable(run.buildPid)) {
+          state.ports.signalGroup(run.buildPid, "SIGTERM");
+          state.ports.signalGroup(run.buildPid, "SIGKILL");
+        }
+        await endAfterException(state, new Error(`the runner received ${signal}`));
+      } catch (error) {
+        log(`on ${signal}: the run's end failed: ${(error as Error).message}`);
+      }
+    }
+    try {
+      await run.release?.();
+    } catch (error) {
+      log(`on ${signal}: the lock line was not released: ${(error as Error).message}`);
+    }
+    try {
+      run.caffeinate?.stop();
+    } catch {
+      /* gone */
+    }
+  }
+  log(`the runner ends on ${signal}`);
+  exit(signalExitCode(signal));
+}
+
+/** Installs `endOnSignal` for SIGTERM, SIGINT and SIGHUP (every mode: `--nightly`, `--at`, a plain run). */
+export function installSignalHandlers(
+  log: (message: string) => void,
+  exit: (code: number) => void,
+  on: (signal: "SIGTERM" | "SIGINT" | "SIGHUP", handler: () => void) => void = (signal, handler) =>
+    void process.once(signal, handler)
+): void {
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    on(signal, () => void endOnSignal(signal, log, exit));
+}
+
 export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunResult> {
+  const active: ActiveRun = { state: null, buildPid: null, release: null, caffeinate: null };
+  activeRuns.add(active);
+  try {
+    return await runOneInner(options, ports, active);
+  } finally {
+    activeRuns.delete(active);
+  }
+}
+
+async function runOneInner(
+  options: RunOptions,
+  ports: RunPorts,
+  active: ActiveRun
+): Promise<RunResult> {
   const startMs = ports.wall();
   const logPath = join(options.logDir, runLogName);
   await mkdir(options.logDir, { recursive: true });
   const before = startRefusals({ logDir: options.logDir, ownRunId: "", liveness: liveness(ports) });
   const logLock = before.find((refusal) => refusal.condition === "log-lock");
   if (logLock !== undefined) throw new StartRefused("log-lock", logLock.detail);
+  const pastWallEnd = pastWallEndRefusal(
+    options.plan,
+    options.kind,
+    startMs,
+    options.hardEnd ?? null
+  );
+  if (pastWallEnd !== null) throw new StartRefused("past-wall-end", pastWallEnd);
 
   // The run's id and folder, claimed under the run-log lock (two launches a second apart: the
   // second sees the first's folder with a live pid and refuses live-run).
@@ -2185,6 +2481,9 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     onBattery: false,
     f7Stopped: false,
     hardEnded: false,
+    hardEndMono: null,
+    budgetLogged: false,
+    signalled: null,
     lockLine: null,
     lockAtMs: null,
     lastProgressWrite: startMs,
@@ -2193,6 +2492,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     current: null
   };
   readLines.set(state.runId, []);
+  active.state = state;
   const first = firstRefusal(claimed.refusals);
   if (first !== null)
     return { runId: state.runId, line: await refuse(state, first, null), notLogged: null };
@@ -2288,6 +2588,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
       stdout: join(logs, `${index}.out.log`),
       stderr: join(logs, `${index}.err.log`)
     });
+    active.buildPid = spawned.pid;
     let exit: { code: number | null; signal: string | null } | null = null;
     void spawned.exited.then((value) => {
       exit = value;
@@ -2303,6 +2604,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
       if (exit === null) await heartbeat(state);
     }
     if (exit === null && signallable(spawned.pid)) ports.signalGroup(spawned.pid, "SIGKILL");
+    active.buildPid = null;
     const final = exit as { code: number | null; signal: string | null } | null;
     if (hardEndInBuild && final === null) {
       state.progress = { ...state.progress, build: "done" };
@@ -2381,6 +2683,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     throw error;
   }
   state.lockLine = hold.line;
+  active.release = hold.release;
   state.lockAtMs = ports.wall();
   const lockAt = state.lockAtMs;
   state.repositoryRoots = ports.host.repositoryRoots(options.worktree);
@@ -2419,6 +2722,7 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
   state.progress = { ...state.progress, locked: true };
   await writeProgress(state.paths.record, state.progress);
   const caffeinate = ports.caffeinate(options.pid);
+  active.caffeinate = caffeinate;
 
   try {
     // The steps, in order.
@@ -2434,6 +2738,8 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
           );
     };
     for (const [index, step] of plan.steps.entries()) {
+      if (state.signalled !== null)
+        throw new Error(`the runner received ${state.signalled}: no step starts`);
       if (hardEndReached(state) || state.f7Stopped) break;
       state.progress = { ...state.progress, steps: [...state.progress.steps, step.id] };
       await writeProgress(state.paths.record, state.progress);
@@ -2462,16 +2768,32 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     // The tally's own ports (M4): its waits beat and end at the hard end, after which a failed read
     // is not retried (ruling 12: the tally still runs, its first tries included); each database
     // read beats while it runs.
+    // The step whose tally runs (its record lists what a stopped read's server left).
+    let tallied: StepRecord | null = null;
     const tallyPorts: TallyPorts = {
       ...ports.tally,
       readDatabase: async (folder, since, fatalJobs) => {
+        if (budgetSpent(state))
+          throw new Error(`${pastBudgetReason}: the read of ${folder} is not started`);
+        const readStartWall = ports.wall();
         const read = await beatWhile(state, ports.tally.readDatabase(folder, since, fatalJobs), {
           deadlineMono: null,
           stopAtHardEnd: false
         });
         if (read.kind === "value") return read.value;
         if (read.kind === "error") throw read.error;
-        throw new Error(`the read of ${folder} stopped (${read.by})`);
+        // Aborted: the server this read started is stopped under the three conditions.
+        if (tallied !== null)
+          await stopOwnPostmasters(
+            state,
+            tallied,
+            [folder],
+            runRoots(state, tallied),
+            startResolutionFloor(readStartWall)
+          );
+        throw new Error(
+          `${read.by === "budget" ? `${pastBudgetReason}: ` : ""}the read of ${folder} stopped (${read.by})`
+        );
       },
       sleep: (ms) => waitBeating(state, ms, () => hardEndReached(state)),
       retryAllowed: () =>
@@ -2483,6 +2805,9 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
       const record = steps.get(step.id) as StepRecord;
       if (!record.started) continue;
       await heartbeat(state);
+      // Past the budget after the hard end the tally still counts its files (no wait), but reads
+      // no database: each one is unmeasured (`past the hard end's budget`).
+      tallied = record;
       const copies = (step.cassettes ?? []).map((name) => ({
         name,
         dir: join(state.paths.run, "cassettes", name)
@@ -2551,14 +2876,16 @@ export async function runOne(options: RunOptions, ports: RunPorts): Promise<RunR
     // Bounded by its own timeout; it still runs after the hard end (ruling 12). Not read: the
     // record has no observation after the tally, so every started tally is unmeasured (row 1).
     let after: Observation | null = null;
-    const repeated = await beatWhile(state, ports.observe(), {
-      deadlineMono: ports.monotonic() + plan.observeTimeoutMinutes * 60_000,
-      stopAtHardEnd: false
-    });
+    const repeated: Bounded<{ observation: Observation; problems: string[] }> = budgetSpent(state)
+      ? { kind: "stopped", by: "budget" }
+      : await beatWhile(state, ports.observe(), {
+          deadlineMono: ports.monotonic() + plan.observeTimeoutMinutes * 60_000,
+          stopAtHardEnd: false
+        });
     if (repeated.kind === "value") after = repeated.value.observation;
     else
       ports.log(
-        `C7/C8 after the tally could not be read: ${repeated.kind === "error" ? (repeated.error as Error).message : `not read in ${plan.observeTimeoutMinutes} min`}`
+        `C7/C8 after the tally could not be read: ${repeated.kind === "error" ? (repeated.error as Error).message : repeated.by === "budget" ? pastBudgetReason : `not read in ${plan.observeTimeoutMinutes} min`}`
       );
     const endMs = ports.wall();
     // An unreadable `pmset -g log` is not "no sleep" (3.1, ruling 5): sleeps the heartbeat did not
@@ -2859,10 +3186,16 @@ export function realRunPorts(worktree: string): RunPorts {
         /* gone */
       }
     },
-    pgStopImmediate: async (dataDir) =>
-      execFileSync(join(binDir, "pg_ctl"), ["stop", "-m", "immediate", "-D", dataDir], {
-        encoding: "utf8"
-      }).trim(),
+    // Asynchronous and bounded (pg_ctl's own -t, and a timeout on the call): the heartbeat goes on.
+    pgStopImmediate: (dataDir) =>
+      new Promise<string>((resolveStop, rejectStop) => {
+        execFile(
+          join(binDir, "pg_ctl"),
+          ["stop", "-m", "immediate", "-t", String(pgStopWaitSeconds), "-D", dataDir],
+          { encoding: "utf8", timeout: pgStopCallMs - 10_000, killSignal: "SIGKILL" },
+          (error, stdout) => (error ? rejectStop(error) : resolveStop(String(stdout).trim()))
+        );
+      }),
     clone: (from, to, signal) =>
       new Promise<void>((resolveClone, rejectClone) => {
         // Asynchronous, so the heartbeat runs during a long clone; the signal stops it.
@@ -3049,12 +3382,9 @@ export async function main(argv: readonly string[]): Promise<number> {
   };
   const skippedPath = join(logDir, "skipped.txt");
   await mkdir(logDir, { recursive: true });
+  // Every mode: a signal ends the run in flight as an exception does, then the process exits.
+  installSignalHandlers(ports.log, (code) => process.exit(code));
   if (values.nightly) {
-    for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
-      process.once(signal, () => {
-        ports.log(`--nightly ends on ${signal}`);
-        process.exit(128 + (signal === "SIGTERM" ? 15 : signal === "SIGINT" ? 2 : 1));
-      });
     await nightlyLoop(values.at as string, ports, one, skippedPath);
     return 0;
   }

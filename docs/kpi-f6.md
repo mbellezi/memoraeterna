@@ -297,13 +297,22 @@ clones every base and cassette the plan names; the gating KPI read runs after th
 reported steps after it.
 
 Fatal jobs (registered before I-01; T194b round 2): `s0` and `tpg` declare any failed job (`any`): the app run is the
-step, and nothing else judges a job it leaves failed. `firstrun` declares its failed `topic-name`, `topic-areas` and
-`relation-*` jobs (topic naming and relations). Every other step declares none: its own report or assertions judge its
+step, and nothing else judges a job it leaves failed. `firstrun` declares its failed `topic-name`, `topic-areas`,
+`topic-label-embed`, `relation-match`, `relation-link`, `relation-promote`, `relation-retype`, `relation-composite`,
+`relation-labels`, `relation-rematch` and `relation-explain-backfill` jobs (topic naming and every relation job type of
+the kind table; T194b round 3). Every other step declares none: its own report or assertions judge its
 failed work (the replay's audit, the matching evaluation, the soak report, a journeys spec's assertions, the ratchet,
 contrast and parity exits), so a failed job there is that report's failure, not a second count. Only the ratchet's exit
 code is reported (`ratchet.exitCode`, it fails on any metric's growth); every other gating step's non-zero exit fails
 its unit, `soak-report` included (every gating step exits 0). The run's hard end is the earlier of start + 9 h and
-08:30 local (F7: 08:00; `--hard-end hh:mm` replaces the wall-clock end), checked in every phase.
+08:30 local (F7: 08:00; `--hard-end hh:mm` replaces the wall-clock end), checked in every phase. Without `--hard-end`,
+a start between that wall-clock end and `nightStart` (20:00 local) is refused before its folder (exit 3): a working
+day's run never starts. After the hard end one budget, `postHardEndMinutes` (45), counts from its instant across
+everything the runner still does (the step's end, KPI reads, the tally's database reads, the observation after the
+tally, the record); when it runs out, a read in flight is aborted (a read stopped at its own timeout is aborted too),
+what was not read is unmeasured with the reason "past the hard end's budget", and the record and the line are written.
+Such an unmeasured read reads as the verdict rules below already say: an unmeasured tally is red (rule 1; the
+observation after the tally not read leaves every started step's tally unmeasured), an unmeasured KPI is red (rule 3).
 
 <!-- plan-step-table:start -->
 | Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Fatal jobs | Cassettes | Bases (clones) | KPI lines |
@@ -313,7 +322,7 @@ its unit, `soak-report` included (every gating step exits 0). The run's hard end
 | contrast | gating | `npx tsx scripts/contrast/check-contrast.ts` | - | 10 | none | - | - | - |
 | parity | gating | `npx vitest run --config scripts/nightly/vitest.parity.config.ts` | - | 10 | none | - | - | - |
 | replay | gating | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --out {step}/reports` | - | 60 | none | - | - | unsorted.replay@replay, shape.replay.meanDepth@replay, shape.replay.fanOutInTarget@replay, shape.replay.fanOutLowestSeed@replay, shape.replay.singleChildChains@replay, churn.replay@replay, reachability.replay@replay |
-| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 180 | topic-name, topic-areas, relation-match, relation-link, relation-promote, relation-retype, relation-composite | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
+| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 180 | topic-name, topic-areas, topic-label-embed, relation-match, relation-link, relation-promote, relation-retype, relation-composite, relation-labels, relation-rematch, relation-explain-backfill | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
 | s0 | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 80 | any | m2-s0n2 | env-f | reachability.tree@env-f, topicsOnPath.tree@env-f |
 | s0-evaluate | gating | `npx tsx scripts/golden/evaluate-matching.ts --db {connection} --label env-f --json {step}/matching.json` | - | 20 | none | - | env-f | matching.heldOutFound@env-f, matching.forbiddenFound@env-f |
 | tpg | gating, timing | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_AI_CASSETTE_TIMING, MEMORA_AI_LANES, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_LINK, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 60 | any | m2-tpg1 | env-g | tpg.minutes@env-g, reachability.tree@env-g, topicsOnPath.tree@env-g |

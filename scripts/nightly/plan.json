@@ -11,6 +11,8 @@
   "f7HardEnd": "08:00",
   "readTimeoutMinutes": 15,
   "observeTimeoutMinutes": 30,
+  "postHardEndMinutes": 45,
+  "nightStart": "20:00",
   "build": [
     { "command": "npx", "argv": ["tsc", "-b"], "timeoutMinutes": 20 },
     { "command": "npm", "argv": ["run", "build", "-w", "@app/desktop"], "timeoutMinutes": 20 }
@@ -244,11 +246,15 @@
       "fatalJobs": [
         "topic-name",
         "topic-areas",
+        "topic-label-embed",
         "relation-match",
         "relation-link",
         "relation-promote",
         "relation-retype",
-        "relation-composite"
+        "relation-composite",
+        "relation-labels",
+        "relation-rematch",
+        "relation-explain-backfill"
       ],
       "units": ["firstrun.replay1", "firstrun.replay2"],
       "command": "npm",

@@ -57,6 +57,8 @@ export function fakePlan(overrides: Partial<RunPlan> = {}, steps?: RunPlanStep[]
     f7HardEnd: "08:00",
     readTimeoutMinutes: 15,
     observeTimeoutMinutes: 30,
+    postHardEndMinutes: 45,
+    nightStart: "20:00",
     build: [{ command: "npx", argv: ["tsc", "-b"], timeoutMinutes: 20 }],
     bases: {
       fr: { source: ".cache/profiles/fr", layout: "profile", rankerRevalidation: false },
