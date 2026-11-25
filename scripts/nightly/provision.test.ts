@@ -30,6 +30,7 @@ import {
   treeDigest,
   type ProvisionPorts
 } from "./provision.ts";
+import { repoRoot } from "./negative-controls/support.ts";
 import { fakePlan } from "./run-fakes.ts";
 import { readRunPlan } from "./run.ts";
 import { commitA } from "./test-fixtures.ts";
@@ -304,7 +305,9 @@ describe("provision", () => {
 
 describe("provisioning the real plan (B1)", () => {
   const realPlan = () =>
-    readRunPlan(JSON.parse(readFileSync(join(import.meta.dirname, "plan.json"), "utf8")));
+    readRunPlan(
+      JSON.parse(readFileSync(join(repoRoot, "scripts", "nightly", "plan.json"), "utf8"))
+    );
 
   /** A main checkout holding every input of the real plan, made from the dry run's own list. */
   async function realFixture() {
