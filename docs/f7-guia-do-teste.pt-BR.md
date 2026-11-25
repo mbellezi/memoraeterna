@@ -8,6 +8,10 @@ Commit da versão em teste (o identificador da versão exata do código; é pree
 
 PREENCHER-NA-ENTREGA
 
+Pasta da versão em teste (onde fica a cópia do código nessa versão; também é preenchida na entrega):
+
+PREENCHER-NA-ENTREGA
+
 ## Como abrir o app para o seu teste
 
 Abra o Terminal do Mac e rode os dois comandos abaixo, um depois do outro.
@@ -17,8 +21,8 @@ cd <pasta da versão em teste>
 MEMORA_USER_DATA_DIR="$HOME/Memora-teste" npm run dev -w @app/desktop
 ```
 
-1. Troque `<pasta da versão em teste>` pelo caminho da pasta que eu te passar junto com este guia. Ela
-   guarda a cópia do código na versão acima.
+1. Troque `<pasta da versão em teste>` pelo caminho escrito na linha "Pasta da versão em teste", no
+   começo deste guia. Ela guarda a cópia do código na versão acima.
 2. `MEMORA_USER_DATA_DIR` é a variável que diz ao app em que pasta guardar os dados. Com o valor acima,
    a pasta `Memora-teste`, na sua pasta pessoal, passa a guardar tudo o que o app criar no teste: banco
    de dados, notas, fontes e ajustes. Essa pasta é o "perfil" do teste; ela é criada na primeira vez e
@@ -64,6 +68,21 @@ A janela principal tem, à esquerda, "Início", "Explorar", "Biblioteca", "Entra
 O Jardineiro é o trabalho que o Memora faz em segundo plano: arruma a árvore de tópicos e as conexões, e
 quase tudo o que ele faz tem "Desfazer".
 
+## Dois cuidados para o começo do teste (a escolha é sua)
+
+O plano do teste pede começar com duas travas de segurança. Você pode escolher outra coisa no começo; eu
+pergunto antes de você abrir o app pela primeira vez.
+
+1. Autonomia em "Sugerir". Fica em "Ajustes" › "Conhecimento" › "Autonomia", com três opções:
+   "Desligada" (nada é escrito por IA em segundo plano; as notas ainda ganham lugar na árvore), "Sugerir"
+   (o Jardineiro propõe cada mudança e espera você decidir na Caixa de entrada) e "Automática" (aplica e
+   guarda "Desfazer"). O app novo começa em "Automática"; para seguir o plano, mude para "Sugerir" depois
+   da configuração inicial.
+2. Um teto de 200 chamadas por dia do Jardineiro à sua assinatura, na primeira semana. Hoje o app usa um
+   teto de 800 chamadas por dia para assinaturas, e esse número não tem ajuste na tela. Se você quiser os
+   200 do plano, eu ajusto isso no perfil `Memora-teste`, com o app fechado e só com o seu sim; se não,
+   fica em 800.
+
 ## O que experimentar
 
 Tudo o que você quiser, na ordem que quiser. Os itens abaixo são os que o plano do teste pede:
@@ -105,7 +124,7 @@ do que você me contar e do que o próprio app mostra nos Ajustes.
 4. Se eu precisar dos registros do app para entender algo, eu peço o seu sim primeiro. Você fecha o
    Memora, e eu faço uma cópia do perfil parado numa pasta de rascunho (uma pasta de trabalho minha,
    separada do seu perfil), sem usar nenhum serviço na internet. Só leio as tabelas de monitoramento e de
-   trabalhos. A cópia é apagada quando eu termino o que ela serviu. Eu nunca abro o seu perfil
+   trabalhos. A cópia é apagada quando eu termino de usá-la. Eu nunca abro o seu perfil
    `Memora-teste` com o app aberto.
 5. Toda noite, às 23:00, o programa de medição verifica a mesma versão do app em cópias de rascunho, nunca
    na sua biblioteca. Cada medição termina, no máximo, às 08:00. O horário das 23:00 é o padrão que você
