@@ -5885,7 +5885,7 @@
       "label": "Predefinição de correspondência"
     },
     "advancedCallLog": {
-      "help": "Cada chamada a um modelo, local ou na nuvem: trabalho, modelo, tempo e tokens. Só leitura.",
+      "help": "Cada chamada a um modelo, local ou na nuvem: trabalho, modelo, tempo e tokens. Só leitura. Abra uma chamada para ver os detalhes.",
       "label": "Registro de chamadas de IA"
     },
     "advancedPrompts": {
@@ -7730,7 +7730,7 @@
       "countOne": "{count} chamada registrada",
       "emptyBody": "A primeira aparece aqui assim que o Memora chamar um modelo.",
       "emptyTitle": "Nenhuma chamada de IA registrada ainda",
-      "errorKept": "Os registros continuam guardados; nada foi apagado.",
+      "errorKept": "A leitura falhou; nada foi alterado.",
       "errorTitle": "Não deu para ler o registro de chamadas.",
       "filterAll": "Todas",
       "filterFailed": "Só com falha",
@@ -7761,11 +7761,13 @@
         "errorCode": "Código do erro",
         "finished": "Fim",
         "id": "Identificador",
+        "job": "Trabalho",
+        "message": "Motivo",
         "model": "Modelo",
         "operation": "Operação",
         "profile": "Perfil do modelo",
         "provider": "Provedor",
-        "runtime": "Runtime",
+        "runtime": "Onde rodou",
         "stage": "Etapa",
         "started": "Início",
         "taskType": "Tipo de trabalho"
@@ -7779,38 +7781,45 @@
         "usage": "Consumo"
       },
       "hide": "Esconder os detalhes",
-      "missingBody": "Os detalhes dela não estão mais guardados, provavelmente porque os registros antigos foram apagados.",
-      "missingTitle": "Esta chamada não está mais no registro.",
-      "none": "Não registrado",
+      "missingBody": "A linha da tabela é só o resumo da chamada. “Apagar registros antigos…” é o que remove os detalhes.",
+      "missingTitle": "Não há mais detalhes desta chamada.",
       "region": "Detalhes da chamada {job}, {time}",
-      "running": "Ainda em andamento",
       "show": "Mostrar os detalhes",
       "technical": {
         "context": "Contexto",
         "details": "Detalhes da execução",
-        "parameters": "Parâmetros"
+        "parameters": "Parâmetros",
+        "providerValue": "Provedor, como registrado",
+        "runtimeValue": "Onde rodou, como registrado",
+        "sourceId": "Identificador da fonte"
       },
       "text": {
         "answer": "Resposta",
+        "kept": "Guardado porque “Prompts e respostas completos” estava ligado quando esta chamada foi feita.",
         "noAnswerEnded": "A chamada terminou sem uma resposta guardada.",
         "noAnswerKept": "A resposta desta chamada não foi guardada.",
         "noAnswerRunning": "A chamada ainda não terminou; a resposta aparece quando ela terminar.",
         "noPrompt": "O prompt desta chamada não foi guardado.",
-        "none": "O prompt e a resposta desta chamada não foram guardados. Eles só ficam enquanto “Prompts e respostas completos” está ligado, em Avançado.",
+        "none": "O texto desta chamada não está guardado e não dá para recuperá-lo. Só ficam o prompt e a resposta das chamadas feitas com “Prompts e respostas completos” ligado (a opção está acima, nesta página), e “Apagar registros antigos…” os remove quando você escolhe apagar só os textos.",
         "prompt": "Prompt",
-        "showMore": "Mostrar mais do texto",
+        "showNext": "Mostrar os próximos {count} caracteres",
+        "showRest": "Mostrar os {count} caracteres restantes",
         "shown": "{shown} de {total} caracteres"
       },
       "usage": {
         "cached": "Entrada em cache",
         "cost": "Custo estimado",
         "input": "Entrada",
+        "notYet": "Ainda não",
         "note": "A entrada em cache e o raciocínio já estão contados no total; não somam a mais.",
         "output": "Saída",
         "reasoning": "Raciocínio",
-        "tokens": "Tokens",
-        "total": "Total",
-        "unknown": "Não informado"
+        "tokensAndCost": "Tokens e custo",
+        "total": "Total"
+      },
+      "where": {
+        "local": "Neste Mac",
+        "remote": "Na nuvem"
       }
     },
     "errorKept": "Os registros continuam guardados; nada foi apagado.",

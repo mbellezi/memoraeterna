@@ -5885,7 +5885,7 @@
       "label": "Preajuste de correspondencia"
     },
     "advancedCallLog": {
-      "help": "Cada llamada a un modelo, local o en la nube: tarea, modelo, tiempo y tokens. Solo lectura.",
+      "help": "Cada llamada a un modelo, local o en la nube: tarea, modelo, tiempo y tokens. Solo lectura. Abre una llamada para ver sus detalles.",
       "label": "Registro de llamadas de IA"
     },
     "advancedPrompts": {
@@ -7730,7 +7730,7 @@
       "countOne": "{count} llamada registrada",
       "emptyBody": "La primera aparecerá aquí en cuanto Memora llame a un modelo.",
       "emptyTitle": "Aún no hay llamadas de IA registradas",
-      "errorKept": "Los registros siguen guardados; no se borró nada.",
+      "errorKept": "La lectura falló; no se cambió nada.",
       "errorTitle": "No se pudo leer el registro de llamadas.",
       "filterAll": "Todas",
       "filterFailed": "Solo con error",
@@ -7761,11 +7761,13 @@
         "errorCode": "Código del error",
         "finished": "Fin",
         "id": "Identificador",
+        "job": "Trabajo",
+        "message": "Motivo",
         "model": "Modelo",
         "operation": "Operación",
         "profile": "Perfil del modelo",
         "provider": "Proveedor",
-        "runtime": "Runtime",
+        "runtime": "Dónde se ejecutó",
         "stage": "Etapa",
         "started": "Inicio",
         "taskType": "Tipo de trabajo"
@@ -7779,38 +7781,45 @@
         "usage": "Consumo"
       },
       "hide": "Ocultar los detalles",
-      "missingBody": "Sus detalles ya no se conservan, probablemente porque se borraron los registros antiguos.",
-      "missingTitle": "Esta llamada ya no está en el registro.",
-      "none": "Sin registrar",
+      "missingBody": "La fila de la tabla es solo el resumen de la llamada. “Borrar registros antiguos…” es lo que elimina los detalles.",
+      "missingTitle": "Esta llamada ya no tiene detalles.",
       "region": "Detalles de la llamada {job}, {time}",
-      "running": "Todavía en curso",
       "show": "Mostrar los detalles",
       "technical": {
         "context": "Contexto",
         "details": "Detalles de la ejecución",
-        "parameters": "Parámetros"
+        "parameters": "Parámetros",
+        "providerValue": "Proveedor, tal como se registró",
+        "runtimeValue": "Dónde se ejecutó, tal como se registró",
+        "sourceId": "Identificador de la fuente"
       },
       "text": {
         "answer": "Respuesta",
+        "kept": "Guardado porque “Prompts y respuestas completos” estaba activado cuando se hizo esta llamada.",
         "noAnswerEnded": "La llamada terminó sin una respuesta guardada.",
         "noAnswerKept": "La respuesta de esta llamada no se guardó.",
         "noAnswerRunning": "La llamada aún no ha terminado; la respuesta aparece cuando termine.",
         "noPrompt": "El prompt de esta llamada no se guardó.",
-        "none": "El prompt y la respuesta de esta llamada no se guardaron. Solo se conservan mientras “Prompts y respuestas completos” está activado, en Avanzado.",
+        "none": "El texto de esta llamada no se conserva y no se puede recuperar. Solo guardan su prompt y su respuesta las llamadas hechas con “Prompts y respuestas completos” activado (el interruptor está arriba, en esta página), y “Borrar registros antiguos…” los elimina cuando borras solo los textos.",
         "prompt": "Prompt",
-        "showMore": "Mostrar más del texto",
+        "showNext": "Mostrar los {count} caracteres siguientes",
+        "showRest": "Mostrar los {count} caracteres restantes",
         "shown": "{shown} de {total} caracteres"
       },
       "usage": {
         "cached": "Entrada en caché",
         "cost": "Costo estimado",
         "input": "Entrada",
+        "notYet": "Todavía no",
         "note": "La entrada en caché y el razonamiento ya están contados en el total; no suman de más.",
         "output": "Salida",
         "reasoning": "Razonamiento",
-        "tokens": "Tokens",
-        "total": "Total",
-        "unknown": "No informado"
+        "tokensAndCost": "Tokens y coste",
+        "total": "Total"
+      },
+      "where": {
+        "local": "En este Mac",
+        "remote": "En la nube"
       }
     },
     "errorKept": "Los registros siguen guardados; no se borró nada.",

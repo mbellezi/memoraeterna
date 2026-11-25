@@ -14,7 +14,11 @@
 // BASE-J holds one imported paper with its sections, each a source of its own with notes made from it:
 // a section is the source deleted (a section's panel is a source panel, with the same menu), and another
 // section, or the paper itself, is the one that must stay as it was.
-// A deletion asks for no AI call: the harness fails the launch on any cassette miss.
+// A deletion asks for no AI call: the harness fails the launch on any cassette miss, and the profile's own
+// records of AI calls (`monitoring_operations`, kind "ai", which every model call writes at its start) are
+// counted before and after. What the deletion must not touch is read as global totals minus the deleted
+// tree's own rows, so a third source that loses a note, an embedding, a mention, a summary, a job, an asset
+// or a task run fails the test, not only the one picked as "kept".
 import { createTranslator } from "@app/i18n";
 import { expect, test } from "@playwright/test";
 
@@ -55,6 +59,19 @@ interface Footprint {
   treeRelations: number;
   treeEmbeddings: number;
   treeRuns: number;
+  treeMentions: number;
+  treeSummaries: number;
+  treeJobs: number;
+  treeAssets: number;
+  /** Every other row of those tables: the tree's own are taken out of the global totals. */
+  otherNotes: number;
+  otherEmbeddings: number;
+  otherRelations: number;
+  otherMentions: number;
+  otherSummaries: number;
+  otherJobs: number;
+  otherAssets: number;
+  otherTaskRuns: number;
 }
 
 /** Every source whose tree holds a current note made from it, the smallest first (the notes are the point). */
@@ -81,8 +98,40 @@ async function treesWithNotes(db: ProfileDb): Promise<Tree[]> {
   );
 }
 
-/** What the database holds of one tree and of the rest; `tree` is a list of source ids. */
-async function footprint(db: ProfileDb, tree: string[]): Promise<Footprint> {
+/**
+ * The AI task runs the deletion may clear: the ones the tree's own rows name (`source-deletion-service.ts`
+ * collects them from `ai_task_run_sources`, summaries, notes and generations, and from the run ids their
+ * metadata lists). Read before the deletion: afterwards the rows that name them are gone.
+ */
+async function taskRunsOf(db: ProfileDb, tree: string[]): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select ai_task_run_id::text as id from ai_task_run_sources where source_item_id = any($1::uuid[])
+     union select ai_task_run_id::text from source_summaries
+       where source_item_id = any($1::uuid[]) and ai_task_run_id is not null
+     union select ai_task_run_id::text from atomic_notes
+       where created_from_source_item_id = any($1::uuid[]) and ai_task_run_id is not null
+     union select ai_task_run_id::text from knowledge_generations
+       where source_item_id = any($1::uuid[]) and ai_task_run_id is not null
+     union select execution.id from source_summaries summary
+       cross join lateral jsonb_array_elements_text(
+         case when jsonb_typeof(summary.metadata->'aiTaskRunIds') = 'array'
+           then summary.metadata->'aiTaskRunIds' else '[]'::jsonb end) execution(id)
+       where summary.source_item_id = any($1::uuid[])
+     union select execution.id from knowledge_generations generation
+       cross join lateral jsonb_array_elements_text(
+         case when jsonb_typeof(generation.metadata->'aiTaskRunIds') = 'array'
+           then generation.metadata->'aiTaskRunIds' else '[]'::jsonb end) execution(id)
+       where generation.source_item_id = any($1::uuid[])`,
+    [tree]
+  );
+  return rows.map((row) => row.id).filter((id) => /^[0-9a-f-]{36}$/u.test(id));
+}
+
+/**
+ * What the database holds of one tree and of the rest; `tree` is a list of source ids and `runs` the
+ * task runs the tree's rows name (`taskRunsOf`, read before the deletion).
+ */
+async function footprint(db: ProfileDb, tree: string[], runs: string[] = []): Promise<Footprint> {
   const [row] = await db.query<Record<string, number>>(
     `with notes as (select id from atomic_notes where owning_source_item_id = any($1::uuid[])),
           documents_of as (select id from documents where source_item_id = any($1::uuid[])),
@@ -90,6 +139,27 @@ async function footprint(db: ProfileDb, tree: string[]): Promise<Footprint> {
           targets as (
             select unnest($1::uuid[]) as id
             union select id from notes union select id from documents_of union select id from chunks_of
+          ),
+          tree_relations as (
+            select id from atomic_note_relations
+             where source_atomic_note_id in (select id from notes)
+                or target_atomic_note_id in (select id from notes)
+          ),
+          tree_embeddings as (
+            select (select count(*) from embeddings_256 where target_id in (select id from targets))
+                 + (select count(*) from embeddings_768 where target_id in (select id from targets))
+                 + (select count(*) from embeddings_1024 where target_id in (select id from targets)) as n
+          ),
+          tree_jobs as (
+            select id from jobs
+             where payload->>'sourceItemId' = any($1::text[])
+                or id in (select job_id from ingestion_runs
+                           where source_item_id = any($1::uuid[]) and job_id is not null)
+          ),
+          tree_assets as (
+            select asset.id from document_assets asset
+              left join documents document on document.id = asset.document_id
+             where asset.source_item_id = any($1::uuid[]) or document.source_item_id = any($1::uuid[])
           )
      select (select count(*) from source_items)::int as "sources",
             (select count(*) from topics)::int as "topics",
@@ -98,16 +168,35 @@ async function footprint(db: ProfileDb, tree: string[]): Promise<Footprint> {
             (select count(*) from source_items where id = any($1::uuid[]))::int as "treeSources",
             (select count(*) from documents_of)::int as "treeDocuments",
             (select count(*) from chunks_of)::int as "treeChunks",
-            (select count(*) from atomic_note_relations
-              where source_atomic_note_id in (select id from notes)
-                 or target_atomic_note_id in (select id from notes))::int as "treeRelations",
-            ((select count(*) from embeddings_256 where target_id in (select id from targets))
-           + (select count(*) from embeddings_768 where target_id in (select id from targets))
-           + (select count(*) from embeddings_1024 where target_id in (select id from targets)))::int as "treeEmbeddings",
-            (select count(*) from ingestion_runs where source_item_id = any($1::uuid[]))::int as "treeRuns"`,
-    [tree]
+            (select count(*) from tree_relations)::int as "treeRelations",
+            (select n from tree_embeddings)::int as "treeEmbeddings",
+            (select count(*) from ingestion_runs where source_item_id = any($1::uuid[]))::int as "treeRuns",
+            (select count(*) from entity_mentions where source_item_id = any($1::uuid[]))::int as "treeMentions",
+            (select count(*) from source_summaries where source_item_id = any($1::uuid[]))::int as "treeSummaries",
+            (select count(*) from tree_jobs)::int as "treeJobs",
+            (select count(*) from tree_assets)::int as "treeAssets",
+            ((select count(*) from atomic_notes) - (select count(*) from notes))::int as "otherNotes",
+            ((select count(*) from embeddings_256) + (select count(*) from embeddings_768)
+               + (select count(*) from embeddings_1024) - (select n from tree_embeddings))::int as "otherEmbeddings",
+            ((select count(*) from atomic_note_relations) - (select count(*) from tree_relations))::int as "otherRelations",
+            ((select count(*) from entity_mentions)
+               - (select count(*) from entity_mentions where source_item_id = any($1::uuid[])))::int as "otherMentions",
+            ((select count(*) from source_summaries)
+               - (select count(*) from source_summaries where source_item_id = any($1::uuid[])))::int as "otherSummaries",
+            ((select count(*) from jobs) - (select count(*) from tree_jobs))::int as "otherJobs",
+            ((select count(*) from document_assets) - (select count(*) from tree_assets))::int as "otherAssets",
+            (select count(*) from ai_task_runs where id::text <> all($2::text[]))::int as "otherTaskRuns"`,
+    [tree, runs]
   );
   return row as unknown as Footprint;
+}
+
+/** The profile's own records of AI calls: every model call writes one at its start (`monitoring-service.ts` `start`, kind "ai"). */
+async function aiCallRecords(db: ProfileDb): Promise<number> {
+  const [row] = await db.query<{ count: number }>(
+    `select count(*)::int as count from monitoring_operations where kind = 'ai'`
+  );
+  return row?.count ?? 0;
 }
 
 /** A message with a count in it, as a pattern: "{count} notas feitas a partir dela" with any number. */
@@ -153,8 +242,10 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     }
     expect(kept.sources.some((id) => victim.sources.includes(id))).toBe(false);
 
-    const victimBefore = await footprint(db, victim.sources);
+    const victimRuns = await taskRunsOf(db, victim.sources);
+    const victimBefore = await footprint(db, victim.sources, victimRuns);
     const keptBefore = await footprint(db, kept.sources);
+    const aiCallsBefore = await aiCallRecords(db);
     expect(victimBefore.treeNotes).toBeGreaterThan(0);
     expect(victimBefore.treeSources).toBe(victim.sources.length);
 
@@ -197,6 +288,15 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     await expect(dialog).toContainText(t("sourcePage.delete.stays.others"));
     await expect(dialog).toContainText(t("sourcePage.delete.stays.topics"));
     await expect(dialog).toContainText(t("sourcePage.delete.stays.original"));
+    // By structure, not only by words: two groups ("goes" and "stays"), each a list of lines.
+    await expect(frame.locator("section")).toHaveCount(2);
+    expect(await frame.locator("section").nth(0).locator("ul > li").count()).toBeGreaterThanOrEqual(
+      2
+    );
+    expect(await frame.locator("section").nth(1).locator("ul > li").count()).toBeGreaterThanOrEqual(
+      3
+    );
+    await expect(frame.locator("button")).toHaveCount(2);
     if (victim.children > 0) {
       await expect(dialog).toContainText(
         victim.children === 1
@@ -207,7 +307,9 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     // Cancel is the default: the destructive button is never the one Enter reaches first.
     await expect(dialog.getByRole("button", { name: t("shell.actions.cancel") })).toBeFocused();
     // Nothing has been deleted by reading it.
-    expect((await footprint(db, victim.sources)).treeSources).toBe(victim.sources.length);
+    expect((await footprint(db, victim.sources, victimRuns)).treeSources).toBe(
+      victim.sources.length
+    );
 
     // Confirm: one press, the panel closes.
     await dialog.getByRole("button", { name: t("sourcePage.delete.confirm"), exact: true }).click();
@@ -220,7 +322,7 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
 
     // In the database: the source, its parts, its text, its passages, its notes and what hangs on
     // them are gone.
-    const victimAfter = await footprint(db, victim.sources);
+    const victimAfter = await footprint(db, victim.sources, victimRuns);
     test.info().annotations.push({
       type: "deleted source",
       description: `${victim.title}: ${victim.sources.length} source(s), ${victimBefore.treeNotes} notes, ${victimBefore.treeDocuments} text(s), ${victimBefore.treeChunks} passages, ${victimBefore.treeRelations} relations, ${victimBefore.treeEmbeddings} embeddings; kept ${kept.title} (${keptBefore.treeNotes} notes, ${keptBefore.treeChunks} passages)`
@@ -232,7 +334,11 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
       treeNotes: 0,
       treeRelations: 0,
       treeEmbeddings: 0,
-      treeRuns: 0
+      treeRuns: 0,
+      treeMentions: 0,
+      treeSummaries: 0,
+      treeJobs: 0,
+      treeAssets: 0
     });
     expect(victimAfter.sources).toBe(victimBefore.sources - victim.sources.length);
 
@@ -246,6 +352,20 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
     expect(keptAfter.treeEmbeddings).toBe(keptBefore.treeEmbeddings);
     expect(victimAfter.knowledgeNotes).toBe(victimBefore.knowledgeNotes);
     expect(victimAfter.topics).toBe(victimBefore.topics);
+    // And nothing else lost a row: the global totals, with the deleted tree's own rows taken out, are
+    // what they were (a third source that lost a note, an embedding, a relation, a mention, a summary,
+    // a job, an asset or a task run fails here).
+    for (const key of [
+      "otherNotes",
+      "otherEmbeddings",
+      "otherRelations",
+      "otherMentions",
+      "otherSummaries",
+      "otherJobs",
+      "otherAssets",
+      "otherTaskRuns"
+    ] as const)
+      expect(victimAfter[key], `rows of ${key} outside the deleted tree`).toBe(victimBefore[key]);
 
     // And it still opens, as a person would see it.
     await openObject(session, `memora://source/${kept.id}`);
@@ -257,6 +377,9 @@ test("a source is deleted from its panel: what goes goes, what stays stays, and 
       (await cassetteMisses(cassetteDir)).total - missesBefore.total,
       "deleting a source asked for an AI call the cassette does not hold"
     ).toBe(0);
+    // No AI call at all: not one new record of a call in the profile's own monitoring table (a call the
+    // cassette held would not be a miss, and would still be one).
+    expect(await aiCallRecords(db), "deleting a source made an AI call").toBe(aiCallsBefore);
   } catch (error) {
     await page
       .screenshot({ path: `${run.evidenceDir}/j3-delete-source-failure.png` })

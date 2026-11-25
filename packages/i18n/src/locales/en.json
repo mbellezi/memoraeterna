@@ -5885,7 +5885,7 @@
       "label": "Matching preset"
     },
     "advancedCallLog": {
-      "help": "Every call to a model, local or in the cloud: job, model, time and tokens. Read only.",
+      "help": "Every call to a model, local or in the cloud: job, model, time and tokens. Read only. Open a call to see its details.",
       "label": "AI call log"
     },
     "advancedPrompts": {
@@ -7730,7 +7730,7 @@
       "countOne": "{count} call recorded",
       "emptyBody": "The first one appears here as soon as Memora calls a model.",
       "emptyTitle": "No AI calls recorded yet",
-      "errorKept": "The records are still stored; nothing was deleted.",
+      "errorKept": "The read failed; nothing was changed.",
       "errorTitle": "The call log could not be read.",
       "filterAll": "All",
       "filterFailed": "Failed only",
@@ -7761,11 +7761,13 @@
         "errorCode": "Error code",
         "finished": "Finished",
         "id": "Identifier",
+        "job": "Job",
+        "message": "Reason",
         "model": "Model",
         "operation": "Operation",
         "profile": "Model profile",
         "provider": "Provider",
-        "runtime": "Runtime",
+        "runtime": "Where it ran",
         "stage": "Stage",
         "started": "Started",
         "taskType": "Task type"
@@ -7779,38 +7781,45 @@
         "usage": "Usage"
       },
       "hide": "Hide details",
-      "missingBody": "Its details are no longer kept, most likely because old records were deleted.",
-      "missingTitle": "This call is no longer in the log.",
-      "none": "Not recorded",
+      "missingBody": "The table row is only the call's summary. “Delete old records…” is what removes the details.",
+      "missingTitle": "There are no details for this call any more.",
       "region": "Details of the {job} call, {time}",
-      "running": "Still running",
       "show": "Show details",
       "technical": {
         "context": "Context",
         "details": "Run details",
-        "parameters": "Parameters"
+        "parameters": "Parameters",
+        "providerValue": "Provider, as recorded",
+        "runtimeValue": "Where it ran, as recorded",
+        "sourceId": "Source id"
       },
       "text": {
         "answer": "Response",
+        "kept": "Kept because “Full prompts and responses” was on when this call was made.",
         "noAnswerEnded": "The call ended without a stored response.",
         "noAnswerKept": "This call's response was not stored.",
         "noAnswerRunning": "The call has not finished; its response appears when it does.",
         "noPrompt": "This call's prompt was not stored.",
-        "none": "The prompt and the response of this call were not stored. They are kept only while “Full prompts and responses” is on, in Advanced.",
+        "none": "The text of this call is not kept and cannot be recovered. Only calls made while “Full prompts and responses” is on keep their prompt and response (the switch is above, on this page), and “Delete old records…” removes them when it deletes only the texts.",
         "prompt": "Prompt",
-        "showMore": "Show more of the text",
+        "showNext": "Show the next {count} characters",
+        "showRest": "Show the remaining {count} characters",
         "shown": "{shown} of {total} characters"
       },
       "usage": {
         "cached": "Cached input",
         "cost": "Estimated cost",
         "input": "Input",
+        "notYet": "Not yet",
         "note": "Cached input and reasoning are already counted in the total; they add nothing more.",
         "output": "Output",
         "reasoning": "Reasoning",
-        "tokens": "Tokens",
-        "total": "Total",
-        "unknown": "Not reported"
+        "tokensAndCost": "Tokens and cost",
+        "total": "Total"
+      },
+      "where": {
+        "local": "On this Mac",
+        "remote": "In the cloud"
       }
     },
     "errorKept": "The records are still stored; nothing was deleted.",

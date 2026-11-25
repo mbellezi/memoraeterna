@@ -22,6 +22,10 @@ const t = screenTranslator();
 
 const minutesAgo = (minutes: number): string =>
   new Date(Date.now() - minutes * 60_000).toISOString();
+/** A call's start: whole minutes ago plus seconds of its own, as real calls have (never all ":00"). */
+const secondsOf = (n: number): number => 7 + ((n * 13) % 47);
+const startOf = (n: number, minutes: number): number =>
+  Date.now() - minutes * 60_000 - secondsOf(n) * 1_000;
 const id = (n: number, prefix = "5"): string =>
   `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -43,14 +47,16 @@ const call = (
     stage: "run",
     context: {},
     sources: [],
-    provider: modelId.startsWith("gpt") ? "openai" : "local",
+    // What main records: the provider id the adapter reports and the runtime of the model's route.
+    provider: modelId.startsWith("gpt") ? "openai-codex" : "local-mlx",
     modelId,
     runtime: modelId.startsWith("gpt") ? "remote" : "mlx",
     profileId: null,
     aiTaskRunId: null,
     status,
-    startedAt: minutesAgo(minutes),
-    finishedAt: durationMs === null ? null : minutesAgo(minutes),
+    startedAt: new Date(startOf(n, minutes)).toISOString(),
+    finishedAt:
+      durationMs === null ? null : new Date(startOf(n, minutes) + durationMs).toISOString(),
     durationMs,
     tokenUsage: tokens === null ? {} : { totalTokens: tokens },
     costEstimate: null,
@@ -60,6 +66,7 @@ const call = (
   });
 
 const calls: MonitoringRow[] = [
+  call(11, 1, "write-quality", "gpt-5.6-luna", null, null, "running"),
   call(1, 3, "write-fast", "gpt-5.6-luna", 1_240, 1_840),
   call(2, 4, "embed", "Qwen3-Embedding-0.6B", 38, 512),
   call(3, 4, "decide", "Qwen3-Reranker-0.6B", 96, 2_048),
@@ -69,7 +76,7 @@ const calls: MonitoringRow[] = [
     9,
     "answer",
     "gpt-5.6-luna",
-    null,
+    2_310,
     null,
     "failed",
     "errors.relations.decisions.breakerOpen"
@@ -92,8 +99,9 @@ const longParagraph =
  * rejection for a failed read). The calls differ on purpose, one state each: 1 was made with full
  * capture on (a prompt, a response, the sources), 2 without it (`input` and `output` are null:
  * `MonitoringService.start` and `finish` store them only while the switch is on), 3 is gone, 4
- * fails to read, 5 failed after its prompt was stored (no response) and 6 holds a text longer than
- * one block shows, a long source title and an unbroken value.
+ * fails to read, 5 failed after its prompt was stored (no response), 6 holds a text longer than
+ * one block shows, a long source title and an unbroken value, and 11 still runs (its prompt is
+ * stored, nothing else is reported yet).
  */
 const detailOf = (row: MonitoringRow, more: Record<string, unknown>) =>
   monitoringDetailSchema.parse({
@@ -105,15 +113,15 @@ const detailOf = (row: MonitoringRow, more: Record<string, unknown>) =>
     ...more
   });
 
-const detailFixture = (id: string) => {
-  const row = calls.find((candidate) => candidate.id === id);
+const detailFixture = (callId: string) => {
+  const row = calls.find((candidate) => candidate.id === callId);
   if (!row) return null;
   const source = {
     id: "70000000-0000-4000-8000-000000000001",
     title: "Streets for People: how cities can put walking first"
   };
-  switch (id) {
-    case calls[0]?.id:
+  switch (callId) {
+    case id(1):
       return detailOf(
         { ...row, sources: [source], context: { origin: "ingestion", chunkIndex: 12 } },
         {
@@ -137,22 +145,22 @@ const detailFixture = (id: string) => {
           })
         }
       );
-    case calls[1]?.id:
+    case id(2):
       return detailOf(row, { details: {} });
-    case calls[2]?.id:
+    case id(3):
       return null;
-    case calls[3]?.id:
+    case id(4):
       throw new Error("monitoring.detail: the read failed");
-    case calls[4]?.id:
+    case id(5):
       return detailOf(row, { input: `${longParagraph}`, details: { attempts: 3 } });
-    case calls[5]?.id:
+    case id(6):
       return detailOf(
         {
           ...row,
           sources: [
             {
               ...source,
-              title: `${source.title} (a very long title that has to wrap inside the detail without being cut: ${"Ruas e calçadas, ".repeat(8)})`
+              title: `${source.title} (a very long title that has to wrap inside the detail without being cut: ${Array.from({ length: 8 }, () => "Ruas e calçadas").join(", ")})`
             }
           ],
           context: { origin: "job", trace: `https://example.test/${"segment-".repeat(30)}end` }
@@ -163,6 +171,9 @@ const detailFixture = (id: string) => {
           output: "A resposta cabe em um bloco."
         }
       );
+    case id(11):
+      // Still running: its prompt is stored (full capture was on), nothing else is reported yet.
+      return detailOf(row, { input: longParagraph });
     default:
       return detailOf(row, {});
   }

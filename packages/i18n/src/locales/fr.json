@@ -5885,7 +5885,7 @@
       "label": "Préréglage de correspondance"
     },
     "advancedCallLog": {
-      "help": "Chaque appel à un modèle, local ou dans le cloud : tâche, modèle, durée et jetons. En lecture seule.",
+      "help": "Chaque appel à un modèle, local ou dans le cloud : tâche, modèle, durée et jetons. En lecture seule. Ouvrez un appel pour voir ses détails.",
       "label": "Journal des appels d’IA"
     },
     "advancedPrompts": {
@@ -7730,7 +7730,7 @@
       "countOne": "{count} appel enregistré",
       "emptyBody": "Le premier apparaîtra ici dès que Memora appellera un modèle.",
       "emptyTitle": "Aucun appel d’IA enregistré pour l’instant",
-      "errorKept": "Les enregistrements sont toujours conservés ; rien n’a été supprimé.",
+      "errorKept": "La lecture a échoué ; rien n’a été modifié.",
       "errorTitle": "Le journal des appels n’a pas pu être lu.",
       "filterAll": "Tous",
       "filterFailed": "Échecs seulement",
@@ -7761,11 +7761,13 @@
         "errorCode": "Code d’erreur",
         "finished": "Fin",
         "id": "Identifiant",
+        "job": "Tâche",
+        "message": "Motif",
         "model": "Modèle",
         "operation": "Opération",
         "profile": "Profil du modèle",
         "provider": "Fournisseur",
-        "runtime": "Runtime",
+        "runtime": "Où il a tourné",
         "stage": "Étape",
         "started": "Début",
         "taskType": "Type de tâche"
@@ -7779,38 +7781,45 @@
         "usage": "Consommation"
       },
       "hide": "Masquer les détails",
-      "missingBody": "Ses détails ne sont plus conservés, sans doute parce que les anciens enregistrements ont été supprimés.",
-      "missingTitle": "Cet appel n’est plus dans le journal.",
-      "none": "Non enregistré",
+      "missingBody": "La ligne du tableau n’est que le résumé de l’appel. « Supprimer les anciens enregistrements… » est ce qui retire les détails.",
+      "missingTitle": "Cet appel n’a plus de détails.",
       "region": "Détails de l’appel {job}, {time}",
-      "running": "Toujours en cours",
       "show": "Afficher les détails",
       "technical": {
         "context": "Contexte",
         "details": "Détails de l’exécution",
-        "parameters": "Paramètres"
+        "parameters": "Paramètres",
+        "providerValue": "Fournisseur, tel qu’enregistré",
+        "runtimeValue": "Où il a tourné, tel qu’enregistré",
+        "sourceId": "Identifiant de la source"
       },
       "text": {
         "answer": "Réponse",
+        "kept": "Conservé parce que « Prompts et réponses complets » était activé quand cet appel a été fait.",
         "noAnswerEnded": "L’appel s’est terminé sans réponse conservée.",
         "noAnswerKept": "La réponse de cet appel n’a pas été conservée.",
         "noAnswerRunning": "L’appel n’est pas terminé ; la réponse apparaît à la fin.",
         "noPrompt": "Le prompt de cet appel n’a pas été conservé.",
-        "none": "Le prompt et la réponse de cet appel n’ont pas été conservés. Ils ne le sont que lorsque « Prompts et réponses complets » est activé, dans Avancé.",
+        "none": "Le texte de cet appel n’est pas conservé et ne peut pas être récupéré. Seuls les appels faits quand « Prompts et réponses complets » est activé gardent leur prompt et leur réponse (l’interrupteur est plus haut, sur cette page), et « Supprimer les anciens enregistrements… » les retire quand il supprime seulement les textes.",
         "prompt": "Prompt",
-        "showMore": "Afficher la suite du texte",
+        "showNext": "Afficher les {count} caractères suivants",
+        "showRest": "Afficher les {count} caractères restants",
         "shown": "{shown} sur {total} caractères"
       },
       "usage": {
         "cached": "Entrée en cache",
         "cost": "Coût estimé",
         "input": "Entrée",
+        "notYet": "Pas encore",
         "note": "L’entrée en cache et le raisonnement sont déjà comptés dans le total ; ils n’ajoutent rien.",
         "output": "Sortie",
         "reasoning": "Raisonnement",
-        "tokens": "Tokens",
-        "total": "Total",
-        "unknown": "Non communiqué"
+        "tokensAndCost": "Jetons et coût",
+        "total": "Total"
+      },
+      "where": {
+        "local": "Sur ce Mac",
+        "remote": "Dans le cloud"
       }
     },
     "errorKept": "Les enregistrements sont toujours conservés ; rien n’a été supprimé.",

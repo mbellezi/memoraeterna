@@ -34,7 +34,7 @@ const row = (n: number, over: Record<string, unknown> = {}): MonitoringRow =>
     stage: "run",
     context: {},
     sources: [],
-    provider: "openai",
+    provider: "openai-codex",
     modelId: "gpt-5.6-luna",
     runtime: "remote",
     profileId: null,
@@ -233,18 +233,27 @@ describe("the call log's row detail", () => {
     expect(stateOf(panel)).toBe("found");
     const fact = (id: string) => panel.querySelector(`[data-fact="${id}"] dd`)?.textContent;
     expect(fact("model")).toBe("gpt-5.6-luna");
-    expect(fact("provider")).toBe("openai");
-    expect(fact("runtime")).toBe("remote");
+    expect(fact("provider")).toBe("ChatGPT subscription");
+    expect(fact("runtime")).toBe("In the cloud");
     expect(fact("duration")).toBe("1.2 s");
-    expect(fact("id")).toBe(idOf(1));
-    expect(fact("audit")).toBe("80000000-0000-4000-8000-000000000001");
+    // Identifiers and the recorded values are under "Technical data", with the raw ones.
+    const technical = panel.querySelector("[data-detail-technical]")!;
+    const inside = (id: string) => technical.querySelector(`[data-fact="${id}"] dd`)?.textContent;
+    expect(inside("id")).toBe(idOf(1));
+    expect(inside("audit")).toBe("80000000-0000-4000-8000-000000000001");
+    expect(inside("runtimeValue")).toBe("remote");
+    expect(inside("providerValue")).toBe("openai-codex");
+    for (const id of ["id", "audit", "stage", "runtimeValue"])
+      expect(panel.querySelector(`[data-detail-technical] [data-fact="${id}"]`)).not.toBeNull();
+    expect(panel.querySelectorAll('[data-fact="id"]')).toHaveLength(1);
     expect(fact("inputTokens")).toBe("1,200");
     expect(fact("totalTokens")).toBe("1,840");
     expect(fact("cost")).toBe("$0.0042");
     expect(panel.textContent).toContain("Streets for People");
     expect(panel.textContent).toContain("Cached input and reasoning are already counted");
     // The run's own data is behind "Technical data", not on the first read.
-    expect(panel.querySelector("details")).not.toBeNull();
+    expect(technical.tagName).toBe("DETAILS");
+    expect(technical.hasAttribute("open")).toBe(false);
   });
 
   it("never invents what main does not return: without full capture there is no prompt and no answer", async () => {
@@ -254,10 +263,13 @@ describe("the call log's row detail", () => {
     expect(panel.querySelector("[data-payload]")).toBeNull();
     expect(panel.querySelector("pre")).toBeNull();
     const note = panel.querySelector("[data-detail-text-note]")?.textContent ?? "";
-    expect(note).toContain("were not stored");
+    expect(note).toContain("is not kept and cannot be recovered");
     expect(note).toContain("Full prompts and responses");
-    // A cost the model did not report is "not reported", not zero.
-    expect(panel.querySelector('[data-fact="cost"] dd')?.textContent).toBe("Not reported");
+    expect(note).toContain("on this page");
+    expect(panel.querySelector("[data-detail-text-kept]")).toBeNull();
+    // A cost the model did not report is left out: no row that says so, and no zero.
+    expect(panel.querySelector('[data-fact="cost"]')).toBeNull();
+    expect(panel.textContent).not.toContain("Not reported");
   });
 
   it("shows the prompt and the answer whole when main returns them, and wraps what is long", async () => {
@@ -275,7 +287,7 @@ describe("the call log's row detail", () => {
     // 48,000 characters: the first 32,000 and the way to the rest, then all of it.
     expect(input.textContent).toHaveLength(32_000);
     const more = [...blocks[0]!.querySelectorAll("button")].find(
-      (button) => button.textContent === "Show more of the text"
+      (button) => button.textContent === "Show the remaining 16,000 characters"
     );
     expect(more).toBeDefined();
     expect(blocks[0]?.textContent).toContain("32,000 of 48,000 characters");
@@ -286,6 +298,41 @@ describe("the call log's row detail", () => {
       JSON.stringify({ summary: "ok" }, null, 2)
     );
     expect(panel.querySelector("[data-detail-text-note]")).toBeNull();
+    // One line says why the text is there, above it.
+    expect(panel.querySelector("[data-detail-text-kept]")?.textContent).toContain(
+      "“Full prompts and responses” was on"
+    );
+  });
+
+  it("says how much the next press shows when the rest is more than one step", async () => {
+    details.set(idOf(1), detail(1, { input: "x".repeat(100_000) }));
+    await mount();
+    await open(1);
+    const block = panels()[0]!.querySelector("[data-payload]")!;
+    const press = () =>
+      [...block.querySelectorAll("button")].find((button) =>
+        /^Show the /u.test(button.textContent)
+      );
+    expect(press()?.textContent).toBe("Show the next 32,000 characters");
+    await dom.act(
+      () => void press()?.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
+    );
+    await dom.act(
+      () => void press()?.dispatchEvent(new dom.window.Event("click", { bubbles: true }))
+    );
+    expect(block.querySelector("pre")?.textContent).toHaveLength(96_000);
+    expect(press()?.textContent).toBe("Show the remaining 4,000 characters");
+  });
+
+  it("shows a prompt or an answer that is JSON text exactly as main returned it", async () => {
+    const answer = '{"2":"b","1":"a","big":12345678901234567890}';
+    const prompt = '```json\n{"a":1,"a":2}\n```';
+    details.set(idOf(1), detail(1, { input: prompt, output: answer, hasPayload: true }));
+    await mount();
+    await open(1);
+    const panel = panels()[0]!;
+    expect(panel.querySelector('[data-payload="input"] pre')?.textContent).toBe(prompt);
+    expect(panel.querySelector('[data-payload="output"] pre')?.textContent).toBe(answer);
   });
 
   it("says why there is no answer when only the prompt was stored", async () => {
@@ -304,15 +351,51 @@ describe("the call log's row detail", () => {
     );
   });
 
-  it("shows a failure's stored code beside the words the table gives it", async () => {
+  it("gives a failure the words the table gives it, with the raw code under Technical data", async () => {
     rows = [row(1, { status: "failed", error: "errors.common.timeout" })];
     details.set(idOf(1), detail(1, { status: "failed", error: "errors.common.timeout" }));
     await mount();
     expect(callRow(1).parentElement?.textContent).toContain("The operation timed out.");
     await open(1);
-    expect(panels()[0]?.querySelector('[data-fact="errorCode"] dd')?.textContent).toBe(
-      "errors.common.timeout"
+    const panel = panels()[0]!;
+    expect(panel.querySelector('[data-fact="message"] dd')?.textContent).toBe(
+      "The operation timed out."
     );
+    expect(
+      panel.querySelector('[data-detail-technical] [data-fact="errorCode"] dd')?.textContent
+    ).toBe("errors.common.timeout");
+    // The message is said once: the row's own line gives way to the panel while it is open.
+    expect(dom.document.body.textContent?.split("The operation timed out.").length).toBe(2);
+    dom.key(callRow(1), "Escape");
+    await settle();
+    expect(dom.document.body.textContent?.split("The operation timed out.").length).toBe(2);
+  });
+
+  it("keeps a failed call's message in the open block while its detail is read, and when the read fails", async () => {
+    rows = [row(1, { status: "failed", error: "errors.common.timeout" })];
+    details.set(idOf(1), "fail");
+    await mount();
+    await open(1);
+    const panel = panels()[0]!;
+    expect(stateOf(panel)).toBe("error");
+    expect(panel.querySelector("[data-detail-message]")?.textContent).toBe(
+      "The operation timed out."
+    );
+  });
+
+  it("says a call that still runs has no tokens or cost yet, once", async () => {
+    rows = [row(1, { status: "running", durationMs: null, tokenUsage: {} })];
+    details.set(
+      idOf(1),
+      detail(1, { status: "running", durationMs: null, tokenUsage: {}, input: "the prompt" })
+    );
+    await mount();
+    await open(1);
+    const panel = panels()[0]!;
+    expect(panel.querySelector('[data-fact="usagePending"] dd')?.textContent).toBe("Not yet");
+    expect(panel.querySelector('[data-fact="cost"]')).toBeNull();
+    expect(panel.querySelector('[data-fact="totalTokens"]')).toBeNull();
+    expect(panel.textContent).not.toContain("Not reported");
   });
 
   it("says a record that is gone: the call was deleted after the list was read", async () => {
@@ -321,7 +404,9 @@ describe("the call log's row detail", () => {
     await open(2);
     const panel = panels()[0]!;
     expect(stateOf(panel)).toBe("missing");
-    expect(panel.textContent).toContain("This call is no longer in the log.");
+    expect(panel.textContent).toContain("There are no details for this call any more.");
+    expect(panel.textContent).toContain("“Delete old records…” is what removes the details.");
+    expect(panel.textContent).not.toMatch(/probably|most likely/u);
     expect(panel.querySelector('[role="status"]')).not.toBeNull();
     expect(panel.querySelector("dl")).toBeNull();
   });
@@ -334,7 +419,8 @@ describe("the call log's row detail", () => {
     expect(stateOf(panel)).toBe("error");
     expect(panel.querySelector('[role="alert"]')).not.toBeNull();
     expect(panel.textContent).toContain("The details of this call could not be read.");
-    expect(panel.textContent).toContain("nothing was deleted");
+    expect(panel.textContent).toContain("The read failed; nothing was changed.");
+    expect(panel.textContent).not.toContain("kept");
     details.set(idOf(3), detail(3));
     const retry = [...panel.querySelectorAll("button")].find(
       (button) => button.textContent === "Retry"
@@ -378,10 +464,16 @@ describe("the call log's row detail", () => {
     expect(panels()).toHaveLength(0);
     expect(dom.document.querySelector(`[data-call-id="${idOf(2)}"]`)).toBeNull();
 
-    // A new filter closes the open row: the list it shows is another one.
+    // The call comes back: it does not reopen by itself (and does not read its prompt again).
+    const readsBefore = detailCalls.length;
     rows = [row(1), row(2), row(3)];
     events.emit({ type: "monitoring.changed", since: new Date().toISOString() });
     await settle();
+    expect(callRow(2).getAttribute("aria-expanded")).toBe("false");
+    expect(panels()).toHaveLength(0);
+    expect(detailCalls).toHaveLength(readsBefore);
+
+    // A new filter closes the open row: the list it shows is another one.
     await open(1);
     expect(panels()).toHaveLength(1);
     const failedOnly = [...dom.document.querySelectorAll("button")].find(

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Translator } from "@app/i18n";
 
 import { Button } from "../../components/ui/button";
@@ -16,15 +16,34 @@ import {
 import type { CallRowView } from "./call-log-model";
 import { useCallDetail } from "./use-call-log";
 
-const groupTitle = "m-0 text-xs font-semibold text-secondary-foreground";
+/** A group's heading: stronger than the labels under it (the facts' labels are 12 px, the heading 14 px semibold). */
+const groupTitle = "m-0 text-sm font-semibold text-foreground";
+
+/**
+ * The label column of a fact list: it ends where the table's Job column ends (the table's own
+ * columns, 6.25 rem and 7 rem, and the panel's 20 px inset), so a value starts under the Model
+ * column. Inside "Technical data" the disclosure's own indent (22 px) comes off.
+ */
+const factColumns = "grid-cols-[12rem_minmax(0,1fr)]";
+const technicalFactColumns = "grid-cols-[10.625rem_minmax(0,1fr)]";
 
 /** A list of facts: the label on the left, the value on the right, wrapped where it must be to be read whole. */
-function Facts({ facts }: { facts: readonly DetailFact[] }) {
+function Facts({
+  facts,
+  columns = factColumns
+}: {
+  facts: readonly DetailFact[];
+  columns?: string;
+}) {
   return (
-    <dl className="m-0 grid grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+    <dl className={cn("m-0 grid gap-x-3 gap-y-1.5 text-sm", columns)}>
       {facts.map((item) => (
-        <div key={item.id} data-fact={item.id} className="col-span-2 grid grid-cols-subgrid">
-          <dt className="min-w-0 text-secondary-foreground [overflow-wrap:anywhere]">
+        <div
+          key={item.id}
+          data-fact={item.id}
+          className="col-span-2 grid grid-cols-subgrid items-baseline"
+        >
+          <dt className="min-w-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]">
             {item.label}
           </dt>
           <dd
@@ -59,7 +78,10 @@ function PayloadBlock({
 }) {
   const [limit, setLimit] = useState(payloadStep);
   const shown = payloadSlice(payload.text, limit);
-  const total = new Intl.NumberFormat(t.locale).format(payload.text.length);
+  const number = new Intl.NumberFormat(t.locale);
+  const total = number.format(payload.text.length);
+  const remaining = payload.text.length - shown.length;
+  const next = Math.min(payloadStep, remaining);
   return (
     <section data-payload={id} className="grid min-w-0 gap-1.5">
       <h5 className="m-0 text-xs font-medium text-secondary-foreground">{title}</h5>
@@ -68,22 +90,31 @@ function PayloadBlock({
         role="region"
         aria-label={title}
         className={cn(
+          // The box scrolls: its scrollbar is always drawn (a classic thin bar, not the overlay one that
+          // hides until the pointer scrolls), and the keyboard ring shows only for the keyboard.
           "focus-ring m-0 max-h-72 min-w-0 overflow-auto whitespace-pre-wrap rounded-md p-3",
           "border border-border-strong bg-background font-mono text-xs leading-5 text-foreground",
-          "[overflow-wrap:anywhere]"
+          "[overflow-wrap:anywhere] [scrollbar-width:auto] [&::-webkit-scrollbar]:size-2.5",
+          "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border-strong",
+          "[&::-webkit-scrollbar-track]:bg-transparent"
         )}
       >
         {shown}
       </pre>
       {shown.length < payload.text.length ? (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 pt-2">
           <Button size="sm" variant="secondary" onClick={() => setLimit(limit + payloadStep)}>
-            {t("diagnostics.detail.text.showMore")}
+            {t(
+              remaining <= payloadStep
+                ? "diagnostics.detail.text.showRest"
+                : "diagnostics.detail.text.showNext",
+              { values: { count: number.format(next) } }
+            )}
           </Button>
           <span className="text-xs text-secondary-foreground tabular-nums">
             {t("diagnostics.detail.text.shown", {
               values: {
-                shown: new Intl.NumberFormat(t.locale).format(shown.length),
+                shown: number.format(shown.length),
                 total
               }
             })}
@@ -104,14 +135,29 @@ function PayloadBlock({
  */
 export function CallDetail({ t, row }: { t: Translator; row: CallRowView }) {
   const { read, retry } = useCallDetail(row.id, `${row.result}|${row.duration ?? ""}`);
+  // A failed call's message is a fact of the found detail; until it is read (or when it cannot be)
+  // the line the row had stays here, in the same block.
+  const message = (node: ReactNode) => (
+    <div className="grid min-w-0 gap-3">
+      {row.error ? (
+        <p
+          data-detail-message
+          className="m-0 text-sm text-secondary-foreground [overflow-wrap:anywhere]"
+        >
+          {row.error}
+        </p>
+      ) : null}
+      {node}
+    </div>
+  );
 
   if (read.status === "loading")
-    return (
+    return message(
       <div data-detail-state="loading">
         <LoadingState t={t} className="max-w-[34rem]">
           <div className="grid gap-2">
             {["w-full", "w-4/5", "w-full", "w-3/5", "w-full"].map((width, index) => (
-              <div key={index} className="grid grid-cols-[minmax(6rem,9rem)_minmax(0,1fr)] gap-3">
+              <div key={index} className={cn("grid gap-x-3", factColumns)}>
                 <Skeleton className="h-3.5 w-3/4" />
                 <Skeleton className={cn("h-3.5", width)} />
               </div>
@@ -122,7 +168,7 @@ export function CallDetail({ t, row }: { t: Translator; row: CallRowView }) {
     );
 
   if (read.status === "error")
-    return (
+    return message(
       <div data-detail-state="error">
         <ErrorState
           t={t}
@@ -135,7 +181,7 @@ export function CallDetail({ t, row }: { t: Translator; row: CallRowView }) {
     );
 
   if (read.status === "missing")
-    return (
+    return message(
       <div data-detail-state="missing" role="status" className="grid max-w-(--measure) gap-1">
         <p className="m-0 text-sm font-semibold text-foreground">
           {t("diagnostics.detail.missingTitle")}
@@ -148,42 +194,49 @@ export function CallDetail({ t, row }: { t: Translator; row: CallRowView }) {
 
   const view = callDetailView(read.value, t);
   return (
-    <div data-detail-state="found" className="grid min-w-0 gap-4">
-      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(24rem,1fr))] gap-x-8 gap-y-4">
-        <section className="grid min-w-0 content-start gap-1.5">
-          <h4 className={groupTitle}>{t("diagnostics.detail.groups.call")}</h4>
-          <Facts facts={view.call} />
+    <div data-detail-state="found" className="grid min-w-0 gap-6">
+      <section className="grid min-w-0 content-start gap-2">
+        <h4 className={groupTitle}>{t("diagnostics.detail.groups.call")}</h4>
+        <Facts facts={view.call} />
+      </section>
+
+      {view.usage.length > 0 ? (
+        <section data-detail-usage className="grid min-w-0 content-start gap-2">
+          <h4 className={groupTitle}>{t("diagnostics.detail.groups.usage")}</h4>
+          <Facts facts={view.usage} />
+          {view.usageNote ? (
+            <p className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
+              {view.usageNote}
+            </p>
+          ) : null}
         </section>
-        <div className="grid min-w-0 content-start gap-4">
-          <section className="grid min-w-0 content-start gap-1.5">
-            <h4 className={groupTitle}>{t("diagnostics.detail.groups.usage")}</h4>
-            <Facts facts={view.usage} />
-            {view.usageNote ? (
-              <p className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
-                {view.usageNote}
-              </p>
-            ) : null}
-          </section>
-          {view.sources.length > 0 ? (
-            <section data-detail-sources className="grid min-w-0 content-start gap-1.5">
-              <h4 className={groupTitle}>{t("diagnostics.detail.groups.sources")}</h4>
-              <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
-                {view.sources.map((source) => (
-                  <li key={source.id} className="grid min-w-0 gap-0.5">
-                    <span className="text-foreground [overflow-wrap:anywhere]">{source.title}</span>
-                    <span className="font-mono text-xs leading-5 text-secondary-foreground [overflow-wrap:anywhere]">
-                      {source.id}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+      ) : null}
+
+      {view.sources.length > 0 ? (
+        <section data-detail-sources className="grid min-w-0 content-start gap-2">
+          <h4 className={groupTitle}>{t("diagnostics.detail.groups.sources")}</h4>
+          <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
+            {view.sources.map((source) => (
+              <li key={source.id} className="min-w-0 text-foreground [overflow-wrap:anywhere]">
+                {source.title}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section data-detail-text className="grid min-w-0 gap-3">
+        <div className="grid gap-1">
+          <h4 className={groupTitle}>{t("diagnostics.detail.groups.text")}</h4>
+          {view.textKept ? (
+            <p
+              data-detail-text-kept
+              className="m-0 max-w-(--measure) text-xs text-secondary-foreground [text-wrap:pretty]"
+            >
+              {view.textKept}
+            </p>
           ) : null}
         </div>
-      </div>
-
-      <section data-detail-text className="grid min-w-0 gap-2">
-        <h4 className={groupTitle}>{t("diagnostics.detail.groups.text")}</h4>
         {view.input ? (
           <PayloadBlock
             t={t}
@@ -211,19 +264,22 @@ export function CallDetail({ t, row }: { t: Translator; row: CallRowView }) {
         ))}
       </section>
 
-      {view.technical.length > 0 ? (
-        <Disclosure summary={t("diagnostics.detail.groups.technical")} contentClassName="gap-3">
-          {view.technical.map((block) => (
-            <PayloadBlock
-              key={block.id}
-              t={t}
-              id={block.id}
-              title={block.label}
-              payload={block.payload}
-            />
-          ))}
-        </Disclosure>
-      ) : null}
+      <Disclosure
+        data-detail-technical
+        summary={t("diagnostics.detail.groups.technical")}
+        contentClassName="gap-4"
+      >
+        <Facts facts={view.technicalFacts} columns={technicalFactColumns} />
+        {view.technical.map((block) => (
+          <PayloadBlock
+            key={block.id}
+            t={t}
+            id={block.id}
+            title={block.label}
+            payload={block.payload}
+          />
+        ))}
+      </Disclosure>
     </div>
   );
 }

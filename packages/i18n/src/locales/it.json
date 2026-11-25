@@ -5885,7 +5885,7 @@
       "label": "Preimpostazione di corrispondenza"
     },
     "advancedCallLog": {
-      "help": "Ogni chiamata a un modello, locale o nel cloud: attività, modello, tempo e token. Sola lettura.",
+      "help": "Ogni chiamata a un modello, locale o nel cloud: attività, modello, tempo e token. Sola lettura. Apri una chiamata per vedere i dettagli.",
       "label": "Registro delle chiamate IA"
     },
     "advancedPrompts": {
@@ -7730,7 +7730,7 @@
       "countOne": "{count} chiamata registrata",
       "emptyBody": "La prima comparirà qui non appena Memora chiamerà un modello.",
       "emptyTitle": "Nessuna chiamata IA registrata per ora",
-      "errorKept": "I registri restano salvati; non è stato eliminato nulla.",
+      "errorKept": "La lettura non è riuscita; nulla è stato modificato.",
       "errorTitle": "Non è stato possibile leggere il registro delle chiamate.",
       "filterAll": "Tutte",
       "filterFailed": "Solo non riuscite",
@@ -7761,11 +7761,13 @@
         "errorCode": "Codice dell’errore",
         "finished": "Fine",
         "id": "Identificatore",
+        "job": "Attività",
+        "message": "Motivo",
         "model": "Modello",
         "operation": "Operazione",
         "profile": "Profilo del modello",
         "provider": "Provider",
-        "runtime": "Runtime",
+        "runtime": "Dove è stato eseguito",
         "stage": "Fase",
         "started": "Inizio",
         "taskType": "Tipo di attività"
@@ -7779,38 +7781,45 @@
         "usage": "Consumo"
       },
       "hide": "Nascondi i dettagli",
-      "missingBody": "I suoi dettagli non sono più conservati, probabilmente perché i vecchi registri sono stati eliminati.",
-      "missingTitle": "Questa chiamata non è più nel registro.",
-      "none": "Non registrato",
+      "missingBody": "La riga della tabella è solo il riepilogo della chiamata. “Elimina i registri vecchi…” è ciò che rimuove i dettagli.",
+      "missingTitle": "Questa chiamata non ha più dettagli.",
       "region": "Dettagli della chiamata {job}, {time}",
-      "running": "Ancora in corso",
       "show": "Mostra i dettagli",
       "technical": {
         "context": "Contesto",
         "details": "Dettagli dell’esecuzione",
-        "parameters": "Parametri"
+        "parameters": "Parametri",
+        "providerValue": "Provider, come registrato",
+        "runtimeValue": "Dove è stato eseguito, come registrato",
+        "sourceId": "Identificatore della fonte"
       },
       "text": {
         "answer": "Risposta",
+        "kept": "Conservato perché “Prompt e risposte completi” era attivo quando è stata fatta questa chiamata.",
         "noAnswerEnded": "La chiamata è terminata senza una risposta salvata.",
         "noAnswerKept": "La risposta di questa chiamata non è stata salvata.",
         "noAnswerRunning": "La chiamata non è ancora terminata; la risposta compare alla fine.",
         "noPrompt": "Il prompt di questa chiamata non è stato salvato.",
-        "none": "Il prompt e la risposta di questa chiamata non sono stati salvati. Restano solo finché “Prompt e risposte completi” è attivo, in Avanzate.",
+        "none": "Il testo di questa chiamata non è conservato e non si può recuperare. Solo le chiamate fatte con “Prompt e risposte completi” attivo conservano prompt e risposta (l’interruttore è sopra, in questa pagina), e “Elimina i registri vecchi…” li rimuove quando elimina solo i testi.",
         "prompt": "Prompt",
-        "showMore": "Mostra altro testo",
+        "showNext": "Mostra i prossimi {count} caratteri",
+        "showRest": "Mostra i {count} caratteri restanti",
         "shown": "{shown} di {total} caratteri"
       },
       "usage": {
         "cached": "Input in cache",
         "cost": "Costo stimato",
         "input": "Input",
+        "notYet": "Non ancora",
         "note": "L’input in cache e il ragionamento sono già contati nel totale; non si sommano di nuovo.",
         "output": "Output",
         "reasoning": "Ragionamento",
-        "tokens": "Token",
-        "total": "Totale",
-        "unknown": "Non indicato"
+        "tokensAndCost": "Token e costo",
+        "total": "Totale"
+      },
+      "where": {
+        "local": "Su questo Mac",
+        "remote": "Nel cloud"
       }
     },
     "errorKept": "I registri restano salvati; non è stato eliminato nulla.",
