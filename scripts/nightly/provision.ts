@@ -16,7 +16,7 @@
 // `.cache/f6/scratch/nightly-bases/`. An input it replaces is moved to `~/.Trash`, never deleted.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
 import { lstat, mkdir, readFile, readdir, readlink, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -76,9 +76,7 @@ export function workspaceNodeModules(mainRoot: string): string[] {
   for (const group of ["apps", "packages"]) {
     let names: string[];
     try {
-      names = execFileSync("ls", [join(mainRoot, group)], { encoding: "utf8" })
-        .split("\n")
-        .filter(Boolean);
+      names = readdirSync(join(mainRoot, group)).filter((name) => !name.startsWith("."));
     } catch {
       continue;
     }
@@ -707,6 +705,17 @@ export async function provision(
   const inputs = planInputs(plan, nodeModules);
   for (const input of inputs) {
     if (input.kind === "helper" || input.kind === "base") continue;
+    // The runbook's bootstrap clones node_modules first (provision.ts itself runs on them): a tree
+    // whose packages are the main checkout's (same paths and name@version) stays as it is.
+    if (
+      input.kind === "node_modules" &&
+      ports.exists(join(worktree, input.target)) &&
+      (await nodeModulesDigest(worktree, [input.target])) ===
+        (await nodeModulesDigest(options.mainRoot, [input.source as string]))
+    ) {
+      ports.log(`kept ${input.key}: already the main checkout's packages`);
+      continue;
+    }
     if (input.kind === "files") {
       for (const file of input.files ?? [])
         await place(options, ports, join(input.source as string, file), join(input.target, file));

@@ -274,6 +274,20 @@ describe("provision", () => {
     expect(existsSync(join(root, "Trash"))).toBe(true);
   });
 
+  it("keeps a node_modules the bootstrap cloned when its packages are the main checkout's", async () => {
+    await cp(join(main, "node_modules"), join(worktree, "node_modules"), { recursive: true });
+    await expect(provision(options(), ports())).resolves.toMatchObject({ commit: commitA });
+    await rm(join(worktree, ".cache", "f6", "scratch"), { recursive: true });
+    await mkdir(join(worktree, ".cache", "f6", "scratch"), { recursive: true });
+    await writeFile(
+      join(worktree, "node_modules", "pkg", "package.json"),
+      JSON.stringify({ name: "pkg", version: "0.9.0" })
+    );
+    await expect(provision(options(), ports())).rejects.toThrow(
+      /node_modules exists; pass --refresh/u
+    );
+  });
+
   it("refuses a base whose ranker validation names another helper (validated elsewhere)", async () => {
     rankerSha = () => "f".repeat(64);
     await expect(provision(options(), ports())).rejects.toThrow(/not the provisioned helper/u);
