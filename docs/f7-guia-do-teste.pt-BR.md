@@ -130,8 +130,9 @@ do que você me contar e do que o próprio app mostra nos Ajustes.
    na sua biblioteca. Cada medição termina, no máximo, às 08:00. O horário das 23:00 é o padrão que você
    aceitou em 16/11 e eu confirmo com você no começo do teste. O que você precisa saber:
    - Durante uma medição o Mac fica ligado na tomada e não dorme; a tela pode apagar. Fora dela, o Mac
-     dorme normalmente. Se o Mac estiver dormindo às 23:00, aquela noite não é medida, e isso não atrapalha
-     nada: uma noite pulada não conta nem quebra as três noites verdes seguidas que o teste exige.
+     dorme normalmente. Se o Mac estiver dormindo às 23:00 e não acordar até as 23:30, aquela noite não
+     é medida, e isso não atrapalha nada: uma noite pulada não conta nem quebra as três noites verdes
+     seguidas que o teste exige.
    - Se você quiser que toda noite seja medida, pode deixar ligados, na tomada, o Amphetamine ou a opção
      "Impedir repouso automático" do macOS. É escolha sua e feita por você; eu não instalo nada.
    - Se o Memora estiver aberto às 23:00, a medição daquela noite não acontece. Se você abrir o Memora
