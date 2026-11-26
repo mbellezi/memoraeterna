@@ -240,6 +240,13 @@ describe("the host", () => {
     expect(html).toContain('aria-label="Destination: Explore. Reopen panel"');
     expect(html).toContain('title="Destination: Explore. Reopen panel"');
     expect(html).toMatch(/panel-stack__spine-kind">Destination(<!-- -->)? · <\/span>Explore/u);
+    // An object's spine carries its address (a journey picks the spine of an object); the root's, a view, carries none.
+    expect(html).toMatch(
+      /<button[^>]*class="panel-stack__spine"[^>]*data-address="memora:\/\/[a-z]+\/[^"]+"/u
+    );
+    const root = html.match(/<button[^>]*aria-label="Destination: Explore\. Reopen panel"[^>]*>/u);
+    expect(root?.[0]).toBeDefined();
+    expect(root?.[0]).not.toContain("data-address");
   });
 
   it("leads the root spine with its destination's glyph, and holds a bar where a title is read", () => {

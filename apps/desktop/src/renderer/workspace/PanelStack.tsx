@@ -560,6 +560,8 @@ export function PanelStack({
         data-prev-twin={twin ? "" : undefined}
         aria-label={label}
         title={label}
+        // The folded panel's object, as a row of it carries elsewhere: a journey picks the spine of an address.
+        data-address={isRoot ? undefined : address}
         onClick={() => dispatch({ type: "focus", panel: item.panel })}
       >
         {kind ? (

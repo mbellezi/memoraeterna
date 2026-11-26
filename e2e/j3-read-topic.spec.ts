@@ -282,9 +282,18 @@ test("J3 read topic: a navigator topic, its member note beside it, back within t
     await captureAndCheck(session, "j3", 2, "note-panel");
 
     // The topic's own panel is closed first (an open address is focused, never opened twice), so the
-    // crumb below is a link that replaces. A press on the compact panel focuses it; Cmd-W closes it.
+    // crumb below is a link that replaces. A press on the previous panel focuses it; Cmd-W closes it. The previous
+    // panel is compact while the stack has room for it and folds into its spine when it has not (the context panel
+    // docked beside the stack, shown by default since D8's reading, takes that room at this window's width).
     await page
       .locator('[data-surface="topic"] header')
+      .or(
+        page.locator(
+          `[data-surface="panel-stack"] button.panel-stack__spine[data-side="left"][data-address="memora://topic/${topicId}"]`
+        )
+      )
+      // The compact form stays in the page while its spine twin stands in for it (a container query): press the one shown.
+      .filter({ visible: true })
       .first()
       .click({ position: { x: 6, y: 6 } });
     await pressShortcut(session, "Meta+W");
