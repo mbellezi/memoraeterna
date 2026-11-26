@@ -1643,12 +1643,18 @@ export function DialView({
             {...(!beside && model
               ? {
                   subhead: (
-                    <SelectedStrip
-                      t={t}
-                      item={selected}
-                      detail={selected ? details.get(selected.edgeId) : undefined}
-                      onOpen={() => (selected ? onOpenNote(selected.id) : undefined)}
-                    />
+                    // With the reading panel under the card (a narrow frame), the key stands under
+                    // the headline, where it is read whole before the figure; at the card's foot it
+                    // fell under the scroll's fade (T233 V2 round 2, 960 px).
+                    <div className="grid min-w-0 gap-2">
+                      <SelectedStrip
+                        t={t}
+                        item={selected}
+                        detail={selected ? details.get(selected.edgeId) : undefined}
+                        onOpen={() => (selected ? onOpenNote(selected.id) : undefined)}
+                      />
+                      {view === "chart" ? <DialKey t={t} model={model} dense={dense} /> : null}
+                    </div>
                   )
                 }
               : {})}
@@ -1693,7 +1699,7 @@ export function DialView({
             twin="list"
             view={view}
             onViewChange={onViewChange}
-            howToRead={model ? <DialKey t={t} model={model} dense={dense} /> : null}
+            howToRead={model && beside ? <DialKey t={t} model={model} dense={dense} /> : null}
             {...(model ? { truncation: truncationNote(t, model) } : {})}
             footer={footer}
             skeleton={<DialSkeleton />}
