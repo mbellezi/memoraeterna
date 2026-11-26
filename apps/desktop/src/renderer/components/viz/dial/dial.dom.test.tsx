@@ -141,6 +141,23 @@ describe("selection and the keyboard", () => {
     expect(dom.document.querySelector("[data-dial-list]")).toBeTruthy();
   });
 
+  it('names in its key only the marks it draws: no "decidida" on a dial of suggestions (T233 V2 round 2)', async () => {
+    const answer = dialNeighbourhood(dialSet("neighbours-11"));
+    const key = () => dom.document.querySelector("[data-viz-how-to-read]")?.textContent ?? "";
+    await dom.render(view(answer));
+    await settle();
+    expect(key()).toContain(pt("map.grafo.center.key.decided"));
+    expect(key()).toContain(pt("map.grafo.center.key.suggested"));
+    const suggestions = {
+      ...answer,
+      edges: answer.edges.map((edge) => ({ ...edge, state: "suggested" as const }))
+    };
+    await dom.render(view(suggestions));
+    await settle();
+    expect(key()).not.toContain(pt("map.grafo.center.key.decided"));
+    expect(key()).toContain(pt("map.grafo.center.key.suggested"));
+  });
+
   it("moves the selection with the arrows, says it once, and Enter opens it", async () => {
     const input = dialSet("neighbours-11");
     await dom.render(view(dialNeighbourhood(input)));

@@ -1121,6 +1121,10 @@ function BandSteps({ t }: { t: Translator }) {
 
 /** "Como ler": the marks the dial draws, then their words (design §5.1 round 4; round 2). */
 function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: boolean }) {
+  // The key names only the marks drawn (T233 V2 round 2: "decidida" stood in the key of a dial
+  // that drew suggestions only).
+  const drawn = (suggested: boolean) =>
+    model.neighbours.some((each) => each.suggested === suggested);
   const items: HowToReadItem[] = [
     {
       id: "decided",
@@ -1152,6 +1156,10 @@ function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: 
       text: ""
     }
   ];
+  const shown = items.filter(
+    (item) => (item.id !== "decided" || drawn(false)) && (item.id !== "suggested" || drawn(true))
+  );
+  items.splice(0, items.length, ...shown);
   if (model.neighbours.some((each) => each.band === "unknown"))
     items.push({
       id: "unknown",

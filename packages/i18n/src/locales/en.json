@@ -6876,7 +6876,8 @@
         "links": "With other topics",
         "notes": "Notes",
         "ofTotal": "of {total}",
-        "suggestions": "Suggested"
+        "suggestions": "Suggested",
+        "suggestionsNote": "not connections until decided"
       },
       "kicker": {
         "note": "Note",

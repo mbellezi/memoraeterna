@@ -6876,7 +6876,8 @@
         "links": "Avec d’autres thèmes",
         "notes": "Notes",
         "ofTotal": "sur {total}",
-        "suggestions": "Suggérées"
+        "suggestions": "Suggérées",
+        "suggestionsNote": "pas des connexions avant décision"
       },
       "kicker": {
         "note": "Note",
