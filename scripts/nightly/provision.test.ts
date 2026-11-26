@@ -5,13 +5,13 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mlxHelperBuild } from "@app/ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { assertScratchProfilePath } from "../lib/profile-server.ts";
 import {
   basesRoot,
   check,
+  commandFailure,
   dryRun,
   expectedMetallib,
   helperBinary,
@@ -26,15 +26,20 @@ import {
   ProvisionError,
   provisioningRecordPath,
   mlxHelperBuildName,
-  rankerValidationOf,
   readDropVerify,
   readProvisioningRecord,
+  requiredHelperBundle,
+  revalidateBaseRanker,
+  runLockRefusals,
   treeDigest,
-  type ProvisionPorts
+  type ProvisionPorts,
+  type RankerPreparation
 } from "./provision.ts";
 import { repoRoot } from "./negative-controls/support.ts";
+import { fakeRevalidationRuntime, rankerRow, storedValidation } from "./ranker-fakes.ts";
 import { fakePlan } from "./run-fakes.ts";
 import { readRunPlan } from "./run.ts";
+import { writeProgress } from "./runlog.ts";
 import { commitA } from "./test-fixtures.ts";
 
 const metallibSha = `${expectedMetallib.prefix}${"0".repeat(64 - expectedMetallib.prefix.length - expectedMetallib.suffix.length)}${expectedMetallib.suffix}`;
@@ -57,6 +62,10 @@ let calls: string[];
 let helperShaSeen: string | null;
 let rankerSha: (helper: string) => string;
 let status: string;
+let nativeStatus: string;
+let runLock: string[];
+const mainHead = "c".repeat(40);
+const bundle = join("native", "mlx-helper", ".build", "release", requiredHelperBundle);
 
 async function put(path: string, text: string) {
   await mkdir(join(path, ".."), { recursive: true });
@@ -71,6 +80,8 @@ beforeEach(async () => {
   helperShaSeen = null;
   rankerSha = (helper) => helper;
   status = "";
+  nativeStatus = "";
+  runLock = [];
   await put(
     join(main, "node_modules", "pkg", "package.json"),
     JSON.stringify({ name: "pkg", version: "1.0.0" })
@@ -97,6 +108,7 @@ beforeEach(async () => {
   );
   await put(join(main, ".cache", "topics", "cassettes", "journeys-f6", "requests", "b.json"), "{}");
   await put(join(main, "native", "mlx-helper", ".build", "release", "mlx.metallib"), "metal");
+  await put(join(main, bundle, "Contents", "Info.plist"), "<plist/>");
   await put(join(worktree, "package-lock.json"), lock("1.0.0"));
   await put(join(worktree, "native", "mlx-helper", "Package.swift"), "// swift\n");
   await put(join(worktree, "native", "mlx-helper", "Sources", "main.swift"), "print(1)\n");
@@ -109,9 +121,21 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+/** What the port returns for a base whose ranker is validated on the helper `rankerSha` gives. */
+const currentRanker = (helper: string): RankerPreparation => ({
+  catalogId: "mlx-qwen3-reranker-0.6b",
+  runtimeBuild: mlxHelperBuildName(rankerSha(helper)),
+  runtimeBuildBefore: mlxHelperBuildName(rankerSha(helper)),
+  revalidated: false,
+  parity: "passed",
+  pairs: null,
+  durationMs: null,
+  modelPath: null
+});
+
 function ports(overrides: Partial<ProvisionPorts> = {}): ProvisionPorts {
   return {
-    gitHead: () => commitA,
+    gitHead: (cwd) => (cwd === main ? mainHead : commitA),
     gitStatus: () => status,
     gitTracked: () => [
       "native/mlx-helper/Package.swift",
@@ -156,10 +180,9 @@ function ports(overrides: Partial<ProvisionPorts> = {}): ProvisionPorts {
         verify: { command: "verify", ok: true, detail: "ok" }
       };
     },
-    revalidateRanker: async (_clone, helper) => ({
-      runtimeBuild: rankerSha(helper),
-      parity: "passed"
-    }),
+    revalidateRanker: async (_clone, helper) => currentRanker(helper),
+    runLockProblems: () => runLock,
+    pathStatus: () => nativeStatus,
     askAreasOnce: async () => ({ asked: false, detail: "not asked" }),
     node: () => ({ path: join(worktree, "package-lock.json"), version: "v24.0.0" }),
     macosBuild: () => "25A1",
@@ -202,17 +225,26 @@ describe("the dry run", () => {
   });
 
   it("passes on a complete main checkout and fails naming a missing input", async () => {
-    expect(dryRun(plan(), main, worktree, ["node_modules"]).missing).toEqual([]);
+    expect(dryRun(plan(), main, worktree, ["node_modules"], existsSync, "b").missing).toEqual([]);
     await rm(join(main, ".cache", "f6", "orec", "basej", "x", "profiles", "base-empty"), {
       recursive: true
     });
-    const { missing } = dryRun(plan(), main, worktree, ["node_modules"]);
+    const { missing } = dryRun(plan(), main, worktree, ["node_modules"], existsSync, "b");
     expect(missing.map((entry) => entry.input.key)).toEqual(["base:base-j"]);
     expect(missing[0]?.detail).toContain("base-empty");
   });
 });
 
 describe("provision", () => {
+  it("refuses while a nightly run may be live, before anything else", async () => {
+    runLock = ["the machine lock is held by a nightly run (nightly:I-01 pid 9 run I-01)"];
+    status = "?? stray.txt";
+    await expect(provision(options(), ports())).rejects.toThrow(
+      /a nightly run may be live: the machine lock is held by a nightly run/u
+    );
+    expect(existsSync(join(worktree, "node_modules"))).toBe(false);
+  });
+
   it("refuses a dirty runner worktree (C7)", async () => {
     status = "?? stray.txt";
     await expect(provision(options(), ports())).rejects.toThrow(/not clean \(C7\)/u);
@@ -231,11 +263,13 @@ describe("provision", () => {
     expect(record.helper).toMatchObject({
       route: "b",
       sha256: helperShaSeen,
-      metallibSha256: metallibSha
+      metallibSha256: metallibSha,
+      bundles: [requiredHelperBundle],
+      mainCheckout: { head: mainHead, nativeClean: true }
     });
     expect(record.bases.fr).toMatchObject({
       preparedAt: commitA,
-      ranker: { runtimeBuild: helperShaSeen, parity: "passed" }
+      ranker: { runtimeBuild: mlxHelperBuildName(helperShaSeen as string), parity: "passed" }
     });
     expect(record.bases["base-j"]).toMatchObject({
       preparedAt: commitA,
@@ -249,6 +283,7 @@ describe("provision", () => {
         "cassette:firstrun-hybrid-f6",
         "cassette:journeys-f6",
         "helper",
+        "helperBundles",
         "metallib",
         "node_modules"
       ].sort()
@@ -266,6 +301,11 @@ describe("provision", () => {
   describe("route (c): the main checkout's build, cloned, nothing built", () => {
     const routeC = (refresh = false) => ({ ...options(refresh), helperRoute: "c" as const });
     const sources = ["Package.swift", join("Sources", "main.swift"), join("Tests", "t.swift")];
+    const tracked = [
+      "native/mlx-helper/Package.swift",
+      "native/mlx-helper/Sources/main.swift",
+      "native/mlx-helper/Tests/t.swift"
+    ];
     const builds = () => calls.filter((call) => /^(swift|npm) /u.test(call));
 
     beforeEach(async () => {
@@ -281,9 +321,121 @@ describe("provision", () => {
       const record = await provision(routeC(), ports());
       expect(builds()).toEqual([]);
       expect(readFileSync(join(worktree, helperBinary), "utf8")).toBe("the validated binary");
-      expect(record.helper).toMatchObject({ route: "c", sha256: helperShaSeen });
-      expect(record.bases.fr?.ranker).toEqual({ runtimeBuild: helperShaSeen, parity: "passed" });
+      expect(record.helper).toMatchObject({
+        route: "c",
+        sha256: helperShaSeen,
+        mainCheckout: { head: mainHead, nativeClean: true }
+      });
+      expect(record.bases.fr?.ranker).toEqual(currentRanker(helperShaSeen as string));
       expect(await check(worktree, plan(), ports())).toEqual({ ok: true, problems: [] });
+    });
+
+    it("refuses a main checkout whose native/ has changes, before anything is placed", async () => {
+      nativeStatus = " M native/mlx-helper/Sources/main.swift";
+      await expect(provision(routeC(), ports())).rejects.toThrow(
+        /main checkout's native\/ has changes .*route \(c\) takes its build only from a native\/ with none/u
+      );
+      expect(existsSync(join(worktree, "node_modules"))).toBe(false);
+    });
+
+    it("says a missing main build in the dry run, before anything is placed or moved to the Trash", async () => {
+      await rm(join(main, helperBinary));
+      await put(join(worktree, helperBinary), "an earlier attempt's binary");
+      const { missing } = dryRun(plan(), main, worktree, ["node_modules"], existsSync, "c");
+      expect(missing.map((entry) => entry.input.key)).toEqual(["helper"]);
+      expect(missing[0]?.detail).toContain(join(main, helperBinary));
+      await expect(provision(routeC(), ports())).rejects.toThrow(/missing inputs: helper/u);
+      expect(existsSync(join(worktree, "node_modules"))).toBe(false);
+      expect(existsSync(join(root, "Trash"))).toBe(false);
+      expect(readFileSync(join(worktree, helperBinary), "utf8")).toBe(
+        "an earlier attempt's binary"
+      );
+    });
+
+    it("the dry run names the route: (c) the main checkout's build, (b) the worktree's sources", () => {
+      const line = (route: "b" | "c") =>
+        dryRun(plan(), main, worktree, ["node_modules"], existsSync, route).entries.find(
+          (entry) => entry.input.key === "helper"
+        );
+      expect(line("c")).toMatchObject({
+        present: true,
+        path: join(main, "native", "mlx-helper", ".build", "release")
+      });
+      expect(line("c")?.detail).toMatch(/route \(c\): the main checkout's build, cloned/u);
+      expect(line("b")?.detail).toMatch(/route \(b\): built in the worktree/u);
+    });
+
+    it("refuses a cloned build whose resource bundles are not the main checkout's", async () => {
+      const real = ports();
+      const tampering = ports({
+        clone: async (from, to) => {
+          await real.clone(from, to);
+          if (to.endsWith(join("mlx-helper", ".build")))
+            await put(join(worktree, bundle, "Contents", "Info.plist"), "<plist>changed</plist>");
+        }
+      });
+      await expect(provision(routeC(), tampering)).rejects.toThrow(
+        /resource bundles .* are not the main checkout's/u
+      );
+    });
+
+    it("turns a tracked helper source missing from the main checkout into a refusal", async () => {
+      await rm(join(main, "native", "mlx-helper", "Sources", "main.swift"));
+      await expect(provision(routeC(), ports({ gitTracked: () => tracked }))).rejects.toThrow(
+        /main\.swift is tracked but missing from that working tree/u
+      );
+    });
+
+    it("a main-checkout helper the bases do not name ends in a re-validation, never a silent pass", async () => {
+      const seen: string[] = [];
+      const revalidating = (fails: boolean) =>
+        ports({
+          revalidateRanker: async (clone, helper) => {
+            const runtime = fakeRevalidationRuntime({
+              rows: [rankerRow(await storedValidation("5".repeat(64)))],
+              helperSha256: helper,
+              smokeFails: fails
+            });
+            const ranker = await revalidateBaseRanker(clone, helper, runtime);
+            seen.push(...runtime.events);
+            return ranker;
+          }
+        });
+      const record = await provision(routeC(), revalidating(false));
+      expect(seen).toContain("validate");
+      expect(record.bases.fr?.ranker).toMatchObject({
+        runtimeBuild: mlxHelperBuildName(helperShaSeen as string),
+        runtimeBuildBefore: mlxHelperBuildName("5".repeat(64)),
+        revalidated: true,
+        parity: "baseline",
+        pairs: 64
+      });
+      await expect(provision(routeC(true), revalidating(true))).rejects.toThrow(
+        /did not pass: .*rankerSmokeFailed/u
+      );
+    });
+
+    it("a base holding a GGUF validation refuses: the rule does not check the GGUF runtime's build", async () => {
+      const gguf = ports({
+        revalidateRanker: async (clone, helper) =>
+          revalidateBaseRanker(
+            clone,
+            helper,
+            fakeRevalidationRuntime({
+              rows: [
+                rankerRow({
+                  ...(await storedValidation(helper)),
+                  runtime: "gguf",
+                  runtimeBuild: "node-llama-cpp@3.19.0+llama.cpp@b7000/metal/prebuilt"
+                })
+              ],
+              helperSha256: helper
+            })
+          )
+      });
+      await expect(provision(routeC(), gguf)).rejects.toThrow(
+        /does not check the GGUF runtime's build/u
+      );
     });
 
     it("replaces a build an earlier attempt left in the worktree", async () => {
@@ -311,7 +463,7 @@ describe("provision", () => {
     it("refuses when the helper's sources differ between the two trees", async () => {
       await put(join(main, "native", "mlx-helper", "Sources", "main.swift"), "print(2)\n");
       await expect(provision(routeC(), ports())).rejects.toThrow(
-        /sources differ between the main checkout .* is not this commit's/u
+        /tracked source files differ between the main checkout's working tree .*and the worktree's/u
       );
     });
 
@@ -412,7 +564,7 @@ describe("provisioning the real plan (B1)", () => {
 
   it("provisions the real plan from an empty target in one pass (P5b)", async () => {
     const plan = await realFixture();
-    expect(dryRun(plan, main, worktree, ["node_modules"]).missing).toEqual([]);
+    expect(dryRun(plan, main, worktree, ["node_modules"], existsSync, "b").missing).toEqual([]);
     const logs: string[] = [];
     const record = await provision(
       { mainRoot: main, worktree, plan, helperRoute: "b", refresh: false },
@@ -502,13 +654,28 @@ describe("C8 after provisioning", () => {
     expect(problems).toEqual([]);
   });
 
-  it("a base validated on another helper is a C8 problem", async () => {
+  it("a base validated on another helper is a C8 problem (the record, by the product's build name)", async () => {
     const path = provisioningRecordPath(worktree);
     const record = JSON.parse(await readFile(path, "utf8"));
-    record.bases.fr.ranker.runtimeBuild = "e".repeat(64);
+    expect(await check(worktree, plan(), ports())).toEqual({ ok: true, problems: [] });
+    record.bases.fr.ranker.runtimeBuild = mlxHelperBuildName("e".repeat(64));
     await writeFile(path, JSON.stringify(record));
     const { problems } = await observe(worktree, readProvisioningRecord(worktree), plan(), ports());
     expect(problems.join(" ")).toContain("re-provision (duty 1)");
+    // The bare digest is not the product's build name either.
+    record.bases.fr.ranker.runtimeBuild = record.helper.sha256;
+    await writeFile(path, JSON.stringify(record));
+    const bare = await observe(worktree, readProvisioningRecord(worktree), plan(), ports());
+    expect(bare.problems.join(" ")).toContain("re-provision (duty 1)");
+  });
+
+  it("a resource bundle beside the helper gone or changed is a C8 problem", async () => {
+    await writeFile(join(worktree, bundle, "Contents", "Info.plist"), "<plist>changed</plist>");
+    const changed = await check(worktree, plan(), ports());
+    expect(changed.problems.join(" ")).toContain("helperBundles: digest");
+    await rm(join(worktree, bundle), { recursive: true });
+    const gone = await check(worktree, plan(), ports());
+    expect(gone.problems.join(" ")).toContain(`${requiredHelperBundle} is absent`);
   });
 });
 
@@ -534,63 +701,48 @@ describe("pure parts", () => {
     );
   });
 
-  it("a base's stored ranker validation carries only on the provisioned helper, named as the product names a build", async () => {
-    const helper = "a".repeat(64);
-    // What the product stores: `memora-mlx-helper@sha256:<hex>` (the real bases, read 2026-11-26).
-    const row = {
-      catalogId: "ranker",
-      runtimeBuild: mlxHelperBuildName(helper),
-      parityPassed: true
-    };
-    expect(rankerValidationOf("env-g", [row], helper)).toEqual({
-      runtimeBuild: helper,
-      parity: "passed"
+  it("a failed command shows its exit status and the tails of its stdout and stderr", () => {
+    const error = Object.assign(new Error("Command failed"), {
+      status: 1,
+      stdout: Array.from({ length: 40 }, (_, index) => `out ${index}`).join("\n"),
+      stderr: "error: no such module 'MLX'\n"
     });
-    expect(rankerValidationOf("env-g", [{ ...row, parityPassed: null }], helper).parity).toBe(
-      "calibrated"
+    const message = commandFailure("swift", ["build", "-c", "release"], error).message;
+    expect(message).toMatch(/^swift build -c release exited 1\n/u);
+    expect(message).toContain("out 39");
+    expect(message).not.toContain("out 14\n");
+    expect(message).toContain("error: no such module 'MLX'");
+    expect(commandFailure("cp", [], { signal: "SIGKILL" }).message).toContain("ended by SIGKILL");
+  });
+
+  it("the run lock: a nightly holder, a live run folder or a held run-log lock refuses; another task's lock does not", async () => {
+    const logDir = join(root, "nightly");
+    const liveness = { isAlive: (pid: number) => pid === process.pid };
+    expect(runLockRefusals({ logDir, lockText: null, liveness })).toEqual([]);
+    expect(runLockRefusals({ logDir, lockText: "T99 pid 9 run T99\n", liveness })).toEqual([]);
+    expect(
+      runLockRefusals({ logDir, lockText: "nightly:I-01 pid 9 run I-01\n", liveness }).join(" ")
+    ).toContain("held by a nightly run (nightly:I-01 pid 9 run I-01)");
+    await writeProgress(join(logDir, "I-01"), {
+      schema: "memora-nightly-progress/v1",
+      runId: "I-01",
+      kind: "informational",
+      commit: commitA,
+      pid: process.pid,
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      heartbeatAt: new Date().toISOString(),
+      build: "not-started",
+      locked: false,
+      steps: []
+    });
+    expect(runLockRefusals({ logDir, lockText: null, liveness }).join(" ")).toContain(
+      "live-run: run I-01 is still running"
     );
-    expect(() =>
-      rankerValidationOf(
-        "env-g",
-        [{ ...row, runtimeBuild: mlxHelperBuildName("b".repeat(64)) }],
-        helper
-      )
-    ).toThrow(
-      /validated on helper bbbbbbbbbbbb, not the provisioned helper aaaaaaaaaaaa.*not wired \[I\]/u
+    await writeFile(
+      join(logDir, "runs.jsonl.lock"),
+      `pid ${process.pid} ${new Date().toISOString()}\n`
     );
-    // The bare digest is not the product's name of a build: not judged as equal, and said.
-    expect(() => rankerValidationOf("env-g", [{ ...row, runtimeBuild: helper }], helper)).toThrow(
-      /not a build name this rule knows/u
-    );
-    expect(() => rankerValidationOf("env-g", [{ ...row, runtimeBuild: null }], helper)).toThrow(
-      /validated on no build: not a build name this rule knows/u
-    );
-    // A ranker validated on the GGUF runtime names no helper: it rides beside one that does, never alone.
-    const gguf = {
-      catalogId: "gguf-ranker",
-      runtimeBuild: "node-llama-cpp@3.0.0+llama.cpp@b1/metal/prebuilt",
-      parityPassed: true
-    };
-    expect(rankerValidationOf("env-g", [row, gguf], helper).runtimeBuild).toBe(helper);
-    expect(() => rankerValidationOf("env-g", [gguf], helper)).toThrow(
-      /no ranker validated on an MLX helper .*rankerRevalidation false/u
-    );
-    // One helper row on another build refuses the base even beside one on the provisioned build.
-    expect(() =>
-      rankerValidationOf(
-        "env-g",
-        [row, { ...row, catalogId: "second", runtimeBuild: mlxHelperBuildName("c".repeat(64)) }],
-        helper
-      )
-    ).toThrow(/second validated on helper cccccccccccc/u);
-    expect(() => rankerValidationOf("env-g", [{ ...row, parityPassed: false }], helper)).toThrow(
-      /parity failed/u
-    );
-    // The name is the product's own: `mlxHelperBuild` of a file is this name of the file's sha256.
-    const file = join(root, "helper-binary");
-    await put(file, "bytes of a helper");
-    expect(await mlxHelperBuild(file)).toBe(mlxHelperBuildName(await treeDigest(file)));
-    expect(() => rankerValidationOf("env-g", [], helper)).toThrow(/rankerRevalidation false/u);
+    expect(runLockRefusals({ logDir, lockText: null, liveness }).join(" ")).toContain("log-lock");
   });
 
   it("T241's drop verifier: ok, not applicable past 0068, or failed with its error", () => {
