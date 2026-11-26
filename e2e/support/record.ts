@@ -17,10 +17,11 @@
 //
 // A record run launches only BASE-J (global setup) and the profiles of the journeys whose AI calls the
 // gate replays: J1's and J2's (the first run, an import), J3's walk (a Topic panel's overview), J4's
-// (the edited note's embedding, a relation's explanation) and J8's (a Topic panel's overview), each
+// (the edited note's embedding, a relation's explanation), J8's (a Topic panel's overview) and J0's
+// second test (`j0-second-source`: FR2's second source imported on a BASE-J clone, D79), each
 // with the take and on clones of the run's own base, which holds the real credential. It refuses
 // every other profile (J3's X2 test, J6 and the journeys of the DEV fake remote or of no cassette, J5,
-// J7, J-idle, J0, the live screens), a launch without the take or with the fake remote, and
+// J7, J-idle, J0's smoke test, the live screens), a launch without the take or with the fake remote, and
 // MEMORA_JOURNEYS_BASE_FROM: the take must hold the base's calls, so the base is built in it. Its
 // teardown makes the stub base the gate replays on (`stub-base.ts`).
 import { execFileSync } from "node:child_process";
@@ -40,11 +41,25 @@ const cassetteNamePattern = /^[a-z0-9][a-z0-9.-]*$/u;
 export const recordTimeoutFactor = 4;
 /** A record run's journeys may take this long (the import's work settles inside it). */
 export const recordTestTimeoutMs = 4 * 3_600_000;
-/** The profiles a record run launches: BASE-J's and those of J1, J2, J3's walk, J4 and J8. */
-export const recordProfiles: readonly string[] = ["base", "j1", "j2", "j3", "j4", "j8"];
-/** The `--grep` of a record run: its journeys and no other (J3's X2 test runs on the fake remote). */
-export const recordGrep = "J1|J2|J3 read|J4|J8";
-/** J0's second test, named after the cassette in use (it matches none of `recordGrep`). */
+/**
+ * The profiles a record run launches: BASE-J's and those of J1, J2, J3's walk, J4, J8 and J0's second test. The
+ * order is the run's own: Playwright runs the spec files alphabetically, so `smoke.spec.ts` launches last.
+ */
+export const recordProfiles: readonly string[] = [
+  "base",
+  "j1",
+  "j2",
+  "j3",
+  "j4",
+  "j8",
+  "j0-second-source"
+];
+/**
+ * The `--grep` of a record run: its journeys and no other (J3's X2 test runs on the fake remote; J0's smoke test calls
+ * no AI and its profile `j0` is refused).
+ */
+export const recordGrep = "J1|J2|J3 read|J4|J8|J0 second source";
+/** J0's second test, named after the cassette in use (`recordGrep` selects it by its first words). */
 export function j0SecondSourceTitle(cassette: string): string {
   return `J0 second source: ${cassette} serves FR2's second source on a BASE-J clone`;
 }

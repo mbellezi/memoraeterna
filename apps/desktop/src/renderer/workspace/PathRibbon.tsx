@@ -435,7 +435,9 @@ export function PathRibbonView({
         aria-current={leaf ? "location" : undefined}
         className={cn(
           "max-w-full text-left [overflow-wrap:anywhere] underline-offset-[3px] hover:text-accent hover:underline",
-          leaf && "font-semibold text-foreground",
+          // The leaf is where the object sits ("aqui"): the charts' "aqui" is the accent, so the ribbon's is
+          // too (design record 5.6); --accent holds 4.5:1 on every surface in both themes.
+          leaf && "font-semibold text-accent",
           entry.title === "" && "italic",
           tentative && dashed
         )}

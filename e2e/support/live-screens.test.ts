@@ -153,11 +153,15 @@ describe("pressKeyStep", () => {
   });
 
   const session = {} as Parameters<typeof pressKeyStep>[0];
-  function spies() {
+  function spies(contextHidden = true) {
     const calls: string[] = [];
     return {
       calls,
       presses: {
+        contextHidden: async () => {
+          calls.push("read context");
+          return contextHidden;
+        },
         pressShortcut: async (_session: unknown, combo: string) => {
           calls.push(`shortcut ${combo}`);
         },
@@ -178,6 +182,25 @@ describe("pressKeyStep", () => {
     expect(calls).toEqual(["history Meta+[", "history Meta+]", "history Meta+["]);
   });
 
+  it("presses Cmd-Shift-Backslash only when the context panel is hidden: the panel starts shown (D8)", async () => {
+    const token = parseKeyToken("Meta+Shift+\\");
+    if (token?.kind !== "key") throw new Error("not a key token");
+    // Shown (a fresh profile): the read finds it shown and nothing is pressed, which would hide it.
+    const shown = spies(false);
+    await pressKeyStep(session, token, shown.presses);
+    expect(shown.calls).toEqual(["read context"]);
+    // Hidden (a profile that stored the choice): the chord is pressed once, after the read.
+    const hidden = spies(true);
+    await pressKeyStep(session, token, hidden.presses);
+    expect(hidden.calls).toEqual(["read context", "shortcut Meta+Shift+\\"]);
+    // The other spelling of the same chord is the same toggle.
+    const other = parseKeyToken("ControlOrMeta+Shift+\\");
+    if (other?.kind !== "key") throw new Error("not a key token");
+    const again = spies(false);
+    await pressKeyStep(session, other, again.presses);
+    expect(again.calls).toEqual(["read context"]);
+  });
+
   it("presses every other chord through pressShortcut", async () => {
     const { calls, presses } = spies();
     for (const token of ["Meta+1", "Tab", "Meta+Shift+["]) {
@@ -185,6 +208,7 @@ describe("pressKeyStep", () => {
       if (step?.kind !== "key") throw new Error(`${token} is not a key token`);
       await pressKeyStep(session, step, presses);
     }
+    // No other chord reads the context panel first.
     expect(calls).toEqual(["shortcut Meta+1", "shortcut Tab", "shortcut Meta+Shift+["]);
   });
 });

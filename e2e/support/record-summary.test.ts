@@ -546,21 +546,29 @@ describe("the record summary", () => {
           pendingJobs: {},
           queueHeld: true,
           heldJobs: { "topic-name": 1 }
+        }),
+        launch({
+          profile: "j0-second-source",
+          recordedByTask: { embedding: 1, "structured-output": 1 },
+          audit: {
+            embedding: { served: 0, live: 1, failed: 0, retried: 0, liveTokens: 0 },
+            "structured-output": { served: 5, live: 1, failed: 0, retried: 0, liveTokens: 300 }
+          }
         })
       ]
     });
     expect(summary.totals).toEqual({
       recordedByTask: {
         summarization: 5,
-        embedding: 8,
-        "structured-output": 2,
+        embedding: 9,
+        "structured-output": 3,
         "text-generation": 1
       },
-      servedByTask: { summarization: 23 },
-      liveByTask: { summarization: 5, embedding: 7 },
+      servedByTask: { summarization: 23, "structured-output": 5 },
+      liveByTask: { summarization: 5, embedding: 8, "structured-output": 1 },
       failedAiCallsByTask: {},
       retriedAiCallsByTask: { summarization: 1 },
-      liveTokens: 2000,
+      liveTokens: 2300,
       failedJobs: {},
       repeatedJobs: {},
       pendingJobs: {},
@@ -602,6 +610,7 @@ describe("the record summary", () => {
       "j3: 0 launches left a record, at least 1 expected",
       "j4: 0 launches left a record, at least 1 expected",
       "j8: 0 launches left a record, at least 1 expected",
+      "j0-second-source: 0 launches left a record, at least 1 expected",
       `${at}: 1 failed structured-output calls`,
       `${at}: 1 failed atomic-notes jobs`,
       `${at}: 2 topic-tree jobs ran more than once`,
@@ -622,6 +631,211 @@ describe("the record summary", () => {
     expect(summarizeRecord({ run: "r", cassette: "c", take: "/t", launches: [] }).void).toEqual([
       "no launch left a record"
     ]);
+  });
+});
+
+describe("a no_model block a later launch of the profile cleared", () => {
+  // BASE-J's first launch is the sign-in on an empty profile: its topic sweep is stamped `no_model` before a writer
+  // exists. Its second launch (the import) leaves none. The identity is the job TYPE: a fragment keeps counts by type.
+  const sweep = "topic-sweep (no_model)";
+  const minutes = (n: number) => new Date(Date.UTC(2026, 10, 25, 3, n)).toISOString();
+  const launchAt = (profile: string, n: number, overrides: Partial<LaunchRecord> = {}) =>
+    launch({
+      profile,
+      startedAt: minutes(n),
+      endedAt: minutes(n + 1),
+      pendingJobs: {},
+      blockedJobs: {},
+      retryingJobs: {},
+      ...overrides
+    });
+  const at = (profile: string, n: number) => `${profile} (${minutes(n)})`;
+  /** A record run's launches, BASE-J's two given, every other profile clean. */
+  const runOf = (first: Partial<LaunchRecord>, second: Partial<LaunchRecord>) => [
+    launchAt("base", 0, first),
+    launchAt("base", 1, second),
+    launchAt("j1", 10),
+    launchAt("j2", 20),
+    launchAt("j3", 30),
+    launchAt("j4", 40),
+    launchAt("j8", 50),
+    launchAt("j0-second-source", 60)
+  ];
+  const summarize = (launches: readonly LaunchRecord[]) =>
+    summarizeRecord({ run: "r", cassette: "c", take: "/t", launches });
+  const blockedReason = (profile: string, n: number, job: string, count = 1) =>
+    `${at(profile, n)}: ${count} ${job} jobs queued but blocked when the app was told to quit`;
+  const clearedSweep = {
+    launch: at("base", 0),
+    job: sweep,
+    count: 1,
+    clearedBy: at("base", 1)
+  };
+
+  it("sets the base's first-launch sweep aside and says which launch cleared it", () => {
+    const summary = summarize(runOf({ blockedJobs: { [sweep]: 1 } }, {}));
+    expect(summary.void).toEqual([]);
+    expect(summary.setAside).toEqual([clearedSweep]);
+    // What was seen stays counted: the reader sees the exemption.
+    expect(summary.totals.blockedJobs).toEqual({ [sweep]: 1 });
+  });
+
+  it("keeps a record with nothing blocked free of any set-aside entry", () => {
+    expect(summarize(runOf({}, {})).setAside).toEqual([]);
+  });
+
+  it("is a reason again when the second launch still holds the job, in any state", () => {
+    const first = { blockedJobs: { [sweep]: 1 } };
+    for (const second of [
+      { blockedJobs: { [sweep]: 1 } },
+      { blockedJobs: { "topic-sweep (budget)": 1 } },
+      { pendingJobs: { "topic-sweep": 1 } },
+      { retryingJobs: { "topic-sweep": 1 } }
+    ]) {
+      const summary = summarize(runOf(first, second));
+      expect(summary.setAside, JSON.stringify(second)).toEqual([]);
+      expect(summary.void, JSON.stringify(second)).toContain(blockedReason("base", 0, sweep));
+    }
+    // Two base launches, the second still holding it: both are reasons.
+    expect(summarize(runOf(first, first)).void).toEqual([
+      blockedReason("base", 0, sweep),
+      blockedReason("base", 1, sweep)
+    ]);
+  });
+
+  it("is a reason in the last launch of a profile and in a profile with one launch", () => {
+    // The last base launch has no later launch to clear it.
+    expect(summarize(runOf({}, { blockedJobs: { [sweep]: 1 } })).void).toEqual([
+      blockedReason("base", 1, sweep)
+    ]);
+    // J1 launches once: a `no_model` block in it stays a reason, though J2's later launch is clean.
+    const launches = runOf({}, {});
+    launches[2] = launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } });
+    const summary = summarize(launches);
+    expect(summary.void).toEqual([blockedReason("j1", 10, sweep)]);
+    expect(summary.setAside).toEqual([]);
+  });
+
+  it("is cleared by a later launch of the same profile only, never another profile's or an earlier one", () => {
+    // J2's clean launch is later than J1's block but is not J1's profile; the clean base launch is EARLIER.
+    const launches = [
+      launchAt("base", 0),
+      launchAt("base", 1, { blockedJobs: { [sweep]: 1 } }),
+      launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } }),
+      launchAt("j2", 20),
+      launchAt("j3", 30),
+      launchAt("j4", 40),
+      launchAt("j8", 50),
+      launchAt("j0-second-source", 60)
+    ];
+    const summary = summarize(launches);
+    expect(summary.void).toEqual([blockedReason("base", 1, sweep), blockedReason("j1", 10, sweep)]);
+    expect(summary.setAside).toEqual([]);
+  });
+
+  it("judges by the launches' start times, not by the order they are listed in", () => {
+    const launches = runOf({ blockedJobs: { [sweep]: 1 } }, {}).reverse();
+    expect(summarize(launches).void).toEqual([]);
+    expect(summarize(launches).setAside).toEqual([clearedSweep]);
+    // With the block in the later launch and the earlier one clean: a launch never clears a later one.
+    const swapped = runOf({}, { blockedJobs: { [sweep]: 1 } }).reverse();
+    expect(summarize(swapped).void).toEqual([blockedReason("base", 1, sweep)]);
+  });
+
+  it("sets aside one type and keeps another that a later launch still holds", () => {
+    // The sweep is cleared by the second launch; the name job is still blocked there, and that launch's own pending
+    // job is its own reason: neither touches the sweep's clearing.
+    const summary = summarize(
+      runOf(
+        { blockedJobs: { [sweep]: 1, "topic-name (no_model)": 2 } },
+        { blockedJobs: { "topic-name (no_model)": 2 }, pendingJobs: { "note-embedding": 1 } }
+      )
+    );
+    expect(summary.setAside).toEqual([clearedSweep]);
+    expect(summary.void).toEqual([
+      blockedReason("base", 0, "topic-name (no_model)", 2),
+      `${at("base", 1)}: 1 note-embedding jobs queued or running when the app was told to quit`,
+      blockedReason("base", 1, "topic-name (no_model)", 2)
+    ]);
+  });
+
+  it("never matches a type by a prefix of another", () => {
+    const summary = summarize(
+      runOf(
+        { blockedJobs: { [sweep]: 1 } },
+        {
+          pendingJobs: { "topic-sweep-extra": 1 },
+          blockedJobs: { "topic-sweep-extra (no_model)": 1 }
+        }
+      )
+    );
+    expect(summary.setAside).toEqual([clearedSweep]);
+    expect(summary.void).not.toContain(blockedReason("base", 0, sweep));
+  });
+
+  it("sets aside only the no_model class, whatever else clears", () => {
+    for (const job of [
+      "topic-sweep (paused)",
+      "topic-sweep (budget)",
+      "topic-sweep (no_provider)"
+    ]) {
+      const summary = summarize(runOf({ blockedJobs: { [job]: 1 } }, {}));
+      expect(summary.void, job).toEqual([blockedReason("base", 0, job)]);
+      expect(summary.setAside, job).toEqual([]);
+    }
+  });
+
+  it("does not clear on a later launch whose leftovers could not be read or were never counted", () => {
+    // Absent from a fragment written before the leftovers were counted: the keys are not there at all.
+    const uncounted = (launch: LaunchRecord): LaunchRecord => {
+      const rest: LaunchRecord = { ...launch };
+      delete rest.pendingJobs;
+      delete rest.blockedJobs;
+      delete rest.retryingJobs;
+      return rest;
+    };
+    for (const second of [
+      launchAt("base", 1, {
+        pendingJobs: null,
+        blockedJobs: null,
+        retryingJobs: null,
+        audit: null
+      }),
+      uncounted(launchAt("base", 1)),
+      launchAt("base", 1, { retryingJobs: null })
+    ]) {
+      const launches = runOf({ blockedJobs: { [sweep]: 1 } }, {});
+      launches[1] = second;
+      const summary = summarize(launches);
+      expect(summary.setAside).toEqual([]);
+      expect(summary.void).toContain(blockedReason("base", 0, sweep));
+    }
+  });
+
+  it("reaches record.json, written from the fragments in launch order", async () => {
+    const scratch = join(folder, "set-aside-run");
+    await mkdir(join(scratch, "record"), { recursive: true });
+    for (const fragment of runOf({ blockedJobs: { [sweep]: 1 } }, {}))
+      await writeFile(
+        join(
+          scratch,
+          "record",
+          `${fragment.startedAt.replace(/[-:.]/gu, "")}-${fragment.profile}.json`
+        ),
+        `${JSON.stringify(fragment)}\n`
+      );
+    const written = await writeRecordSummary({
+      run: "r",
+      scratchDir: scratch,
+      cassette: "c",
+      take: "/t"
+    });
+    const onDisk = JSON.parse(await readFile(written.path, "utf8")) as {
+      setAside: unknown;
+      void: unknown;
+    };
+    expect(onDisk.void).toEqual([]);
+    expect(onDisk.setAside).toEqual([clearedSweep]);
   });
 });
 

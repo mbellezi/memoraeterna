@@ -84,6 +84,23 @@ export async function pressShortcut(
     throw new Error(`The application menu has no item for ${accelerator}`);
 }
 
+/**
+ * Whether `combo` is Cmd-Shift-Backslash, which TOGGLES the context panel. The panel starts shown (D8: docked from
+ * 1280 px, a 40 px strip below) on a profile with no stored choice and hidden on one whose stored choice says so, so a
+ * step that wants it shown reads the state first (`contextPanelHidden`) and presses only when it is hidden.
+ */
+export function isContextToggle(combo: string): boolean {
+  return acceleratorOf(combo.replace(/^ControlOrMeta\+/u, "Meta+")) === "CmdOrCtrl+Shift+\\";
+}
+
+/** Whether the context panel is hidden now (its frame's `hidden`; a page that has none reads as hidden). */
+export async function contextPanelHidden(page: Page): Promise<boolean> {
+  return page
+    .locator('[data-surface="context-panel"]')
+    .evaluate((node) => node.hasAttribute("hidden"))
+    .catch(() => true);
+}
+
 /** The two history chords main reads before the page (design record §8 rule 6). */
 export type HistoryCombo = "Meta+[" | "Meta+]";
 

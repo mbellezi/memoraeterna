@@ -9,6 +9,8 @@
 //     (`support/shortcuts.ts`), which presses the key on the page and, when the chord is a native
 //     menu accelerator (Cmd-1..5, Cmd-,, Cmd-K, ...), also clicks the menu item that owns it, because
 //     a key Playwright injects never reaches the menu; a chord that is no accelerator is a plain press;
+//     Cmd-Shift-\ toggles the context panel, which starts SHOWN (D8, T224), so that token reads the panel's state
+//     first and presses only when it is hidden: it always means "show the context panel";
 //   - Cmd-[ and Cmd-] (`Meta+[`, `Meta+]`, and `ControlOrMeta+` for either): the history chords main
 //     takes in `before-input-event`, which a page-level press never reaches: `pressHistoryKey` runs
 //     main's own handler. A chord main does not take (Cmd-Shift-[, Option-Arrow on macOS) is a plain press;
@@ -20,7 +22,14 @@
 // one is tried. `buildLiveScreensReport` turns what each surface did into `report.json`.
 import { z } from "zod";
 
-import { isMenuShortcut, pressHistoryKey, pressShortcut, type HistoryCombo } from "./shortcuts.js";
+import {
+  contextPanelHidden,
+  isContextToggle,
+  isMenuShortcut,
+  pressHistoryKey,
+  pressShortcut,
+  type HistoryCombo
+} from "./shortcuts.js";
 
 /**
  * `base`: a BASE-J clone; `empty`: its empty-library twin (onboarded, no source: the empty states);
@@ -106,18 +115,29 @@ export function keyTokenRefusal(token: string): string {
 export interface KeyPresses {
   pressShortcut: typeof pressShortcut;
   pressHistoryKey: typeof pressHistoryKey;
+  /** Whether the context panel is hidden now (`contextPanelHidden` on the session's page). */
+  contextHidden: (session: Parameters<typeof pressShortcut>[0]) => Promise<boolean>;
 }
 
 /** What the live-screens run presses with. */
-export const defaultKeyPresses: KeyPresses = { pressShortcut, pressHistoryKey };
+export const defaultKeyPresses: KeyPresses = {
+  pressShortcut,
+  pressHistoryKey,
+  contextHidden: (session) => contextPanelHidden(session.page)
+};
 
-/** Presses a `key` or `history` token as a real press reaches the app (see the file's header). */
+/**
+ * Presses a `key` or `history` token as a real press reaches the app (see the file's header). Cmd-Shift-Backslash
+ * toggles the context panel, which starts shown by default (D8): the token means "show it", so the state is read first
+ * and the chord is pressed only when the panel is hidden (a profile that stored a choice to hide it).
+ */
 export async function pressKeyStep(
   session: Parameters<typeof pressShortcut>[0],
   step: Extract<KeyToken, { kind: "key" | "history" }>,
   presses: KeyPresses = defaultKeyPresses
 ): Promise<void> {
   if (step.kind === "history") await presses.pressHistoryKey(session, step.combo);
+  else if (isContextToggle(step.combo) && !(await presses.contextHidden(session))) return;
   else await presses.pressShortcut(session, step.combo);
 }
 

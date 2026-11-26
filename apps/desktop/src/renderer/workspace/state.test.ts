@@ -58,8 +58,9 @@ describe("defaults", () => {
       });
     expect(state.navigator).toEqual(navigatorDefaults);
     expect(state.navigator).toMatchObject({ explore: true, library: false });
+    // D8: the context panel is shown by default (docked from 1280 px, a 40 px strip below).
     expect(state).toMatchObject({
-      context: false,
+      context: true,
       lastHomeDay: today,
       lastHomeOpenAt: null,
       contextTab: {},
@@ -309,6 +310,9 @@ describe("reduce: focus, destinations and toggles", () => {
     state = reduce(state, { type: "toggleNavigator" });
     expect(state.navigator.explore).toBe(false);
     expect(state.navigator.library).toBe(false);
+    expect(state.context).toBe(true);
+    state = reduce(state, { type: "toggleContext" });
+    expect(state.context).toBe(false);
     state = reduce(state, { type: "toggleContext" });
     expect(state.context).toBe(true);
     const settings = reduce(state, { type: "go", destination: "settings" });
@@ -517,7 +521,20 @@ describe("initialState: the Home rule", () => {
     expect(state.destination).toBe("home");
     expect(state.lastHomeDay).toBe("2026-11-12");
     expect(state.stacks).toEqual(persisted.stacks);
-    expect(state.context).toBe(true);
+    // `saved` hid the panel from the default (shown): the person's own choice is kept.
+    expect(state.context).toBe(false);
+  });
+
+  it("keeps a stored choice of the context panel, hidden or shown, and defaults it only with nothing stored", () => {
+    const now = new Date("2026-11-11T09:00:00Z");
+    expect(initialState(now, null, london).context).toBe(true);
+    for (const context of [false, true]) {
+      const persisted = JSON.parse(JSON.stringify({ ...saved("2026-11-11"), context })) as unknown;
+      expect(initialState(now, persisted, london).context, `stored ${context}`).toBe(context);
+      // A new local day opens Home but never changes the panel.
+      const nextDay = new Date("2026-11-12T09:00:00Z");
+      expect(initialState(nextDay, persisted, london).context, `next day ${context}`).toBe(context);
+    }
   });
 
   it("uses the local day, not the UTC day, in summer time", () => {

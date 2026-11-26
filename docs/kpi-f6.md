@@ -549,8 +549,12 @@ inside are its own, and "spec" there is `.cache/f6/spec-final.md`.
   re-record (spec D18), each before the next run and followed by duty 1. A record take is promoted only with an empty
   void list: since JINSTR (`f93a6a46`) the record summary voids a take on a failed AI call, a job that ran again, or
   work left running, queued or blocked at quit, and exempts only a periodic pass, a job due more than an hour later, a
-  model download and the queued jobs of a queue paused before the launch and never touched by it
-  (`e2e/support/record-summary.ts`, `classifyLeftoverJobs`).
+  model download, the queued jobs of a queue paused before the launch and never touched by it
+  (`e2e/support/record-summary.ts`, `classifyLeftoverJobs`) and, since T224 (D79's second deviation), a job left
+  blocked `no_model` by a launch whose profile has a later launch in the same run that ended with no job of that type
+  pending, blocked or retrying (the base's sign-in launch on an empty profile; `record.json` lists it under
+  `setAside` with the launch that cleared it). The journeys record's launches are `base` (twice), `j1`, `j2`, `j3`,
+  `j4`, `j8` and `j0-second-source` (J0's second test, FR2's second source on a BASE-J clone; `recordGrep`).
 - **Start conditions** (any one refuses the run; no step runs; C5-C8 at the run's start, C1-C4 at the lock instant): C1
   a live `LOCAL_MODEL_BUSY` holder other than the run's line, a Memora Electron not the run's (any Electron of the
   repository, offscreen ones included: on 2026-11-20 F5's journeys refused their slot while the map mockup's offscreen

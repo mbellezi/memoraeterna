@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { analyzeKeyPositions, cmdkKeystrokes, withoutIdleKeys } from "./cmdk-typing.js";
+import { analyzeKeyPositions, cmdkKeystrokes, typedAsKey, withoutIdleKeys } from "./cmdk-typing.js";
 import type { MarkEntry } from "./perf.js";
 
 const key = (at: number, seq: number, query: string): MarkEntry => ({
@@ -39,6 +39,22 @@ describe("cmdkKeystrokes", () => {
   it("gives no key for no query and joins back to the query", () => {
     expect(cmdkKeystrokes("")).toEqual([]);
     expect(cmdkKeystrokes("Número compl").join("")).toBe("Número compl");
+  });
+});
+
+describe("typedAsKey", () => {
+  it("is true for the printable ASCII of Playwright's US layout, spaces and punctuation included", () => {
+    for (const keystroke of ["a", "Z", "0", " ", "-", "~", "'"])
+      expect(typedAsKey(keystroke), keystroke).toBe(true);
+  });
+
+  it("is false for what Playwright types as inserted text, with no keydown: accents, marks, symbols, astral", () => {
+    for (const keystroke of ["é", "ã", "ç", "\u0301", "—", "😀", "\u007f", "", "ab"])
+      expect(typedAsKey(keystroke), JSON.stringify(keystroke)).toBe(false);
+    // Every key of a pt-BR query is one or the other, never lost: the two sets split the keystrokes.
+    const keystrokes = cmdkKeystrokes("Número compl é");
+    expect(keystrokes.filter((k) => !typedAsKey(k))).toEqual(["ú", "é"]);
+    expect(keystrokes.filter(typedAsKey).join("")).toBe("Nmero compl ");
   });
 });
 

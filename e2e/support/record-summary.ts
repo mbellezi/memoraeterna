@@ -18,7 +18,10 @@
 //
 // The global teardown folds the fragments into `record.json` and lists every reason to void the take:
 // a failed AI call or a job that ran again means the app's call order is one no replay follows, and
-// work left queued or running at quit may hold a call the take lacks (cut off, or never made). Only
+// work left queued or running at quit may hold a call the take lacks (cut off, or never made). One block is set
+// aside, named in `setAside`: a job left blocked `no_model` by a launch whose profile has a LATER launch (in this run)
+// that ended with no job of that type pending, blocked or retrying (the base's first launch is the sign-in on an empty
+// profile, whose sweep is stamped before a writer exists; its second launch leaves none). Only
 // counts and type names are written: never a prompt, an output, an error text or a credential value.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
@@ -149,7 +152,8 @@ export const expectedLaunches: Readonly<Record<string, number>> = {
   j2: 1,
   j3: 1,
   j4: 1,
-  j8: 1
+  j8: 1,
+  "j0-second-source": 1
 };
 
 /** What a launch leaves behind when it is told to quit, by job type (`classifyLeftoverJobs`). */
@@ -401,6 +405,65 @@ export async function startLaunchRecord(input: {
   };
 }
 
+/** The blocker class of a job stamped before any writer existed (the base's first launch, on an empty profile). */
+export const noModelBlockClass = "no_model";
+
+/** A blocked job a later launch of its profile cleared, so it is set aside and not a reason to void the take. */
+export interface SetAsideBlock {
+  /** The launch that left the job blocked, `<profile> (<startedAt>)`. */
+  launch: string;
+  /** What it left, as `blockedJobs` keys it: `<type> (no_model)`. */
+  job: string;
+  count: number;
+  /** The later launch of the same profile that ended with no job of that type pending, blocked or retrying. */
+  clearedBy: string;
+}
+
+/** `<type> (<class>)`, the key of `LaunchRecord.blockedJobs`; null for a key of another shape. */
+function parseBlockedKey(key: string): { type: string; blockedClass: string } | null {
+  const open = key.lastIndexOf(" (");
+  if (open <= 0 || !key.endsWith(")")) return null;
+  return { type: key.slice(0, open), blockedClass: key.slice(open + 2, -1) };
+}
+
+/**
+ * Whether a launch ended with no job of `type` pending, blocked (whatever the class) or retrying. A list that could
+ * not be read (null, or absent from a fragment written before it was counted) proves nothing: not cleared.
+ */
+function endedWithoutJobOfType(launch: LaunchRecord, type: string): boolean {
+  const { pendingJobs, blockedJobs, retryingJobs } = launch;
+  if (!pendingJobs || !blockedJobs || !retryingJobs) return false;
+  return (
+    !(type in pendingJobs) &&
+    !(type in retryingJobs) &&
+    !Object.keys(blockedJobs).some((key) => parseBlockedKey(key)?.type === type)
+  );
+}
+
+/**
+ * The launch that clears a `no_model` block left by `launch`, or null when none does. A job type is the identity (a
+ * fragment keeps counts by type, not job ids), and a block is cleared only by a LATER launch (it started after this one)
+ * of the SAME profile in this record run that ended with no job of that type pending, blocked in any class or retrying.
+ * So the last launch of a profile never clears its own block, nor does another profile's launch, nor a later launch
+ * that still holds the type (blocked again, queued, running or retrying), nor one whose leftovers were not read.
+ */
+function clearingLaunch(
+  launch: LaunchRecord,
+  type: string,
+  launches: readonly LaunchRecord[]
+): LaunchRecord | null {
+  const startedAt = Date.parse(launch.startedAt);
+  const later = launches
+    .filter(
+      (other) =>
+        other.profile === launch.profile &&
+        Number.isFinite(Date.parse(other.startedAt)) &&
+        Date.parse(other.startedAt) > startedAt
+    )
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  return later.find((other) => endedWithoutJobOfType(other, type)) ?? null;
+}
+
 export interface RecordSummary {
   run: string;
   /** The source cassette the take started from. */
@@ -427,6 +490,11 @@ export interface RecordSummary {
   };
   /** Every reason seen to void the take; empty when none was seen. */
   void: string[];
+  /**
+   * The `no_model` blocks that are not a reason to void (`clearingLaunch`), each with the launch that cleared it. Their
+   * counts stay in `totals.blockedJobs`: the reader sees what was set aside and by which launch.
+   */
+  setAside: SetAsideBlock[];
   launches: LaunchRecord[];
   /**
    * The live-token cap (MEMORA_JOURNEYS_MAX_TOKENS, `record-cap.ts`): the start cap, the file, the cap in force, every
@@ -467,9 +535,10 @@ export function summarizeRecord(input: {
     heldQueues: []
   };
   const reasons: string[] = [];
+  const setAside: SetAsideBlock[] = [];
   if (input.launches.length === 0) reasons.push("no launch left a record");
   // A launch that never closed (a test timeout, a dead worker) leaves no record: the base launches
-  // twice (the empty twin, then the import), J1, J2, J3's walk, J4 and J8 once each. The app prints its "AI cassette"
+  // twice (the empty twin, then the import), J1, J2, J3's walk, J4, J8 and J0's second source once each. The app prints its "AI cassette"
   // line before the log sink is attached, so that line is no control (its count stays in the record).
   else
     for (const [profile, least] of Object.entries(expectedLaunches)) {
@@ -510,9 +579,25 @@ export function summarizeRecord(input: {
     if (launch.queueHeld === true) totals.heldQueues.push(at);
     for (const [type, count] of Object.entries(launch.heldJobs ?? {}))
       add(totals.heldJobs, type, count);
-    for (const [type, count] of Object.entries(launch.blockedJobs ?? {})) {
-      add(totals.blockedJobs, type, count);
-      reasons.push(`${at}: ${count} ${type} jobs queued but blocked when the app was told to quit`);
+    for (const [job, count] of Object.entries(launch.blockedJobs ?? {})) {
+      add(totals.blockedJobs, job, count);
+      const parsed = parseBlockedKey(job);
+      // A job stamped `no_model` before a writer existed, which a later launch of the profile no longer holds in any
+      // state, leaves the take no call to lack: it is set aside, named, and never a reason to void.
+      const cleared =
+        parsed?.blockedClass === noModelBlockClass
+          ? clearingLaunch(launch, parsed.type, input.launches)
+          : null;
+      if (cleared) {
+        setAside.push({
+          launch: at,
+          job,
+          count,
+          clearedBy: `${cleared.profile} (${cleared.startedAt})`
+        });
+        continue;
+      }
+      reasons.push(`${at}: ${count} ${job} jobs queued but blocked when the app was told to quit`);
     }
     for (const signal of [
       "cassetteMiss",
@@ -538,6 +623,7 @@ export function summarizeRecord(input: {
     writtenAt: (input.now ?? new Date()).toISOString(),
     totals,
     void: reasons,
+    setAside,
     launches: [...input.launches],
     ...(input.tokenCap ? { tokenCap: input.tokenCap } : {})
   };

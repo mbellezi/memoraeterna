@@ -204,6 +204,25 @@ describe("the check before each launch of a capped record", () => {
     expect(events(later.lines)).toEqual(["token_limit_stop"]);
   });
 
+  it("checks J0's second source like every other launch: it runs last, so a record that reached the cap never makes it", async () => {
+    // Playwright runs `smoke.spec.ts` after the J1-J8 specs: `j0-second-source` is the record's last launch, and the
+    // check names it when the launches before it spent the cap (the take is then the next pass's seed).
+    for (const [n, profile] of ["base", "base", "j1", "j2", "j3", "j4", "j8"].entries())
+      await fragment(profile, n, 800);
+    const plan = { start: 5600, file: null };
+    expect((await check(plan, "j0-second-source").run()).stop).toMatchObject({
+      beforeLaunch: "j0-second-source",
+      liveTokens: 5600,
+      cap: 5600,
+      launches: 7
+    });
+    const message = capStopMessage(
+      (await readRecordCapState(scratch))!.stop!,
+      "/run/cassettes/journeys-f6"
+    );
+    expect(message).toContain("so the j0-second-source launch was not made");
+  });
+
   it("raises the cap from the file before the stop, logging the raise and each near warning once across checks (and processes)", async () => {
     await fragment("base", 0, 4200);
     const plan = { start: 5000, file: capFile };
@@ -252,6 +271,7 @@ describe("record.json of a capped record", () => {
       "writtenAt",
       "totals",
       "void",
+      "setAside",
       "launches"
     ]);
     const written = await writeRecordSummary({
