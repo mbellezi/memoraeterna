@@ -241,7 +241,7 @@ export const surfaces: readonly SurfaceEntry[] = [
     entry(
       "map-ramo-leaf",
       "destination",
-      "workspace/destinations/map/branch/RamoLens.tsx",
+      "workspace/destinations/map/branch/ramo-model.ts",
       "workspace/destinations/map/branch/ramo-leaf.screen.tsx"
     ),
     openLayer

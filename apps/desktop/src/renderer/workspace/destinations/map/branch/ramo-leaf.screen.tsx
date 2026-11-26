@@ -4,6 +4,7 @@ import { screenLocale, screenTranslator } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
 import { shapeId, shapeNode } from "../shape/shape-fixtures";
 import { RamoLens } from "./RamoLens";
+import { ramoLeafListed } from "./ramo-model";
 
 /**
  * Map › Ramo on a leaf topic of a flat tree, before a note is picked (T233 V2 round 2: the live flat
@@ -114,7 +115,7 @@ export const fixtures: ScreenModule["fixtures"] = {
         input.id === leafId
           ? titles()
               .map(leaf)
-              .slice(0, input.limit ?? 4)
+              .slice(0, input.limit ?? ramoLeafListed)
           : [],
       nextCursor: null
     })
