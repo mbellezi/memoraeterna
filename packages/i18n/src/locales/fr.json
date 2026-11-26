@@ -6674,6 +6674,7 @@
         "emptyOther": "Pas encore de sous-sujets : ses {notes} sont des notes directes.",
         "error": "Impossible de lire les sous-sujets de ce sujet.",
         "errorArea": "Impossible de lire les sujets de ce domaine.",
+        "key": "barre = part des notes · fond = % nouv. en 7 jours",
         "openBranch": "Ouvrir dans Branche",
         "openTree": "Ouvrir dans Arbre",
         "title": "Dans ce sujet",

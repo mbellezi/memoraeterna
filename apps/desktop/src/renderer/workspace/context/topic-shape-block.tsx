@@ -279,6 +279,10 @@ function ShapeRows({
           ? row(direct.key, t("map.shape.key.direct"), direct.notes, direct.grow, { dashed: true })
           : null}
       </ul>
+      {/* What the bar and the fill say, under the rows (T233 V2 round 2: the bar had no key). */}
+      <p className="m-0 px-2 text-xs text-secondary-foreground" data-topic-shape-key="">
+        {t("map.shape.panel.key")}
+      </p>
       {tree.health !== "good" ? <HealthMark t={t} health={tree.health} capitalized /> : null}
     </div>
   );

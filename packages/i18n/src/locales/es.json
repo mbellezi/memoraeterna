@@ -6674,6 +6674,7 @@
         "emptyOther": "Aún sin subtemas: sus {notes} son notas directas.",
         "error": "No se pudieron leer los subtemas de este tema.",
         "errorArea": "No se pudieron leer los temas de esta área.",
+        "key": "barra = parte de las notas · fondo = % nueva en 7 días",
         "openBranch": "Abrir en Rama",
         "openTree": "Abrir en Árbol",
         "title": "Dentro de este tema",

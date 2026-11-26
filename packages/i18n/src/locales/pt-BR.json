@@ -6674,6 +6674,7 @@
         "emptyOther": "Ainda sem subtópicos: as {notes} são notas diretas.",
         "error": "Não foi possível ler os subtópicos deste tópico.",
         "errorArea": "Não foi possível ler os tópicos desta área.",
+        "key": "barra = parte das notas · fundo = % nova em 7 dias",
         "openBranch": "Abrir no Ramo",
         "openTree": "Abrir na Árvore",
         "title": "Dentro deste tópico",

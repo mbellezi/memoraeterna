@@ -6674,6 +6674,7 @@
         "emptyOther": "Ancora nessun sottoargomento: le sue {notes} sono note dirette.",
         "error": "Impossibile leggere i sottoargomenti di questo argomento.",
         "errorArea": "Impossibile leggere gli argomenti di quest’area.",
+        "key": "barra = quota delle note · fondo = % nuova in 7 giorni",
         "openBranch": "Apri in Ramo",
         "openTree": "Apri in Albero",
         "title": "Dentro di questo argomento",
