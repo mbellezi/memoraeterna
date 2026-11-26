@@ -24,6 +24,8 @@ export interface BaseJRecord {
   classTests: { route: string; state: string }[];
   ranker: string;
   counts: { sources: number; notes: number; topics: number; relations: number };
+  /** Notes placed below level 1 of the tree (`countNotesBelowLevelOne`); absent on records written before it was read. */
+  notesBelowLevelOne?: number;
   misses: { total: number; byTask: Record<string, number> };
   /** A fill pass's misses on a local model, run live (`localLiveCalls`); absent on older records. */
   localLive?: { total: number; byTask: Record<string, number> };

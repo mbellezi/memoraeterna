@@ -91,6 +91,23 @@ export async function countRows(
 }
 
 /**
+ * How many notes sit below level 1 of the topic tree: a primary placement in a live topic whose parent is not the root.
+ * X2 reads a path of at least two segments only on such a note (`j3-read-topic.spec.ts`), and a tree is not built the
+ * same way twice (four builds of the same paper gave 11, 10, 10 and 9 topics, the last one flat), so the record of a
+ * BASE-J counts them and refuses a base without any (`global-setup.ts`).
+ */
+export async function countNotesBelowLevelOne(db: ProfileDb) {
+  const [row] = await db.query<{ count: string }>(`
+    select count(*)::text as count
+      from topic_placements placement
+      join topics topic on topic.id = placement.topic_id
+      join topics parent on parent.id = topic.parent_id
+     where placement.item_kind = 'note' and placement.role = 'primary'
+       and topic.retired_at is null and parent.role <> 'root'`);
+  return Number(row?.count ?? 0);
+}
+
+/**
  * The newest source's type, language and title, for a failure message: a journey that imports through
  * the Add flow needs a cassette recorded for the descriptor the Add flow derives (`descriptorFromFile`),
  * and that is not the golden descriptor BASE-J's source was imported with. Reads the stored row, so the

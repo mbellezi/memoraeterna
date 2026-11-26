@@ -98,6 +98,7 @@ import { restampBorrowedRanker } from "./support/base-ranker.js";
 import { makeStubBase } from "./support/stub-base.js";
 import {
   aiConfigRepositoryOn,
+  countNotesBelowLevelOne,
   countRows,
   openProfileDb,
   waitForSettled,
@@ -338,6 +339,7 @@ async function buildBaseJ(
       topics: await countRows(db, "topics"),
       relations: await countRows(db, "atomic_note_relations")
     };
+    const notesBelowLevelOne = await countNotesBelowLevelOne(db);
     await invokeApp(session.page, "knowledgeControls.update", { paused: true, autonomy: "off" });
     const misses = await cassetteMisses(runCassetteDir(run, cassette));
     const localLive = recordRun ? null : await localLiveCalls(run, cassette);
@@ -349,6 +351,7 @@ async function buildBaseJ(
       classTests: firstRun.tests,
       ranker: firstRun.ranker,
       counts,
+      notesBelowLevelOne,
       misses,
       ...(localLive ? { localLive } : {}),
       cassette,
@@ -356,7 +359,7 @@ async function buildBaseJ(
     };
     await writeFile(recordPath, `${JSON.stringify(record, null, 2)}\n`);
     log(
-      `BASE-J: ${JSON.stringify(counts)}; cassette misses ${misses.total}` +
+      `BASE-J: ${JSON.stringify(counts)}; ${notesBelowLevelOne} notes below level 1; cassette misses ${misses.total}` +
         (localLive ? `; local calls run live ${JSON.stringify(localLive.byTask)}` : "")
     );
     if (misses.total > 0)
@@ -367,6 +370,13 @@ async function buildBaseJ(
     if (counts.notes === 0 || counts.topics === 0)
       throw new Error(
         `BASE-J has ${counts.notes} notes and ${counts.topics} topics after the import`
+      );
+    // A flat tree cannot serve X2 (a path of two segments needs a note below level 1), and the build of a tree varies
+    // from one run to the next: the base is refused here, minutes into the run, and the run is started again.
+    if (notesBelowLevelOne === 0)
+      throw new Error(
+        `BASE-J's tree is flat (${counts.topics} topics, no note below level 1): X2 cannot read a two-segment path ` +
+          "on it; start the run again (a tree is not built the same way twice)"
       );
     return record;
   } finally {
