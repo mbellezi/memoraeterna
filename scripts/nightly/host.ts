@@ -720,6 +720,15 @@ export class HostReaderTimeout extends Error {
   }
 }
 
+/**
+ * The readers' PATH: the caller's, then the system folders. `sysctl` lives in `/usr/sbin`, which
+ * a launch with a narrow PATH lacks (the first real run died at `spawnSync sysctl ENOENT`).
+ */
+export const hostReaderPath = (own: string | undefined): string =>
+  [own, "/usr/bin:/bin:/usr/sbin:/sbin"]
+    .filter((part) => part !== undefined && part !== "")
+    .join(":");
+
 /** Runs one host reader with `readerEnvironment`, killed at `timeoutMs` (`HostReaderTimeout`). */
 export function readHost(
   file: string,
@@ -731,7 +740,7 @@ export function readHost(
     return execFileSync(file, args, {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin", ...readerEnvironment },
+      env: { PATH: hostReaderPath(process.env.PATH), ...readerEnvironment },
       timeout: timeoutMs,
       killSignal: "SIGKILL",
       ...(cwd === undefined ? {} : { cwd })

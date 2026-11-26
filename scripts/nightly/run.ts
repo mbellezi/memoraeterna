@@ -418,6 +418,12 @@ export interface RunPaths {
   worktree: string;
   /** `<worktree>/.cache/f6/scratch/nightly/<run-id>`: the run's clones and step outputs. */
   run: string;
+  /**
+   * `<worktree>/.cache/f6/tmp/<run-id>`: the steps' `TMPDIR`. Outside `run` only to be short:
+   * `tsx` listens on a Unix socket under `TMPDIR` (`tsx-<uid>/<pid>.pipe`) and macOS bounds a
+   * socket path at 103 bytes; under `run` the first real run's `tsx` steps died at `listen EINVAL`.
+   */
+  tmp: string;
   /** `<log dir>/<run-id>`: the record, progress, step logs. */
   record: string;
   logDir: string;
@@ -427,9 +433,25 @@ export function runPaths(worktree: string, logDir: string, runId: string): RunPa
   return {
     worktree,
     run: join(worktree, ".cache", "f6", "scratch", "nightly", runId),
+    tmp: join(worktree, ".cache", "f6", "tmp", runId),
     record: join(logDir, runId),
     logDir
   };
+}
+
+/** The longest path of a Unix socket on macOS (`sun_path` is 104 bytes with its terminator). */
+export const macSocketPathBytes = 103;
+
+/**
+ * Why a run's `TMPDIR` is too long for a tool's socket under it, or null: the longest one known
+ * is `tsx`'s `tsx-<uid>/<pid>.pipe` (a uid and a pid of up to seven digits each are allowed for).
+ */
+export function tmpTooLong(tmp: string, maxBytes: number): string | null {
+  const longest = join(tmp, "tsx-9999999", "9999999.pipe");
+  const bytes = Buffer.byteLength(longest);
+  return bytes <= maxBytes
+    ? null
+    : `the steps' TMPDIR ${tmp} leaves no room for a Unix socket under it (${bytes} bytes for ${longest}, the limit is ${maxBytes}): tsx could not listen and every tsx step would fail; use a runner worktree with a shorter path`;
 }
 
 /** Where a run clone of a base lies: the soak base under `soak/profiles/` (D25), others by alias. */
@@ -494,7 +516,7 @@ export function expandTemplate(text: string, context: TemplateContext): string {
 
 /**
  * A step's environment from the plan alone (spec Tests): an empty base (the provisioned node's
- * folder first on PATH, HOME, TMPDIR in the run, LANG), the step's own variables expanded, and
+ * folder first on PATH, HOME, TMPDIR the run's own short folder, LANG), the step's own variables expanded, and
  * `MEMORA_SLOT_HOLDER=nightly:<run-id>`. Nothing of the runner's own environment passes.
  */
 export function stepEnv(
@@ -506,7 +528,7 @@ export function stepEnv(
   const base: Record<string, string> = {
     PATH: `${nodeBinDir}:/usr/bin:/bin:/usr/sbin:/sbin`,
     HOME: home,
-    TMPDIR: join(context.paths.run, "tmp"),
+    TMPDIR: context.paths.tmp,
     LANG: "en_US.UTF-8"
   };
   const own = Object.fromEntries(
@@ -701,6 +723,11 @@ export interface RunOptions {
   pid: number;
   nodeBinDir: string;
   home: string;
+  /**
+   * The longest Unix socket path of the host (`macSocketPathBytes` on the real machine): a run
+   * whose `TMPDIR` leaves no room for one is refused before any step. Unset: not checked.
+   */
+  socketPathBytes?: number;
   /** `--hard-end hh:mm`: replaces the kind's wall-clock end (08:30, F7 08:00); start + 9 h still bounds it. */
   hardEnd?: string | null;
 }
@@ -1377,6 +1404,7 @@ async function stopOwnPostmasters(
 function runRoots(state: RunState, record: StepRecord): string[] {
   return [
     state.paths.run,
+    state.paths.tmp,
     ...(record.journeysRun === null
       ? []
       : [join(state.options.worktree, ".cache", "f6", "scratch", "journeys", record.journeysRun)])
@@ -1468,9 +1496,9 @@ const survivorElectronMark = " (Memora Electron: survivor)";
 /** Worktree code the step cannot be shown to have started: listed, never signalled. */
 const notTheStepsMark = " (not shown started by this step: left alone)";
 
-/** The step's folders that may hold a database or a server (its clones, its outputs, `{run}/tmp`, its journeys run). */
+/** The step's folders that may hold a database or a server (its clones, its outputs, the run's `TMPDIR`, its journeys run). */
 function stepFolders(state: RunState, step: RunPlanStep, record: StepRecord): string[] {
-  const out = [stepDir(state.paths, step.id), join(state.paths.run, "tmp")];
+  const out = [stepDir(state.paths, step.id), state.paths.tmp];
   for (const [alias, base] of Object.entries(step.clones ?? {}))
     out.push(clonePath(state.options.plan, state.paths, alias, base));
   if (record.journeysRun !== null)
@@ -1492,7 +1520,7 @@ async function prepareRun(
 ): Promise<StopReason | null> {
   const { plan } = state.options;
   const provisioning = state.ports.provisioning();
-  await mkdir(join(state.paths.run, "tmp"), { recursive: true });
+  await mkdir(state.paths.tmp, { recursive: true });
   await mkdir(join(state.paths.run, "cassettes"), { recursive: true });
   const bases = join(state.options.worktree, ".cache", "f6", "scratch", "nightly-bases");
   const aliases = new Map<string, string>();
@@ -2725,10 +2753,23 @@ async function runOneInner(
       // M1: the run's scratch folder is the run's alone. One that exists at the claim (an earlier
       // run with this id under another --log-dir, a reset log) is never reused and never deleted
       // by the runner: the start is refused with where it lies.
+      // The steps' TMPDIR is the run's alone as well, and must leave room for a socket under it.
+      const tooLong =
+        options.socketPathBytes === undefined
+          ? null
+          : tmpTooLong(paths.tmp, options.socketPathBytes);
+      if (refusals.length === 0 && tooLong !== null)
+        refusals.push({ condition: "no-step-started", detail: tooLong });
+      if (refusals.length === 0 && existsSync(paths.tmp))
+        refusals.push({
+          condition: "no-step-started",
+          detail: `the run's temporary folder ${paths.tmp} exists already (an earlier run with the id ${runId}, another --log-dir or a reset log): it is the run's alone; read it, move it to ~/.Trash, and launch again`
+        });
       if (refusals.length === 0) {
         mkdirSync(dirname(paths.run), { recursive: true });
         try {
           mkdirSync(paths.run, { recursive: false });
+          mkdirSync(paths.tmp, { recursive: true });
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
           refusals.push({
@@ -3672,6 +3713,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     pid: process.pid,
     nodeBinDir: dirname(process.execPath),
     home: homedir(),
+    socketPathBytes: macSocketPathBytes,
     hardEnd: values["hard-end"] ?? null
   };
   const one = async () => {

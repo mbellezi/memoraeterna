@@ -33,11 +33,14 @@ import {
   staleMark,
   isLocalTime,
   journeysRunId,
+  macSocketPathBytes,
   nextLocalTime,
   nightlyLoop,
   nightlySkipMs,
   realRunPorts,
   runOne,
+  runPaths,
+  tmpTooLong,
   provenInside,
   RunnerDefect,
   runSeries,
@@ -524,6 +527,7 @@ describe("the real spawn port", () => {
 
 const runDir = (m: FakeMachine, id = "I-01") =>
   join(m.worktree, ".cache", "f6", "scratch", "nightly", id);
+const tmpDir = (m: FakeMachine, id = "I-01") => join(m.worktree, ".cache", "f6", "tmp", id);
 const unitsOf = (saved: Record<string, any>, id: string) => stepOf(saved, id).units as any[];
 const kindsOf = (saved: Record<string, any>) =>
   (saved.hostEvents as { kind: string }[]).map((event) => event.kind);
@@ -720,13 +724,64 @@ describe("M3: the runner signals only what it can show it started", () => {
     expect(provenInside(outside, [runDir(m)])).toBe(false);
   });
 
-  it("a PostgreSQL left in {run}/tmp is stopped at the step's end", async () => {
+  it("the steps' TMPDIR is the run's own short folder, made before the first step", async () => {
+    const m = await make();
+    await runOne(m.options(), m.ports);
+    const envs = m.spawned
+      .filter((spawn) => !spawn.spec.stepId.startsWith("build-"))
+      .map((spawn) => spawn.spec.env.TMPDIR);
+    expect(envs.length).toBeGreaterThan(0);
+    expect(new Set(envs)).toEqual(new Set([tmpDir(m)]));
+    expect(existsSync(tmpDir(m))).toBe(true);
+  });
+
+  it("the first real run's defect: a socket under the old {run}/tmp did not fit, one under the short folder does", () => {
+    const worktree = "/Users/marcosbellezi/Projetos/memoraeterna-f6-nightly";
+    const paths = runPaths(worktree, "/log", "I-01");
+    expect(tmpTooLong(join(paths.run, "tmp"), macSocketPathBytes)).toContain("no room");
+    expect(tmpTooLong(paths.tmp, macSocketPathBytes)).toBeNull();
+    // The limit itself: a path of exactly the limit fits, one byte more does not.
+    const tail = join("/", "tsx-9999999", "9999999.pipe").length;
+    expect(
+      tmpTooLong("/" + "a".repeat(macSocketPathBytes - tail - 1), macSocketPathBytes)
+    ).toBeNull();
+    expect(
+      tmpTooLong("/" + "a".repeat(macSocketPathBytes - tail), macSocketPathBytes)
+    ).not.toBeNull();
+  });
+
+  it("a TMPDIR too long for a socket refuses the start before any step, and makes neither folder", async () => {
+    const m = await make();
+    const result = await runOne({ ...m.options(), socketPathBytes: 20 }, m.ports);
+    const saved = record(m, "I-01");
+    expect(saved.refused).toMatchObject({ condition: "no-step-started" });
+    expect(saved.refused.detail).toContain("no room for a Unix socket");
+    expect(result.line?.verdict).toBe("inconclusive");
+    expect(m.spawned).toEqual([]);
+    expect(existsSync(runDir(m))).toBe(false);
+    expect(existsSync(tmpDir(m))).toBe(false);
+  });
+
+  it("an existing TMPDIR of the run id refuses the start, and the runner neither reuses nor deletes it", async () => {
+    const m = await make();
+    await mkdir(join(tmpDir(m), "left"), { recursive: true });
+    const result = await runOne(m.options(), m.ports);
+    const saved = record(m, "I-01");
+    expect(saved.refused).toMatchObject({ condition: "no-step-started" });
+    expect(saved.refused.detail).toContain(tmpDir(m));
+    expect(result.line?.verdict).toBe("inconclusive");
+    expect(m.spawned).toEqual([]);
+    expect(existsSync(join(tmpDir(m), "left"))).toBe(true);
+    expect(existsSync(runDir(m))).toBe(false);
+  });
+
+  it("a PostgreSQL left in the run's TMPDIR is stopped at the step's end", async () => {
     const m = await make();
     m.behaviours.ratchet = {
       durationMs: 60_000,
       act: async (_spec, fake) => {
         const startedAt = fake.wallMs;
-        const data = join(runDir(fake), "tmp", "pg");
+        const data = join(tmpDir(fake), "pg");
         await mkdir(data, { recursive: true });
         await writeFile(join(data, "postmaster.pid"), pidFile(7779, data, startedAt));
         fake.rows.push({
@@ -738,7 +793,7 @@ describe("M3: the runner signals only what it can show it started", () => {
       }
     };
     await runOne(m.options(), m.ports);
-    expect(m.pgStops).toEqual([join(runDir(m), "tmp", "pg")]);
+    expect(m.pgStops).toEqual([join(tmpDir(m), "pg")]);
   });
 
   it("a failed spawn (pid -1) never reaches a signal", async () => {
@@ -1152,7 +1207,7 @@ describe("T194b round 3", () => {
     const m = await make();
     const foreign = join(m.root, "Application Support", "Memora", "postgres-data");
     await mkdir(foreign, { recursive: true });
-    const data = join(runDir(m), "tmp", "pg");
+    const data = join(tmpDir(m), "pg");
     m.behaviours.ratchet = {
       durationMs: 60_000,
       act: async (_spec, fake) => {
@@ -1179,7 +1234,7 @@ describe("T194b round 3", () => {
 
   it("P1's mirror: the step's own server (start after the step's, the file's start, its directory) is pg_ctl-stopped", async () => {
     const m = await make();
-    const data = join(runDir(m), "tmp", "pg");
+    const data = join(tmpDir(m), "pg");
     m.behaviours.ratchet = {
       durationMs: 60_000,
       act: async (_spec, fake) => {

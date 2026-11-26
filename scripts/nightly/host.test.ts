@@ -23,6 +23,7 @@ import {
   pidLive,
   pmsetSleepLines,
   readerEnvironment,
+  hostReaderPath,
   readHost,
   runsFromWorktree,
   sightSlotConflicts,
@@ -566,6 +567,19 @@ describe("T194b round 5: a host reader is bounded", () => {
     expect((caught as Error).message).toBe("the host reader /bin/sleep 5 did not answer in 0.2 s");
     // A reader that answers reads as before; one that fails keeps its own error.
     expect(readHost("/bin/echo", ["ok"])).toBe("ok\n");
+    // The first real run's defect: a launch with PATH `<node>:/usr/bin:/bin` did not find `sysctl`.
+    expect(hostReaderPath("/node/bin:/usr/bin:/bin")).toBe(
+      "/node/bin:/usr/bin:/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    );
+    expect(hostReaderPath(undefined)).toBe("/usr/bin:/bin:/usr/sbin:/sbin");
+    expect(hostReaderPath("")).toBe("/usr/bin:/bin:/usr/sbin:/sbin");
+    const saved = process.env.PATH;
+    process.env.PATH = "/nowhere";
+    try {
+      expect(readHost("sysctl", ["-n", "kern.ostype"])).toBe("Darwin\n");
+    } finally {
+      process.env.PATH = saved;
+    }
     expect(() => readHost("/usr/bin/false", [])).toThrow(/Command failed/u);
     expect(() => readHost("/usr/bin/false", [])).not.toThrow(HostReaderTimeout);
   });

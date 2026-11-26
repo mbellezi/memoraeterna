@@ -292,7 +292,7 @@ Templates: `{worktree}` the runner worktree, `{run}` the run's scratch folder
 (`.cache/f6/scratch/nightly/<run-id>`), `{step}` the step's folder in it, `{clone:<alias>}` the run's APFS clone of a
 provisioned base, `{cassette:<name>}` the run's clone of a cassette, `{connection}` a read-only sidecar's 0600
 connection file, `{journeysRun}` the step's journeys run id. Every step also gets `PATH` (the provisioned node first),
-`HOME`, `TMPDIR` (in the run), `LANG` and `MEMORA_SLOT_HOLDER=nightly:<run-id>`, and nothing else. The prepare step
+`HOME`, `TMPDIR` (the run's own short folder, `.cache/f6/tmp/<run-id>`: a Unix socket path must fit under it), `LANG` and `MEMORA_SLOT_HOLDER=nightly:<run-id>`, and nothing else. The prepare step
 clones every base and cassette the plan names; the gating KPI read runs after the last gating step (`jidle`), the
 reported steps after it.
 
