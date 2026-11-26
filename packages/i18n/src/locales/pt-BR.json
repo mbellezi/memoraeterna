@@ -6481,7 +6481,6 @@
       },
       "kicker": "Ramo · {notes} em {topics}",
       "kickerNotes": "Ramo · {notes}",
-      "kickerSub": "Ramo · {notes} em {topics} e {subtopics}",
       "phrase": {
         "compact": {
           "contradictsInOne": "contradiz",
@@ -6709,7 +6708,6 @@
         "sparkLabel": "Notas nos últimos 90 dias: de {from} a {to}",
         "sparkRange": "há 90 dias: {from} · hoje: {to} ({growth} em 7 dias)",
         "sparkTitle": "Notas nos últimos 90 dias",
-        "subtopicsLabel": "subtópicos",
         "tooBig": "grande demais",
         "topicsLabel": "tópicos",
         "week": "em 7 dias"

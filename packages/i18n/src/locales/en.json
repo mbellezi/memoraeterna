@@ -6481,7 +6481,6 @@
       },
       "kicker": "Branch · {notes} in {topics}",
       "kickerNotes": "Branch · {notes}",
-      "kickerSub": "Branch · {notes} in {topics} and {subtopics}",
       "phrase": {
         "compact": {
           "contradictsInOne": "contradicts",
@@ -6709,7 +6708,6 @@
         "sparkLabel": "Notes in the last 90 days: from {from} to {to}",
         "sparkRange": "90 days ago: {from} · today: {to} ({growth} in 7 days)",
         "sparkTitle": "Notes in the last 90 days",
-        "subtopicsLabel": "subtopics",
         "tooBig": "too large",
         "topicsLabel": "topics",
         "week": "in 7 days"

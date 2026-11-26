@@ -47,7 +47,8 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(model.branch).toEqual({ notes: 405, topics: 7, subtopics: 33 });
     const topicRows = model.flat.filter((row) => row.kind === "topic");
     expect(topicRows).toHaveLength(40);
-    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 7 tópicos e 33 subtópicos"));
+    // Every topic below the root at every level, as Home and the Árvore count them (T233 V2 round 2).
+    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 40 tópicos"));
   });
 
   it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {

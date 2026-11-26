@@ -714,17 +714,20 @@ export function ramoPhrase(t: Translator, target: RamoTarget, compact: boolean):
   return phraseRuns(t(key, { values: { count: formatCount(t.locale, count) } }));
 }
 
-/** The kicker: "Ramo · 405 notas em 7 tópicos e 33 subtópicos" (the root is named in the crumb). */
+/**
+ * The kicker: "Ramo · 405 notas em 40 tópicos" (the root is named in the crumb). "tópicos" counts
+ * every topic below the root at every level, as Home and the Árvore say it (T233 V2 round 2).
+ */
 export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): string {
   const { notes, topics, subtopics } = model.branch;
+  const total = topics + subtopics;
   const values = {
     notes: countPhrase(t, "notes", notes),
-    topics: countPhrase(t, "topics", topics),
-    subtopics: countPhrase(t, "subtopics", subtopics)
+    topics: countPhrase(t, "topics", total)
   };
   // A leaf topic's branch is its notes: no "em 0 tópicos" (T233 V2, live on the flat base).
-  if (topics === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });
-  return subtopics > 0 ? t("map.ramo.kickerSub", { values }) : t("map.ramo.kicker", { values });
+  if (total === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });
+  return t("map.ramo.kicker", { values });
 }
 
 const headlineParts = {

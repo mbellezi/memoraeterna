@@ -49,7 +49,7 @@ describe("the Árvore's words", () => {
 
   it("states the kicker's counts and its zero growth in words", () => {
     expect(arvKicker(pt, tree(), true)).toMatch(
-      /^Árvore · 161\snotas · 3\sáreas, .* · \+44\sem 7\sdias$/u
+      /^Árvore · 161\snotas · 17\stópicos · \+44\sem 7\sdias$/u
     );
     expect(arvKicker(pt, tree(pt, quietShape), true)).toMatch(/nada novo em 7\sdias$/u);
     for (const code of supportedLanguageCodes) {

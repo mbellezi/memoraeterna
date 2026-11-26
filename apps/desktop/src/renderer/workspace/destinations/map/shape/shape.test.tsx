@@ -83,7 +83,7 @@ describe("the Árvore", () => {
     const html = view(snapshot());
     expect(html).toContain("data-arvore");
     expect(html).toMatch(
-      /TREE · 161\sNOTES · 3\sAREAS, \d+\sTOPICS, \d+\sSUBTOPICS · \+44\sIN 7\sDAYS/u
+      /TREE · 161\sNOTES · 17\sTOPICS · \+44\sIN 7\sDAYS/u
     );
     expect(html).toContain("received");
     expect(html).toContain("How to read");

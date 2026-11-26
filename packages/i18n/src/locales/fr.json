@@ -6481,7 +6481,6 @@
       },
       "kicker": "Branche · {notes} dans {topics}",
       "kickerNotes": "Branche · {notes}",
-      "kickerSub": "Branche · {notes} dans {topics} et {subtopics}",
       "phrase": {
         "compact": {
           "contradictsInOne": "contredit",
@@ -6709,7 +6708,6 @@
         "sparkLabel": "Notes des 90 derniers jours : de {from} à {to}",
         "sparkRange": "il y a 90 jours : {from} · aujourd’hui : {to} ({growth} en 7 jours)",
         "sparkTitle": "Notes des 90 derniers jours",
-        "subtopicsLabel": "sous-sujets",
         "tooBig": "trop grand",
         "topicsLabel": "sujets",
         "week": "en 7 jours"

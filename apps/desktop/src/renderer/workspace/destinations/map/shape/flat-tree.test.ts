@@ -53,7 +53,13 @@ describe("the Árvore's levels on a flat tree", () => {
     const memory = deep.children.find((node) => node.key === topicKey(shapeId(sample.memory)))!;
     expect(arvLevel(memory)).toBe("area");
     expect(levelCounts(deep)).toEqual({ areas: 3, topics: 10, subtopics: 4 });
-    expect(arvKicker(pt, deep, true)).toMatch(/3\sáreas, 10\stópicos, 4\ssubtópicos/u);
-    expect(arvWholeReadout(pt, deep, true, []).barsByArea).toBe(true);
+    // "tópicos" with a number is every topic at every level, as Home says it (T233 V2 round 2):
+    // 3 areas + 10 topics + 4 subtopics are "17 tópicos", in the kicker and in the readout alike.
+    expect(arvKicker(pt, deep, true)).toMatch(/· 17\stópicos ·/u);
+    expect(arvKicker(pt, deep, true)).not.toMatch(/áreas|subtópicos/u);
+    const readout = arvWholeReadout(pt, deep, true, []);
+    expect(readout.facts.find((fact) => fact.id === "topics")?.value).toBe("17");
+    expect(readout.facts.map((fact) => fact.id)).not.toContain("subtopics");
+    expect(readout.barsByArea).toBe(true);
   });
 });

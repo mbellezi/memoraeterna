@@ -575,20 +575,22 @@ export function levelCounts(root: ArvNode): { areas: number; topics: number; sub
   return counts;
 }
 
-/** "Árvore · 412 notas · 5 áreas, 17 tópicos, 8 subtópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
+/**
+ * Every topic under a node, at every level (areas, topics and subtopics): what "N tópicos" counts
+ * wherever a number stands beside the word, as Home's "72 notas em 8 tópicos" (T233 V2 round 2).
+ */
+export function topicTotal(root: ArvNode): number {
+  const { areas, topics, subtopics } = levelCounts(root);
+  return areas + topics + subtopics;
+}
+
+/** "Árvore · 412 notas · 30 tópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
 /** `warn`: the view's own ⚠ right after its name (round 3, §2), built in, never patched in. */
 export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = false): string {
-  const { areas, topics, subtopics } = levelCounts(root);
-  const split: string[] = [];
-  if (areas > 0)
-    split.push(
-      t(isSingular(t.locale, areas) ? "map.shape.areasOne" : "map.shape.areasOther", {
-        values: { count: formatCount(t.locale, areas) }
-      })
-    );
-  // A level with none is not said (T233 V2: "6 áreas, 0 tópicos, 0 subtópicos").
-  if (topics > 0) split.push(countPhrase(t, "topics", topics));
-  if (subtopics > 0) split.push(countPhrase(t, "subtopics", subtopics));
+  // One meaning of "tópicos" in the app (T233 V2 round 2): every topic at every level, as Home
+  // counts them; the level split stays in the columns' heads. None is not said.
+  const total = topicTotal(root);
+  const topicsPhrase = total > 0 ? countPhrase(t, "topics", total) : "";
   const lead = whole
     ? t("map.shape.kicker.tree")
     : t("map.shape.kicker.branch", {
@@ -597,7 +599,7 @@ export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = f
   return [
     lead,
     countPhrase(t, "notes", root.notes),
-    split.join(", "),
+    topicsPhrase,
     countPhrase(t, "newThisWeek", root.grow)
   ]
     .filter((part) => part.length > 0)
@@ -1121,8 +1123,9 @@ export function arvWholeReadout(
   whole: boolean,
   warnings: readonly TopicShapeWarning[]
 ): ArvWholeReadout {
-  const { topics, subtopics } = levelCounts(root);
-  // A level with none is not a figure (T233 V2: a flat tree read "tópicos 0, subtópicos 0").
+  const topics = topicTotal(root);
+  // "tópicos" is every topic at every level, as the kicker and Home say it (T233 V2 round 2); none
+  // is not a figure.
   const facts: ArvFact[] = [
     notesFact(t, root.notes),
     ...(topics > 0
@@ -1131,15 +1134,6 @@ export function arvWholeReadout(
             id: "topics",
             value: formatCount(t.locale, topics),
             label: t("map.shape.readout.topicsLabel")
-          }
-        ]
-      : []),
-    ...(subtopics > 0
-      ? [
-          {
-            id: "subtopics",
-            value: formatCount(t.locale, subtopics),
-            label: t("map.shape.readout.subtopicsLabel")
           }
         ]
       : []),
