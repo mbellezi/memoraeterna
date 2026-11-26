@@ -79,7 +79,7 @@ describe("plan.json", () => {
     for (const test of parityTests) expect(existsSync(join(repoRoot, test))).toBe(true);
   });
 
-  it("replays the F6 cassettes and never runs the smoke spec (its J0 second source is known red)", () => {
+  it("replays the F6 cassettes and never runs the smoke spec (no KPI reads it; the exit proof's journeys run it)", () => {
     const journeys = plan.steps.filter((step) => step.journeys);
     expect(journeys.map((step) => step.id)).toEqual(["j1", "j2", "j5", "jidle", "cmdk"]);
     for (const step of journeys) {
@@ -90,7 +90,7 @@ describe("plan.json", () => {
     expect(plan.steps.find((step) => step.id === "firstrun")?.cassettes).toEqual([
       "firstrun-hybrid-f6"
     ]);
-    expect(plan.bases["base-j"]?.source).toBe(".cache/f6/orec/basej/20261125T062714Z-orec3");
+    expect(plan.bases["base-j"]?.source).toBe(".cache/f6/orec/basej/20261126T020050Z-orec10");
     expect(JSON.stringify(plan.steps)).not.toContain("smoke.spec");
   });
 

@@ -59,7 +59,7 @@ Registered at `9207f945`.
 | ENV-C (the corpus clone) | `env-c` | 17,735 notes at F4/F5 (18,632 vectors in the F5 spike) | 11 GB |
 | Soak-style | `env-g-local-m2b` [I: O-TAG confirms the folder by name before it backs it up; T195's plan starts from it] | a 2 h compressed day on the Local preset with two fake remotes and seeded faults | as its base |
 | FR2 | none: the first-run harness's own empty profile, built in each run | — | — |
-| BASE-J | O-REC's journeys record run's stub base (`.cache/f6/orec/basej/20261125T062714Z-orec3/profiles/base`, its `base-j.json` names `journeys-f6`), cloned per run (provisioned once) | the stub base J1-J8 replay on | 3.6 GB |
+| BASE-J | the stub base of the journeys record pass of 2026-11-26 (D82; `.cache/f6/orec/basej/20261126T020050Z-orec10/profiles/base`, its `base-j.json` names `journeys-f6` and `notesBelowLevelOne: 0`: a flat tree, six topics under the root), cloned per run (provisioned once) | the stub base J1-J8 replay on | 3.6 GB |
 
 The bases live under the main checkout's `.cache/profiles/` (`docs/f5-decisions.md:198`), where PostgreSQL never
 starts (D32). Folder names: `docs/f3-decisions.md:469-471` (`env-f`, `env-g`, `env-c`) and
@@ -542,8 +542,9 @@ inside are its own, and "spec" there is `.cache/f6/spec-final.md`.
   `config.metadata.journeysWindow: background`), and the runner never sets the opt-out `MEMORA_JOURNEYS_WINDOW=front`;
   any other app start of a step sets `MEMORA_WINDOW_BACKGROUND=1` itself; `firstrun:e2e` and `topics:e2e` open no
   window (an Electron stub), and `npm run screens` and `test:graph-webgl` are offscreen.
-- **Cassettes**: `firstrun-hybrid-f6`, `journeys-f6` and `e2e-plos-f6` (O-REC, recorded 2026-11-25, D79; BASE-J is
-  `.cache/f6/orec/basej/20261125T062714Z-orec3/profiles/base` of the main checkout; TP-G, S0 on a
+- **Cassettes**: `firstrun-hybrid-f6`, `journeys-f6` and `e2e-plos-f6` (O-REC, recorded 2026-11-25, D79; `journeys-f6`
+  gained J0's second source in the record pass of 2026-11-26, D82; BASE-J is
+  `.cache/f6/orec/basej/20261126T020050Z-orec10/profiles/base` of the main checkout; TP-G, S0 on a
   miss), never written; a
   request-changing merge after O-REC needs a new O-REC, and one that changes J1's or J2's import request a `journeys-f6`
   re-record (spec D18), each before the next run and followed by duty 1. A record take is promoted only with an empty
