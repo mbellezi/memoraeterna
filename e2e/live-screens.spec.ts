@@ -57,6 +57,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   captureStep,
+  followSystemTheme,
   launchMemora,
   setContentSize,
   stepFailures,
@@ -159,6 +160,10 @@ for (const [position, plan] of sessions.entries()) {
           : await cloneProfile(profileDir(run, plan.source), target, run.repoRoot);
       session = await launchMemora({ run, userDataDir });
       await waitForDatabase(session.page, 180_000);
+      // Dark is the default (Q39) and a base stores its theme: the app is made to follow the window's scheme, as the
+      // journeys do, so each capture is drawn in the theme asked for (the first live run of F6, 2026-11-26, drew
+      // every "light" capture in dark and failed all 50 surfaces on it).
+      await followSystemTheme(session);
       let reason: string | null = null;
       for (const [index, capture] of plan.captures.entries()) {
         await setContentSize(session, capture.width);
