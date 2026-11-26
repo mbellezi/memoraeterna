@@ -413,6 +413,9 @@ try {
       ["topology (shape, ancestry)", topicReadSql.topology, [tree.id]],
       ["violations", topicReadSql.violations, [tree.id, 5000]],
       ["recent placements (whole tree)", topicReadSql.recent, [tree.id, since, allTopics]],
+      // The Shape's "notas": the current notes primarily placed on each topic of the read.
+      ["note placements (whole tree)", topicReadSql.notePlacements, [tree.id, allTopics]],
+      ["note placements (leaf)", topicReadSql.notePlacements, [tree.id, [leaf]]],
       // The Map's "7 dias" column: `topics.history` over the area's topics, the request it makes.
       [
         "history (area, 7 days)",
@@ -435,6 +438,11 @@ try {
       "recent placements (whole tree)",
       "history (area, 7 days)"
     ]);
+    // Written exemption (the Shape's notes, 2026-11-26): counting the current notes of the whole
+    // tree tests every placed note, so over thousands of them the planner may hash the notes, the
+    // cheaper plan there (Home's digest counts the same notes over the same tree). Only that
+    // statement; a leaf's count keeps the bar.
+    const noteCountStatements = new Set(["note placements (whole tree)"]);
     const placementSide = (node: PlanNode): boolean =>
       (node["Subplan Name"] === "CTE nw_candidates" && node["Actual Loops"] === 0) ||
       (node.Plans ?? []).some(placementSide);
@@ -445,8 +453,8 @@ try {
     ): boolean =>
       scan.type === "Seq Scan" &&
       scan.relation === "atomic_notes" &&
-      newItemsStatements.has(statement) &&
-      (placementSide(plan) || !scan.ran);
+      ((newItemsStatements.has(statement) && (placementSide(plan) || !scan.ran)) ||
+        noteCountStatements.has(statement));
     const plans: Array<{
       statement: string;
       ms: number;

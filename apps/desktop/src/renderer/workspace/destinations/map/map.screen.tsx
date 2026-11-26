@@ -85,6 +85,7 @@ const emptyShape = sampleShape({
   changedToday: [],
   summary: {
     items: 0,
+    notes: 0,
     topics: 0,
     meanDepth: 0,
     reachable: 0,

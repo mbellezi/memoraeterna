@@ -33,6 +33,8 @@ import {
 } from "./shape-fixtures";
 
 const en = createTranslator("en");
+// The icicle's blocks count items ("items"/"itens"): the sample's placed source on Forgetting curve
+// is one of them (27 items, 26 notes).
 const layout = buildIcicle(sampleNodes());
 const key = (n: number) => topicCellKey(shapeId(n));
 const everyLanguage = (): Array<[LanguageCode, ReturnType<typeof createTranslator>]> =>
@@ -77,7 +79,7 @@ describe("block labels", () => {
   it("names the topic, its items, its level and its health", () => {
     const forgetting = layout.byKey.get(key(sample.forgetting))!;
     expect(cellLabel(en, forgetting, true, 0)).toBe(
-      "Forgetting curve, 26 items, level 2, health: good"
+      "Forgetting curve, 27 items, level 2, health: good"
     );
     const science = layout.byKey.get(key(sample.science))!;
     expect(cellLabel(en, science, true, 0)).toContain("health: needs attention");
@@ -103,9 +105,9 @@ describe("the selected block", () => {
       kind: "topic",
       title: "Forgetting curve",
       trail: ["Whole tree", "Memory and learning"],
-      items: 26,
+      items: 27,
       level: 2,
-      childrenText: "2 + 6 direct",
+      childrenText: "2 + 7 direct",
       growth: 8,
       growthText: "+8",
       subtopics: 2,
@@ -211,7 +213,7 @@ describe("the table alternative", () => {
     expect(rows.get(key(sample.forgetting))).toMatchObject({
       name: "Forgetting curve",
       kind: "topic",
-      direct: 6,
+      direct: 7,
       subtopics: 2,
       growth: "+8",
       coherence: "0.74",

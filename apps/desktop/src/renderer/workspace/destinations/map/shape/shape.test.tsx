@@ -141,7 +141,7 @@ describe("the Árvore", () => {
         load: {
           status: "ready",
           shape: sampleShape({
-            nodes: sampleNodes().map((node) => ({ ...node, newThisWeek: 0 }))
+            nodes: sampleNodes().map((node) => ({ ...node, newThisWeek: 0, newNotesThisWeek: 0 }))
           })
         }
       })
@@ -200,8 +200,8 @@ describe("round 2: level-aware actions, the footer, the key and the empty tree",
   it("shows the empty state for notes with no topic yet (S8)", () => {
     const root = sampleNodes()[0]!;
     const notesOnly = sampleShape({
-      nodes: [{ ...root, items: 12, directItems: 12, children: 0 }],
-      summary: { ...sampleShape().summary, items: 12, topics: 0 }
+      nodes: [{ ...root, items: 12, directItems: 12, notes: 12, directNotes: 12, children: 0 }],
+      summary: { ...sampleShape().summary, items: 12, notes: 12, topics: 0 }
     });
     const html = view(snapshot({ load: { status: "ready", shape: notesOnly } }));
     expect(html).toContain("The map appears when there are topics");
@@ -382,8 +382,17 @@ describe("loading, empty and error states", () => {
       "The map appears when there are topics"
     );
     const empty = sampleShape({
-      nodes: [{ ...sampleNodes()[0]!, items: 0, directItems: 0, children: 0 }],
-      summary: { ...sampleShape().summary, items: 0, topics: 0, unsortedShare: 0 }
+      nodes: [
+        {
+          ...sampleNodes()[0]!,
+          items: 0,
+          directItems: 0,
+          notes: 0,
+          directNotes: 0,
+          children: 0
+        }
+      ],
+      summary: { ...sampleShape().summary, items: 0, notes: 0, topics: 0, unsortedShare: 0 }
     });
     const html = view(snapshot({ load: { status: "ready", shape: empty } }));
     expect(html).toContain("The map appears when there are topics");

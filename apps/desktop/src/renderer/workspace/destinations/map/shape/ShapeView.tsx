@@ -188,7 +188,7 @@ export function ShapeView(props: ShapeViewProps) {
       style={style}
       onKeyDown={(event) => onEscape(event, props)}
     >
-      {(ready && ready.summary.items > 0) || load.status === "loading" ? (
+      {(ready && ready.summary.notes > 0) || load.status === "loading" ? (
         <HeaderSlot from={root}>
           <ToggleGroup
             label={t("map.display.label")}
@@ -536,7 +536,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
 
   const data = useMemo<ArvoreData | null>(() => {
     if (!shape) return null;
-    // Growth is each node's own `newThisWeek` (B1); the 90-day history only draws the sparkline.
+    // Growth is each node's own `newNotesThisWeek` (B1); the 90-day history only draws the sparkline.
     const tree = buildArvTree(shape.nodes, (node) => nodeName(t, node, !zoomed), {
       wholeTree: !zoomed,
       baseDepth

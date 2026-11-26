@@ -652,6 +652,117 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
       missingChunk: [false, false]
     });
   });
+
+  it("counts as notes only the current notes placed there, as Home does: a placed source is an item", async () => {
+    // V2 (2026-11-26): the Map printed `items` (notes and sources) as "notas", so a library of 72
+    // notes and one placed source read 73 on the Árvore and 72 on Home. The notes of a topic are
+    // the current notes primarily placed there (`currentNoteSql`, rank 0), as Home and the Grafo
+    // count them; the items keep counting every primary placement.
+    const reads = createTopicReadRepository(db());
+    const read = async () =>
+      (await reads.readShape({ rootId: null, depth: 7, nodeLimit: 100 }, { now }))!;
+    const byId = (shape: Awaited<ReturnType<typeof read>>) =>
+      new Map(shape.nodes.map((node) => [node.id, node]));
+    const before = byId(await read());
+
+    // A source imported this week placed on A1, and a note of this week placed on A1 then
+    // superseded (the tree still holds its placement).
+    const lateSource = randomUUID();
+    await passage(lateSource, ago(hourMs));
+    const replaced = randomUUID();
+    await note(replaced, source.fresh, await freshChunk(), ago(hourMs));
+    await apply({
+      origin: "place",
+      titleKey: "topics.changeSets.place",
+      events: [
+        {
+          op: "item.place",
+          item: itemKey("source", lateSource),
+          topicId: topic.a1,
+          before: null,
+          after: placementRecord(topic.a1)
+        },
+        place(replaced, topic.a1)
+      ]
+    });
+    const placed = byId(await read());
+    // While current, the new note is one more note and one more new note; the source only an item.
+    expect(placed.get(topic.a1)!.directItems - before.get(topic.a1)!.directItems).toBe(2);
+    expect(placed.get(topic.a1)!.directNotes - before.get(topic.a1)!.directNotes).toBe(1);
+    expect(placed.get(topic.a1)!.newThisWeek - before.get(topic.a1)!.newThisWeek).toBe(2);
+    expect(placed.get(topic.a1)!.newNotesThisWeek - before.get(topic.a1)!.newNotesThisWeek).toBe(1);
+
+    await db().query("update atomic_notes set supersession_status = 'superseded' where id = $1", [
+      replaced
+    ]);
+    const shape = await read();
+    const nodes = byId(shape);
+    const a1 = nodes.get(topic.a1)!;
+    const root = nodes.get(topic.root)!;
+    // The superseded note is still a placement (an item) and no longer a note, nor a new one.
+    expect(a1.items - before.get(topic.a1)!.items).toBe(2);
+    expect(a1.directNotes).toBe(before.get(topic.a1)!.directNotes);
+    expect(a1.newThisWeek - before.get(topic.a1)!.newThisWeek).toBe(1);
+    expect(a1.newNotesThisWeek).toBe(before.get(topic.a1)!.newNotesThisWeek);
+    expect(root.items - root.notes).toBe(2);
+    expect(root.newThisWeek - root.newNotesThisWeek).toBe(1);
+    // Subtree sums, as the items: a parent's notes are its own and its children's.
+    for (const node of shape.nodes) {
+      const children = shape.nodes.filter((child) => child.parentId === node.id);
+      expect(node.notes).toBe(
+        node.directNotes + children.reduce((sum, child) => sum + child.notes, 0)
+      );
+      expect(node.newNotesThisWeek).toBeLessThanOrEqual(node.newThisWeek);
+      expect(node.notes).toBeLessThanOrEqual(node.items);
+    }
+    expect(shape.summary.notes).toBe(root.notes);
+    expect(shape.summary.items).toBe(root.items);
+
+    // The note placed twice (primary in B, secondary in A) is one note, in B: the count is the
+    // current notes with a rank-0 placement, never every placement of a note.
+    const counted = (
+      await db().query<{ primary: number; every: number }>(
+        `select (count(*) filter (where p.rank = 0))::int as primary, count(*)::int as every
+           from topic_placements p join atomic_notes n on n.id = p.note_id
+          where p.tree_id = $1 and p.item_kind = 'note' and ${currentNoteSql("n")}`,
+        [treeId]
+      )
+    ).rows[0]!;
+    expect(counted.every).toBeGreaterThan(counted.primary);
+    expect(root.notes).toBe(counted.primary);
+
+    // Home's digest counts the same notes: the whole tree, each top-level topic and this week's.
+    const home = await createHomeDigestRepository(db()).digest({
+      since: ago(topicReadDefaults.recentDays * dayMs),
+      now
+    });
+    expect(home.shape.notes).toBe(root.notes);
+    for (const area of home.shape.roots) expect(nodes.get(area.id)!.notes).toBe(area.notes);
+    expect(home.shape.arrivalsThisWeek).toBe(root.newNotesThisWeek);
+    // `topics.history` (the Map's sparkline and "7 dias") counts those new notes too.
+    expect([...(await history()).values()].reduce((sum, n) => sum + n, 0)).toBe(
+      root.newNotesThisWeek
+    );
+
+    // The notes read reaches the placements and the notes through an index when scans are discouraged.
+    const client = await db().connect();
+    try {
+      await client.query("begin");
+      await client.query("set local enable_seqscan = off");
+      const plan = await client.query<{ "QUERY PLAN": Array<{ Plan: PlanNode }> }>(
+        `explain (format json) ${topicReadSql.notePlacements}`,
+        [treeId, Object.values(topic)]
+      );
+      expect(
+        sequentialScans(plan.rows[0]!["QUERY PLAN"][0]!.Plan).filter((relation) =>
+          ["topic_placements", "atomic_notes"].includes(relation)
+        )
+      ).toEqual([]);
+      await client.query("rollback");
+    } finally {
+      client.release();
+    }
+  });
 });
 
 interface PlanNode {

@@ -46,7 +46,9 @@ import type { Queryable } from "./types.js";
 //
 // Counting is derived from what the engine keeps exact: `items` of a topic is the sum of
 // `topic_stats.direct_items` over its subtree (primary placements, notes and sources), so the cost
-// of a navigator page follows the number of topics, never the number of notes. Every statement
+// of a navigator page follows the number of topics, never the number of notes. The Shape's notes
+// (`notePlacementsSql`: placed sources are items, not notes) are counted from the cells' primary
+// placements, so that read follows the notes of the branch it draws. Every statement
 // reaches `topic_placements`, `atomic_notes` and `atomic_note_relations` through an index
 // (`scripts/topics/read-benchmark.ts` EXPLAINs the statements below on a 30,000-note library).
 
@@ -256,6 +258,28 @@ const sourcePlacementsSql = `select p.topic_id, count(*)::int as n
     from topic_placements p
    where p.source_item_id is not null and p.item_kind = 'source' and p.role = 'primary' and p.tree_id = $1
    group by p.topic_id`;
+
+/**
+ * $1 tree, `topics` the topics counted (an expression of a `uuid[]` without repeats): the current
+ * notes primarily placed on each (rank 0, `role = 'primary'` by the placements' check), so the Map's
+ * "notas" count notes as Home's digest and the Grafo's branch do (`currentNoteSql`, here in its join
+ * form for a count over many notes), never a placed source. One pass over the topics' primary
+ * placements through the index on (topic, role); the notes, their evidence chunks and documents by
+ * key or hashed, as the planner prefers for the size of the set.
+ */
+const notePlacementsSql = (topics: string) => {
+  const note = currentNoteJoinSql("np_note");
+  return `select p.topic_id, count(*)::int as n
+    from unnest(${topics}) as x(id)
+    cross join lateral (
+      select p.topic_id, p.note_id from topic_placements p
+       where p.topic_id = x.id and p.role = 'primary' and p.item_kind = 'note' and p.tree_id = $1
+       offset 0) p
+    join atomic_notes np_note on np_note.id = p.note_id
+    ${note.joins}
+   where ${note.current}
+   group by p.topic_id`;
+};
 
 export const topicReadSql = {
   activeTree: `select t.id, t.generation::text as generation, t.space_key as "spaceKey", r.id as "rootId"
@@ -555,6 +579,8 @@ export const topicReadSql = {
      limit $2::int`,
   /** $1 tree, $2 since, $3 topic IDs without repeats. */
   recent: recentPlacementsSql(2, "$3::uuid[]"),
+  /** $1 tree, $2 topic IDs without repeats: current notes primarily placed on each. */
+  notePlacements: notePlacementsSql("$2::uuid[]"),
   flagged: flaggedSql,
   /** $1 tree: the eligible items and the engine's own counts. */
   status: `select
@@ -1449,13 +1475,23 @@ export function createTopicReadRepository(pool: PgPool) {
         const cells = walkLive(topology, rootId);
         if (!cells) return null;
 
+        // Over the cells of this read only (a branch counts its own topics).
+        const cellIds = [...new Set(cells.map((cell) => cell.id))];
         const recent = new Map(
-          // Over the cells of this read only (a branch counts its own topics).
           (
-            await db.query<{ topic_id: string; n: number }>(topicReadSql.recent, [
+            await db.query<{ topic_id: string; n: number; notes: number }>(topicReadSql.recent, [
               tree.id,
               await weekStart(db, now, options),
-              [...new Set(cells.map((cell) => cell.id))]
+              cellIds
+            ])
+          ).rows.map((row) => [row.topic_id, row])
+        );
+        // The notes among the items: what the Map prints as "notas" (Home and the Grafo count these).
+        const directNotes = new Map(
+          (
+            await db.query<{ topic_id: string; n: number }>(topicReadSql.notePlacements, [
+              tree.id,
+              cellIds
             ])
           ).rows.map((row) => [row.topic_id, row.n])
         );
@@ -1472,13 +1508,21 @@ export function createTopicReadRepository(pool: PgPool) {
         // child before its parent.
         const items = new Map<string, number>();
         const week = new Map<string, number>();
+        const notes = new Map<string, number>();
+        const weekNotes = new Map<string, number>();
         const childCount = new Map<string, number>();
+        const add = (sums: Map<string, number>, id: string, n: number) =>
+          sums.set(id, (sums.get(id) ?? 0) + n);
         for (const cell of [...cells].reverse()) {
-          items.set(cell.id, (items.get(cell.id) ?? 0) + cell.directItems);
-          week.set(cell.id, (week.get(cell.id) ?? 0) + (recent.get(cell.id) ?? 0));
+          add(items, cell.id, cell.directItems);
+          add(week, cell.id, recent.get(cell.id)?.n ?? 0);
+          add(notes, cell.id, directNotes.get(cell.id) ?? 0);
+          add(weekNotes, cell.id, recent.get(cell.id)?.notes ?? 0);
           if (cell.id !== rootId && cell.parentId !== null) {
-            items.set(cell.parentId, (items.get(cell.parentId) ?? 0) + (items.get(cell.id) ?? 0));
-            week.set(cell.parentId, (week.get(cell.parentId) ?? 0) + (week.get(cell.id) ?? 0));
+            add(items, cell.parentId, items.get(cell.id) ?? 0);
+            add(week, cell.parentId, week.get(cell.id) ?? 0);
+            add(notes, cell.parentId, notes.get(cell.id) ?? 0);
+            add(weekNotes, cell.parentId, weekNotes.get(cell.id) ?? 0);
             childCount.set(cell.parentId, (childCount.get(cell.parentId) ?? 0) + 1);
           }
         }
@@ -1496,9 +1540,12 @@ export function createTopicReadRepository(pool: PgPool) {
             management: cell.management,
             items: items.get(cell.id) ?? 0,
             directItems: cell.directItems,
+            notes: notes.get(cell.id) ?? 0,
+            directNotes: directNotes.get(cell.id) ?? 0,
             children: childCount.get(cell.id) ?? 0,
             health: cell.health,
             newThisWeek: week.get(cell.id) ?? 0,
+            newNotesThisWeek: weekNotes.get(cell.id) ?? 0,
             coherence: unit(cell.coherence)
           });
         }
@@ -1592,6 +1639,7 @@ export function createTopicReadRepository(pool: PgPool) {
           generation: tree.generation,
           summary: {
             items: total,
+            notes: notes.get(rootId) ?? 0,
             topics: Math.max(0, cells.length - 1),
             meanDepth: total > 0 ? depthSum / total : 0,
             reachable: reach.placed > 0 ? Math.min(1, reach.reachable / reach.placed) : 1,

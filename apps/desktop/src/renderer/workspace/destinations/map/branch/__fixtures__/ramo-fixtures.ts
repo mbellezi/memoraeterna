@@ -159,9 +159,12 @@ function shapeNode(
     management: "ai",
     items,
     directItems,
+    notes: items,
+    directNotes: directItems,
     children,
     health: "good",
     newThisWeek: 0,
+    newNotesThisWeek: 0,
     coherence: null
   };
 }
@@ -361,6 +364,7 @@ export function toRamoReads(
     generation: 1,
     summary: {
       items: total,
+      notes: total,
       topics: nodes.length - 1,
       meanDepth: 2.4,
       reachable: 1,

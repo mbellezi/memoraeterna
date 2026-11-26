@@ -9,6 +9,7 @@ import {
   arvPath,
   buildArvTree,
   cellStepOf,
+  findArvNode,
   layoutArvore,
   planSiblings,
   stripSegments,
@@ -23,7 +24,8 @@ import {
   type TreeFixtureInput
 } from "./__fixtures__/tree-fixtures";
 import { growthRequests, subtreeDaily } from "./shape-growth";
-import { arvHeadline, arvHeadlineKeys, arvWords, nodeName } from "./shape-model";
+import { sample, sampleNodes, shapeId } from "./shape-fixtures";
+import { arvHeadline, arvHeadlineKeys, arvKicker, arvWords, nodeName } from "./shape-model";
 
 /**
  * The Árvore's layout on the record's trees (`scripts/screens/fixtures/tree.ts`: topics-30 and
@@ -92,6 +94,27 @@ const text = (layout: ArvLayout, id: string) =>
     .join(" / ");
 const named = (layout: ArvLayout, name: string) =>
   layout.parts.find((part) => part.node?.name === name);
+
+describe("the Árvore's notes (V2, 2026-11-26)", () => {
+  it("counts the read's notes, never its items: a source placed in a topic is not a note", () => {
+    const nodes = sampleNodes();
+    const forgetting = nodes.find((node) => node.id === shapeId(sample.forgetting))!;
+    // The fixture's one placed source, new this week, on Forgetting curve itself.
+    expect([forgetting.items, forgetting.directItems, forgetting.newThisWeek]).toEqual([27, 7, 9]);
+    const tree = buildArvTree(nodes, (node) => node.title ?? "")!;
+    expect([tree.notes, tree.grow]).toEqual([161, 44]);
+    const part = findArvNode(tree, topicKey(shapeId(sample.forgetting)))!;
+    expect([part.notes, part.grow, part.complete]).toEqual([26, 8, true]);
+    const direct = part.children.find((child) => child.kind === "direct")!;
+    expect([direct.notes, direct.grow]).toEqual([6, 6]);
+    expect(findArvNode(tree, topicKey(shapeId(sample.memory)))!.notes).toBe(90);
+    // The kicker prints the notes as Home does: 161, not the 162 items.
+    const kicker = arvKicker(pt, tree, true);
+    expect(kicker).toMatch(/161\snotas/u);
+    expect(kicker).toContain("+44");
+    expect(kicker).not.toContain("162");
+  });
+});
 
 describe("cellStepOf (D9)", () => {
   it("steps a part's fill by its own share new in 7 days, 15 % the boundary", () => {

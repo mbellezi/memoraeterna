@@ -5,6 +5,7 @@ import { tableMeasure } from "../../../../components/viz";
 import type { DialNeighbour } from "../../../../components/viz/dial/dial-model";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads, type RamoFixtureInput } from "./__fixtures__/ramo-fixtures";
+import { sample, sampleNodes, shapeId } from "../shape/shape-fixtures";
 import { layoutRamo, ramoView } from "./ramo-layout";
 import {
   buildRamoModel,
@@ -139,6 +140,17 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(listsTopic.children.at(-1)!.count).toBe(10);
     const savings = model.flat.find((row) => row.title === "Medida de savings")!;
     expect(savings.children.at(-1)).toMatchObject({ kind: "direct", count: 6 });
+  });
+});
+
+describe("the Ramo's notes (V2, 2026-11-26)", () => {
+  it("reads the shape's notes, never its items: a source placed in a topic is not a note", () => {
+    const topics = ramoTopicsOf(sampleNodes());
+    const forgetting = topics.get(shapeId(sample.forgetting))!;
+    // The read's items there are 27 and 7 (one placed source); its notes 26 and 6.
+    expect([forgetting.notes, forgetting.directNotes]).toEqual([26, 6]);
+    expect(topics.get(shapeId(sample.memory))!.notes).toBe(90);
+    expect(topics.get(shapeId(sample.root))!.notes).toBe(161);
   });
 });
 
@@ -338,8 +350,8 @@ function tree(spec: readonly (readonly [string, string | null, number])[]): Map<
     parentId: null,
     title: null,
     depth: 0,
-    items: 0,
-    directItems: 0,
+    notes: 0,
+    directNotes: 0,
     children: []
   });
   for (const [id, parent, direct] of spec) {
@@ -349,16 +361,16 @@ function tree(spec: readonly (readonly [string, string | null, number])[]): Map<
       parentId: above.id,
       title: `Tópico ${id}`,
       depth: above.depth + 1,
-      items: 0,
-      directItems: direct,
+      notes: 0,
+      directNotes: direct,
       children: []
     });
     above.children.push(id);
   }
   const fill = (id: string): number => {
     const topic = topics.get(id)!;
-    topic.items = topic.directItems + topic.children.reduce((sum, kid) => sum + fill(kid), 0);
-    return topic.items;
+    topic.notes = topic.directNotes + topic.children.reduce((sum, kid) => sum + fill(kid), 0);
+    return topic.notes;
   };
   fill("lib");
   return topics;
@@ -661,9 +673,9 @@ describe("round 3", () => {
     // "+N" row (T233 V2 round 2: two of seventeen read as unfinished).
     expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "note:n2", "more:A"]);
     expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+14 notas ›"));
-    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "A")).toBe(ramoLeafListed);
-    expect(ramoListedFloor({ id: "A", children: ["B"], directItems: 17 }, "A")).toBe(ramoMinListed);
-    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "root")).toBe(ramoMinListed);
+    expect(ramoListedFloor({ id: "A", children: [], directNotes: 17 }, "A")).toBe(ramoLeafListed);
+    expect(ramoListedFloor({ id: "A", children: ["B"], directNotes: 17 }, "A")).toBe(ramoMinListed);
+    expect(ramoListedFloor({ id: "A", children: [], directNotes: 17 }, "root")).toBe(ramoMinListed);
     // No note picked, no connection drawn: the connections column has no head.
     const heads = layOut(built).heads.map((head) => head.text);
     expect(heads).toEqual([pt("map.ramo.columns.notes")]);

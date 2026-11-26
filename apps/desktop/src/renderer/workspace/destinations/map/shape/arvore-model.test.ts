@@ -17,9 +17,9 @@ import {
 /** The Árvore's words (F6 D9, design §5.2): forms with plural and zero in every language. */
 const pt = createTranslator("pt-BR");
 const shape = sampleShape();
-// Growth is each node's own `newThisWeek` (B1); `quiet` reads the same tree with none.
+// Growth is each node's own `newNotesThisWeek` (B1); `quiet` reads the same tree with none.
 const quietShape = sampleShape({
-  nodes: shape.nodes.map((node) => ({ ...node, newThisWeek: 0 }))
+  nodes: shape.nodes.map((node) => ({ ...node, newThisWeek: 0, newNotesThisWeek: 0 }))
 });
 const tree = (t = pt, source = shape) =>
   buildArvTree(source.nodes, (node) => nodeName(t, node, true))!;

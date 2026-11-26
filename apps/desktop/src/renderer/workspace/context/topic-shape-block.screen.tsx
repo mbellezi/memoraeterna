@@ -55,7 +55,7 @@ export const fixtures: ScreenModule["fixtures"] = {
     "topics.shape": () => {
       const leaf = branch().nodes[0]!;
       return sampleShape({
-        nodes: [{ ...leaf, children: 0, directItems: leaf.items }],
+        nodes: [{ ...leaf, children: 0, directItems: leaf.items, directNotes: leaf.notes }],
         warnings: [],
         changedToday: []
       });

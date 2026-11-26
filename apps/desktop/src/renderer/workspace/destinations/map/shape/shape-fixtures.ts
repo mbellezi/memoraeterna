@@ -21,7 +21,7 @@ export function shapeNode(
   items: number,
   extra: Partial<TopicShapeNode> = {}
 ): TopicShapeNode {
-  return {
+  const node = {
     id: shapeId(n),
     parentId: parent === null ? null : shapeId(parent),
     depth,
@@ -34,6 +34,13 @@ export function shapeNode(
     newThisWeek: 0,
     coherence: 0.8,
     ...extra
+  };
+  // Every item is a note unless the node says otherwise (a placed source is an item, not a note).
+  return {
+    ...node,
+    notes: extra.notes ?? node.items,
+    directNotes: extra.directNotes ?? node.directItems,
+    newNotesThisWeek: extra.newNotesThisWeek ?? node.newThisWeek
   };
 }
 
@@ -62,23 +69,32 @@ export const sample = {
 } as const;
 
 /**
- * The shape of the approved Map mockup: 161 items, 17 topics, three Areas and 3 unsorted items;
- * "Forgetting curve" holds 2 subtopics and 6 items of its own, "Open science" is a chain of one
- * child, and a merge on the human topic "Testing effect" waits for the person. `newThisWeek` counts
- * the subtree (the domain's meaning): 8 in Forgetting curve, 36 in Machado de Assis, 44 in all.
+ * The shape of the approved Map mockup: 161 notes, 17 topics, three Areas and 3 unsorted notes;
+ * "Forgetting curve" holds 2 subtopics and 6 notes of its own, "Open science" is a chain of one
+ * child, and a merge on the human topic "Testing effect" waits for the person. `newNotesThisWeek`
+ * counts the subtree (the domain's meaning): 8 in Forgetting curve, 36 in Machado de Assis, 44 in all.
+ *
+ * One source, imported this week, is placed on "Forgetting curve" itself: an item that is not a note,
+ * so the items of it, Memory and learning and the root (27, 91, 162; new 9, 9, 45) are one more than
+ * their notes (26, 90, 161; new 8, 8, 44), as the read answers for a library with a placed source.
+ * Every number the Map prints as "notas" is the notes one.
  */
 export function sampleNodes(): TopicShapeNode[] {
   return [
-    shapeNode(sample.root, null, 0, null, 161, {
+    shapeNode(sample.root, null, 0, null, 162, {
       directItems: 3,
+      notes: 161,
       children: 3,
-      newThisWeek: 44,
+      newThisWeek: 45,
+      newNotesThisWeek: 44,
       coherence: null
     }),
-    shapeNode(sample.memory, sample.root, 1, "Memory and learning", 90, {
+    shapeNode(sample.memory, sample.root, 1, "Memory and learning", 91, {
       directItems: 0,
+      notes: 90,
       children: 6,
-      newThisWeek: 8
+      newThisWeek: 9,
+      newNotesThisWeek: 8
     }),
     shapeNode(sample.literature, sample.root, 1, "Literature", 58, {
       directItems: 0,
@@ -90,10 +106,13 @@ export function sampleNodes(): TopicShapeNode[] {
       children: 1,
       health: "attention"
     }),
-    shapeNode(sample.forgetting, sample.memory, 2, "Forgetting curve", 26, {
-      directItems: 6,
+    shapeNode(sample.forgetting, sample.memory, 2, "Forgetting curve", 27, {
+      directItems: 7,
+      notes: 26,
+      directNotes: 6,
       children: 2,
-      newThisWeek: 8,
+      newThisWeek: 9,
+      newNotesThisWeek: 8,
       coherence: 0.74
     }),
     shapeNode(sample.retrieval, sample.memory, 2, "Retrieval practice", 17),
@@ -155,11 +174,12 @@ export function sampleShape(overrides: Partial<TopicShape> = {}): TopicShape {
   return {
     generation: 12,
     summary: {
-      items: 161,
+      items: 162,
+      notes: 161,
       topics: 17,
       meanDepth: 2.6,
       reachable: 1,
-      unsortedShare: 3 / 161,
+      unsortedShare: 3 / 162,
       needsVector: 0,
       soft: 2,
       hard: 0
@@ -191,6 +211,7 @@ export function oneLevelShape(): TopicShape {
   return sampleShape({
     summary: {
       items,
+      notes: items,
       topics: oneLevelTopics.length,
       meanDepth: 1,
       reachable: 1,
@@ -222,7 +243,11 @@ export function oneLevelShape(): TopicShape {
 export function firstImportShape(shape: TopicShape = sampleShape()): TopicShape {
   return {
     ...shape,
-    nodes: shape.nodes.map((node) => ({ ...node, newThisWeek: node.items })),
+    nodes: shape.nodes.map((node) => ({
+      ...node,
+      newThisWeek: node.items,
+      newNotesThisWeek: node.notes
+    })),
     warnings: [],
     changedToday: []
   };

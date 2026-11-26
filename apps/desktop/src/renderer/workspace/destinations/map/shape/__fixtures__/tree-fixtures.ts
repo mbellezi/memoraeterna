@@ -119,9 +119,12 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
       management: "ai",
       items: node.notes,
       directItems: ownNotes,
+      notes: node.notes,
+      directNotes: ownNotes,
       children: topics.length + deepCount,
       health: healthOf(fanOutCode(topics.length + deepCount)),
       newThisWeek: node.growth,
+      newNotesThisWeek: node.growth,
       coherence: 0.8
     });
     daily.set(node.id, series(ownGrowth, ownNotes));
@@ -154,9 +157,12 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
         management: "ai",
         items: deepShare,
         directItems: deepShare,
+        notes: deepShare,
+        directNotes: deepShare,
         children: 0,
         health: "good",
         newThisWeek: 0,
+        newNotesThisWeek: 0,
         coherence: 0.8
       });
       daily.set(id, series(0, deepShare));
@@ -173,9 +179,12 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
     management: "ai",
     items: total,
     directItems: 0,
+    notes: total,
+    directNotes: 0,
     children: fixture.areas.length,
     health: "good",
     newThisWeek: growth,
+    newNotesThisWeek: growth,
     coherence: null
   });
   for (const area of fixture.areas) add(area, rootId, 1);
@@ -204,6 +213,7 @@ export function toArvoreFixture(fixture: TreeFixtureInput): ArvoreFixture {
     generation: 1,
     summary: {
       items: total,
+      notes: total,
       topics,
       meanDepth: 2.4,
       reachable: 1,

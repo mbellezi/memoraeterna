@@ -72,6 +72,7 @@ function shape(): TopicShape {
     generation: 1,
     summary: {
       items,
+      notes: items,
       topics: others.length + 1,
       meanDepth: 1,
       reachable: 1,
@@ -126,7 +127,7 @@ export const fixtures: ScreenModule["fixtures"] = {
       return {
         ...whole,
         nodes: whole.nodes.filter((node) => node.depth === 0),
-        summary: { ...whole.summary, items: 0, topics: 0 }
+        summary: { ...whole.summary, items: 0, notes: 0, topics: 0 }
       };
     },
     "topics.notes": () => ({ items: [], nextCursor: null })

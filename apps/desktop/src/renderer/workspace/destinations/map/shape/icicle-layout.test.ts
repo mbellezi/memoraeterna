@@ -73,6 +73,8 @@ function expectTiling(layout: IcicleLayout): void {
 }
 
 describe("the icicle of the sample tree", () => {
+  // The icicle counts items (notes and sources, the "itens" of its labels): the sample's placed
+  // source on Forgetting curve is one of them, so its totals are one above the Árvore's notes.
   const layout = buildIcicle(sampleNodes());
 
   it("spans the whole width at the root and one row per level", () => {
@@ -80,7 +82,7 @@ describe("the icicle of the sample tree", () => {
     expect(root.row).toBe(0);
     expect(near(root.x0, 0) && near(root.x1, 1)).toBe(true);
     expect(layout.rows).toBe(4);
-    expect(layout.total).toBe(161);
+    expect(layout.total).toBe(162);
     expect(layout.rootKey).toBe(key(sample.root));
     for (const cell of layout.cells) {
       const depth = cell.node?.depth;
@@ -94,10 +96,10 @@ describe("the icicle of the sample tree", () => {
 
   it("makes widths proportional to items", () => {
     for (const cell of layout.cells) {
-      expect(near(cellSpan(cell), cell.value / 161), cell.key).toBe(true);
+      expect(near(cellSpan(cell), cell.value / 162), cell.key).toBe(true);
     }
-    expect(layout.byKey.get(key(sample.memory))!.value).toBe(90);
-    expect(layout.byKey.get(key(sample.forgetting))!.value).toBe(26);
+    expect(layout.byKey.get(key(sample.memory))!.value).toBe(91);
+    expect(layout.byKey.get(key(sample.forgetting))!.value).toBe(27);
   });
 
   it("puts the items of the root that wait for a place in an Unsorted block of level 1", () => {
@@ -112,7 +114,7 @@ describe("the icicle of the sample tree", () => {
   it("shows the items placed directly in an internal topic as a block that is not a topic", () => {
     const direct = layout.byKey.get(`direct:${shapeId(sample.forgetting)}`)!;
     expect(direct.kind).toBe("direct");
-    expect(direct.value).toBe(6);
+    expect(direct.value).toBe(7);
     expect(direct.row).toBe(3);
     expect(layout.byKey.get(key(sample.forgetting))!.childKeys).toEqual([
       key(sample.decay),
