@@ -416,34 +416,34 @@
   "destination-map-one-level/loading|pt-BR|light|1440": {},
   "destination-map-one-level/loading|pt-BR|light|960": {},
   "destination-map-one-level/success|en|dark|960": {
-    "clipped": 2,
+    "clipped": 1,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 9
+    "swatch": 7
   },
   "destination-map-one-level/success|pt-BR|dark|1440": {
     "clipped": 1,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 9
+    "swatch": 7
   },
   "destination-map-one-level/success|pt-BR|dark|960": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 9
+    "swatch": 7
   },
   "destination-map-one-level/success|pt-BR|light|1440": {
     "clipped": 1,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 9
+    "swatch": 7
   },
   "destination-map-one-level/success|pt-BR|light|960": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 9
+    "swatch": 7
   },
   "destination-map/empty|en|dark|960": {},
   "destination-map/empty|pt-BR|dark|1440": {},
@@ -957,7 +957,7 @@
   "map-dial-dense/loading|pt-BR|light|960": {},
   "map-dial-dense/success/full/full|en|dark|960": {
     "clipped": 2,
-    "covered": 10,
+    "covered": 8,
     "drawing": 1,
     "swatch": 1
   },
@@ -969,7 +969,7 @@
   },
   "map-dial-dense/success/full/full|pt-BR|dark|960": {
     "clipped": 2,
-    "covered": 10,
+    "covered": 8,
     "drawing": 1,
     "swatch": 1
   },
@@ -981,13 +981,13 @@
   },
   "map-dial-dense/success/full/full|pt-BR|light|960": {
     "clipped": 2,
-    "covered": 10,
+    "covered": 8,
     "drawing": 1,
     "swatch": 1
   },
   "map-dial-dense/success|en|dark|960": {
     "clipped": 2,
-    "covered": 7,
+    "covered": 11,
     "drawing": 1,
     "focus-lost": 1,
     "swatch": 1
@@ -1061,7 +1061,7 @@
   },
   "map-dial/success|pt-BR|dark|960": {
     "clipped": 2,
-    "covered": 4,
+    "covered": 2,
     "drawing": 1,
     "focus-lost": 1,
     "swatch": 1
@@ -1075,11 +1075,36 @@
   },
   "map-dial/success|pt-BR|light|960": {
     "clipped": 2,
-    "covered": 4,
+    "covered": 2,
     "drawing": 1,
     "focus-lost": 1,
     "swatch": 1
   },
+  "map-ramo-leaf/empty|en|dark|960": {},
+  "map-ramo-leaf/empty|pt-BR|dark|1440": {},
+  "map-ramo-leaf/empty|pt-BR|dark|960": {},
+  "map-ramo-leaf/empty|pt-BR|light|1440": {},
+  "map-ramo-leaf/empty|pt-BR|light|960": {},
+  "map-ramo-leaf/error|en|dark|960": {},
+  "map-ramo-leaf/error|pt-BR|dark|1440": {},
+  "map-ramo-leaf/error|pt-BR|dark|960": {},
+  "map-ramo-leaf/error|pt-BR|light|1440": {},
+  "map-ramo-leaf/error|pt-BR|light|960": {},
+  "map-ramo-leaf/loading|en|dark|960": {},
+  "map-ramo-leaf/loading|pt-BR|dark|1440": {},
+  "map-ramo-leaf/loading|pt-BR|dark|960": {},
+  "map-ramo-leaf/loading|pt-BR|light|1440": {},
+  "map-ramo-leaf/loading|pt-BR|light|960": {},
+  "map-ramo-leaf/success/full/full|en|dark|960": { "drawing": 2 },
+  "map-ramo-leaf/success/full/full|pt-BR|dark|1440": { "clipped": 1, "drawing": 2 },
+  "map-ramo-leaf/success/full/full|pt-BR|dark|960": { "drawing": 2 },
+  "map-ramo-leaf/success/full/full|pt-BR|light|1440": { "clipped": 1, "drawing": 2 },
+  "map-ramo-leaf/success/full/full|pt-BR|light|960": { "drawing": 2 },
+  "map-ramo-leaf/success|en|dark|960": { "drawing": 2, "focus-lost": 1 },
+  "map-ramo-leaf/success|pt-BR|dark|1440": { "clipped": 1, "drawing": 2, "focus-lost": 1 },
+  "map-ramo-leaf/success|pt-BR|dark|960": { "drawing": 2, "focus-lost": 1 },
+  "map-ramo-leaf/success|pt-BR|light|1440": { "clipped": 1, "drawing": 2, "focus-lost": 1 },
+  "map-ramo-leaf/success|pt-BR|light|960": { "drawing": 2, "focus-lost": 1 },
   "map-ramo/empty|en|dark|960": {},
   "map-ramo/empty|pt-BR|dark|1440": {},
   "map-ramo/empty|pt-BR|dark|960": {},
@@ -1152,17 +1177,9 @@
   "map-relations-table/loading|pt-BR|light|960": {},
   "map-relations-table/success|en|dark|960": { "covered": 4, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|dark|1440": { "covered": 2, "focus-lost": 2 },
-  "map-relations-table/success|pt-BR|dark|960": {
-    "covered": 4,
-    "focus-lost": 2,
-    "unresolved-ground": 1
-  },
+  "map-relations-table/success|pt-BR|dark|960": { "covered": 4, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|light|1440": { "covered": 2, "focus-lost": 2 },
-  "map-relations-table/success|pt-BR|light|960": {
-    "covered": 4,
-    "focus-lost": 2,
-    "unresolved-ground": 1
-  },
+  "map-relations-table/success|pt-BR|light|960": { "covered": 4, "focus-lost": 2 },
   "map-relations/empty|en|dark|960": { "focus-lost": 1 },
   "map-relations/empty|pt-BR|dark|1440": { "focus-lost": 1 },
   "map-relations/empty|pt-BR|dark|960": { "focus-lost": 1 },
@@ -1181,61 +1198,61 @@
   "map-relations/success/full/full|en|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 4,
+    "covered": 2,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|dark|1440": {
     "canvas": 14,
-    "clipped": 10,
-    "covered": 9,
+    "clipped": 16,
+    "covered": 5,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 3,
+    "covered": 4,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|light|1440": {
     "canvas": 14,
-    "clipped": 10,
-    "covered": 9,
+    "clipped": 16,
+    "covered": 5,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|light|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 3,
+    "covered": 4,
     "focus-lost": 1
   },
   "map-relations/success|en|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 4,
+    "covered": 2,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|dark|1440": {
     "canvas": 14,
-    "clipped": 16,
+    "clipped": 19,
     "covered": 8,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 2,
+    "covered": 3,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|light|1440": {
     "canvas": 14,
-    "clipped": 16,
+    "clipped": 19,
     "covered": 8,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|light|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 2,
+    "covered": 3,
     "focus-lost": 3
   },
   "moved-dialogs/empty|en|dark|960": {},
