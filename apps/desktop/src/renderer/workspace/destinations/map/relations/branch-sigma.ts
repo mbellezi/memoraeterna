@@ -343,7 +343,11 @@ export function branchEdgeDisplay(
   )
     return { hidden: true };
   const attributes = graph.getEdgeAttributes(key);
-  if (attributes.interactionTarget !== null) return { hidden: false, zIndex: hitZIndex };
+  // A hit area wears the canvas colour of THIS frame: the colour it was built with is the theme of
+  // that moment, and after a theme change it painted 10 px bands of the old ground across the
+  // new one (T233 V2: near-black bands in light on a graph built in dark).
+  if (attributes.interactionTarget !== null)
+    return { hidden: false, color: palette.canvas, zIndex: hitZIndex };
   const stance = attributes.stance ?? "related";
   const emphasised = target !== null && edgeIn(graph, key, target) && target.type !== "topic";
   const chosen = target?.type === "edge" && target.key === key;
