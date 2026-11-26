@@ -1160,7 +1160,9 @@ export function RelationsCanvas({
                   height,
                   locale: t.locale,
                   measure: tableMeasure,
-                  zones: controlZones()
+                  zones: controlZones(),
+                  // A name keeps off the connections at rest where it can (T233 V2).
+                  softLines
                 },
                 shown,
                 clusters

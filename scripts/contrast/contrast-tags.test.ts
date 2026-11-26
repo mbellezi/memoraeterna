@@ -82,6 +82,9 @@ const swatchBoxCallers: Record<string, number> = {
   "workspace/destinations/map/shape/ShapeView.tsx": 4
 };
 const keySwatches: Record<string, number> = {
+  // The dial key's confidence strip (`BandSteps`): three plain rects whose words are its item's
+  // `markText` (T233 V2).
+  "components/viz/dial/Dial.tsx": 1,
   "components/viz/how-to-read.tsx": 1,
   "workspace/destinations/map/shape/ShapeView.tsx": 3
 };

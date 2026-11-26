@@ -29,6 +29,13 @@ export interface HowToReadItem {
    * item: T216 round 4 item 3). The break sits between items, never inside one.
    */
   breakBefore?: boolean;
+  /**
+   * Follows the item before it with no " · " (a lead sentence and its first swatch: "… em 7 dias: ▢
+   * nenhuma"). The lead is an item of its own, so it wraps in the box like any sentence with no mark
+   * instead of running past the box's edge inside a mark (T233 V2: cut at 1280 px with the context
+   * panel docked).
+   */
+  joined?: boolean;
 }
 
 export function HowToRead({
@@ -69,9 +76,11 @@ export function HowToRead({
                 )}
                 data-viz-how-to-read-item=""
               >
-                <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
-                  ·
-                </span>
+                {item.joined ? null : (
+                  <span aria-hidden="true" className="absolute left-1.5" data-viz-separator="">
+                    ·
+                  </span>
+                )}
                 {item.mark ? (
                   <span aria-hidden="true" className="inline-flex items-center">
                     {item.mark}
@@ -174,7 +183,11 @@ export function SwatchLine({
   );
 }
 
-/** A dot swatch: filled (decided), or hollow with a ring in the hue (suggested). */
+/**
+ * A dot swatch: filled (decided), or hollow with a ring in the hue (suggested). A key's hollow marks
+ * have no fill of their own (nothing lies under them to cover): the ring is the glyph a scan reads,
+ * as a person does (T233 V2: a sheet-filled ring read 1:1 in the journeys' scan).
+ */
 export function SwatchDot({
   token,
   hollow = false,
@@ -193,7 +206,7 @@ export function SwatchDot({
         r={hollow ? r - 0.75 : r}
         style={
           hollow
-            ? { fill: "var(--surface-raised)", stroke: `var(${token})`, strokeWidth: 1.5 }
+            ? { fill: "none", stroke: `var(${token})`, strokeWidth: 1.5 }
             : { fill: `var(${token})` }
         }
       />
@@ -216,7 +229,8 @@ export function KindMark({
   r = 8,
   hollow = false,
   glyph = 10,
-  sheet = "--surface-raised"
+  sheet = "--surface-raised",
+  open = false
 }: {
   kind: RelationKind;
   cx: number;
@@ -229,6 +243,12 @@ export function KindMark({
   glyph?: number;
   /** The token of what the mark sits on: the knock-out colour and the hollow disc's fill. */
   sheet?: string;
+  /**
+   * A hollow disc with no fill of its own: a swatch in a key or a list row, where nothing is drawn
+   * under it to cover. Its ring and glyph are then what a scan reads it by, as a person does (T233
+   * V2: a sheet-filled ring read 1:1 in the journeys' scan, which takes an icon's fill first).
+   */
+  open?: boolean;
 }) {
   const scale = kindScale(kind);
   const at = (value: number) => Math.round(value * 10) / 10;
@@ -239,7 +259,7 @@ export function KindMark({
           cx={at(cx)}
           cy={at(cy)}
           r={r - 1}
-          style={{ fill: `var(${sheet})`, stroke: scale.color, strokeWidth: 2 }}
+          style={{ fill: open ? "none" : `var(${sheet})`, stroke: scale.color, strokeWidth: 2 }}
         />
       ) : (
         <circle cx={at(cx)} cy={at(cy)} r={r} style={{ fill: scale.color }} />
@@ -281,6 +301,7 @@ export function SwatchKindMark({
         cy={size / 2}
         r={size / 2}
         hollow={hollow}
+        open
         glyph={glyph ? Math.round(size * 0.65) : 0}
       />
     </svg>
@@ -311,7 +332,7 @@ export function SwatchSpoke({ token, dashed = false }: { token: string; dashed?:
         r={dashed ? 3.25 : 4}
         style={
           dashed
-            ? { fill: "var(--surface-raised)", stroke: `var(${token})`, strokeWidth: 1.5 }
+            ? { fill: "none", stroke: `var(${token})`, strokeWidth: 1.5 }
             : { fill: `var(${token})` }
         }
       />

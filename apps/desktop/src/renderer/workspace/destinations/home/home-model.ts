@@ -327,12 +327,14 @@ export interface FoldedShape {
  * one "mais N · X notas" cell). A root's width is its share of the notes (§7.1 binds it for the
  * root segments); a root stays only when that share of the room is at least its floor
  * (`segmentFloor`: its name whole on two lines), else the smallest roots fold, two at the least (a
- * single small root keeps its own name), until every kept root holds. The "more" cell is no topic:
- * it takes the width of its own words on two lines (gate U2, fifth reading: sized by its notes it
- * stood half empty beside cut names), and the kept roots share the rest in proportion, as flex lays
- * them out. `room` is the strip's width in pixels; null (not measured yet,
- * or no layout) folds nothing. `labels` gives a root's title and the "more" cell's words. The order
- * of the roots is kept.
+ * single small root keeps its own name), until every kept root holds. The kept roots share what the
+ * "more" cell leaves in proportion to their notes, as flex lays them out, so no floor ever decides a
+ * root's width (T233 V2: a floor made a 17-note root wider than a 23-note one at 960). The "more"
+ * cell is no topic: it takes its notes' share of the strip (T213 round 2) where the kept roots still
+ * hold their names, less where they need the room, and never less than its own words on two lines
+ * (gate U2, fifth reading); `more.width` is the width it is drawn at. `room` is the strip's width in
+ * pixels; null (not measured yet, or no layout) folds nothing. `labels` gives a root's title and the
+ * "more" cell's words. The order of the roots is kept.
  */
 export function foldShape(
   segments: readonly ShapeSegment[],
@@ -345,19 +347,20 @@ export function foldShape(
   const all = [...segments];
   if (room === null || all.length < 3) return { segments: all, more: null };
   const { gapPx } = shapeLabelMetrics;
-  const holds = (kept: readonly ShapeSegment[], more: { floor: number } | null) => {
-    const cells = kept.length + (more ? 1 : 0);
-    const available = room - gapPx * (cells - 1);
-    const moreWidth = more ? more.floor : 0;
-    const keptShare = kept.reduce((sum, segment) => sum + segment.share, 0);
-    if (keptShare <= 0) return false;
-    return kept.every(
-      (segment) =>
-        (segment.share / keptShare) * (available - moreWidth) >=
-        segmentFloor(labels.title(segment), segment.tooBig)
+  // The room the kept roots need so that, sharing it by their notes, each holds its floor.
+  const needed = (kept: readonly ShapeSegment[]) => {
+    const weight = kept.reduce((sum, segment) => sum + stripWeight(segment.notes), 0);
+    return kept.reduce(
+      (most, segment) =>
+        Math.max(
+          most,
+          (segmentFloor(labels.title(segment), segment.tooBig) * weight) /
+            stripWeight(segment.notes)
+        ),
+      0
     );
   };
-  if (holds(all, null)) return { segments: all, more: null };
+  if (needed(all) <= room - gapPx * (all.length - 1)) return { segments: all, more: null };
   // Smallest first; among equals the later root folds first, so the strip keeps its order.
   const bySize = all
     .map((segment, index) => ({ segment, index }))
@@ -367,20 +370,28 @@ export function foldShape(
     const kept = all.filter((segment) => !out.has(segment.id));
     const gone = all.filter((segment) => out.has(segment.id));
     const notes = gone.reduce((sum, segment) => sum + segment.notes, 0);
-    const more = { floor: segmentMinWidth(labels.more(folded, notes)) };
-    if (holds(kept, more) || kept.length === 1)
+    const floor = segmentMinWidth(labels.more(folded, notes));
+    const available = room - gapPx * kept.length;
+    const free = available - needed(kept);
+    if (free >= floor || kept.length === 1) {
+      const keptWeight = kept.reduce((sum, segment) => sum + stripWeight(segment.notes), 0);
+      const share = (stripWeight(notes) / (stripWeight(notes) + keptWeight)) * available;
       return {
         segments: kept,
         more: {
           count: folded,
           notes,
           titles: gone.map((segment) => segment.title),
-          width: more.floor
+          width: Math.max(floor, Math.floor(Math.min(share, free)))
         }
       };
+    }
   }
   return { segments: all, more: null };
 }
+
+/** A cell's flex weight on the strip: its notes, at least 1 (`HomeShape.tsx`). */
+export const stripWeight = (notes: number): number => Math.max(1, notes);
 
 // ---------------------------------------------------------------------------
 // The columns

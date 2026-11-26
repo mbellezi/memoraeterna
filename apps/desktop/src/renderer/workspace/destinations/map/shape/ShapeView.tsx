@@ -60,6 +60,7 @@ import {
   buildArvTree,
   countTopicsBelow,
   findArvNode,
+  hoistArea,
   layoutArvore,
   topicKey,
   topicsByDepth,
@@ -74,11 +75,13 @@ import {
   arvHeadlineKeys,
   arvKeyNotes,
   arvKicker,
+  arvLevel,
   arvNodeReadout,
   arvPartLabel,
   arvTableRows,
   arvWholeReadout,
   arvWords,
+  isArea,
   nodeName,
   percentText,
   warningViews,
@@ -444,25 +447,19 @@ function useViewportHeight(): number {
   return height;
 }
 
-/** The area the hoisted view opens at: where the person was, else the selection's, else the busiest. */
-function focusArea(tree: ArvNode, ...keys: readonly (string | null)[]): ArvNode | null {
-  for (const key of keys) {
-    if (!key) continue;
-    const path = arvPath(tree, key);
-    if (path.length > 1 && path[1]!.kind === "topic") return path[1]!;
-  }
-  const areas = tree.children.filter((child) => child.kind === "topic");
-  return areas.reduce<ArvNode | null>(
-    (best, area) => (best === null || area.grow > best.grow ? area : best),
-    null
-  );
-}
-
-/** "Áreas · 5", "Tópicos · 17", "Subtópicos · 8": a column's head by the depth it draws. */
-function columnHead(t: Translator, depth: number, count: number): string {
+/**
+ * "Áreas · 5", "Tópicos · 17", "Subtópicos · 8": a column's head by the depth it draws. The first
+ * level says "Áreas" when every topic there holds topics, "Tópicos" when none does and "Áreas e
+ * tópicos" when it is both (`areas`: how many of the `count` are areas; T233 V2).
+ */
+function columnHead(t: Translator, depth: number, count: number, areas = 0): string {
   const word =
     depth <= 1
-      ? t("map.chart.columns.areas")
+      ? areas === 0
+        ? t("map.chart.columns.topics")
+        : areas === count
+          ? t("map.chart.columns.areas")
+          : t("map.chart.columns.areasAndTopics")
       : depth === 2
         ? t("map.chart.columns.topics")
         : t("map.chart.columns.subtopics");
@@ -554,7 +551,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const topicCount = tree ? countTopicsBelow(tree) : 0;
   const hoist =
     tree !== null && !zoomed && (topicCount > arvoreHoistNodes || viewportWidth < arvoreHoistWidth);
-  const area = tree ? focusArea(tree, originKey, selectedKey) : null;
+  const area = tree ? hoistArea(tree, originKey, selectedKey) : null;
   const viewRoot: ArvNode | null = !tree
     ? null
     : viewKey !== null
@@ -844,7 +841,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
             let count = byDepth.get(column.depth) ?? 0;
             if (column.depth >= 3 && layout.columns.at(-1)?.depth === column.depth)
               for (const [depth, n] of byDepth) if (depth > column.depth) count += n;
-            return columnHead(t, column.depth, count);
+            // The first level: areas where they hold topics, topics where none does (T233 V2).
+            const areas =
+              column.depth <= 1 ? viewRoot.children.filter((node) => isArea(node)).length : 0;
+            return columnHead(t, column.depth, count, areas);
           })
       : [];
 
@@ -854,19 +854,16 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const keyMarks: HowToReadItem[] = [];
   const keyMore: HowToReadItem[] = [];
   if (layout) {
-    // The lead words sit in the first item, before its swatch, so no " · " follows "7 dias:".
-    const lead = t("map.shape.key.lead");
+    // The lead words are an item of their own, so they wrap in a narrow frame (T233 V2: inside the
+    // first swatch's mark they ran past the chart's edge at 1280 px); the swatch after them is
+    // joined, so no " · " follows "7 dias:".
     const share = { share: percentText(t, arvoreLoudShare) };
     keyItems.push(
+      { id: "lead", text: t("map.shape.key.lead") },
       {
         id: "none",
-        mark: (
-          <span className="inline-flex items-center gap-1.5">
-            <span>{lead}</span>
-            <SwatchBox token="--viz-cell-0" outlined />
-          </span>
-        ),
-        markText: lead,
+        joined: true,
+        mark: <SwatchBox token="--viz-cell-0" outlined />,
         text: t("map.shape.key.none")
       },
       {
@@ -1178,11 +1175,6 @@ function WarnSwatch() {
   );
 }
 
-/** "Abrir área" / "Abrir tópico" / "Abrir subtópico": the level of an absolute depth. */
-function levelOf(depth: number): "area" | "topic" | "subtopic" {
-  return depth <= 1 ? "area" : depth === 2 ? "topic" : "subtopic";
-}
-
 /** The readout beside the chart (design §5.2): the part under the pointer or selected, or the view. */
 function ArvReadout({
   t,
@@ -1308,7 +1300,8 @@ function ArvReadout({
     );
   }
   const { node } = readout;
-  const level = levelOf(node.depth);
+  // "Abrir área" / "Abrir tópico" / "Abrir subtópico" (`arvLevel`: a first-level leaf is a topic).
+  const level = arvLevel(node);
   // A leaf has nothing below it to show alone, nor the part already shown (round 3, §3).
   const canOpen = node.children.some((child) => child.kind === "topic") && node.key !== viewKey;
   return (

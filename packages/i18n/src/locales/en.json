@@ -6228,6 +6228,7 @@
     "chart": {
       "columns": {
         "areas": "Areas",
+        "areasAndTopics": "Areas and topics",
         "subtopics": "Subtopics",
         "topics": "Topics"
       },
@@ -6479,6 +6480,7 @@
         "suggested": "suggested"
       },
       "kicker": "Branch · {notes} in {topics}",
+      "kickerNotes": "Branch · {notes}",
       "kickerSub": "Branch · {notes} in {topics} and {subtopics}",
       "phrase": {
         "compact": {
