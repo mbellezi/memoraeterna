@@ -20,7 +20,7 @@
 // a failed AI call or a job that ran again means the app's call order is one no replay follows, and
 // work left queued or running at quit may hold a call the take lacks (cut off, or never made). One block is set
 // aside, named in `setAside`: a job left blocked `no_model` by a launch whose profile has a LATER launch (in this run)
-// that ended with no job of that type pending, blocked or retrying (the base's first launch is the sign-in on an empty
+// that ended with no job of that type pending, blocked, retrying or held (the base's first launch is the sign-in on an empty
 // profile, whose sweep is stamped before a writer exists; its second launch leaves none). Only
 // counts and type names are written: never a prompt, an output, an error text or a credential value.
 import { existsSync } from "node:fs";
@@ -415,7 +415,7 @@ export interface SetAsideBlock {
   /** What it left, as `blockedJobs` keys it: `<type> (no_model)`. */
   job: string;
   count: number;
-  /** The later launch of the same profile that ended with no job of that type pending, blocked or retrying. */
+  /** The later launch of the same profile that ended with no job of that type pending, blocked, retrying or held. */
   clearedBy: string;
 }
 
@@ -427,15 +427,18 @@ function parseBlockedKey(key: string): { type: string; blockedClass: string } | 
 }
 
 /**
- * Whether a launch ended with no job of `type` pending, blocked (whatever the class) or retrying. A list that could
- * not be read (null, or absent from a fragment written before it was counted) proves nothing: not cleared.
+ * Whether a launch ended with no job of `type` left in ANY state: pending, blocked (whatever the class), retrying or
+ * waiting in a held queue (a held job is no reason to void its own launch, but it is the same job still unrun, so it
+ * clears nothing). A list that could not be read (null, or absent from a fragment written before it was counted)
+ * proves nothing: not cleared.
  */
 function endedWithoutJobOfType(launch: LaunchRecord, type: string): boolean {
-  const { pendingJobs, blockedJobs, retryingJobs } = launch;
-  if (!pendingJobs || !blockedJobs || !retryingJobs) return false;
+  const { pendingJobs, blockedJobs, retryingJobs, heldJobs } = launch;
+  if (!pendingJobs || !blockedJobs || !retryingJobs || !heldJobs) return false;
   return (
     !(type in pendingJobs) &&
     !(type in retryingJobs) &&
+    !(type in heldJobs) &&
     !Object.keys(blockedJobs).some((key) => parseBlockedKey(key)?.type === type)
   );
 }
@@ -443,9 +446,10 @@ function endedWithoutJobOfType(launch: LaunchRecord, type: string): boolean {
 /**
  * The launch that clears a `no_model` block left by `launch`, or null when none does. A job type is the identity (a
  * fragment keeps counts by type, not job ids), and a block is cleared only by a LATER launch (it started after this one)
- * of the SAME profile in this record run that ended with no job of that type pending, blocked in any class or retrying.
- * So the last launch of a profile never clears its own block, nor does another profile's launch, nor a later launch
- * that still holds the type (blocked again, queued, running or retrying), nor one whose leftovers were not read.
+ * of the SAME profile in this record run that ended with no job of that type pending, blocked in any class, retrying
+ * or held. So the last launch of a profile never clears its own block, nor does another profile's launch, nor a later
+ * launch that still holds the type (blocked again, queued, running, retrying or waiting in a held queue), nor one
+ * whose leftovers were not read.
  */
 function clearingLaunch(
   launch: LaunchRecord,

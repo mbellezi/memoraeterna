@@ -647,6 +647,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
       pendingJobs: {},
       blockedJobs: {},
       retryingJobs: {},
+      heldJobs: {},
       ...overrides
     });
   const at = (profile: string, n: number) => `${profile} (${minutes(n)})`;
@@ -690,7 +691,9 @@ describe("a no_model block a later launch of the profile cleared", () => {
       { blockedJobs: { [sweep]: 1 } },
       { blockedJobs: { "topic-sweep (budget)": 1 } },
       { pendingJobs: { "topic-sweep": 1 } },
-      { retryingJobs: { "topic-sweep": 1 } }
+      { retryingJobs: { "topic-sweep": 1 } },
+      // Waiting in a held queue is no reason to void the second launch, but the job is still unrun: nothing cleared.
+      { queueHeld: true, heldJobs: { "topic-sweep": 1 } }
     ]) {
       const summary = summarize(runOf(first, second));
       expect(summary.setAside, JSON.stringify(second)).toEqual([]);
@@ -802,7 +805,8 @@ describe("a no_model block a later launch of the profile cleared", () => {
         audit: null
       }),
       uncounted(launchAt("base", 1)),
-      launchAt("base", 1, { retryingJobs: null })
+      launchAt("base", 1, { retryingJobs: null }),
+      launchAt("base", 1, { heldJobs: null })
     ]) {
       const launches = runOf({ blockedJobs: { [sweep]: 1 } }, {});
       launches[1] = second;
