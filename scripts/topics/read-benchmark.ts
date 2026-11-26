@@ -438,11 +438,6 @@ try {
       "recent placements (whole tree)",
       "history (area, 7 days)"
     ]);
-    // Written exemption (the Shape's notes, 2026-11-26): counting the current notes of the whole
-    // tree tests every placed note, so over thousands of them the planner may hash the notes, the
-    // cheaper plan there (Home's digest counts the same notes over the same tree). Only that
-    // statement; a leaf's count keeps the bar.
-    const noteCountStatements = new Set(["note placements (whole tree)"]);
     const placementSide = (node: PlanNode): boolean =>
       (node["Subplan Name"] === "CTE nw_candidates" && node["Actual Loops"] === 0) ||
       (node.Plans ?? []).some(placementSide);
@@ -453,8 +448,8 @@ try {
     ): boolean =>
       scan.type === "Seq Scan" &&
       scan.relation === "atomic_notes" &&
-      ((newItemsStatements.has(statement) && (placementSide(plan) || !scan.ran)) ||
-        noteCountStatements.has(statement));
+      newItemsStatements.has(statement) &&
+      (placementSide(plan) || !scan.ran);
     const plans: Array<{
       statement: string;
       ms: number;
