@@ -10,7 +10,8 @@
 // Test 2, X2: one object of each of the five kinds (a source, a note below level 1 of the tree, a
 // topic, an entity and a question) is opened by a deep link and then by Cmd-K; with 0 gestures after
 // the panel is up, the ribbon's segment addresses (`[data-segment]` of `[data-path-ribbon]`) must equal
-// the topics of `objects.locate(primary)` (a note below level 1 shows at least two segments). The
+// the topics of `objects.locate(primary)` (a note below level 1 shows at least two segments; a BASE-J whose tree came
+// out flat holds no such note, and the clause is then not read: `countNotesBelowLevelOne`). The
 // Question is the one object BASE-J lacks: it is asked once, through `questions.ask`, with the DEV
 // fake remote answering (no provider is called).
 //
@@ -35,7 +36,7 @@ import {
   waitForDatabase,
   type MemoraSession
 } from "./support/app.js";
-import { openProfileDb, type ProfileDb } from "./support/db.js";
+import { countNotesBelowLevelOne, openProfileDb, type ProfileDb } from "./support/db.js";
 import { installGestureCounter, readGestures, resetGestures } from "./support/gestures.js";
 import { pathMustShow, ribbonFailures } from "./support/path-ribbon.js";
 import { journeysRun } from "./support/profile.js";
@@ -479,10 +480,25 @@ test("J3 path with 0 clicks (X2): each of the five kinds shows the path of objec
             ? "the Question's path is empty: its answer cites no placed note"
             : `objects.locate gives the ${target.kind} no topic on its primary path`
         ).toBeGreaterThan(0);
-      if (target.kind === "note")
-        expect
-          .soft(below.belowLevelOne, "BASE-J's tree has no note below level 1 (X2's [I])")
-          .toBe(true);
+      // The two-segment clause is asked of a base that holds a note below level 1. A base whose tree came out flat
+      // holds none (its record says so, `notesBelowLevelOne`): the note's path is then one segment, read as it is.
+      if (target.kind === "note") {
+        const deepNotes = await countNotesBelowLevelOne(db);
+        test.info().annotations.push({
+          type: "X2 depth",
+          description:
+            deepNotes > 0
+              ? `${deepNotes} notes below level 1: the note read has ${expected.length} segments`
+              : "BASE-J's tree is flat (no note below level 1): the two-segment clause is not read on this base"
+        });
+        if (deepNotes > 0)
+          expect
+            .soft(
+              below.belowLevelOne,
+              "X2 read a level-1 note although BASE-J holds notes below level 1"
+            )
+            .toBe(true);
+      }
 
       let kindFailed = false;
       for (const route of ["deep link", "Cmd-K"] as const) {

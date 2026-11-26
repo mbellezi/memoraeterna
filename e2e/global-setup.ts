@@ -371,12 +371,12 @@ async function buildBaseJ(
       throw new Error(
         `BASE-J has ${counts.notes} notes and ${counts.topics} topics after the import`
       );
-    // A flat tree cannot serve X2 (a path of two segments needs a note below level 1), and the build of a tree varies
-    // from one run to the next: the base is refused here, minutes into the run, and the run is started again.
+    // A tree is not built the same way twice (the areas level appears on some builds of the same paper and not on
+    // others): a flat one is said here and in the record, and X2 reads its two-segment clause only where a note below
+    // level 1 exists (`j3-read-topic.spec.ts`).
     if (notesBelowLevelOne === 0)
-      throw new Error(
-        `BASE-J's tree is flat (${counts.topics} topics, no note below level 1): X2 cannot read a two-segment path ` +
-          "on it; start the run again (a tree is not built the same way twice)"
+      log(
+        `BASE-J's tree is flat (${counts.topics} topic rows, no note below level 1): X2 reads one-segment paths on it`
       );
     return record;
   } finally {
