@@ -25,6 +25,7 @@ import {
   type RankResult
 } from "@app/ai";
 
+import type { ReleaseResult } from "./lock.ts";
 import {
   mlxHelperBuildName,
   type RevalidationRuntime,
@@ -134,6 +135,8 @@ export interface FakeRuntimeOptions {
   smokeFails?: boolean;
   /** The machine lock is held by someone else. */
   lockHeld?: boolean;
+  /** What the lock's release says (default `removed`). */
+  releaseResult?: ReleaseResult;
   /** Pids `endHelpers` reports still alive. */
   aliveAfter?: number[];
   /** Fires the signal guard while the validation runs. */
@@ -144,6 +147,7 @@ export interface FakeRuntimeOptions {
 
 export interface FakeRuntime extends RevalidationRuntime {
   rows: StoredRanker[];
+  /** What happened, in order; `lock` and `release` carry `(guarded)` when the guard was on then. */
   events: string[];
   lockHeldNow(): boolean;
   helperRunning(): boolean;
@@ -176,11 +180,11 @@ export function fakeRevalidationRuntime(options: FakeRuntimeOptions): FakeRuntim
     takeLock: async () => {
       if (options.lockHeld) throw new Error("the machine lock is held (other pid 1 run other)");
       locked = true;
-      events.push("lock");
+      events.push(guard === null ? "lock" : "lock (guarded)");
       return async () => {
         locked = false;
-        events.push("release");
-        return "removed";
+        events.push(guard === null ? "release" : "release (guarded)");
+        return options.releaseResult ?? "removed";
       };
     },
     pointAtModels: async (ranker) => {

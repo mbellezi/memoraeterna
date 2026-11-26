@@ -37,6 +37,7 @@ import {
 } from "./provision.ts";
 import { repoRoot } from "./negative-controls/support.ts";
 import { fakeRevalidationRuntime, rankerRow, storedValidation } from "./ranker-fakes.ts";
+import { holdMachineLock, provisionLockLine, type ProcessHooks } from "./ranker-revalidation.ts";
 import { fakePlan } from "./run-fakes.ts";
 import { readRunPlan } from "./run.ts";
 import { writeProgress } from "./runlog.ts";
@@ -64,6 +65,16 @@ let rankerSha: (helper: string) => string;
 let status: string;
 let nativeStatus: string;
 let runLock: string[];
+let lockFile: string;
+let lockLog: string[];
+/** No real process listener in a test: the hold's hooks are recorded, never fired. */
+const quietHooks: ProcessHooks = {
+  on: () => undefined,
+  off: () => undefined,
+  onExit: () => undefined,
+  offExit: () => undefined,
+  exit: () => undefined
+};
 const mainHead = "c".repeat(40);
 const bundle = join("native", "mlx-helper", ".build", "release", requiredHelperBundle);
 
@@ -82,6 +93,8 @@ beforeEach(async () => {
   status = "";
   nativeStatus = "";
   runLock = [];
+  lockFile = join(root, "main-f2", "LOCAL_MODEL_BUSY");
+  lockLog = [];
   await put(
     join(main, "node_modules", "pkg", "package.json"),
     JSON.stringify({ name: "pkg", version: "1.0.0" })
@@ -182,6 +195,23 @@ function ports(overrides: Partial<ProvisionPorts> = {}): ProvisionPorts {
     },
     revalidateRanker: async (_clone, helper) => currentRanker(helper),
     runLockProblems: () => runLock,
+    takeMachineLock: async () => {
+      const hold = await holdMachineLock({
+        lockPath: lockFile,
+        pid: process.pid,
+        log: (message) => lockLog.push(message),
+        isAlive: (pid) => pid === process.pid,
+        hooks: quietHooks
+      });
+      lockLog.push("taken");
+      return {
+        release: async () => {
+          const result = await hold.release();
+          lockLog.push(`released ${result}`);
+          return result;
+        }
+      };
+    },
     pathStatus: () => nativeStatus,
     askAreasOnce: async () => ({ asked: false, detail: "not asked" }),
     node: () => ({ path: join(worktree, "package-lock.json"), version: "v24.0.0" }),
@@ -243,6 +273,66 @@ describe("provision", () => {
       /a nightly run may be live: the machine lock is held by a nightly run/u
     );
     expect(existsSync(join(worktree, "node_modules"))).toBe(false);
+  });
+
+  it("refuses at start on ANY existing machine lock line, placing and trashing nothing", async () => {
+    await put(join(worktree, helperBinary), "an earlier attempt's binary");
+    for (const [text, expected] of [
+      [`journeys:J1 pid ${process.pid} run J1\n`, /a journeys run's line .*is alive/u],
+      ["nightly:I-01 pid 4 run I-01\n", /a nightly run's line .*pid 4 is not alive/u],
+      [
+        "nightly-provision pid 999999 run nightly-provision\n",
+        /an earlier provisioning's line .*pid 999999 is not alive: the line is stale and must be moved aside by hand/u
+      ],
+      ["T99 calibrate-placement\n", /T99's line .*names no pid/u],
+      ["", /held: an empty file/u]
+    ] as const) {
+      await put(lockFile, text);
+      await expect(provision({ ...options(true), helperRoute: "c" }, ports())).rejects.toThrow(
+        expected
+      );
+      expect(readFileSync(lockFile, "utf8")).toBe(text);
+      expect(existsSync(join(worktree, "node_modules"))).toBe(false);
+      expect(existsSync(join(root, "Trash"))).toBe(false);
+      expect(readFileSync(join(worktree, helperBinary), "utf8")).toBe(
+        "an earlier attempt's binary"
+      );
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("holds the lock from its start to the record and gives it back on success and on a refusal", async () => {
+    let heldDuringBase = "";
+    await provision(
+      options(),
+      ports({
+        revalidateRanker: async (_clone, helper) => {
+          heldDuringBase = readFileSync(lockFile, "utf8");
+          return currentRanker(helper);
+        }
+      })
+    );
+    expect(heldDuringBase).toBe(`${provisionLockLine(process.pid)}\n`);
+    expect(existsSync(lockFile)).toBe(false);
+    expect(lockLog).toEqual(["taken", "released removed"]);
+    lockLog = [];
+    await expect(
+      provision(
+        options(true),
+        ports({
+          revalidateRanker: async () => {
+            throw new ProvisionError("fr: the base refused");
+          }
+        })
+      )
+    ).rejects.toThrow(/the base refused/u);
+    expect(existsSync(lockFile)).toBe(false);
+    expect(lockLog).toEqual(["taken", "released removed"]);
+    // A dirty worktree refuses under the lock too, and gives it back.
+    lockLog = [];
+    status = "?? stray.txt";
+    await expect(provision(options(), ports())).rejects.toThrow(/not clean/u);
+    expect(lockLog).toEqual(["taken", "released removed"]);
   });
 
   it("refuses a dirty runner worktree (C7)", async () => {
@@ -396,13 +486,18 @@ describe("provision", () => {
               helperSha256: helper,
               smokeFails: fails
             });
-            const ranker = await revalidateBaseRanker(clone, helper, runtime);
+            // Under the provisioning's lock, held since its start: the re-validation takes none.
+            expect(readFileSync(lockFile, "utf8")).toBe(`${provisionLockLine(process.pid)}\n`);
+            const ranker = await revalidateBaseRanker(clone, helper, runtime, {
+              lockHeldByCaller: true
+            });
             seen.push(...runtime.events);
             return ranker;
           }
         });
       const record = await provision(routeC(), revalidating(false));
       expect(seen).toContain("validate");
+      expect(seen.filter((event) => event.startsWith("lock"))).toEqual([]);
       expect(record.bases.fr?.ranker).toMatchObject({
         runtimeBuild: mlxHelperBuildName(helperShaSeen as string),
         runtimeBuildBefore: mlxHelperBuildName("5".repeat(64)),
@@ -413,6 +508,9 @@ describe("provision", () => {
       await expect(provision(routeC(true), revalidating(true))).rejects.toThrow(
         /did not pass: .*rankerSmokeFailed/u
       );
+      // A base that refused: the provisioning gave its lock back.
+      expect(existsSync(lockFile)).toBe(false);
+      expect(lockLog.at(-1)).toBe("released removed");
     });
 
     it("a base holding a GGUF validation refuses: the rule does not check the GGUF runtime's build", async () => {

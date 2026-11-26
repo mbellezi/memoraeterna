@@ -24,9 +24,18 @@
 // - a failed or cancelled validation leaves the base's row as it was (the app deletes the
 //   validation, ai-service.ts:3356-3363): the base is refused instead.
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, fsyncSync, openSync, writeSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  writeSync
+} from "node:fs";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 import {
   decideValidationForCatalogEntry,
@@ -42,7 +51,7 @@ import { PromptRevisionSchema } from "@app/domain";
 
 import { lockLine } from "../../e2e/support/slots.ts";
 import { parsePsRows, realIsAlive } from "./host.ts";
-import { releaseLine } from "./lock.ts";
+import { parseLock, releaseLine, releaseLineSync, type ReleaseResult } from "./lock.ts";
 import { ProvisionError } from "./provision-error.ts";
 
 /** The product's name for an MLX helper build (`mlxHelperBuild`, packages/ai local-ranker-adapters.ts:679): what a validation stores. */
@@ -202,8 +211,11 @@ export function judgeRankers(
 export interface RevalidationRuntime {
   /** The base's `local_models` rows (`createLocalModelRepository(pool).listModels()`). */
   readRankers(): Promise<StoredRanker[]>;
-  /** Takes the machine lock (`LOCAL_MODEL_BUSY` of the main checkout); throws when it is held. Returns its release. */
-  takeLock(): Promise<() => Promise<unknown>>;
+  /**
+   * Takes the machine lock (`LOCAL_MODEL_BUSY` of the main checkout); throws when it is held.
+   * Returns its release, which says what it did (`releaseLine`): anything but `removed` is a problem.
+   */
+  takeLock(): Promise<() => Promise<ReleaseResult>>;
   /** Points the row at the worktree's model folder for the validation; returns the folder. */
   pointAtModels(ranker: StoredRanker): Promise<string>;
   /** The product's validation of the ranker on the provisioned helper (`AiService.testLocalModel`). */
@@ -218,6 +230,15 @@ export interface RevalidationRuntime {
   log(message: string): void;
 }
 
+export interface RevalidationOptions {
+  /**
+   * The caller already holds the machine lock for this whole re-validation (the provisioning holds
+   * it from its start to its record): the re-validation then takes none and releases none. Said by
+   * the caller, never guessed from the lock file. Default false: the re-validation takes it itself.
+   */
+  lockHeldByCaller?: boolean;
+}
+
 const messageOf = (error: unknown) => {
   if (!(error instanceof Error)) return String(error);
   const detail = (error as { detail?: unknown }).detail;
@@ -226,17 +247,20 @@ const messageOf = (error: unknown) => {
 
 /**
  * The re-validation of one base (`ProvisionPorts.revalidateRanker`): judges the stored rows; a
- * ranker already validated on the provisioned helper is not re-run; otherwise, under the machine
- * lock and a signal guard, it points the row at the worktree's model folder, runs the product's
- * validation, reads the rows again and judges them (the validation must now name the provisioned
- * helper, its parity not failed). On every path the helper processes are ended, the row's managed
- * path is written back (and, on a failure, a cancel or a helper left alive, the whole row), the guard
- * removed and the lock released, in that order; then a failure refuses the base.
+ * ranker already validated on the provisioned helper is not re-run; otherwise, under a signal guard
+ * installed first and then the machine lock (taken here unless the caller holds it), it points the
+ * row at the worktree's model folder, runs the product's validation, reads the rows again and judges
+ * them (the validation must now name the provisioned helper, its parity not failed). On every path
+ * the helper processes are ended, the row's managed path is written back (and, on a failure, a
+ * cancel or a helper left alive, the whole row), the lock released and only then the guard removed,
+ * in that order; a release that did not remove the lock is a cleanup problem; then a failure refuses
+ * the base.
  */
 export async function revalidateBaseRanker(
   base: string,
   helperSha256: string,
-  runtime: RevalidationRuntime
+  runtime: RevalidationRuntime,
+  options: RevalidationOptions = {}
 ): Promise<RankerPreparation> {
   const helperBuild = mlxHelperBuildName(helperSha256);
   const before = judgeRankers(base, await runtime.readRankers(), helperBuild);
@@ -260,20 +284,35 @@ export async function revalidateBaseRanker(
   runtime.log(
     `${base}: ${row.catalogId} is validated on ${shortBuild(before.validation.runtimeBuild)}, not the provisioned ${shortBuild(helperBuild)}: the product's validation runs on the provisioned helper`
   );
-  const release = await runtime.takeLock();
   let signal: string | null = null;
-  let unguard: () => void = () => undefined;
+  // The guard first: a signal between the lock's write and the guard would leave the lock behind.
+  const unguard = runtime.guardSignals((received) => {
+    if (signal !== null) return;
+    signal = received;
+    runtime.log(`${base}: ${received}: ending the ranker validation`);
+    // Ending the helper makes the validation's call fail; the cleanup below runs as on any failure.
+    void runtime.endHelpers().catch(() => undefined);
+  });
+  const removeGuard = () => {
+    try {
+      unguard();
+    } catch {
+      /* removing listeners does not fail */
+    }
+  };
+  let release: (() => Promise<ReleaseResult>) | null = null;
+  if (options.lockHeldByCaller !== true)
+    try {
+      release = await runtime.takeLock();
+    } catch (error) {
+      removeGuard();
+      throw error;
+    }
   let failure: unknown = null;
   let outcome: RankerPreparation | null = null;
   let pointed = false;
   try {
-    unguard = runtime.guardSignals((received) => {
-      if (signal !== null) return;
-      signal = received;
-      runtime.log(`${base}: ${received}: ending the ranker validation`);
-      // Ending the helper makes the validation's call fail; the cleanup below runs as on any failure.
-      void runtime.endHelpers().catch(() => undefined);
-    });
+    if (signal !== null) throw new ProvisionError(`cancelled by ${String(signal)}`);
     pointed = true;
     const modelPath = await runtime.pointAtModels(row);
     const started = runtime.now();
@@ -316,16 +355,18 @@ export async function revalidateBaseRanker(
         `the row could not be written back (${messageOf(error)}): provision again with --refresh, which clones the base afresh`
       );
     }
-  try {
-    unguard();
-  } catch {
-    /* removing listeners does not fail */
-  }
-  try {
-    await release();
-  } catch (error) {
-    cleanup.push(`the machine lock was not released: ${messageOf(error)}`);
-  }
+  if (release !== null)
+    try {
+      const released = await release();
+      if (released !== "removed")
+        cleanup.push(
+          `the machine lock's release read ${released}, not removed (${releaseMeaning[released]}): look at LOCAL_MODEL_BUSY before anything else runs a model`
+        );
+    } catch (error) {
+      cleanup.push(`the machine lock was not released: ${messageOf(error)}`);
+    }
+  // The guard stays until the lock is given back: a signal during the release is still handled.
+  removeGuard();
   const kept = whole && cleanup.every((item) => !item.startsWith("the row could not"));
   const rowState = kept ? "; the base's stored row is as it was" : "";
   if (signal !== null)
@@ -346,6 +387,13 @@ export async function revalidateBaseRanker(
   return outcome;
 }
 
+const releaseMeaning: Record<ReleaseResult, string> = {
+  removed: "given back",
+  absent: "the lock file was gone: someone removed it while the validation ran",
+  "not-ours": "another holder's line or a symlink stands there now; it was left",
+  "extra-lines": "the file holds more than this line; it was left whole"
+};
+
 // ---------------------------------------------------------------------------------------------
 // The machine lock, the way the scripts take it (`ingestion-ab-arm-runner.ts` `takeLock`): created
 // only when absent, with `<owner> pid <pid> run <run>`, never waited for, released (`lock.ts`
@@ -353,20 +401,31 @@ export async function revalidateBaseRanker(
 
 export const provisionLockOwner = "nightly-provision";
 
+/** The line a provisioning (or a re-validation alone) writes into the machine lock. */
+export function provisionLockLine(pid: number): string {
+  return lockLine(provisionLockOwner, provisionLockOwner, pid);
+}
+
+/**
+ * Creates the machine lock with `provisionLockLine(pid)`, only when no file is there. ANY existing
+ * line refuses (a journeys run's, a nightly run's, an earlier provisioning's, a pid-less one, an
+ * empty file), naming whose it is; a line whose pid is dead is said stale, to be moved aside by
+ * hand: this never moves nor waits for a lock.
+ */
 export async function takeMachineLock(
   lockPath: string,
-  pid: number
-): Promise<() => Promise<unknown>> {
-  const line = lockLine(provisionLockOwner, provisionLockOwner, pid);
+  pid: number,
+  isAlive: (pid: number) => boolean = realIsAlive
+): Promise<() => Promise<ReleaseResult>> {
+  const line = provisionLockLine(pid);
   await mkdir(dirname(lockPath), { recursive: true });
   let fd: number;
   try {
     fd = openSync(lockPath, "wx", 0o644);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    const held = (await readFile(lockPath, "utf8").catch(() => "")).split("\n", 1)[0]?.trim();
     throw new ProvisionError(
-      `the machine lock ${lockPath} is held (${held || "empty"}): a ranker re-validation runs a local model and never waits for it; provision when it is free`
+      heldLockRefusal(lockPath, await readFile(lockPath, "utf8").catch(() => ""), isAlive)
     );
   }
   try {
@@ -379,6 +438,377 @@ export async function takeMachineLock(
   return () => releaseLine(lockPath, line);
 }
 
+/** Why a held machine lock refuses: whose line it is, and what the operator does about it. */
+export function heldLockRefusal(
+  lockPath: string,
+  text: string,
+  isAlive: (pid: number) => boolean
+): string {
+  const lock = parseLock(text);
+  const whose =
+    lock.first === ""
+      ? "an empty file"
+      : lock.owner === provisionLockOwner
+        ? `an earlier provisioning's line (${lock.first.slice(0, 120)})`
+        : lock.owner?.startsWith("nightly:")
+          ? `a nightly run's line (${lock.first.slice(0, 120)})`
+          : lock.owner?.startsWith("journeys:")
+            ? `a journeys run's line (${lock.first.slice(0, 120)})`
+            : `${lock.owner ?? "someone"}'s line (${lock.first.slice(0, 120)})`;
+  const state =
+    lock.pid === null
+      ? "it names no pid, so nothing tells whether its holder lives: find the holder, or move the file aside by hand when it is surely dead"
+      : isAlive(lock.pid)
+        ? `pid ${lock.pid} is alive: provision when it is free`
+        : `pid ${lock.pid} is not alive: the line is stale and must be moved aside by hand (mv it to ~/.Trash) before provisioning`;
+  return `the machine lock ${lockPath} is held: ${whose}; ${state}. Provisioning takes the lock for its whole run and never waits for it nor moves it`;
+}
+
+/** What `holdMachineLock` uses of the process; tests pass a fake, the real one is `process`. */
+export interface ProcessHooks {
+  on(signal: NodeJS.Signals, handler: (signal: NodeJS.Signals) => void): void;
+  off(signal: NodeJS.Signals, handler: (signal: NodeJS.Signals) => void): void;
+  onExit(handler: () => void): void;
+  offExit(handler: () => void): void;
+  exit(code: number): void;
+}
+
+export const realProcessHooks: ProcessHooks = {
+  on: (signal, handler) => process.on(signal, handler),
+  off: (signal, handler) => process.off(signal, handler),
+  onExit: (handler) => process.on("exit", handler),
+  offExit: (handler) => process.off("exit", handler),
+  exit: (code) => process.exit(code)
+};
+
+const guardedSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+const exitCodeOf = (signal: string) => (signal === "SIGINT" ? 130 : 143);
+
+/** The machine lock held by a whole process run (the provisioning), released on every path. */
+export interface MachineLockHold {
+  line: string;
+  /**
+   * An inner guard (a re-validation's) takes the signals over until the returned function runs:
+   * meanwhile this hold's own signal handler does nothing, and the inner cleanup decides.
+   */
+  deferSignals(): () => void;
+  /** Gives the lock back (only while it is exactly `line`); the hooks stay until it is done. */
+  release(): Promise<ReleaseResult>;
+}
+
+/**
+ * Takes the machine lock for a whole run (`takeMachineLock`) and makes sure it is given back: by
+ * `release()`, by an `exit` listener that releases it synchronously (only while the file is exactly
+ * its line, `releaseLineSync`), and by a SIGINT/SIGTERM/SIGHUP handler that, unless an inner guard
+ * has taken the signals (`deferSignals`), releases it and ends the process (130 or 143).
+ */
+export async function holdMachineLock(input: {
+  lockPath: string;
+  pid: number;
+  log(message: string): void;
+  isAlive?: (pid: number) => boolean;
+  hooks?: ProcessHooks;
+}): Promise<MachineLockHold> {
+  const hooks = input.hooks ?? realProcessHooks;
+  const line = provisionLockLine(input.pid);
+  const releaseAsync = await takeMachineLock(input.lockPath, input.pid, input.isAlive);
+  let released = false;
+  let deferred = 0;
+  const releaseNow = () => {
+    if (released) return;
+    released = true;
+    try {
+      const result = releaseLineSync(input.lockPath, line);
+      if (result !== "removed")
+        input.log(`the machine lock's release at exit read ${result}: ${releaseMeaning[result]}`);
+    } catch (error) {
+      input.log(`the machine lock was not released at exit: ${messageOf(error)}`);
+    }
+  };
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (deferred > 0) return;
+    input.log(`${signal}: giving the machine lock back and exiting`);
+    releaseNow();
+    hooks.exit(exitCodeOf(signal));
+  };
+  hooks.onExit(releaseNow);
+  for (const signal of guardedSignals) hooks.on(signal, onSignal);
+  const unhook = () => {
+    hooks.offExit(releaseNow);
+    for (const signal of guardedSignals) hooks.off(signal, onSignal);
+  };
+  return {
+    line,
+    deferSignals: () => {
+      deferred += 1;
+      let undone = false;
+      return () => {
+        if (undone) return;
+        undone = true;
+        deferred -= 1;
+      };
+    },
+    release: async () => {
+      if (released) return "absent";
+      const result = await releaseAsync();
+      released = true;
+      unhook();
+      return result;
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The signal guard of a re-validation and its forced exit (pure enough to be tested).
+
+/** What the guard uses of the process; the real one is `process` and an unref'd timer. */
+export interface SignalGuardHooks {
+  on(signal: NodeJS.Signals, handler: (signal: NodeJS.Signals) => void): void;
+  off(signal: NodeJS.Signals, handler: (signal: NodeJS.Signals) => void): void;
+  /** Runs `run` after `ms` without keeping the process alive; returns its cancel. */
+  schedule(run: () => void, ms: number): () => void;
+}
+
+export const realSignalGuardHooks: SignalGuardHooks = {
+  on: (signal, handler) => process.on(signal, handler),
+  off: (signal, handler) => process.off(signal, handler),
+  schedule: (run, ms) => {
+    const timer = setTimeout(run, ms);
+    timer.unref();
+    return () => clearTimeout(timer);
+  }
+};
+
+/** The cleanup bound after a signal: past it the forced exit runs. */
+export const cleanupBoundMs = 120_000;
+
+/**
+ * Installs the guard: the first SIGINT/SIGTERM/SIGHUP calls `onSignal` and arms the forced exit
+ * (`cleanupBoundMs`); later ones are logged and ignored. The removal takes the handlers off and
+ * disarms the forced exit (the cleanup it bounds is done by then).
+ */
+export function installSignalGuard(input: {
+  onSignal(signal: string): void;
+  forcedExit(signal: string): void;
+  log(message: string): void;
+  hooks?: SignalGuardHooks;
+}): () => void {
+  const hooks = input.hooks ?? realSignalGuardHooks;
+  let first = true;
+  let disarm: (() => void) | null = null;
+  const handler = (signal: NodeJS.Signals) => {
+    if (!first) {
+      input.log(`${signal} during the cleanup: ignored`);
+      return;
+    }
+    first = false;
+    input.onSignal(signal);
+    disarm = hooks.schedule(() => input.forcedExit(signal), cleanupBoundMs);
+  };
+  for (const signal of guardedSignals) hooks.on(signal, handler);
+  return () => {
+    for (const signal of guardedSignals) hooks.off(signal, handler);
+    disarm?.();
+  };
+}
+
+/** The steps of the forced exit; each is synchronous: the process ends right after. */
+export interface ForcedExitSteps {
+  /** SIGKILLs the helper processes this run started (`runsHelper` only). */
+  killHelpers(): void;
+  /** Releases the lock this runtime took, only while it is exactly its line; null when it took none. */
+  releaseLock(): ReleaseResult | null;
+  /** Asks the clone's PostgreSQL server to stop, when the caller gave its handle. */
+  stopServer(): void;
+  log(message: string): void;
+  exit(code: number): void;
+}
+
+/**
+ * The forced exit after a cleanup that overran its bound: the helpers are killed, the lock given
+ * back synchronously (before anything that could hang longer), the clone's server asked to stop,
+ * and the process ends. A step that throws is logged and the next one still runs.
+ */
+export function forcedExit(base: string, signal: string, steps: ForcedExitSteps): void {
+  const attempt = (what: string, step: () => void) => {
+    try {
+      step();
+    } catch (error) {
+      steps.log(`${base}: the forced exit could not ${what}: ${messageOf(error)}`);
+    }
+  };
+  attempt("kill the helpers", () => steps.killHelpers());
+  attempt("release the machine lock", () => {
+    const released = steps.releaseLock();
+    if (released !== null && released !== "removed")
+      steps.log(
+        `${base}: the forced exit's lock release read ${released}: ${releaseMeaning[released]}`
+      );
+  });
+  attempt("stop the clone's server", () => steps.stopServer());
+  steps.log(`${base}: the cleanup after ${signal} overran two minutes: exiting`);
+  steps.exit(exitCodeOf(signal));
+}
+
+/**
+ * Asks the PostgreSQL server of a data folder to stop, synchronously (a fast shutdown, SIGINT), when
+ * its `postmaster.pid` names that very folder and a live postgres process: what a forced exit can do
+ * without awaiting the server's own `stop()`.
+ */
+export function stopPostgresNow(dataDir: string): void {
+  let text: string;
+  try {
+    text = readFileSync(join(dataDir, "postmaster.pid"), "utf8");
+  } catch {
+    return;
+  }
+  const [pidLine, folder] = text.split("\n");
+  const pid = Number(pidLine?.trim());
+  if (!Number.isInteger(pid) || pid <= 0 || folder?.trim() !== dataDir) return;
+  const executable = processExecutable(pid);
+  if (executable === null || !/\/postgres$/u.test(executable.executable)) return;
+  process.kill(pid, "SIGINT");
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the real runtime checks before it runs anything.
+
+/** Where provisioning places the run bases: the only folders a re-validation may run on. */
+export const basesRoot = (worktree: string) =>
+  join(worktree, ".cache", "f6", "scratch", "nightly-bases");
+
+const strictlyInside = (root: string, path: string) => {
+  const rel = relative(root, path);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+};
+
+/**
+ * Refuses a clone that does not lie strictly inside `basesRoot(worktree)`, real paths resolved (a
+ * symlink out of it is refused). The night test's throwaway profile is let through only by its own
+ * allowance: `allowedTestProfile` must be that very folder, and it must lie inside the system's
+ * temporary folder. Returns the clone's real path.
+ */
+export function assertCloneInsideBases(
+  worktree: string,
+  clone: string,
+  allowedTestProfile?: string
+): string {
+  const real = (path: string) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return null;
+    }
+  };
+  const cloneReal = real(clone);
+  if (cloneReal === null)
+    throw new ProvisionError(`${clone} does not exist: nothing to re-validate`);
+  if (allowedTestProfile !== undefined) {
+    const allowed = real(allowedTestProfile);
+    const temp = real(tmpdir());
+    if (allowed !== null && temp !== null && allowed === cloneReal && strictlyInside(temp, allowed))
+      return cloneReal;
+    throw new ProvisionError(
+      `${clone} is not the night test's allowed profile inside ${tmpdir()} (${allowedTestProfile})`
+    );
+  }
+  const root = real(basesRoot(worktree));
+  if (root === null || !strictlyInside(root, cloneReal))
+    throw new ProvisionError(
+      `${clone} (real path ${cloneReal}) is not strictly inside ${basesRoot(worktree)}: a re-validation runs only on a provisioned base clone`
+    );
+  return cloneReal;
+}
+
+/**
+ * The `*.safetensors` files of a model folder (any depth) that the catalog entry does not pin: the
+ * artifact check verifies only the pinned files, and an extra weight file would be loaded unseen.
+ */
+export async function unpinnedWeights(
+  folder: string,
+  pinned: readonly { path: string }[]
+): Promise<string[]> {
+  const pins = new Set(pinned.map((file) => file.path));
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => !entry.isDirectory() && entry.name.endsWith(".safetensors"))
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)))
+    .filter((path) => !pins.has(path))
+    .sort();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The helper processes: only this process's own children running the worktree's helper binary.
+
+/** A process's parent and executable (`ps -o ppid=,comm=`: macOS prints the executable's path). */
+function processExecutable(pid: number): { ppid: number; executable: string } | null {
+  try {
+    const text = execFileSync("ps", ["-o", "ppid=,comm=", "-p", String(pid)], {
+      encoding: "utf8",
+      timeout: 10_000
+    });
+    const match = /^\s*(\d+)\s+(.+?)\s*$/u.exec(text.split("\n")[0] ?? "");
+    return match ? { ppid: Number(match[1]), executable: match[2] ?? "" } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a process is one of this process's own helpers: its parent is `ownPid` and its executable,
+ * real path resolved, is exactly the worktree helper's real path (never a command-line prefix or a
+ * path merely named in the arguments).
+ */
+export function isOwnHelper(
+  candidate: { ppid: number; executable: string },
+  ownPid: number,
+  helperRealPath: string,
+  realpath: (path: string) => string | null
+): boolean {
+  if (candidate.ppid !== ownPid) return false;
+  return realpath(candidate.executable) === helperRealPath;
+}
+
+const realpathOrNull = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+};
+
+/** Whether pid still runs this process's helper: never signal anything else. */
+function runsHelper(pid: number, helperRealPath: string | null): boolean {
+  if (helperRealPath === null || !realIsAlive(pid)) return false;
+  const found = processExecutable(pid);
+  return found !== null && isOwnHelper(found, process.pid, helperRealPath, realpathOrNull);
+}
+
+/** This process's children that run the worktree's helper (`ps`), so none is missed by the sampler. */
+function helperChildren(helperRealPath: string | null): number[] {
+  if (helperRealPath === null) return [];
+  try {
+    return parsePsRows(
+      execFileSync("ps", ["-axo", "pid=,ppid=,comm="], {
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+        timeout: 10_000
+      })
+    )
+      .filter((row) =>
+        isOwnHelper(
+          { ppid: row.ppid, executable: row.command },
+          process.pid,
+          helperRealPath,
+          realpathOrNull
+        )
+      )
+      .map((row) => row.pid);
+  } catch {
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The real runtime (run at night by the orchestrator; never by the tests).
 
@@ -388,17 +818,23 @@ export interface RealRevalidationInput {
   pool: PgPool;
   /** The runner worktree: its helper (`native/mlx-helper/.build/release`) and its `.cache/models`. */
   worktree: string;
-  /** The base clone (the app's userData for it). */
+  /** The base clone (the app's userData for it): strictly inside `basesRoot(worktree)`. */
   userDataPath: string;
   /** The main checkout's `.cache/f2/LOCAL_MODEL_BUSY`. */
   lockPath: string;
   log(message: string): void;
   /** How long the helper's disposal may take before its pids are signalled (default 30 s). */
   disposeBoundMs?: number;
+  /** The provisioning's hold of the machine lock: its signal handler stands down while the guard is on. */
+  outerHold?: Pick<MachineLockHold, "deferSignals">;
+  /** Stops the clone's PostgreSQL server synchronously (the forced exit's last step before exiting). */
+  stopServerNow?: () => void;
+  /** The night test's throwaway profile, allowed outside `basesRoot` (`assertCloneInsideBases`). */
+  allowedTestProfile?: string;
 }
 
 /** The slice of the product the runtime uses, loaded once behind the Electron stub. */
-interface ProductModules {
+export interface ProductModules {
   AiService: typeof import("../../apps/desktop/src/main/services/ai-service.ts").AiService;
   resolvePromptLayers: typeof import("../../apps/desktop/src/main/services/prompt-service.ts").resolvePromptLayers;
   installPromptPin: typeof import("../../apps/desktop/src/main/services/prompt-runtime.ts").installPromptPin;
@@ -408,10 +844,11 @@ let productModules: Promise<ProductModules> | null = null;
 
 /**
  * The main-process services, imported behind the product's own Electron stub (`installElectronStub`,
- * apps/desktop/src/main/services/topics-e2e/electron-stub.ts:88), as `verify-embedding-stage.ts:33`
- * does: the stub stays for the process (the services import `electron` once, at load).
+ * apps/desktop/src/main/services/topics-e2e/electron-stub.ts:88, a `registerHooks` resolve hook), as
+ * `verify-embedding-stage.ts:33` does: the stub stays for the process (the services import
+ * `electron` once, at load). `product-load-check.ts` runs exactly this under tsx.
  */
-function loadProduct(): Promise<ProductModules> {
+export function loadProduct(): Promise<ProductModules> {
   productModules ??= (async () => {
     const stub = await import("../../apps/desktop/src/main/services/topics-e2e/electron-stub.ts");
     stub.installElectronStub(stub.createElectronStub());
@@ -427,6 +864,29 @@ function loadProduct(): Promise<ProductModules> {
     };
   })();
   return productModules;
+}
+
+/**
+ * The `AiService` as the app constructs it (apps/desktop/src/main/index.ts:545) for what a model test
+ * reads: unpackaged, so the helper is `<workspaceRoot>/native/mlx-helper/.build/release`
+ * (ai-service.ts:3929). Constructing it starts nothing.
+ */
+export function createProductService(
+  product: ProductModules,
+  input: { userDataPath: string; pool: PgPool; worktree: string; log(message: string): void }
+): InstanceType<ProductModules["AiService"]> {
+  return new product.AiService({
+    userDataPath: input.userDataPath,
+    getPool: () => input.pool,
+    workspaceRoot: input.worktree,
+    resourcesPath: input.worktree,
+    isPackaged: false,
+    logger: {
+      error: (...values: unknown[]) =>
+        input.log(`ai: ${values.map((value) => messageOf(value)).join(" ")}`),
+      info: (...values: unknown[]) => input.log(`ai: ${values.map(String).join(" ")}`)
+    }
+  });
 }
 
 const helperPathOf = (worktree: string) =>
@@ -448,50 +908,25 @@ async function bounded<T>(work: Promise<T>, ms: number): Promise<T | "timeout"> 
   }
 }
 
-/** This process's children that run the worktree's helper (`ps`), so none is missed by the sampler. */
-function helperChildren(helperPath: string): number[] {
-  try {
-    return parsePsRows(
-      execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
-        encoding: "utf8",
-        maxBuffer: 16 * 1024 * 1024,
-        timeout: 10_000
-      })
-    )
-      .filter((row) => row.ppid === process.pid && row.command.startsWith(helperPath))
-      .map((row) => row.pid);
-  } catch {
-    return [];
-  }
-}
-
-/** Whether pid still runs the helper (its command names the helper's path): never signal anything else. */
-function runsHelper(pid: number, helperPath: string): boolean {
-  if (!realIsAlive(pid)) return false;
-  try {
-    return execFileSync("ps", ["-o", "command=", "-p", String(pid)], {
-      encoding: "utf8",
-      timeout: 10_000
-    })
-      .trim()
-      .startsWith(helperPath);
-  } catch {
-    return false;
-  }
-}
-
-/** The real runtime: the product's repositories and `AiService` on the clone's database. */
+/**
+ * The real runtime: the product's repositories and `AiService` on the clone's database. It refuses
+ * at once a clone outside `basesRoot(worktree)` (`assertCloneInsideBases`).
+ */
 export function realRevalidationRuntime(input: RealRevalidationInput): RevalidationRuntime {
+  assertCloneInsideBases(input.worktree, input.userDataPath, input.allowedTestProfile);
   const models = createLocalModelRepository(input.pool);
   const helperPath = helperPathOf(input.worktree);
   const disposeBoundMs = input.disposeBoundMs ?? 30_000;
   let service: InstanceType<ProductModules["AiService"]> | null = null;
   const pids = new Set<number>();
   let sampler: ReturnType<typeof setInterval> | null = null;
+  // The line of the lock this runtime took (none when the caller holds it).
+  let heldLine: string | null = null;
   const sample = () => {
     const pid = service?.mlxHelperStats()?.pid;
     if (pid !== undefined) pids.add(pid);
   };
+  const helperReal = () => realpathOrNull(helperPath);
   return {
     readRankers: async () =>
       (await models.listModels()).map((model) => ({
@@ -502,7 +937,15 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
         lastError: model.lastError,
         metadata: model.metadata as Record<string, unknown>
       })),
-    takeLock: () => takeMachineLock(input.lockPath, process.pid),
+    takeLock: async () => {
+      const release = await takeMachineLock(input.lockPath, process.pid);
+      heldLine = provisionLockLine(process.pid);
+      return async () => {
+        const result = await release();
+        heldLine = null;
+        return result;
+      };
+    },
     pointAtModels: async (ranker) => {
       const folder = localModelSeedDirectories[ranker.catalogId];
       if (folder === undefined)
@@ -513,6 +956,12 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
       if (!existsSync(path))
         throw new ProvisionError(
           `${path} is missing: the worktree's .cache/models (input:models) holds no ${ranker.catalogId}`
+        );
+      const entry = findLocalModelCatalogEntry(ranker.catalogId);
+      const extra = await unpinnedWeights(path, entry?.files ?? []);
+      if (extra.length > 0)
+        throw new ProvisionError(
+          `${path} holds weight file(s) ${extra.join(", ")} that ${ranker.catalogId}'s catalog entry does not pin: the artifact check verifies only the pinned files, so an extra weight file would be loaded unseen; move it out of the folder`
         );
       await models.updateModel(ranker.id, { managedPath: path });
       return path;
@@ -525,19 +974,11 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
         await createPromptRepository(input.pool).active()
       );
       product.installPromptPin(product.resolvePromptLayers(rows));
-      // As the app constructs it (apps/desktop/src/main/index.ts:545) for what a model test reads:
-      // unpackaged, so the helper is `<workspaceRoot>/native/mlx-helper/.build/release` (ai-service.ts:3929).
-      service = new product.AiService({
+      service = createProductService(product, {
         userDataPath: input.userDataPath,
-        getPool: () => input.pool,
-        workspaceRoot: input.worktree,
-        resourcesPath: input.worktree,
-        isPackaged: false,
-        logger: {
-          error: (...values: unknown[]) =>
-            input.log(`ai: ${values.map((value) => messageOf(value)).join(" ")}`),
-          info: (...values: unknown[]) => input.log(`ai: ${values.map(String).join(" ")}`)
-        }
+        pool: input.pool,
+        worktree: input.worktree,
+        log: input.log
       });
       sampler = setInterval(sample, 100);
       try {
@@ -551,7 +992,7 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
       if (sampler !== null) clearInterval(sampler);
       sampler = null;
       sample();
-      for (const pid of helperChildren(helperPath)) pids.add(pid);
+      for (const pid of helperChildren(helperReal())) pids.add(pid);
       if (service !== null) {
         const ended = await bounded(
           service.dispose().then(() => "done" as const),
@@ -559,8 +1000,8 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
         ).catch(() => "failed" as const);
         if (ended !== "done") input.log(`${input.base}: the AI runtime's disposal ${ended}`);
       }
-      for (const pid of helperChildren(helperPath)) pids.add(pid);
-      const left = () => [...pids].filter((pid) => runsHelper(pid, helperPath));
+      for (const pid of helperChildren(helperReal())) pids.add(pid);
+      const left = () => [...pids].filter((pid) => runsHelper(pid, helperReal()));
       for (const [signal, waitMs] of [
         ["SIGTERM", 5_000],
         ["SIGKILL", 2_000]
@@ -594,31 +1035,30 @@ export function realRevalidationRuntime(input: RealRevalidationInput): Revalidat
       );
     },
     guardSignals: (onSignal) => {
-      const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-      let first = true;
-      const handler = (signal: NodeJS.Signals) => {
-        if (!first) {
-          input.log(`${input.base}: ${signal} during the cleanup: ignored`);
-          return;
-        }
-        first = false;
-        onSignal(signal);
-        // The cleanup is bounded: past two minutes the helpers are killed and the process ends.
-        setTimeout(() => {
-          for (const pid of pids)
-            if (runsHelper(pid, helperPath))
-              try {
-                process.kill(pid, "SIGKILL");
-              } catch {
-                /* gone */
-              }
-          input.log(`${input.base}: the cleanup after ${signal} overran two minutes: exiting`);
-          process.exit(signal === "SIGINT" ? 130 : 143);
-        }, 120_000).unref();
-      };
-      for (const signal of signals) process.on(signal, handler);
+      // The provisioning's own handler stands down while this guard decides.
+      const undefer = input.outerHold?.deferSignals() ?? (() => undefined);
+      const remove = installSignalGuard({
+        onSignal: (signal) => {
+          input.log(`${input.base}: ${signal}`);
+          onSignal(signal);
+        },
+        forcedExit: (signal) =>
+          forcedExit(input.base, signal, {
+            killHelpers: () => {
+              for (const pid of pids)
+                if (runsHelper(pid, helperReal())) process.kill(pid, "SIGKILL");
+            },
+            releaseLock: () =>
+              heldLine === null ? null : releaseLineSync(input.lockPath, heldLine),
+            stopServer: () => input.stopServerNow?.(),
+            log: input.log,
+            exit: (code) => process.exit(code)
+          }),
+        log: (message) => input.log(`${input.base}: ${message}`)
+      });
       return () => {
-        for (const signal of signals) process.off(signal, handler);
+        remove();
+        undefer();
       };
     },
     now: () => Date.now(),

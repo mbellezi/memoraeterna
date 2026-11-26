@@ -27,14 +27,19 @@ import { parseArgs } from "node:util";
 import { cleanupLegacyClaimNodes, closePgPool, createPgPool, runMigrations } from "@app/db";
 
 import { mainCheckoutRoot } from "../../e2e/support/slots.ts";
-import { startProfileServer } from "../lib/profile-server.ts";
+import { profilePaths, startProfileServer } from "../lib/profile-server.ts";
 import { realIsAlive } from "./host.ts";
-import { defaultLockPath, parseLock } from "./lock.ts";
+import { defaultLockPath, parseLock, type ReleaseResult } from "./lock.ts";
 import { ProvisionError } from "./provision-error.ts";
 import {
+  assertCloneInsideBases,
+  basesRoot,
+  holdMachineLock,
   mlxHelperBuildName,
   realRevalidationRuntime,
   revalidateBaseRanker,
+  stopPostgresNow,
+  type MachineLockHold,
   type RankerPreparation
 } from "./ranker-revalidation.ts";
 import { readRunPlan, type RunPlan } from "./run.ts";
@@ -43,6 +48,7 @@ import { canonicalJson } from "./verdict.ts";
 
 export { ProvisionError } from "./provision-error.ts";
 export {
+  basesRoot,
   ggufRuntimeBuildPrefix,
   judgeRankers,
   mlxHelperBuildName,
@@ -57,8 +63,6 @@ export const provisioningSchema = "memora-nightly-provisioning/v2";
 /** The record, inside the worktree (untracked: `.cache/` is ignored). */
 export const provisioningRecordPath = (worktree: string) =>
   join(worktree, ".cache", "f6", "scratch", "provisioning.json");
-export const basesRoot = (worktree: string) =>
-  join(worktree, ".cache", "f6", "scratch", "nightly-bases");
 export const helperBinary = join("native", "mlx-helper", ".build", "release", "memora-mlx-helper");
 export const helperMetallib = join("native", "mlx-helper", ".build", "release", "mlx.metallib");
 /** The folder the helper and the resource bundles it loads beside itself lie in. */
@@ -741,6 +745,12 @@ export interface ProvisionPorts extends ObservePorts {
    */
   revalidateRanker(clone: string, helperSha256: string): Promise<RankerPreparation>;
   /**
+   * Takes the machine lock (`LOCAL_MODEL_BUSY` of the main checkout) for the whole provisioning
+   * (`holdMachineLock`): ANY existing line refuses, naming whose it is. The re-validations then run
+   * under it (`lockHeldByCaller`); it is given back on every path, a signal included.
+   */
+  takeMachineLock(): Promise<{ release(): Promise<ReleaseResult> }>;
+  /**
    * Why provisioning may not run now: a nightly run holds the machine (its `nightly:` line in
    * `LOCAL_MODEL_BUSY`, a live run without its log line, a held run-log lock, or a run left
    * unrecovered); a provisioning would move the helper and the bases away from a live process.
@@ -847,18 +857,43 @@ export function runLockRefusals(input: {
 
 /**
  * Provisions the worktree: inputs, helper, bases, digests, the record, `.metadata_never_index`.
- * Refuses while a nightly run holds the machine, a dirty worktree (C7), an input it cannot find
- * (the helper's per route) and, for route (c), a main checkout whose `native/` has changes; every
- * step is logged.
+ * Refuses while a nightly run holds the machine, while ANY line stands in the machine lock (taken
+ * once here, right after the run checks, and held until the record is written; given back on every
+ * path), a dirty worktree (C7), an input it cannot find (the helper's per route) and, for route (c),
+ * a main checkout whose `native/` has changes; every step is logged.
  */
 export async function provision(
   options: ProvisionOptions,
   ports: ProvisionPorts
 ): Promise<ProvisioningRecord> {
-  const { worktree, plan } = options;
   const running = ports.runLockProblems();
   if (running.length > 0)
     throw new ProvisionError(`a nightly run may be live: ${running.join("; ")}`);
+  // The machine lock, once, before anything is trashed, cloned or migrated, until the record is written.
+  const hold = await ports.takeMachineLock();
+  let record: ProvisioningRecord;
+  try {
+    record = await provisionHeld(options, ports);
+  } catch (error) {
+    const released = await hold.release().catch((problem: unknown) => String(problem));
+    if (released !== "removed")
+      ports.log(`the machine lock's release after the refusal read ${released}: look at it`);
+    throw error;
+  }
+  const released = await hold.release();
+  if (released !== "removed")
+    throw new ProvisionError(
+      `the provisioning record is written, but the machine lock's release read ${released}, not removed: look at LOCAL_MODEL_BUSY before anything runs a model`
+    );
+  return record;
+}
+
+/** `provision` under the machine lock. */
+async function provisionHeld(
+  options: ProvisionOptions,
+  ports: ProvisionPorts
+): Promise<ProvisioningRecord> {
+  const { worktree, plan } = options;
   const status = ports.gitStatus(worktree);
   if (status !== "")
     throw new ProvisionError(`the runner worktree is not clean (C7): ${status.slice(0, 200)}`);
@@ -1209,6 +1244,8 @@ export function commandFailure(
 export function realProvisionPorts(worktree: string): ProvisionPorts {
   const observePorts = realObservePorts();
   const log = (message: string) => console.error(`[provision] ${message}`);
+  // The provisioning's hold of the machine lock: every re-validation runs under it.
+  let hold: MachineLockHold | null = null;
   return {
     ...observePorts,
     exists: existsSync,
@@ -1236,6 +1273,12 @@ export function realProvisionPorts(worktree: string): ProvisionPorts {
     prepareDatabase: (clone) => realPrepareDatabase(worktree, clone),
     revalidateRanker: async (clone, helperSha256) => {
       const base = clone.split(sep).at(-1) ?? clone;
+      if (hold === null)
+        throw new ProvisionError(
+          `${base}: a re-validation runs only under the provisioning's machine lock`
+        );
+      // Before anything is started: the clone lies strictly inside the worktree's bases folder.
+      assertCloneInsideBases(worktree, clone);
       const server = await startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true });
       const pool = createPgPool({ connectionString: server.connectionString, max: 4 });
       try {
@@ -1248,13 +1291,31 @@ export function realProvisionPorts(worktree: string): ProvisionPorts {
             worktree,
             userDataPath: clone,
             lockPath: defaultLockPath(worktree),
-            log
-          })
+            log,
+            outerHold: hold,
+            stopServerNow: () => stopPostgresNow(profilePaths(server.profileDir).dataDir)
+          }),
+          { lockHeldByCaller: true }
         );
       } finally {
         await closePgPool(pool).catch(() => undefined);
         await server.stop();
       }
+    },
+    takeMachineLock: async () => {
+      const taken = await holdMachineLock({
+        lockPath: defaultLockPath(worktree),
+        pid: process.pid,
+        log
+      });
+      hold = taken;
+      return {
+        release: async () => {
+          const result = await taken.release();
+          hold = null;
+          return result;
+        }
+      };
     },
     runLockProblems: () =>
       runLockRefusals({

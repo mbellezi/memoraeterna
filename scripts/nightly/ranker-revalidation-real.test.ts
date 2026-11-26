@@ -12,7 +12,11 @@
 //      the lock is released and no helper process is left;
 //   2. the stored build set back to the fake one, the parity record of pass 1 kept: the validation
 //      runs again and compares with pass 1's baseline on the same helper (`passed`, within 0.125).
-import { execFileSync } from "node:child_process";
+// A second night-only case runs `product-load-check.ts` under `npx tsx`: the product's load behind
+// the `installElectronStub` (`registerHooks`) hook, as `provision.ts` uses it, which the `vi.mock`
+// below bypasses. Run this file alone, never the folder:
+//   MEMORA_NIGHTLY_NIGHT_TESTS=1 npx vitest run --maxWorkers=1 scripts/nightly/ranker-revalidation-real.test.ts
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -130,7 +134,9 @@ describe.skipIf(!enabled)("the ranker re-validation on the real helper (night)",
       worktree: root,
       userDataPath: workDir,
       lockPath,
-      log: (message) => logs.push(message)
+      log: (message) => logs.push(message),
+      // The throwaway profile lies in the temporary folder, outside the bases: its own allowance.
+      allowedTestProfile: workDir
     });
 
   const helperChildren = () =>
@@ -212,4 +218,19 @@ describe.skipIf(!enabled)("the ranker re-validation on the real helper (night)",
       `night: helper ${helperSha.slice(0, 12)}, pass 2 maxDelta ${after.validation.parity.maxDelta}, ${logs.length} log lines`
     );
   }, 600_000);
+});
+
+describe.skipIf(!enabled)("the product's load under tsx, as provision.ts does it (night)", () => {
+  it("loads the services behind the Electron stub's resolve hook and constructs the AiService", () => {
+    const result = spawnSync("npx", ["tsx", join("scripts", "nightly", "product-load-check.ts")], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 180_000
+    });
+    expect(
+      result.status,
+      `stdout: ${result.stdout.slice(-2000)}\nstderr: ${result.stderr.slice(-2000)}`
+    ).toBe(0);
+    expect(result.stdout).toContain("product-load: ok");
+  }, 240_000);
 });
