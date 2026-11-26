@@ -15,7 +15,7 @@ import { PendingLine } from "./topic-pending-line";
 /**
  * The topic context panel's shape block (F6 T213, design §5.2 "Topic panel"): the topic's own
  * subtopics as a list-icicle, one row each, the bar as long as its share of the topic's notes and
- * filled with the step of its own share new in 7 days (`newThisWeek`), the direct notes last in the
+ * filled with the step of its own share new in 7 days (`newNotesThisWeek`), the direct notes last in the
  * dashed outline. "Abrir na Árvore" opens the Map at the topic, in this window; "Abrir no Ramo" only
  * where the Map has that lens (`branchAddress`). Chain link 1: T215 follows.
  *

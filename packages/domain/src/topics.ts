@@ -666,11 +666,23 @@ export const TopicShapeNodeSchema = z
     depth: count,
     title: topicName.nullable(),
     management: TopicManagementSchema,
+    /** Primary placements in the topic and below it, notes and sources alike. */
     items: count,
+    /** Primary placements on the topic itself, notes and sources alike. */
     directItems: count,
+    /**
+     * Current notes primarily placed in the topic and below it: what the Map prints as "notas", as
+     * Home and the Grafo count them (a placed source is an item, not a note).
+     */
+    notes: count,
+    /** Current notes primarily placed on the topic itself. */
+    directNotes: count,
     children: count,
     health: TopicHealthSchema,
+    /** Items new in the topic and below it over the last days, notes and sources alike. */
     newThisWeek: count,
+    /** Of `newThisWeek`, the current notes only. */
+    newNotesThisWeek: count,
     coherence: share.nullable()
   })
   .strict();
@@ -696,6 +708,8 @@ export const TopicShapeSchema = z
       .object({
         /** Primary placements below the requested root. */
         items: count,
+        /** Of `items`, the current notes (`TopicShapeNode.notes` of the requested root). */
+        notes: count,
         /** Live topics below the requested root, the root excluded. */
         topics: count,
         /** Mean depth of the items below the requested root. */

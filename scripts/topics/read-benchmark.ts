@@ -413,6 +413,9 @@ try {
       ["topology (shape, ancestry)", topicReadSql.topology, [tree.id]],
       ["violations", topicReadSql.violations, [tree.id, 5000]],
       ["recent placements (whole tree)", topicReadSql.recent, [tree.id, since, allTopics]],
+      // The Shape's "notas": the current notes primarily placed on each topic of the read.
+      ["note placements (whole tree)", topicReadSql.notePlacements, [tree.id, allTopics]],
+      ["note placements (leaf)", topicReadSql.notePlacements, [tree.id, [leaf]]],
       // The Map's "7 dias" column: `topics.history` over the area's topics, the request it makes.
       [
         "history (area, 7 days)",

@@ -54,7 +54,7 @@ export const fixtures: ScreenModule["fixtures"] = {
       return {
         ...shape,
         nodes: shape.nodes.filter((node) => node.depth === 0),
-        summary: { ...shape.summary, items: 0, topics: 0 }
+        summary: { ...shape.summary, items: 0, notes: 0, topics: 0 }
       };
     },
     "topics.notes": () => ({ items: [], nextCursor: null }),

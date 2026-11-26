@@ -27,7 +27,9 @@ describe("the area a hoisted Árvore opens at (T233 V2)", () => {
     // A fourth area with no subtopic and the most new notes, where the person was.
     const leaf = 40;
     const nodes = sampleNodes().map((node) =>
-      node.parentId === null ? { ...node, children: 4, items: node.items + 5 } : node
+      node.parentId === null
+        ? { ...node, children: 4, items: node.items + 5, notes: node.notes + 5 }
+        : node
     );
     nodes.push(shapeNode(leaf, sample.root, 1, "Leaf area", 5, { newThisWeek: 99 }));
     const tree = buildArvTree(nodes, name)!;

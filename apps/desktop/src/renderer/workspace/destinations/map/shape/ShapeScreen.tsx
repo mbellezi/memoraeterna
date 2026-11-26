@@ -30,7 +30,7 @@ export function shapeState(snapshot: Pick<ShapeSnapshot, "load">): PanelLoadStat
   if (load.status === "loading") return "loading";
   if (load.status === "error") return "error";
   if (load.status === "missing") return "empty";
-  return load.shape.summary.items > 0 && load.shape.nodes.length > 0 ? "success" : "empty";
+  return load.shape.summary.notes > 0 && load.shape.nodes.length > 0 ? "success" : "empty";
 }
 
 /**

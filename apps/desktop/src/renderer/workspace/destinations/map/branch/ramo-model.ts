@@ -68,12 +68,12 @@ export const ramoFillPage = ramoLeafListed;
 
 /** How many notes a topic lists at least: a branch that is only its notes lists a card's worth. */
 export function ramoListedFloor(
-  topic: Pick<RamoTopic, "id" | "children" | "directItems">,
+  topic: Pick<RamoTopic, "id" | "children" | "directNotes">,
   drawnRootId: string
 ): number {
   const floor =
     topic.id === drawnRootId && topic.children.length === 0 ? ramoLeafListed : ramoMinListed;
-  return Math.min(floor, topic.directItems);
+  return Math.min(floor, topic.directNotes);
 }
 
 /** A topic of the tree as Ramo reads it (`topics.shape`'s node with its absolute depth). */
@@ -84,10 +84,13 @@ export interface RamoTopic {
   title: string | null;
   /** The library's root is 0, an area 1. */
   depth: number;
-  /** Notes below it (primary placements). */
-  items: number;
-  /** Notes placed on it directly. */
-  directItems: number;
+  /**
+   * Current notes primarily placed in it and below it (`topics.shape`'s `notes`; a placed source is
+   * an item of the read, not a note of the branch).
+   */
+  notes: number;
+  /** Current notes primarily placed on it directly. */
+  directNotes: number;
   /** Its child topics, in the read's order. */
   children: string[];
   /** The child topics the read says it has (more than `children` when the read was cut). */
@@ -106,8 +109,8 @@ export function ramoTopicsOf(
       parentId: node.parentId,
       title: node.title,
       depth: node.depth + baseDepth,
-      items: node.items,
-      directItems: node.directItems,
+      notes: node.notes,
+      directNotes: node.directNotes,
       children: [],
       childCount: node.children
     });
@@ -314,7 +317,7 @@ export function defaultOpen(
 
 /** Whether a topic at `level` can open: it has subtopics a column can hold, or notes of its own. */
 function canOpen(topic: RamoTopic, level: number): boolean {
-  return (level < ramoLevels && topic.children.length > 0) || topic.directItems > 0;
+  return (level < ramoLevels && topic.children.length > 0) || topic.directNotes > 0;
 }
 
 /** Order of rows of one kind: the locale's collation, then id. */
@@ -328,9 +331,9 @@ const byTitle = (locale: string) => (a: RamoNoteLeaf, b: RamoNoteLeaf) =>
 export function listedNotes(
   own: readonly RamoNoteLeaf[],
   page: readonly RamoNoteLeaf[] | undefined,
-  directItems: number,
+  directNotes: number,
   locale: string,
-  floor = Math.min(ramoMinListed, directItems)
+  floor = Math.min(ramoMinListed, directNotes)
 ): RamoNoteLeaf[] {
   const listed = [...own].sort(byTitle(locale));
   const seen = new Set(listed.map((note) => note.id));
@@ -444,7 +447,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     const listed = listedNotes(
       notesOn.get(topicId) ?? [],
       page,
-      topic.directItems,
+      topic.directNotes,
       locale,
       ramoListedFloor(topic, drawnRootId)
     ).filter((note) => !listedIds.has(note.id));
@@ -465,7 +468,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
       target: null,
       children: []
     }));
-    const rest = Math.max(0, topic.directItems - listed.length);
+    const rest = Math.max(0, topic.directNotes - listed.length);
     const hasSubtopicRows = level <= ramoLevels && topic.children.length > 0 && topicId !== "";
     // The dashed "notas diretas" box tells a topic's own notes from its subtopics'; a topic with
     // none (a leaf drawn as the branch) has only its notes, and its rest is "+15 notas ›", which
@@ -493,10 +496,10 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     // read) are one row, where the connections to those notes end (`targetKeyOf`).
     const drawsChildren = level - 1 < ramoLevels;
     const drawnBelow = drawsChildren
-      ? topic.children.reduce((sum, child) => sum + (topics.get(child)?.items ?? 0), 0)
+      ? topic.children.reduce((sum, child) => sum + (topics.get(child)?.notes ?? 0), 0)
       : 0;
     const missing = drawsChildren && topic.children.length < (topic.childCount ?? 0);
-    const deeper = Math.max(0, topic.items - topic.directItems - drawnBelow);
+    const deeper = Math.max(0, topic.notes - topic.directNotes - drawnBelow);
     // Notes counted below the topic that no drawn subtopic holds: past the last column, or under
     // subtopics a cut read left out (even when it left none of them).
     if (deeper > 0 || missing)
@@ -531,7 +534,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
       parentKey,
       level,
       title: name(topic),
-      count: topic.items,
+      count: topic.notes,
       expandable,
       open: isOpen,
       subtopics: topic.children.length,
@@ -641,7 +644,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     },
     selected,
     selectedKey,
-    branch: { notes: drawnRoot?.items ?? 0, topics: topicCount, subtopics: subtopicCount }
+    branch: { notes: drawnRoot?.notes ?? 0, topics: topicCount, subtopics: subtopicCount }
   };
 }
 

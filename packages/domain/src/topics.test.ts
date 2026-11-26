@@ -353,6 +353,7 @@ describe("topics.shape", () => {
     generation: 5,
     summary: {
       items: 120,
+      notes: 118,
       topics: 14,
       meanDepth: 2.4,
       reachable: 1,
@@ -370,9 +371,12 @@ describe("topics.shape", () => {
         management: "ai",
         items: 120,
         directItems: 2,
+        notes: 118,
+        directNotes: 1,
         children: 3,
         health: "good",
         newThisWeek: 4,
+        newNotesThisWeek: 3,
         coherence: null
       }
     ],
@@ -442,6 +446,17 @@ describe("topics.shape", () => {
     const warnings = shape();
     warnings.warnings = Array.from({ length: 51 }, () => shape().warnings[0] as never);
     expect(topics.TopicShapeSchema.safeParse(warnings).success).toBe(false);
+  });
+
+  it("requires the notes-only counts beside the item counts", () => {
+    for (const field of ["notes", "directNotes", "newNotesThisWeek"] as const) {
+      const missing = shape();
+      delete (missing.nodes[0] as Partial<(typeof missing.nodes)[number]>)[field];
+      expect(topics.TopicShapeSchema.safeParse(missing).success).toBe(false);
+    }
+    const summary = shape();
+    delete (summary.summary as Partial<typeof summary.summary>).notes;
+    expect(topics.TopicShapeSchema.safeParse(summary).success).toBe(false);
   });
 });
 

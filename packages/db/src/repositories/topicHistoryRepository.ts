@@ -54,9 +54,10 @@ export const topicHistorySql = {
         interval '1 day') as g
      order by g`,
   /**
-   * $1 topic IDs without repeats, $2 now, $3 zone, $4 days: the new items per topic and day of the
+   * $1 topic IDs without repeats, $2 now, $3 zone, $4 days: the new notes per topic and day of the
    * window, of the active tree, read over those topics only (`topicNewItemsSql` picks the window's
-   * placements or the topics' own, whichever is smaller).
+   * placements or the topics' own, whichever is smaller). Notes only: the Map draws these as its
+   * notes' growth, beside `topics.shape`'s `newNotesThisWeek` (a placed source is not a note).
    */
   arrivals: `with w as (
       select ${topicWindowStartSql("$2::timestamptz", "$3", "$4::int")} as start,
@@ -70,7 +71,7 @@ export const topicHistorySql = {
         "(select w.start from w)",
         "$1::uuid[]"
       )}) r
-     where r.at < (select w.stop from w)
+     where r.at < (select w.stop from w) and r.item_kind = 'note'
      group by r.topic_id, day`
 } as const;
 

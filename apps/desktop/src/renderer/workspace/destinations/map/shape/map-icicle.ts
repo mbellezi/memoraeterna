@@ -96,10 +96,12 @@ const byNotesThenName = (a: ArvNode, b: ArvNode): number =>
 
 /**
  * The tree of a `topics.shape` read (F6 D9, refresh 2026-11-20): each part's growth is the read's own
- * `newThisWeek` (the topic and everything under it), so the "+N" and the fill never wait for, or
+ * `newNotesThisWeek` (the topic and everything under it), so the "+N" and the fill never wait for, or
  * fall back to zero without, the history read (which feeds the sparkline only). A topic with
  * subtopics and notes filed on itself gets a direct part, whose growth is the topic's less its
- * children's. Returns null for an empty or rootless read.
+ * children's. Every count is of notes (`notes`, `directNotes`: the current notes placed there, as
+ * Home and the Grafo count them), never of items: a source placed in a topic is not a note (V2,
+ * 2026-11-26). Returns null for an empty or rootless read.
  */
 export function buildArvTree(
   nodes: readonly TopicShapeNode[],
@@ -128,15 +130,15 @@ export function buildArvTree(
       listedNotes += built.notes;
     }
     children.sort(byNotesThenName);
-    const grow = Math.max(0, node.newThisWeek);
+    const grow = Math.max(0, node.newNotesThisWeek);
     const childGrow = children.reduce((sum, child) => sum + child.grow, 0);
-    if (children.length > 0 && node.directItems > 0) {
+    if (children.length > 0 && node.directNotes > 0) {
       children.push({
         key: depth === baseDepth && options.wholeTree ? "unsorted" : `direct:${node.id}`,
         kind: "direct",
         topicId: node.id,
         name: "",
-        notes: node.directItems,
+        notes: node.directNotes,
         grow: Math.max(0, grow - childGrow),
         health: "good",
         subtopics: 0,
@@ -145,14 +147,14 @@ export function buildArvTree(
         complete: true,
         ...(depth === baseDepth && options.wholeTree ? { unsorted: true } : {})
       });
-      listedNotes += node.directItems;
+      listedNotes += node.directNotes;
     }
     return {
       key: topicKey(node.id),
       kind: "topic",
       topicId: node.id,
       name: nameOf(node),
-      notes: node.items,
+      notes: node.notes,
       grow,
       health: node.health,
       subtopics: node.children,
@@ -160,7 +162,7 @@ export function buildArvTree(
       depth,
       complete:
         children.length === 0 ||
-        (listedNotes === node.items &&
+        (listedNotes === node.notes &&
           children.filter((child) => child.kind === "topic").length === node.children)
     };
   };

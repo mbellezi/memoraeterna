@@ -358,7 +358,7 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
     if (scope !== null || !topics) return null;
     let best: RamoTopic | null = null;
     for (const topic of topics.values())
-      if (topic.depth === 1 && (best === null || topic.items > best.items)) best = topic;
+      if (topic.depth === 1 && (best === null || topic.notes > best.notes)) best = topic;
     return best?.id ?? null;
   }, [scopedRoot, scope, topics]);
 
@@ -672,7 +672,7 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
           key: topic.id,
           text: topic.title && topic.title.trim() !== "" ? topic.title : untitled,
           ...(index === model.crumb.length - 1
-            ? { count: countPhrase(t, "notes", topic.items) }
+            ? { count: countPhrase(t, "notes", topic.notes) }
             : {}),
           ...(index < model.crumb.length - 1 && changeScope
             ? { onClick: () => changeScope({ kind: "topic", id: topic.id }) }
