@@ -6561,8 +6561,11 @@
         "above": "↑ above",
         "below": "↓ below",
         "center": "Center in Graph",
+        "collapsed": "To notes in collapsed topics",
         "inBranch": "Connections in this branch",
         "label": "Branch readout",
+        "listed": "To listed notes",
+        "lists": "The note's connections in the branch",
         "noPlace": "no place in the tree",
         "none": "No connection ends in this branch.",
         "open": "Open beside",
@@ -6574,7 +6577,7 @@
         "selected": "Selected note",
         "suggestionsOne": "{count} suggested",
         "suggestionsOther": "{count} suggested",
-        "lists": "The note's connections in the branch"
+        "unlisted": "To unlisted notes"
       },
       "rows": {
         "deeperOne": "+{count} note in subtopics ›",

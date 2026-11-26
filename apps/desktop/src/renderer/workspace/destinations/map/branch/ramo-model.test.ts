@@ -20,6 +20,7 @@ import {
   ramoKicker,
   ramoLevels,
   ramoPhrase,
+  ramoReadoutGroups,
   ramoTopicsOf,
   restText,
   suggestionWords,
@@ -69,6 +70,26 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(ramoHeadline(en, ramoModelOf(toRamoReads(ramoFrame40("en"), "en"), en))).toContain(
       "15 connections"
     );
+  });
+
+  it("splits the readout's list as the headline does, in its order and with its numbers (T233 V2 round 2)", () => {
+    const groups = ramoReadoutGroups(model);
+    expect(groups.map((group) => [group.id, group.count])).toEqual([
+      ["listed", 3],
+      ["collapsed", 11]
+    ]);
+    // Every row the list held before is in exactly one group.
+    expect(groups.flatMap((group) => group.rows.map((row) => row.key)).sort()).toEqual(
+      model.targets.map((row) => row.key).sort()
+    );
+    for (const group of groups)
+      expect(group.rows.reduce((sum, row) => sum + row.target!.members.length, 0)).toBe(
+        group.count
+      );
+    // The words of a group's title are the headline's.
+    const said = ramoHeadline(pt, model).replace(/\u00a0/gu, " ");
+    expect(said).toContain(pt("map.ramo.readout.listed").toLowerCase());
+    expect(said).toContain(pt("map.ramo.readout.collapsed").toLowerCase());
   });
 
   it("ends each connection on the deepest drawn row of its way: notes listed, else the collapsed topic", () => {

@@ -714,8 +714,35 @@ export function ramoPhrase(t: Translator, target: RamoTarget, compact: boolean):
   return phraseRuns(t(key, { values: { count: formatCount(t.locale, count) } }));
 }
 
+/** One group of the readout's list, as the headline counts it. */
+export interface RamoReadoutGroup {
+  id: "listed" | "collapsed" | "unlisted";
+  /** Connections, as the headline counts them (a row may stand for several). */
+  count: number;
+  rows: RamoRow[];
+}
+
 /**
- * The kicker: "Ramo · 405 notas em 40 tópicos" (the root is named in the crumb). "tópicos" counts
+ * The readout's list in the headline's split and order (T233 V2 round 2): the connections that end
+ * on a listed note, on a collapsed topic, on a "+k notas" row; each group's count is the headline's
+ * number for it. A group with none is not shown.
+ */
+export function ramoReadoutGroups(
+  model: Pick<RamoModel, "targets" | "counts">
+): RamoReadoutGroup[] {
+  const of = (row: RamoRow): RamoReadoutGroup["id"] =>
+    row.kind === "note" ? "listed" : row.kind === "topic" ? "collapsed" : "unlisted";
+  const order: RamoReadoutGroup["id"][] = ["listed", "unlisted", "collapsed"];
+  return order
+    .map((id) => ({
+      id,
+      count: model.counts[id],
+      rows: model.targets.filter((row) => of(row) === id)
+    }))
+    .filter((group) => group.rows.length > 0);
+}
+
+/** The kicker: "Ramo · 405 notas em 40 tópicos" (the root is named in the crumb). "tópicos" counts
  * every topic below the root at every level, as Home and the Árvore say it (T233 V2 round 2).
  */
 export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): string {

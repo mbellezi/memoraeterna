@@ -6561,8 +6561,11 @@
         "above": "↑ au-dessus",
         "below": "↓ en dessous",
         "center": "Centrer dans le Graphe",
+        "collapsed": "Avec des notes dans des sujets repliés",
         "inBranch": "Connexions dans cette branche",
         "label": "Lecture de la branche",
+        "listed": "Avec des notes listées",
+        "lists": "Connexions de la note dans la branche",
         "noPlace": "sans place dans l’arbre",
         "none": "Aucune connexion ne finit dans cette branche.",
         "open": "Ouvrir à côté",
@@ -6574,7 +6577,7 @@
         "selected": "Note sélectionnée",
         "suggestionsOne": "{count} suggérée",
         "suggestionsOther": "{count} suggérées",
-        "lists": "Connexions de la note dans la branche"
+        "unlisted": "Avec des notes non listées"
       },
       "rows": {
         "deeperOne": "+{count} note dans les sous-sujets ›",

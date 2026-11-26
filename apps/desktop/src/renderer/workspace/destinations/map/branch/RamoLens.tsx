@@ -65,6 +65,7 @@ import {
   plainPhrase,
   ramoHeadline,
   ramoKicker,
+  ramoReadoutGroups,
   ramoMinListed,
   ramoPhrase,
   restText,
@@ -925,6 +926,13 @@ function RamoSkeleton() {
   );
 }
 
+/** The titles of the readout's groups, in the headline's words ("com notas listadas"). */
+const readoutGroupTitle = {
+  listed: "map.ramo.readout.listed",
+  collapsed: "map.ramo.readout.collapsed",
+  unlisted: "map.ramo.readout.unlisted"
+} as const;
+
 /** The readout beside the chart: the selected note, the connections in the branch and outside. */
 function RamoReadout({
   t,
@@ -957,7 +965,9 @@ function RamoReadout({
         lines={[t("map.ramo.readout.pickBody")]}
       />
     );
-  const inBranch = model.counts.listed + model.counts.unlisted + model.counts.collapsed;
+  // The list says the headline's split in its words (T233 V2 round 2: "9 com notas listadas, 2 com
+  // notas em tópicos recolhidos e 3 fora deste ramo" stood over one list "Conexões neste ramo · 11").
+  const groups = ramoReadoutGroups(model);
   return (
     <Readout
       // The heading, the title, the path and the actions stay put; the lists scroll under them.
@@ -986,15 +996,23 @@ function RamoReadout({
       }
     >
       <ReadoutScroll label={t("map.ramo.readout.lists")}>
-        <ReadoutSection
-          title={t("map.ramo.readout.inBranch")}
-          count={formatCount(t.locale, inBranch)}
-        >
-          {model.targets.length === 0 ? (
+        {groups.length === 0 ? (
+          <ReadoutSection title={t("map.ramo.readout.inBranch")} count={formatCount(t.locale, 0)}>
             <p className="m-0 text-sm text-secondary-foreground">{t("map.ramo.readout.none")}</p>
-          ) : (
-            <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0" data-ramo-connections="">
-              {model.targets.map((row) => (
+          </ReadoutSection>
+        ) : null}
+        {groups.map((group) => (
+          <ReadoutSection
+            key={group.id}
+            title={t(readoutGroupTitle[group.id])}
+            count={formatCount(t.locale, group.count)}
+          >
+            <ul
+              className="m-0 grid min-w-0 list-none gap-0.5 p-0"
+              data-ramo-connections=""
+              data-ramo-group={group.id}
+            >
+              {group.rows.map((row) => (
                 <ConnectionRow
                   key={row.key}
                   t={t}
@@ -1004,8 +1022,8 @@ function RamoReadout({
                 />
               ))}
             </ul>
-          )}
-        </ReadoutSection>
+          </ReadoutSection>
+        ))}
         {model.outside.length > 0 ? (
           <ReadoutSection
             title={t("map.ramo.readout.outside")}
