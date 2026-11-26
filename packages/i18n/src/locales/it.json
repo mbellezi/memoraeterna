@@ -6631,8 +6631,11 @@
       "headline": {
         "all": "{name} ha ricevuto tutte le {total} note nuove degli ultimi 7 giorni",
         "area": "{name} ha ricevuto {count} delle {total} note nuove degli ultimi 7 giorni",
+        "areaIn": "{name} ha ricevuto {count} delle {total} note nuove di {scope} negli ultimi 7 giorni",
         "biggestArea": "{name} è l’area più grande, con {notes}",
+        "biggestAreaIn": "{name} è l’area più grande di {scope}, con {notes}",
         "biggestTopic": "{name} è l’argomento più grande, con {notes}",
+        "biggestTopicIn": "{name} è l’argomento più grande di {scope}, con {notes}",
         "clauseOne": ", una delle quali in {name}",
         "clauseOther": ", {count} delle quali in {name}",
         "noneArea": "Niente di nuovo negli ultimi 7 giorni; {name} è l’area più grande, con {notes}",

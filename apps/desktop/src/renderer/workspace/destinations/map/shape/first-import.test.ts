@@ -45,8 +45,15 @@ describe("the Árvore of a library where every note is new", () => {
     expect(headline).toContain(biggest.name);
     expect(headline).toMatch(/é a maior área|é o maior tópico/u);
     expect(headline).not.toMatch(/recebeu|notas novas/u);
+    // A view of one part names it, so its numbers never read as the library's.
+    const area = tree.children.find((node) => node.children.length > 0)!;
+    expect(arvHeadline(pt, tree, layout, area.name)).toMatch(
+      /é (a maior área|o maior tópico) de /u
+    );
     // A tree whose colours differ keeps the news headline.
     const mixed = draw(sampleShape());
     expect(arvHeadline(pt, mixed.tree, mixed.layout)).toMatch(/recebeu/u);
+    const scoped = arvHeadline(pt, mixed.tree, mixed.layout, "Memória");
+    if (!/todas as|única/u.test(scoped)) expect(scoped).toMatch(/notas novas de Memória/u);
   });
 });

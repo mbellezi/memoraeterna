@@ -636,7 +636,14 @@ export function arvHeadlineKeys(root: ArvNode): ReadonlySet<string> {
  * part and its largest grower ("…, 24 delas em Métodos bayesianos"), the clause dropped when that
  * grower is not its own row. Nothing new: the largest part and its notes.
  */
-export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): string {
+/** `scope`: the part the view shows when it is not the whole tree (a hoist, a zoom), named in the
+ * sentence so its totals never read as the library's (T233 V2 round 2). */
+export function arvHeadline(
+  t: Translator,
+  root: ArvNode,
+  layout: ArvLayout,
+  scope: string | null = null
+): string {
   const total = root.grow;
   const drawnRow = (node: ArvNode) =>
     layout.parts.some((part) => part.kind === "row" && part.node?.key === node.key);
@@ -652,9 +659,15 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
   // notes is no news, the sizes are (T233 V2 round 2). The headline names the biggest part.
   if (arvUniformStep(layout) !== null) {
     const largest = first.reduce((best, node) => (node.notes > best.notes ? node : best));
+    const values = { name: largest.name, notes: countPhrase(t, "notes", largest.notes) };
+    if (scope !== null)
+      return t(
+        isArea(largest) ? "map.shape.headline.biggestAreaIn" : "map.shape.headline.biggestTopicIn",
+        { values: { ...values, scope } }
+      );
     return t(
       isArea(largest) ? "map.shape.headline.biggestArea" : "map.shape.headline.biggestTopic",
-      { values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) } }
+      { values }
     );
   }
   const area = grower(root)!;
@@ -669,6 +682,7 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
     };
     if (node.grow === total)
       return t(total === 1 ? "map.shape.headline.only" : "map.shape.headline.all", { values });
+    if (scope !== null) return t("map.shape.headline.areaIn", { values: { ...values, scope } });
     return t("map.shape.headline.area", { values });
   };
   if (best) return received(best);

@@ -774,7 +774,8 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   const kicker = viewRoot
     ? arvKicker(t, viewRoot, whole, !atRoot && viewRoot.health !== "good")
     : t("map.shape.kicker.tree");
-  const headline = viewRoot && layout ? arvHeadline(t, viewRoot, layout) : "";
+  const headline =
+    viewRoot && layout ? arvHeadline(t, viewRoot, layout, whole ? null : viewRoot.name) : "";
   const parentName = (() => {
     const parent = viewPath.at(-2);
     return !parent || parent === tree ? t("map.shape.zoom.whole") : parent.name;
