@@ -6628,6 +6628,8 @@
       "headline": {
         "all": "{name} recebeu todas as {total} notas novas nos últimos 7 dias",
         "area": "{name} recebeu {count} das {total} notas novas nos últimos 7 dias",
+        "biggestArea": "{name} é a maior área, com {notes}",
+        "biggestTopic": "{name} é o maior tópico, com {notes}",
         "clauseOne": ", uma delas em {name}",
         "clauseOther": ", {count} delas em {name}",
         "noneArea": "Nada novo nos últimos 7 dias; {name} é a maior área, com {notes}",
@@ -6636,6 +6638,7 @@
       },
       "key": {
         "direct": "notas diretas",
+        "height": "altura = notas",
         "here": "onde você estava, e o caminho até lá",
         "lead": "altura = notas · cor = % nova em 7 dias:",
         "loud": "{share} ou mais",
@@ -6644,6 +6647,9 @@
         "quiet": "menos de {share}",
         "rolled": "Partes pequenas juntas numa linha, por tamanho ({counts})",
         "strip": "faixa = subtópicos: largura = notas, cor = % nova",
+        "uniformLoud": "todas as partes: {share} ou mais nova em 7 dias",
+        "uniformNone": "nenhuma parte tem nota nova em 7 dias",
+        "uniformQuiet": "todas as partes: menos de {share} nova em 7 dias",
         "warn": "aviso"
       },
       "kicker": {

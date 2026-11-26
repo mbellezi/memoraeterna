@@ -16,6 +16,7 @@ import {
   arvPath,
   cellStepOf,
   countTopicsBelow,
+  stripSegments,
   topicKey,
   type ArvLayout,
   type ArvNode,
@@ -647,6 +648,15 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
       values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) }
     });
   }
+  // Every block in one colour (a first import: everything is new): which part got most of the new
+  // notes is no news, the sizes are (T233 V2 round 2). The headline names the biggest part.
+  if (arvUniformStep(layout) !== null) {
+    const largest = first.reduce((best, node) => (node.notes > best.notes ? node : best));
+    return t(
+      isArea(largest) ? "map.shape.headline.biggestArea" : "map.shape.headline.biggestTopic",
+      { values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) } }
+    );
+  }
   const area = grower(root)!;
   let best: ArvNode | null = null;
   for (let at = grower(area); at !== null && at.grow > 0; at = grower(at))
@@ -675,6 +685,24 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
       }
     )
   );
+}
+
+/**
+ * The one fill step every block drawn shares (rows, rolls, direct parts and the strips' segments),
+ * or null when the drawing holds two or more: then the colour says something and the key draws its
+ * scale; with one step the key says so in a line (T233 V2 round 2: a first import drew one teal
+ * everywhere under a three-step key).
+ */
+export function arvUniformStep(layout: ArvLayout): CellStep | null {
+  const steps = new Set<CellStep>();
+  for (const part of layout.parts) {
+    if (part.notes <= 0) continue;
+    steps.add(part.step);
+    for (const segment of stripSegments(part, null)) steps.add(segment.step);
+    if (steps.size > 1) return null;
+  }
+  const [only] = steps;
+  return only ?? null;
 }
 
 /** What the key says beyond its marks: the topics that share a line, and where subtopics open. */

@@ -6628,6 +6628,8 @@
       "headline": {
         "all": "{name} received all {total} new notes in the last 7 days",
         "area": "{name} received {count} of the {total} new notes in the last 7 days",
+        "biggestArea": "{name} is the largest area, with {notes}",
+        "biggestTopic": "{name} is the largest topic, with {notes}",
         "clauseOne": ", one of them in {name}",
         "clauseOther": ", {count} of them in {name}",
         "noneArea": "Nothing new in the last 7 days; {name} is the largest area, with {notes}",
@@ -6636,6 +6638,7 @@
       },
       "key": {
         "direct": "direct notes",
+        "height": "height = notes",
         "here": "where you were, and the way there",
         "lead": "height = notes · colour = % new in 7 days:",
         "loud": "{share} or more",
@@ -6644,6 +6647,9 @@
         "quiet": "under {share}",
         "rolled": "Small parts share a line, in size order ({counts})",
         "strip": "strip = subtopics: width = notes, colour = % new",
+        "uniformLoud": "every part: {share} or more new in 7 days",
+        "uniformNone": "no part has a new note in 7 days",
+        "uniformQuiet": "every part: under {share} new in 7 days",
         "warn": "warning"
       },
       "kicker": {

@@ -215,6 +215,19 @@ export function oneLevelShape(): TopicShape {
   });
 }
 
+/**
+ * A first import: every note arrived this week, so every part is all new and the Árvore draws one
+ * colour (T233 V2 round 2, the live base's first view). The sample tree with `newThisWeek = items`.
+ */
+export function firstImportShape(shape: TopicShape = sampleShape()): TopicShape {
+  return {
+    ...shape,
+    nodes: shape.nodes.map((node) => ({ ...node, newThisWeek: node.items })),
+    warnings: [],
+    changedToday: []
+  };
+}
+
 export function sampleChangeSet(): TopicChangeSet {
   return {
     summary: sampleChange({

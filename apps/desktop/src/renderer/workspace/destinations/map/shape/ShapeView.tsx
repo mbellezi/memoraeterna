@@ -79,6 +79,7 @@ import {
   arvNodeReadout,
   arvPartLabel,
   arvTableRows,
+  arvUniformStep,
   arvWholeReadout,
   arvWords,
   isArea,
@@ -90,6 +91,14 @@ import {
 } from "./shape-model";
 import { ShapeChanges } from "./ShapeChanges";
 import { ShapeWarnings } from "./ShapeWarnings";
+
+/** The key's one line when every block shares a fill step (T233 V2 round 2): its swatch and its words. */
+const uniformSwatch = ["--viz-cell-0", "--viz-cell-1", "--viz-cell-2"] as const;
+const uniformKey = [
+  "map.shape.key.uniformNone",
+  "map.shape.key.uniformQuiet",
+  "map.shape.key.uniformLoud"
+] as const;
 
 /** "Gráfico e tabela" shows the chart with its table beside it; "Só tabela" gives the table the room. */
 export type ShapeDisplay = "chart" | "table";
@@ -858,25 +867,38 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     // first swatch's mark they ran past the chart's edge at 1280 px); the swatch after them is
     // joined, so no " · " follows "7 dias:".
     const share = { share: percentText(t, arvoreLoudShare) };
-    keyItems.push(
-      { id: "lead", text: t("map.shape.key.lead") },
-      {
-        id: "none",
-        joined: true,
-        mark: <SwatchBox token="--viz-cell-0" outlined />,
-        text: t("map.shape.key.none")
-      },
-      {
-        id: "quiet",
-        mark: <SwatchBox token="--viz-cell-1" />,
-        text: t("map.shape.key.quiet", { values: share })
-      },
-      {
-        id: "loud",
-        mark: <SwatchBox token="--viz-cell-2" />,
-        text: t("map.shape.key.loud", { values: share })
-      }
-    );
+    const uniform = arvUniformStep(layout);
+    if (uniform !== null)
+      // One colour on every block: the scale would promise what the drawing does not show; the key
+      // says what the one colour means, in one line (T233 V2 round 2).
+      keyItems.push(
+        { id: "height", text: t("map.shape.key.height") },
+        {
+          id: "uniform",
+          mark: <SwatchBox token={uniformSwatch[uniform]} outlined={uniform === 0} />,
+          text: t(uniformKey[uniform], { values: share })
+        }
+      );
+    else
+      keyItems.push(
+        { id: "lead", text: t("map.shape.key.lead") },
+        {
+          id: "none",
+          joined: true,
+          mark: <SwatchBox token="--viz-cell-0" outlined />,
+          text: t("map.shape.key.none")
+        },
+        {
+          id: "quiet",
+          mark: <SwatchBox token="--viz-cell-1" />,
+          text: t("map.shape.key.quiet", { values: share })
+        },
+        {
+          id: "loud",
+          mark: <SwatchBox token="--viz-cell-2" />,
+          text: t("map.shape.key.loud", { values: share })
+        }
+      );
     // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too).
     if (layout.parts.some((part) => part.strip))
       keyMarks.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
