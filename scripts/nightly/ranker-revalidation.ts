@@ -27,10 +27,13 @@ import { execFileSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   openSync,
   readFileSync,
   realpathSync,
+  statSync,
+  unlinkSync,
   writeSync
 } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
@@ -432,6 +435,15 @@ export async function takeMachineLock(
     const buffer = Buffer.from(`${line}\n`, "utf8");
     if (writeSync(fd, buffer) !== buffer.length) throw new Error(`short write to ${lockPath}`);
     fsyncSync(fd);
+  } catch (error) {
+    // A file we created and could not write whole is no one's line: every holder would refuse it until it is moved
+    // by hand. It is removed, only while the path still is the file this call created.
+    try {
+      if (fstatSync(fd).ino === statSync(lockPath).ino) unlinkSync(lockPath);
+    } catch {
+      // Gone or replaced meanwhile: nothing of ours is left at the path.
+    }
+    throw error;
   } finally {
     closeSync(fd);
   }
@@ -666,7 +678,14 @@ export function stopPostgresNow(dataDir: string): void {
   const pid = Number(pidLine?.trim());
   if (!Number.isInteger(pid) || pid <= 0 || folder?.trim() !== dataDir) return;
   const executable = processExecutable(pid);
-  if (executable === null || !/\/postgres$/u.test(executable.executable)) return;
+  // Only a postgres THIS process started: the sidecar manager spawns it directly, so its parent is us. A stale
+  // `postmaster.pid` whose number another server took since (the owner's own sidecar, a journey's clone) is not.
+  if (
+    executable === null ||
+    executable.ppid !== process.pid ||
+    !/\/postgres$/u.test(executable.executable)
+  )
+    return;
   process.kill(pid, "SIGINT");
 }
 
