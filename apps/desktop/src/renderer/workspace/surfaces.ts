@@ -235,6 +235,17 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // Map › Ramo on a flat tree's leaf topic before a note is picked (T233 V2 round 2): a card's worth
+  // of its notes, then "+N notas", and no head over the empty connections column.
+  withStanding(
+    entry(
+      "map-ramo-leaf",
+      "destination",
+      "workspace/destinations/map/branch/RamoLens.tsx",
+      "workspace/destinations/map/branch/ramo-leaf.screen.tsx"
+    ),
+    openLayer
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),
