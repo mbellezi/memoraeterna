@@ -456,7 +456,7 @@ export interface ProvisioningRecord {
   worktree: string;
   macosBuild: string;
   node: { path: string; version: string; sha256: string };
-  helper: { route: "a" | "b"; sha256: string; sourcesSha256: string; metallibSha256: string };
+  helper: { route: HelperRoute; sha256: string; sourcesSha256: string; metallibSha256: string };
   sidecar: string;
   lockfile: { hiddenSha256: string; matchesCommit: boolean };
   /** Every input's digest, by key (`node_modules`, `cassette:<n>`, `base:<n>`, `input:<id>`, `helper`, `metallib`). */
@@ -644,7 +644,7 @@ export interface ProvisionOptions {
   mainRoot: string;
   worktree: string;
   plan: RunPlan;
-  helperRoute: "a" | "b";
+  helperRoute: HelperRoute;
   /** Replace inputs already in the worktree (moved to the Trash); without it an existing one refuses. */
   refresh: boolean;
 }
@@ -712,6 +712,17 @@ export function helperBuildCommand(route: "a" | "b"): { command: string; args: r
   return helperBuild[route];
 }
 
+/**
+ * How the worktree gets its helper. (a) and (b) build it there. (c), the default since the first real provisioning
+ * (2026-11-26, D83), builds nothing: the worktree takes a clone of the main checkout's `.build`, and the clone is
+ * accepted only when its helper is byte for byte the main checkout's (the binary every base's ranker validation
+ * names), its metallib is the 2026-10-13 one and the helper's sources are the same in both trees. Route (b) supposed
+ * that `swift build` re-links nothing in a clone at another path; on the real machine it failed, and a helper that
+ * did build there would be one no base was validated on.
+ */
+export type HelperRoute = "a" | "b" | "c";
+export const helperRoutes: readonly HelperRoute[] = ["a", "b", "c"];
+
 async function place(
   options: ProvisionOptions,
   ports: ProvisionPorts,
@@ -777,20 +788,23 @@ export async function provision(
     ports.log(`placed ${input.key}`);
   }
 
-  // The helper, built in the worktree from its own native/** (never linked).
+  // The helper: built in the worktree from its own native/** (routes a and b), or the main checkout's build cloned
+  // and checked against it (route c). Never linked.
   const build = join(worktree, "native", "mlx-helper", ".build");
-  if (!ports.exists(build))
-    await place(
-      options,
-      ports,
-      join("native", "mlx-helper", ".build"),
-      join("native", "mlx-helper", ".build")
+  const buildSource = join("native", "mlx-helper", ".build");
+  if (options.helperRoute === "c") {
+    // Whatever stands there (an earlier attempt's build) is not the main checkout's: it goes, and a fresh clone comes.
+    if (ports.exists(build)) ports.log(`moved ${build} to ${await ports.trash(build)}`);
+    await place(options, ports, buildSource, buildSource);
+    ports.log("the helper by route (c): the main checkout's build, cloned; nothing is built");
+  } else {
+    if (!ports.exists(build)) await place(options, ports, buildSource, buildSource);
+    const route = helperBuildCommand(options.helperRoute);
+    ports.log(
+      `building the helper by route (${options.helperRoute}): ${route.command} ${route.args.join(" ")}`
     );
-  const route = helperBuildCommand(options.helperRoute);
-  ports.log(
-    `building the helper by route (${options.helperRoute}): ${route.command} ${route.args.join(" ")}`
-  );
-  await ports.exec(route.command, [...route.args]);
+    await ports.exec(route.command, [...route.args]);
+  }
   if (options.helperRoute === "b") {
     const metallib = join(worktree, helperMetallib);
     if (ports.exists(metallib)) await ports.trash(metallib);
@@ -799,15 +813,31 @@ export async function provision(
   const helperSha = await ports.digest("helper", join(worktree, helperBinary));
   const metallibSha = await ports.digest("metallib", join(worktree, helperMetallib));
   if (
-    options.helperRoute === "b" &&
+    options.helperRoute !== "a" &&
     !(
       metallibSha.startsWith(expectedMetallib.prefix) &&
       metallibSha.endsWith(expectedMetallib.suffix)
     )
   )
     throw new ProvisionError(
-      `the cloned mlx.metallib is ${metallibSha}, not the 2026-10-13 one (${expectedMetallib.prefix}…${expectedMetallib.suffix}); route (b) is valid only with it`
+      `the cloned mlx.metallib is ${metallibSha}, not the 2026-10-13 one (${expectedMetallib.prefix}…${expectedMetallib.suffix}); route (${options.helperRoute}) is valid only with it`
     );
+  if (options.helperRoute === "c") {
+    const mainHelperSha = await ports.digest("helper", join(options.mainRoot, helperBinary));
+    if (helperSha !== mainHelperSha)
+      throw new ProvisionError(
+        `the cloned helper is ${helperSha}, not the main checkout's ${mainHelperSha}: route (c) takes that binary or nothing`
+      );
+    const mainSourcesSha = await helperSourcesDigest(
+      options.mainRoot,
+      ports.gitTracked(options.mainRoot)
+    );
+    const ownSourcesSha = await helperSourcesDigest(worktree, ports.gitTracked(worktree));
+    if (mainSourcesSha !== ownSourcesSha)
+      throw new ProvisionError(
+        `the helper's sources differ between the main checkout (${mainSourcesSha}) and the worktree (${ownSourcesSha}): the main checkout's build is not this commit's`
+      );
+  }
   const sourcesSha = await helperSourcesDigest(worktree, ports.gitTracked(worktree));
 
   // The bases: copy, start, migrate, clean, verify, re-validate, stop, digest.
@@ -1070,8 +1100,8 @@ async function main(argv: readonly string[]): Promise<number> {
     );
     return result.ok ? 0 : 1;
   }
-  const route = values["helper-route"] ?? "b";
-  if (route !== "a" && route !== "b") throw new ProvisionError("--helper-route is a or b");
+  const route = (values["helper-route"] ?? "c") as HelperRoute;
+  if (!helperRoutes.includes(route)) throw new ProvisionError("--helper-route is a, b or c");
   if (resolve(worktree) === resolve(mainRoot))
     throw new ProvisionError(
       "provision.ts runs from the runner worktree, never from the main checkout"

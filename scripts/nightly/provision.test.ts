@@ -261,6 +261,69 @@ describe("provision", () => {
     expect(await check(worktree, plan(), ports())).toEqual({ ok: true, problems: [] });
   });
 
+  describe("route (c): the main checkout's build, cloned, nothing built", () => {
+    const routeC = (refresh = false) => ({ ...options(refresh), helperRoute: "c" as const });
+    const sources = ["Package.swift", join("Sources", "main.swift"), join("Tests", "t.swift")];
+    const builds = () => calls.filter((call) => /^(swift|npm) /u.test(call));
+
+    beforeEach(async () => {
+      await put(join(main, helperBinary), "the validated binary");
+      for (const file of sources)
+        await put(
+          join(main, "native", "mlx-helper", file),
+          readFileSync(join(worktree, "native", "mlx-helper", file), "utf8")
+        );
+    });
+
+    it("takes the main checkout's helper byte for byte, runs no build and records the route", async () => {
+      const record = await provision(routeC(), ports());
+      expect(builds()).toEqual([]);
+      expect(readFileSync(join(worktree, helperBinary), "utf8")).toBe("the validated binary");
+      expect(record.helper).toMatchObject({ route: "c", sha256: helperShaSeen });
+      expect(record.bases.fr?.ranker).toEqual({ runtimeBuild: helperShaSeen, parity: "passed" });
+      expect(await check(worktree, plan(), ports())).toEqual({ ok: true, problems: [] });
+    });
+
+    it("replaces a build an earlier attempt left in the worktree", async () => {
+      await put(join(worktree, helperBinary), "an earlier attempt's binary");
+      await provision(routeC(), ports());
+      expect(builds()).toEqual([]);
+      expect(readFileSync(join(worktree, helperBinary), "utf8")).toBe("the validated binary");
+      expect(existsSync(join(root, "Trash"))).toBe(true);
+    });
+
+    it("refuses a clone whose helper is not the main checkout's", async () => {
+      const real = ports();
+      const tampering = ports({
+        clone: async (from, to) => {
+          await real.clone(from, to);
+          if (to.endsWith(join("mlx-helper", ".build")))
+            await put(join(worktree, helperBinary), "not the validated binary");
+        }
+      });
+      await expect(provision(routeC(), tampering)).rejects.toThrow(
+        /not the main checkout's .*route \(c\) takes that binary or nothing/u
+      );
+    });
+
+    it("refuses when the helper's sources differ between the two trees", async () => {
+      await put(join(main, "native", "mlx-helper", "Sources", "main.swift"), "print(2)\n");
+      await expect(provision(routeC(), ports())).rejects.toThrow(
+        /sources differ between the main checkout .* is not this commit's/u
+      );
+    });
+
+    it("refuses a metallib that is not the 2026-10-13 one", async () => {
+      const real = ports();
+      const other = ports({
+        digest: async (key, path) => (key === "metallib" ? "0".repeat(64) : real.digest(key, path))
+      });
+      await expect(provision(routeC(), other)).rejects.toThrow(
+        /not the 2026-10-13 one .*route \(c\) is valid only with it/u
+      );
+    });
+  });
+
   it("prepares every base under the worktree's scratch folder, where a sidecar may start", async () => {
     for (const name of Object.keys(plan().bases))
       await expect(
