@@ -79,7 +79,7 @@ const tagUses: Record<string, Record<string, number>> = {
 const swatchBoxCallers: Record<string, number> = {
   "components/viz/alluvial/alluvial-parts.tsx": 2,
   "components/viz/viz-primitives-sheet.tsx": 1,
-  "workspace/destinations/map/shape/ShapeView.tsx": 4
+  "workspace/destinations/map/shape/ShapeView.tsx": 5
 };
 const keySwatches: Record<string, number> = {
   // The dial key's confidence strip (`BandSteps`): three plain rects whose words are its item's

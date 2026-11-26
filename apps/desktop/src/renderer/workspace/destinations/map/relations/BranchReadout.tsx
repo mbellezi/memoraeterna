@@ -200,7 +200,9 @@ function Overview({
               {
                 id: "suggestions",
                 label: t("mapRelations.readout.facts.suggestions"),
-                value: formatCount(t.locale, suggestions)
+                value: formatCount(t.locale, suggestions),
+                // Beside "Conexões 0", what a suggestion is not yet (T233 V2 round 2).
+                note: t("mapRelations.readout.facts.suggestionsNote")
               }
             ]
           : [])

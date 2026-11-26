@@ -143,7 +143,8 @@ describe("Ramo's outline is one tree", () => {
     await dom.render(lens());
     await settle();
     const text = dom.document.body.textContent ?? "";
-    expect(text).toContain(pt("map.ramo.readout.inBranch"));
+    expect(text).toContain(pt("map.ramo.readout.listed"));
+    expect(text).toContain(pt("map.ramo.readout.collapsed"));
     expect(text).toContain("Machado de Assis");
     expect(text).toContain("sugerida");
   });

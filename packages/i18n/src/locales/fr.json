@@ -6481,7 +6481,6 @@
       },
       "kicker": "Branche · {notes} dans {topics}",
       "kickerNotes": "Branche · {notes}",
-      "kickerSub": "Branche · {notes} dans {topics} et {subtopics}",
       "phrase": {
         "compact": {
           "contradictsInOne": "contredit",
@@ -6562,8 +6561,11 @@
         "above": "↑ au-dessus",
         "below": "↓ en dessous",
         "center": "Centrer dans le Graphe",
+        "collapsed": "Avec des notes dans des sujets repliés",
         "inBranch": "Connexions dans cette branche",
         "label": "Lecture de la branche",
+        "listed": "Avec des notes listées",
+        "lists": "Connexions de la note dans la branche",
         "noPlace": "sans place dans l’arbre",
         "none": "Aucune connexion ne finit dans cette branche.",
         "open": "Ouvrir à côté",
@@ -6575,7 +6577,7 @@
         "selected": "Note sélectionnée",
         "suggestionsOne": "{count} suggérée",
         "suggestionsOther": "{count} suggérées",
-        "lists": "Connexions de la note dans la branche"
+        "unlisted": "Avec des notes non listées"
       },
       "rows": {
         "deeperOne": "+{count} note dans les sous-sujets ›",
@@ -6629,6 +6631,11 @@
       "headline": {
         "all": "{name} a reçu les {total} nouvelles notes des 7 derniers jours",
         "area": "{name} a reçu {count} des {total} nouvelles notes des 7 derniers jours",
+        "areaIn": "{name} a reçu {count} des {total} notes nouvelles de {scope} ces 7 derniers jours",
+        "biggestArea": "{name} est le plus grand domaine, avec {notes}",
+        "biggestAreaIn": "{name} est le plus grand domaine de {scope}, avec {notes}",
+        "biggestTopic": "{name} est le plus grand sujet, avec {notes}",
+        "biggestTopicIn": "{name} est le plus grand sujet de {scope}, avec {notes}",
         "clauseOne": ", dont une dans {name}",
         "clauseOther": ", dont {count} dans {name}",
         "noneArea": "Rien de nouveau ces 7 derniers jours ; {name} est le plus grand domaine, avec {notes}",
@@ -6637,6 +6644,7 @@
       },
       "key": {
         "direct": "notes directes",
+        "height": "hauteur = notes",
         "here": "où vous étiez, et le chemin jusque-là",
         "lead": "hauteur = notes · couleur = % nouvelle en 7 jours :",
         "loud": "{share} ou plus",
@@ -6645,6 +6653,9 @@
         "quiet": "moins de {share}",
         "rolled": "Petites parties réunies sur une ligne, par taille ({counts})",
         "strip": "bande = sous-sujets : largeur = notes, couleur = % nouvelle",
+        "uniformLoud": "toutes les parties : {share} ou plus nouvelles en 7 jours",
+        "uniformNone": "aucune partie n’a de note nouvelle en 7 jours",
+        "uniformQuiet": "toutes les parties : moins de {share} nouvelles en 7 jours",
         "warn": "avertissement"
       },
       "kicker": {
@@ -6663,6 +6674,7 @@
         "emptyOther": "Pas encore de sous-sujets : ses {notes} sont des notes directes.",
         "error": "Impossible de lire les sous-sujets de ce sujet.",
         "errorArea": "Impossible de lire les sujets de ce domaine.",
+        "key": "barre = part des notes · fond = % nouv. en 7 jours",
         "openBranch": "Ouvrir dans Branche",
         "openTree": "Ouvrir dans Arbre",
         "title": "Dans ce sujet",
@@ -6709,7 +6721,6 @@
         "sparkLabel": "Notes des 90 derniers jours : de {from} à {to}",
         "sparkRange": "il y a 90 jours : {from} · aujourd’hui : {to} ({growth} en 7 jours)",
         "sparkTitle": "Notes des 90 derniers jours",
-        "subtopicsLabel": "sous-sujets",
         "tooBig": "trop grand",
         "topicsLabel": "sujets",
         "week": "en 7 jours"
@@ -6869,7 +6880,8 @@
         "links": "Avec d’autres thèmes",
         "notes": "Notes",
         "ofTotal": "sur {total}",
-        "suggestions": "Suggérées"
+        "suggestions": "Suggérées",
+        "suggestionsNote": "pas des connexions avant décision"
       },
       "kicker": {
         "note": "Note",

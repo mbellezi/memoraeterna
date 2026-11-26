@@ -8,7 +8,7 @@ import {
 } from "../../../../components/viz/label-board";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
 import { canvasMarks, nameFrames } from "./__fixtures__/canvas-marks";
-import { branchLabelClearance, clusterMarks, layoutBranchLabels } from "./branch-labels";
+import { branchNameClearance, clusterMarks, layoutBranchLabels } from "./branch-labels";
 import { midpointGlyph } from "./branch-sigma";
 import { glyphClearance, glyphSpot } from "./glyph-spot";
 
@@ -48,7 +48,8 @@ describe("labels, names and kind glyphs keep apart (FULLW I3)", () => {
       for (const name of names)
         for (const note of notes)
           expect(
-            boxesOverlap(name.box, note.box, branchLabelClearance - 0.01),
+            // Wider than two labels' gap, so a label never reads as a line of the name (T233 V2 round 2).
+            boxesOverlap(name.box, note.box, branchNameClearance - 0.01),
             `"${note.id}" is drawn on the name ${name.id}`
           ).toBe(false);
 

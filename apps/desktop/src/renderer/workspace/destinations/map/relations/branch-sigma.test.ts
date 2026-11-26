@@ -165,6 +165,23 @@ describe("the Grafo's Sigma graph", () => {
     }
   });
 
+  it("paints a hit area in the canvas colour of the frame, not of the theme it was built in", () => {
+    // Built in one theme, drawn after a switch to the other (T233 V2: a graph built in dark showed its
+    // hit areas as near-black bands across the light canvas).
+    const graph = buildBranchSigmaGraph(model, palette);
+    const edge = model.edges[0]!;
+    const other = { ...palette, canvas: "#fbfcfd" };
+    expect(other.canvas).not.toBe(palette.canvas);
+    const display = branchEdgeDisplay(graph, `hit:${edge.id}`, null, false, other);
+    expect(display.color).toBe(other.canvas);
+    // Every visible line takes its colour from the frame's palette too.
+    for (const key of graph.edges()) {
+      const shown = branchEdgeDisplay(graph, key, null, false, other);
+      if (shown.hidden) continue;
+      expect(shown.color).toBeDefined();
+    }
+  });
+
   it("carries a stance glyph only where the line is long enough on screen, at its midpoint", () => {
     expect(midpointOf({ x: 0, y: 0, size: 4 }, { x: 100, y: 0, size: 4 })).toEqual({ x: 50, y: 0 });
     expect(midpointOf({ x: 0, y: 0, size: 4 }, { x: 30, y: 0, size: 4 })).toBeNull();

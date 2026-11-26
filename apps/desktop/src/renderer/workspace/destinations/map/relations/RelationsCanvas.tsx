@@ -23,12 +23,7 @@ import {
   captureGraphWheelEvent,
   type GraphHoverTarget
 } from "../../../../components/graph/interaction";
-import {
-  textForms,
-  type Box,
-  type FittedText,
-  type PlacedLabel
-} from "../../../../components/viz/label-board";
+import { type Box, type PlacedLabel } from "../../../../components/viz/label-board";
 import { moveEgoCursor } from "../../../../components/graph/keyboard-cursor";
 import {
   drawPlacedLabel,
@@ -685,16 +680,6 @@ export function RelationsCanvas({
                   y1: controlsLeft.height
                 }
               ]
-            : []),
-          ...(captionBox()
-            ? [
-                {
-                  x0: captionBox()!.box.x0 - 4,
-                  y0: captionBox()!.box.y0 - 4,
-                  x1: captionBox()!.box.x1 + 4,
-                  y1: captionBox()!.box.y1 + 4
-                }
-              ]
             : [])
         ];
       };
@@ -913,42 +898,7 @@ export function RelationsCanvas({
           context.fill();
         });
       };
-      /**
-       * The caption under the view switch while the bands are drawn (round 7, H3): in the frame, at the
-       * weight of the note labels, in at most two lines; its box is kept clear of names, labels and dots.
-       */
       let countsReported = "";
-      let captionKey = "";
-      let captionForm: FittedText | null = null;
-      const captionBox = (): { box: Box; form: FittedText } | null => {
-        if (!(bundled && currentView === "notes" && drillScope() === null)) return null;
-        const { width } = renderer.getDimensions();
-        const room = Math.min(branchConfig.captionMaxWidth, width - controlsRight.width - 24);
-        if (String(room) !== captionKey) {
-          captionKey = String(room);
-          captionForm =
-            textForms(
-              {
-                text: t("mapRelations.canvas.caption"),
-                font: graphLabelFont,
-                lineHeight: graphLabelLayout.lineHeight,
-                maxLines: 2,
-                maxWidth: room,
-                noCut: true
-              },
-              room,
-              tableMeasure,
-              t.locale
-            ).at(-1) ?? null;
-        }
-        if (!captionForm) return null;
-        const x0 = 10;
-        const y0 = controlsLeft.height + 2;
-        return {
-          box: { x0, y0, x1: x0 + captionForm.boxWidth, y1: y0 + captionForm.height },
-          form: captionForm
-        };
-      };
       /** The bands of this frame at rest: none while anything is emphasised, or in another view. */
       const planBandsNow = (marks: readonly BranchLabelMark[], names: readonly Box[]): Band[] => {
         if (!bundleNow() || effective() !== null) return [];
@@ -1130,7 +1080,6 @@ export function RelationsCanvas({
             bandCountsShown({ printed, total: bands.length });
           }
         }
-        const restCaption = bands.length > 0 || (bundleNow() && effective() === null);
         const countBoxes = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
         const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}|${bands.length}`;
         let placed: ReturnType<typeof layoutBranchLabels>["placed"];
@@ -1253,21 +1202,6 @@ export function RelationsCanvas({
           context.fill();
           context.fillStyle = palette.label;
           context.fillText(text, at.x, at.y);
-        }
-        // The caption under the switch, only while the bands are drawn (H3).
-        const caption = restCaption ? captionBox() : null;
-        if (caption) {
-          context.font = graphLabelCss(graphLabelFont);
-          context.textAlign = "left";
-          // The secondary ink of the frame's labels, like the legend's, not the notes' primary ink (J5).
-          context.fillStyle = palette.labelMuted;
-          caption.form.lines.forEach((line, index) =>
-            context.fillText(
-              line.runs.map((run) => run.text).join(""),
-              caption.box.x0,
-              caption.box.y0 + index * caption.form.lineHeight + caption.form.lineHeight / 2
-            )
-          );
         }
         for (const label of placed) {
           if (
@@ -1420,9 +1354,7 @@ export function RelationsCanvas({
           hasTopics,
           {
             right: controlsRight.width,
-            top:
-              controlsLeft.height +
-              (captionBox() ? captionBox()!.box.y1 - captionBox()!.box.y0 + 8 : 0)
+            top: controlsLeft.height
           },
           controlGap
         );

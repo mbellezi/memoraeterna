@@ -6481,7 +6481,6 @@
       },
       "kicker": "Rama · {notes} en {topics}",
       "kickerNotes": "Rama · {notes}",
-      "kickerSub": "Rama · {notes} en {topics} y {subtopics}",
       "phrase": {
         "compact": {
           "contradictsInOne": "contradice",
@@ -6562,8 +6561,11 @@
         "above": "↑ arriba",
         "below": "↓ abajo",
         "center": "Centrar en el Grafo",
+        "collapsed": "Con notas en temas plegados",
         "inBranch": "Conexiones en esta rama",
         "label": "Lectura de la rama",
+        "listed": "Con notas listadas",
+        "lists": "Conexiones de la nota en la rama",
         "noPlace": "sin lugar en el árbol",
         "none": "Ninguna conexión termina en esta rama.",
         "open": "Abrir al lado",
@@ -6575,7 +6577,7 @@
         "selected": "Nota seleccionada",
         "suggestionsOne": "{count} sugerida",
         "suggestionsOther": "{count} sugeridas",
-        "lists": "Conexiones de la nota en la rama"
+        "unlisted": "Con notas no listadas"
       },
       "rows": {
         "deeperOne": "+{count} nota en subtemas ›",
@@ -6629,6 +6631,11 @@
       "headline": {
         "all": "{name} recibió las {total} notas nuevas de los últimos 7 días",
         "area": "{name} recibió {count} de las {total} notas nuevas de los últimos 7 días",
+        "areaIn": "{name} recibió {count} de las {total} notas nuevas de {scope} en los últimos 7 días",
+        "biggestArea": "{name} es el área más grande, con {notes}",
+        "biggestAreaIn": "{name} es el área más grande de {scope}, con {notes}",
+        "biggestTopic": "{name} es el tema más grande, con {notes}",
+        "biggestTopicIn": "{name} es el tema más grande de {scope}, con {notes}",
         "clauseOne": ", una de ellas en {name}",
         "clauseOther": ", {count} de ellas en {name}",
         "noneArea": "Nada nuevo en los últimos 7 días; {name} es el área más grande, con {notes}",
@@ -6637,6 +6644,7 @@
       },
       "key": {
         "direct": "notas directas",
+        "height": "altura = notas",
         "here": "donde estabas, y el camino hasta allí",
         "lead": "altura = notas · color = % nueva en 7 días:",
         "loud": "{share} o más",
@@ -6645,6 +6653,9 @@
         "quiet": "menos de {share}",
         "rolled": "Partes pequeñas juntas en una línea, por tamaño ({counts})",
         "strip": "franja = subtemas: ancho = notas, color = % nueva",
+        "uniformLoud": "todas las partes: {share} o más nuevas en 7 días",
+        "uniformNone": "ninguna parte tiene notas nuevas en 7 días",
+        "uniformQuiet": "todas las partes: menos de {share} nuevas en 7 días",
         "warn": "aviso"
       },
       "kicker": {
@@ -6663,6 +6674,7 @@
         "emptyOther": "Aún sin subtemas: sus {notes} son notas directas.",
         "error": "No se pudieron leer los subtemas de este tema.",
         "errorArea": "No se pudieron leer los temas de esta área.",
+        "key": "barra = parte de las notas · fondo = % nueva en 7 días",
         "openBranch": "Abrir en Rama",
         "openTree": "Abrir en Árbol",
         "title": "Dentro de este tema",
@@ -6709,7 +6721,6 @@
         "sparkLabel": "Notas en los últimos 90 días: de {from} a {to}",
         "sparkRange": "hace 90 días: {from} · hoy: {to} ({growth} en 7 días)",
         "sparkTitle": "Notas en los últimos 90 días",
-        "subtopicsLabel": "subtemas",
         "tooBig": "demasiado grande",
         "topicsLabel": "temas",
         "week": "en 7 días"
@@ -6869,7 +6880,8 @@
         "links": "Con otros temas",
         "notes": "Notas",
         "ofTotal": "de {total}",
-        "suggestions": "Sugeridas"
+        "suggestions": "Sugeridas",
+        "suggestionsNote": "no son conexiones hasta decidirlas"
       },
       "kicker": {
         "note": "Nota",

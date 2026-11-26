@@ -118,6 +118,8 @@ describe("the Grafo's readout (design §4.3: pointing writes the panel, never a 
     expect(html).toContain(">8</dd>");
     expect(html).toContain(">5</dd>");
     expect(html).toContain(">2</dd>");
+    // Beside the connections' count, what a suggestion is not yet (T233 V2 round 2).
+    expect(html).toContain(en("mapRelations.readout.facts.suggestionsNote"));
     for (const word of ["support", "extension", "dependencies", "related", "contradiction"])
       expect(html).toContain(word);
     // A kind's glyph is in its hue; the words are in the ink.

@@ -16,6 +16,7 @@ import {
   arvPath,
   cellStepOf,
   countTopicsBelow,
+  stripSegments,
   topicKey,
   type ArvLayout,
   type ArvNode,
@@ -575,20 +576,22 @@ export function levelCounts(root: ArvNode): { areas: number; topics: number; sub
   return counts;
 }
 
-/** "Árvore · 412 notas · 5 áreas, 17 tópicos, 8 subtópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
+/**
+ * Every topic under a node, at every level (areas, topics and subtopics): what "N tópicos" counts
+ * wherever a number stands beside the word, as Home's "72 notas em 8 tópicos" (T233 V2 round 2).
+ */
+export function topicTotal(root: ArvNode): number {
+  const { areas, topics, subtopics } = levelCounts(root);
+  return areas + topics + subtopics;
+}
+
+/** "Árvore · 412 notas · 30 tópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
 /** `warn`: the view's own ⚠ right after its name (round 3, §2), built in, never patched in. */
 export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = false): string {
-  const { areas, topics, subtopics } = levelCounts(root);
-  const split: string[] = [];
-  if (areas > 0)
-    split.push(
-      t(isSingular(t.locale, areas) ? "map.shape.areasOne" : "map.shape.areasOther", {
-        values: { count: formatCount(t.locale, areas) }
-      })
-    );
-  // A level with none is not said (T233 V2: "6 áreas, 0 tópicos, 0 subtópicos").
-  if (topics > 0) split.push(countPhrase(t, "topics", topics));
-  if (subtopics > 0) split.push(countPhrase(t, "subtopics", subtopics));
+  // One meaning of "tópicos" in the app (T233 V2 round 2): every topic at every level, as Home
+  // counts them; the level split stays in the columns' heads. None is not said.
+  const total = topicTotal(root);
+  const topicsPhrase = total > 0 ? countPhrase(t, "topics", total) : "";
   const lead = whole
     ? t("map.shape.kicker.tree")
     : t("map.shape.kicker.branch", {
@@ -597,7 +600,7 @@ export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = f
   return [
     lead,
     countPhrase(t, "notes", root.notes),
-    split.join(", "),
+    topicsPhrase,
     countPhrase(t, "newThisWeek", root.grow)
   ]
     .filter((part) => part.length > 0)
@@ -633,7 +636,14 @@ export function arvHeadlineKeys(root: ArvNode): ReadonlySet<string> {
  * part and its largest grower ("…, 24 delas em Métodos bayesianos"), the clause dropped when that
  * grower is not its own row. Nothing new: the largest part and its notes.
  */
-export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): string {
+/** `scope`: the part the view shows when it is not the whole tree (a hoist, a zoom), named in the
+ * sentence so its totals never read as the library's (T233 V2 round 2). */
+export function arvHeadline(
+  t: Translator,
+  root: ArvNode,
+  layout: ArvLayout,
+  scope: string | null = null
+): string {
   const total = root.grow;
   const drawnRow = (node: ArvNode) =>
     layout.parts.some((part) => part.kind === "row" && part.node?.key === node.key);
@@ -644,6 +654,21 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
     return t(isArea(largest) ? "map.shape.headline.noneArea" : "map.shape.headline.noneTopic", {
       values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) }
     });
+  }
+  // Every block in one colour (a first import: everything is new): which part got most of the new
+  // notes is no news, the sizes are (T233 V2 round 2). The headline names the biggest part.
+  if (arvUniformStep(layout) !== null) {
+    const largest = first.reduce((best, node) => (node.notes > best.notes ? node : best));
+    const values = { name: largest.name, notes: countPhrase(t, "notes", largest.notes) };
+    if (scope !== null)
+      return t(
+        isArea(largest) ? "map.shape.headline.biggestAreaIn" : "map.shape.headline.biggestTopicIn",
+        { values: { ...values, scope } }
+      );
+    return t(
+      isArea(largest) ? "map.shape.headline.biggestArea" : "map.shape.headline.biggestTopic",
+      { values }
+    );
   }
   const area = grower(root)!;
   let best: ArvNode | null = null;
@@ -657,6 +682,7 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
     };
     if (node.grow === total)
       return t(total === 1 ? "map.shape.headline.only" : "map.shape.headline.all", { values });
+    if (scope !== null) return t("map.shape.headline.areaIn", { values: { ...values, scope } });
     return t("map.shape.headline.area", { values });
   };
   if (best) return received(best);
@@ -673,6 +699,24 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
       }
     )
   );
+}
+
+/**
+ * The one fill step every block drawn shares (rows, rolls, direct parts and the strips' segments),
+ * or null when the drawing holds two or more: then the colour says something and the key draws its
+ * scale; with one step the key says so in a line (T233 V2 round 2: a first import drew one teal
+ * everywhere under a three-step key).
+ */
+export function arvUniformStep(layout: ArvLayout): CellStep | null {
+  const steps = new Set<CellStep>();
+  for (const part of layout.parts) {
+    if (part.notes <= 0) continue;
+    steps.add(part.step);
+    for (const segment of stripSegments(part, null)) steps.add(segment.step);
+    if (steps.size > 1) return null;
+  }
+  const [only] = steps;
+  return only ?? null;
 }
 
 /** What the key says beyond its marks: the topics that share a line, and where subtopics open. */
@@ -1121,8 +1165,9 @@ export function arvWholeReadout(
   whole: boolean,
   warnings: readonly TopicShapeWarning[]
 ): ArvWholeReadout {
-  const { topics, subtopics } = levelCounts(root);
-  // A level with none is not a figure (T233 V2: a flat tree read "tópicos 0, subtópicos 0").
+  const topics = topicTotal(root);
+  // "tópicos" is every topic at every level, as the kicker and Home say it (T233 V2 round 2); none
+  // is not a figure.
   const facts: ArvFact[] = [
     notesFact(t, root.notes),
     ...(topics > 0
@@ -1131,15 +1176,6 @@ export function arvWholeReadout(
             id: "topics",
             value: formatCount(t.locale, topics),
             label: t("map.shape.readout.topicsLabel")
-          }
-        ]
-      : []),
-    ...(subtopics > 0
-      ? [
-          {
-            id: "subtopics",
-            value: formatCount(t.locale, subtopics),
-            label: t("map.shape.readout.subtopicsLabel")
           }
         ]
       : []),

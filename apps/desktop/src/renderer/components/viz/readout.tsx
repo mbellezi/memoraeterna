@@ -93,7 +93,8 @@ export function Readout({
       {facts && facts.length > 0 ? (
         <dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
           {facts.map((fact) => (
-            <div key={fact.id} className="grid min-w-0 gap-0.5">
+            // Packed at the top: a fact with a note never pushes its neighbours' values down.
+            <div key={fact.id} className="grid min-w-0 content-start gap-0.5">
               <dt
                 className={cn("text-xs text-muted-foreground", nowrapLabels && "whitespace-nowrap")}
               >

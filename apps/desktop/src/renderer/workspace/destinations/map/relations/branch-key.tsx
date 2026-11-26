@@ -441,7 +441,11 @@ export function BranchKey({
   // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
   // number after a shared title (G8), each only while it is on screen.
   const visible = [
-    // The bands are explained in the frame, in a caption (H3); here only what a clause can add (H2).
+    // What a band is, while bands are drawn: in the key, out of the plot's way (T233 V2 round 2: in
+    // the frame the caption stood on the first cluster's name; it was round 7's H3 caption).
+    ...(view === "notes" && bundled && !drilled && !emphasised && bandPairs > 0
+      ? [t("mapRelations.canvas.caption")]
+      : []),
     // Bands drawn and none with a number (a tight frame): where the numbers are (round 10, N2).
     ...(view === "notes" &&
     bundled &&

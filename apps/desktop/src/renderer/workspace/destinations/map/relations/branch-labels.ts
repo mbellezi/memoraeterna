@@ -47,6 +47,12 @@ export const branchLabelCandidates = 100;
 export const branchLabelMargin = 4;
 /** The gap kept between two labels, and between a label and a dot: plates never butt (round 4, item 8). */
 export const branchLabelClearance = 4;
+/**
+ * The gap kept between a topic's name and a note's label: wider than two labels' gap, so a note's
+ * label never reads as one more line of the name above it (T233 V2 round 2: "Evolução do uso…" under
+ * "REPLICAÇÃO DA CURVA DO ESQUECIMENTO" at 1440 px, 4 px apart and aligned on the same edge).
+ */
+export const branchNameClearance = 12;
 /** A note label keeps this far from any dot it does not belong to, held or not (round 7, H1). */
 export const branchLabelDotFloor = 2;
 
@@ -521,8 +527,16 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   ];
   frame.fixed?.forEach((box, index) => board.addLabel(`fixed:${index}`, box));
   const discs = clusterDiscs(onScreen);
+  // A name stands for its notes' board with its own margin (the board keeps `branchLabelClearance`
+  // around it too), so a note's label keeps `branchNameClearance` from it.
+  const nameMargin = branchNameClearance - branchLabelClearance;
   for (const label of clusterPlaced) {
-    board.addLabel(label.id, label.box);
+    board.addLabel(label.id, {
+      x0: label.box.x0 - nameMargin,
+      y0: label.box.y0 - nameMargin,
+      x1: label.box.x1 + nameMargin,
+      y1: label.box.y1 + nameMargin
+    });
     if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);
   }
   asked.forEach((mark, index) => {

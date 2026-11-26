@@ -18,8 +18,12 @@ import {
   plainPhrase,
   ramoHeadline,
   ramoKicker,
+  ramoLeafListed,
   ramoLevels,
+  ramoListedFloor,
+  ramoMinListed,
   ramoPhrase,
+  ramoReadoutGroups,
   ramoTopicsOf,
   restText,
   suggestionWords,
@@ -47,7 +51,8 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(model.branch).toEqual({ notes: 405, topics: 7, subtopics: 33 });
     const topicRows = model.flat.filter((row) => row.kind === "topic");
     expect(topicRows).toHaveLength(40);
-    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 7 tópicos e 33 subtópicos"));
+    // Every topic below the root at every level, as Home and the Árvore count them (T233 V2 round 2).
+    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 40 tópicos"));
   });
 
   it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {
@@ -68,6 +73,26 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(ramoHeadline(en, ramoModelOf(toRamoReads(ramoFrame40("en"), "en"), en))).toContain(
       "15 connections"
     );
+  });
+
+  it("splits the readout's list as the headline does, in its order and with its numbers (T233 V2 round 2)", () => {
+    const groups = ramoReadoutGroups(model);
+    expect(groups.map((group) => [group.id, group.count])).toEqual([
+      ["listed", 3],
+      ["collapsed", 11]
+    ]);
+    // Every row the list held before is in exactly one group.
+    expect(groups.flatMap((group) => group.rows.map((row) => row.key)).sort()).toEqual(
+      model.targets.map((row) => row.key).sort()
+    );
+    for (const group of groups)
+      expect(group.rows.reduce((sum, row) => sum + row.target!.members.length, 0)).toBe(
+        group.count
+      );
+    // The words of a group's title are the headline's.
+    const said = ramoHeadline(pt, model).replace(/\u00a0/gu, " ");
+    expect(said).toContain(pt("map.ramo.readout.listed").toLowerCase());
+    expect(said).toContain(pt("map.ramo.readout.collapsed").toLowerCase());
   });
 
   it("ends each connection on the deepest drawn row of its way: notes listed, else the collapsed topic", () => {
@@ -632,10 +657,16 @@ describe("round 3", () => {
     expect(built.branch).toEqual({ notes: 17, topics: 0, subtopics: 0 });
     expect(ramoKicker(pt, built)).toBe(nb("Ramo · 17 notas"));
     expect(ramoKicker(en, built)).toBe(nb("Branch · 17 notes"));
-    expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "more:A"]);
-    expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+15 notas ›"));
+    // A branch that is only its notes lists what its page holds, up to a card's worth, before the
+    // "+N" row (T233 V2 round 2: two of seventeen read as unfinished).
+    expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "note:n2", "more:A"]);
+    expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+14 notas ›"));
+    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "A")).toBe(ramoLeafListed);
+    expect(ramoListedFloor({ id: "A", children: ["B"], directItems: 17 }, "A")).toBe(ramoMinListed);
+    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "root")).toBe(ramoMinListed);
+    // No note picked, no connection drawn: the connections column has no head.
     const heads = layOut(built).heads.map((head) => head.text);
-    expect(heads).toEqual([pt("map.ramo.columns.notes"), pt("map.ramo.columns.connections")]);
+    expect(heads).toEqual([pt("map.ramo.columns.notes")]);
     // A topic with subtopics keeps its own notes in the dashed box beside them.
     const deep = build(
       tree([

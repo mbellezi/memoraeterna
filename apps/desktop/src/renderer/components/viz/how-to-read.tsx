@@ -69,11 +69,10 @@ export function HowToRead({
                 <span aria-hidden="true" className="basis-full" data-viz-break="" />
               ) : null}
               <span
-                // A sentence with no mark wraps in the box rather than run past its edge (round 5).
-                className={cn(
-                  "relative inline-flex min-h-6 items-center gap-1.5 pl-4",
-                  item.mark ? "whitespace-nowrap" : "max-w-full min-w-0 [text-wrap:pretty]"
-                )}
+                // A sentence wraps in the box rather than run past its edge (round 5); an item with a
+                // mark keeps the mark whole and wraps its words only when the item alone is wider
+                // than the line (T233 V2 round 2: the Grafo's topic line was cut at 1440 px).
+                className="relative inline-flex min-h-6 max-w-full min-w-0 items-center gap-1.5 pl-4 [text-wrap:pretty]"
                 data-viz-how-to-read-item=""
               >
                 {item.joined ? null : (
@@ -82,12 +81,12 @@ export function HowToRead({
                   </span>
                 )}
                 {item.mark ? (
-                  <span aria-hidden="true" className="inline-flex items-center">
+                  <span aria-hidden="true" className="inline-flex shrink-0 items-center">
                     {item.mark}
                   </span>
                 ) : null}
                 {item.markText ? <span className="sr-only">{`${item.markText}: `}</span> : null}
-                <span>{item.text}</span>
+                <span className="min-w-0">{item.text}</span>
               </span>
             </Fragment>
           ))}

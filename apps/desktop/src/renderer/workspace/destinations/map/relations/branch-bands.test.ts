@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
-import { graphLabelFont, graphLabelLayout } from "../../../../components/graph/labels";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
-import { boxesOverlap, distanceToBox, textForms } from "../../../../components/viz/label-board";
+import { boxesOverlap, distanceToBox } from "../../../../components/viz/label-board";
 import { branchId, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import {
   bandPath,
@@ -170,40 +169,6 @@ describe("the pairs: thick bands carry the topic view's number, the rest are hai
     for (const band of bands)
       expect(band.count).toBe(lines.find((line) => line.a === band.a && line.b === band.b)!.count);
   });
-});
-
-describe("the caption under the switch: two lines at most, never a lone last word (round 7, H3; one line where the frame allows, round 8, J5)", () => {
-  for (const code of supportedLanguageCodes)
-    for (const room of [300, 360, 468, 560])
-      it(`${code} in ${room} px`, () => {
-        const text = createTranslator(code)("mapRelations.canvas.caption");
-        const forms = textForms(
-          {
-            text,
-            font: graphLabelFont,
-            lineHeight: graphLabelLayout.lineHeight,
-            maxLines: 2,
-            maxWidth: room,
-            noCut: true
-          },
-          room,
-          tableMeasure,
-          code
-        );
-        expect(forms.length).toBeGreaterThan(0);
-        // The canvas takes the fewest lines the room allows (the last form).
-        const form = forms.at(-1)!;
-        expect(form.lines.length).toBeLessThanOrEqual(2);
-        // At 1440 (a 560 px room) the caption stands on one line in the two languages it was written in.
-        if (room === 560 && (code === "pt-BR" || code === "en")) expect(form.lines.length).toBe(1);
-        const words = (index: number) =>
-          form.lines[index]!.runs.map((run) => run.text)
-            .join("")
-            .trim()
-            .split(/\s+/u);
-        if (form.lines.length === 2) expect(words(1).length).toBeGreaterThan(1);
-        expect(form.cut).toBe(false);
-      });
 });
 
 describe("the notes the picture names first are the overview's ranked list (round 7, H5)", () => {

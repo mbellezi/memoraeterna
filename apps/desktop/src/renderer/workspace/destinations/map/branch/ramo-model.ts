@@ -57,8 +57,24 @@ import { isSingular } from "../../../../lib/plural";
 export const ramoLevels = 3;
 /** An open topic lists at least this many notes when it has them (its connected ones first). */
 export const ramoMinListed = 2;
+/**
+ * A branch that is one topic's notes (a leaf drawn as the branch: a flat tree's topic) lists this
+ * many before its "+N notas" row: about what the card holds at 960 px (T233 V2 round 2: two notes
+ * of seventeen, then "+15 notas", read as unfinished).
+ */
+export const ramoLeafListed = 12;
 /** A page of a topic's own notes, read to fill an open topic (`topics.notes`). */
-export const ramoFillPage = 4;
+export const ramoFillPage = ramoLeafListed;
+
+/** How many notes a topic lists at least: a branch that is only its notes lists a card's worth. */
+export function ramoListedFloor(
+  topic: Pick<RamoTopic, "id" | "children" | "directItems">,
+  drawnRootId: string
+): number {
+  const floor =
+    topic.id === drawnRootId && topic.children.length === 0 ? ramoLeafListed : ramoMinListed;
+  return Math.min(floor, topic.directItems);
+}
 
 /** A topic of the tree as Ramo reads it (`topics.shape`'s node with its absolute depth). */
 export interface RamoTopic {
@@ -313,12 +329,13 @@ export function listedNotes(
   own: readonly RamoNoteLeaf[],
   page: readonly RamoNoteLeaf[] | undefined,
   directItems: number,
-  locale: string
+  locale: string,
+  floor = Math.min(ramoMinListed, directItems)
 ): RamoNoteLeaf[] {
   const listed = [...own].sort(byTitle(locale));
   const seen = new Set(listed.map((note) => note.id));
   for (const note of page ?? []) {
-    if (listed.length >= Math.min(ramoMinListed, directItems)) break;
+    if (listed.length >= floor) break;
     if (seen.has(note.id)) continue;
     seen.add(note.id);
     listed.push(note);
@@ -424,9 +441,13 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     const page = (input.pages.get(topicId) ?? [])
       .filter((note) => (home.get(note.id) ?? topicId) === topicId && !listedIds.has(note.id))
       .map((note) => ({ id: note.id, title: named(note.title) }));
-    const listed = listedNotes(notesOn.get(topicId) ?? [], page, topic.directItems, locale).filter(
-      (note) => !listedIds.has(note.id)
-    );
+    const listed = listedNotes(
+      notesOn.get(topicId) ?? [],
+      page,
+      topic.directItems,
+      locale,
+      ramoListedFloor(topic, drawnRootId)
+    ).filter((note) => !listedIds.has(note.id));
     for (const note of listed) listedIds.add(note.id);
     const rows: RamoRow[] = listed.map((note) => ({
       key: `note:${note.id}`,
@@ -714,17 +735,47 @@ export function ramoPhrase(t: Translator, target: RamoTarget, compact: boolean):
   return phraseRuns(t(key, { values: { count: formatCount(t.locale, count) } }));
 }
 
-/** The kicker: "Ramo · 405 notas em 7 tópicos e 33 subtópicos" (the root is named in the crumb). */
+/** One group of the readout's list, as the headline counts it. */
+export interface RamoReadoutGroup {
+  id: "listed" | "collapsed" | "unlisted";
+  /** Connections, as the headline counts them (a row may stand for several). */
+  count: number;
+  rows: RamoRow[];
+}
+
+/**
+ * The readout's list in the headline's split and order (T233 V2 round 2): the connections that end
+ * on a listed note, on a collapsed topic, on a "+k notas" row; each group's count is the headline's
+ * number for it. A group with none is not shown.
+ */
+export function ramoReadoutGroups(
+  model: Pick<RamoModel, "targets" | "counts">
+): RamoReadoutGroup[] {
+  const of = (row: RamoRow): RamoReadoutGroup["id"] =>
+    row.kind === "note" ? "listed" : row.kind === "topic" ? "collapsed" : "unlisted";
+  const order: RamoReadoutGroup["id"][] = ["listed", "unlisted", "collapsed"];
+  return order
+    .map((id) => ({
+      id,
+      count: model.counts[id],
+      rows: model.targets.filter((row) => of(row) === id)
+    }))
+    .filter((group) => group.rows.length > 0);
+}
+
+/** The kicker: "Ramo · 405 notas em 40 tópicos" (the root is named in the crumb). "tópicos" counts
+ * every topic below the root at every level, as Home and the Árvore say it (T233 V2 round 2).
+ */
 export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): string {
   const { notes, topics, subtopics } = model.branch;
+  const total = topics + subtopics;
   const values = {
     notes: countPhrase(t, "notes", notes),
-    topics: countPhrase(t, "topics", topics),
-    subtopics: countPhrase(t, "subtopics", subtopics)
+    topics: countPhrase(t, "topics", total)
   };
   // A leaf topic's branch is its notes: no "em 0 tópicos" (T233 V2, live on the flat base).
-  if (topics === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });
-  return subtopics > 0 ? t("map.ramo.kickerSub", { values }) : t("map.ramo.kicker", { values });
+  if (total === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });
+  return t("map.ramo.kicker", { values });
 }
 
 const headlineParts = {

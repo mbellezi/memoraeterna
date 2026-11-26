@@ -101,4 +101,13 @@ describe("the topic panel's pending structure change", () => {
     expect(pending()).toBeNull();
     expect(diff).not.toHaveBeenCalled();
   });
+
+  it("says under its rows what the bar and the fill mean (T233 V2 round 2)", async () => {
+    shape.mockResolvedValue(sampleShape({ warnings: [] }));
+    await dom.render(view());
+    await settle();
+    expect(dom.document.querySelector("[data-topic-shape-key]")?.textContent).toBe(
+      pt("map.shape.panel.key")
+    );
+  });
 });

@@ -1121,6 +1121,10 @@ function BandSteps({ t }: { t: Translator }) {
 
 /** "Como ler": the marks the dial draws, then their words (design §5.1 round 4; round 2). */
 function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: boolean }) {
+  // The key names only the marks drawn (T233 V2 round 2: "decidida" stood in the key of a dial
+  // that drew suggestions only).
+  const drawn = (suggested: boolean) =>
+    model.neighbours.some((each) => each.suggested === suggested);
   const items: HowToReadItem[] = [
     {
       id: "decided",
@@ -1152,6 +1156,10 @@ function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: 
       text: ""
     }
   ];
+  const shown = items.filter(
+    (item) => (item.id !== "decided" || drawn(false)) && (item.id !== "suggested" || drawn(true))
+  );
+  items.splice(0, items.length, ...shown);
   if (model.neighbours.some((each) => each.band === "unknown"))
     items.push({
       id: "unknown",
@@ -1635,17 +1643,28 @@ export function DialView({
             {...(!beside && model
               ? {
                   subhead: (
-                    <SelectedStrip
-                      t={t}
-                      item={selected}
-                      detail={selected ? details.get(selected.edgeId) : undefined}
-                      onOpen={() => (selected ? onOpenNote(selected.id) : undefined)}
-                    />
+                    // With the reading panel under the card (a narrow frame), the key stands under
+                    // the headline, where it is read whole before the figure; at the card's foot it
+                    // fell under the scroll's fade (T233 V2 round 2, 960 px).
+                    <div className="grid min-w-0 gap-2">
+                      <SelectedStrip
+                        t={t}
+                        item={selected}
+                        detail={selected ? details.get(selected.edgeId) : undefined}
+                        onOpen={() => (selected ? onOpenNote(selected.id) : undefined)}
+                      />
+                      {view === "chart" ? <DialKey t={t} model={model} dense={dense} /> : null}
+                    </div>
                   )
                 }
               : {})}
             state={chartState}
-            reservedHeight={reservedGeometry.height + 190}
+            // Loading, empty and failed frames keep the regime's room; a drawn dial takes its own
+            // drawn extent, so its key is not pushed under the fold by empty room above and below
+            // the figure (T233 V2 round 2: "Como ler" under the card's fade at 960).
+            reservedHeight={
+              (ready && layout ? layout.view.y1 - layout.view.y0 : reservedGeometry.height) + 190
+            }
             stateMaxWidth="26.25rem"
             backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
             chart={
@@ -1680,7 +1699,7 @@ export function DialView({
             twin="list"
             view={view}
             onViewChange={onViewChange}
-            howToRead={model ? <DialKey t={t} model={model} dense={dense} /> : null}
+            howToRead={model && beside ? <DialKey t={t} model={model} dense={dense} /> : null}
             {...(model ? { truncation: truncationNote(t, model) } : {})}
             footer={footer}
             skeleton={<DialSkeleton />}
