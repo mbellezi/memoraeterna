@@ -5,11 +5,12 @@
 // compares the record with what it finds at its start and after its tally (C8), never with
 // another run. The run bases are copied, started, migrated with the product's `runMigrations`,
 // cleaned of the legacy `Claim` vertices (T210's `cleanupLegacyClaimNodes`), verified, ranker
-// re-validated on the provisioned helper, stopped and digested.
+// re-validated on the provisioned helper (the product's own validation, no app start:
+// `ranker-revalidation.ts`, T194c), stopped and digested.
 //
-//   npx tsx scripts/nightly/provision.ts [--helper-route b|a] [--refresh]   provision (duty 1)
-//   npx tsx scripts/nightly/provision.ts --check                           compare with the record
-//   npx tsx scripts/nightly/provision.ts --dry-run                         list every input, fail on a missing one
+//   npx tsx scripts/nightly/provision.ts [--helper-route c|b|a] [--refresh]   provision (duty 1; route c is the default)
+//   npx tsx scripts/nightly/provision.ts --check                             compare with the record
+//   npx tsx scripts/nightly/provision.ts --dry-run [--helper-route c|b|a]    list every input, fail on a missing one
 //
 // It runs from the runner worktree (`memoraeterna-f6-nightly`). It never writes `.cache/profiles/*`
 // and never starts PostgreSQL there: a base is started only on its clone under the worktree's
@@ -26,30 +27,53 @@ import { parseArgs } from "node:util";
 import { cleanupLegacyClaimNodes, closePgPool, createPgPool, runMigrations } from "@app/db";
 
 import { mainCheckoutRoot } from "../../e2e/support/slots.ts";
-import { startProfileServer } from "../lib/profile-server.ts";
+import { profilePaths, startProfileServer } from "../lib/profile-server.ts";
+import { realIsAlive } from "./host.ts";
+import { defaultLockPath, parseLock, type ReleaseResult } from "./lock.ts";
+import { ProvisionError } from "./provision-error.ts";
+import {
+  assertCloneInsideBases,
+  basesRoot,
+  holdMachineLock,
+  mlxHelperBuildName,
+  realRevalidationRuntime,
+  revalidateBaseRanker,
+  stopPostgresNow,
+  type MachineLockHold,
+  type RankerPreparation
+} from "./ranker-revalidation.ts";
 import { readRunPlan, type RunPlan } from "./run.ts";
+import { defaultLogDir, startRefusals, type LogLockLiveness } from "./runlog.ts";
 import { canonicalJson } from "./verdict.ts";
 
-export const provisioningSchema = "memora-nightly-provisioning/v1";
+export { ProvisionError } from "./provision-error.ts";
+export {
+  basesRoot,
+  ggufRuntimeBuildPrefix,
+  judgeRankers,
+  mlxHelperBuildName,
+  mlxHelperBuildPrefix,
+  parityClassOf,
+  revalidateBaseRanker,
+  type RankerPreparation
+} from "./ranker-revalidation.ts";
+
+/** v2 (T194c): the helper's bundles and main checkout, and the ranker's build before and after, in the record. */
+export const provisioningSchema = "memora-nightly-provisioning/v2";
 /** The record, inside the worktree (untracked: `.cache/` is ignored). */
 export const provisioningRecordPath = (worktree: string) =>
   join(worktree, ".cache", "f6", "scratch", "provisioning.json");
-export const basesRoot = (worktree: string) =>
-  join(worktree, ".cache", "f6", "scratch", "nightly-bases");
 export const helperBinary = join("native", "mlx-helper", ".build", "release", "memora-mlx-helper");
 export const helperMetallib = join("native", "mlx-helper", ".build", "release", "mlx.metallib");
+/** The folder the helper and the resource bundles it loads beside itself lie in. */
+export const helperRelease = join("native", "mlx-helper", ".build", "release");
+/** The resource bundle the helper cannot run without (swift-transformers' Hub: the tokenizer files). */
+export const requiredHelperBundle = "swift-transformers_Hub.bundle";
 /** The 2026-10-13 `mlx.metallib` the native route clones beside the binary (D25, page 22). */
 export const expectedMetallib = { prefix: "b17a6b40", suffix: "eae14" } as const;
 export const sidecarVersion = "postgresql-18.4";
 /** `.metadata_never_index` keeps Spotlight off the 10-11 GB clones during a timing step (D25). */
 export const neverIndexName = ".metadata_never_index";
-
-export class ProvisionError extends Error {
-  public constructor(message: string) {
-    super(message);
-    this.name = "ProvisionError";
-  }
-}
 
 // ---------------------------------------------------------------------------------------------
 // The inputs the plan's steps read.
@@ -210,23 +234,44 @@ export interface DryRunEntry {
   detail: string;
 }
 
-/** The dry run (spec Tests): every input listed with whether its source is there; fails on a missing one. */
+/**
+ * The dry run (spec Tests): every input listed with whether its source is there; fails on a missing
+ * one. The helper's line follows the route: (c) needs the main checkout's helper, its metallib and
+ * the resource bundle it loads (so a missing main build is said before anything is placed or moved
+ * to the Trash); (a) and (b) build in the worktree from its own `native/mlx-helper`.
+ */
 export function dryRun(
   plan: RunPlan,
   mainRoot: string,
   worktree: string,
   nodeModules: readonly string[],
-  exists: (path: string) => boolean = existsSync
+  exists: (path: string) => boolean = existsSync,
+  route: HelperRoute = "c"
 ): { entries: DryRunEntry[]; missing: DryRunEntry[] } {
   const entries: DryRunEntry[] = [];
   for (const input of planInputs(plan, nodeModules)) {
     if (input.kind === "helper") {
+      if (route === "c") {
+        const path = join(mainRoot, helperRelease);
+        const wanted = [helperBinary, helperMetallib, join(helperRelease, requiredHelperBundle)];
+        const absent = wanted.map((file) => join(mainRoot, file)).filter((file) => !exists(file));
+        entries.push({
+          input,
+          path,
+          present: absent.length === 0,
+          detail:
+            absent.length === 0
+              ? "route (c): the main checkout's build, cloned (nothing is built)"
+              : `route (c) needs the main checkout's build; missing: ${absent.join(", ")}`
+        });
+        continue;
+      }
       const path = join(worktree, "native", "mlx-helper");
       entries.push({
         input,
         path,
         present: exists(join(path, "Package.swift")),
-        detail: "built in the worktree from its own native/mlx-helper"
+        detail: `route (${route}): built in the worktree from its own native/mlx-helper`
       });
       continue;
     }
@@ -427,9 +472,42 @@ export async function helperSourcesDigest(
   tracked: readonly string[]
 ): Promise<string> {
   const lines: string[] = [];
-  for (const path of helperSourceFiles(tracked))
-    lines.push(`${path} ${await fileSha256(join(worktree, path))}`);
+  for (const path of helperSourceFiles(tracked)) {
+    let digest: string;
+    try {
+      digest = await fileSha256(join(worktree, path));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      throw new ProvisionError(
+        `${join(worktree, path)} is tracked but missing from that working tree: the helper's sources cannot be compared`
+      );
+    }
+    lines.push(`${path} ${digest}`);
+  }
   return sha256(lines.join("\n"));
+}
+
+/** The `*.bundle` folders beside the helper (resources it loads at run time), sorted; none when the folder is absent. */
+export function helperBundleNames(root: string): string[] {
+  try {
+    return readdirSync(join(root, helperRelease))
+      .filter((name) => name.endsWith(".bundle"))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** One digest over every resource bundle beside the helper: each bundle's name with its tree digest. */
+export async function helperBundlesDigest(
+  root: string,
+  digest: (key: string, absolutePath: string) => Promise<string>
+): Promise<{ sha256: string; names: string[] }> {
+  const names = helperBundleNames(root);
+  const lines: string[] = [];
+  for (const name of names)
+    lines.push(`${name} ${await digest("helperBundles", join(root, helperRelease, name))}`);
+  return { sha256: sha256(lines.join("\n")), names };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -443,9 +521,25 @@ export interface BasePreparation {
   migrations: { before: number | null; after: number | null } | null;
   legacyCleanup: unknown;
   verify: { command: string; ok: boolean; detail: string } | null;
-  /** `decideValidation.runtimeBuild` after the re-validation (the provisioned helper's sha256). */
-  ranker: { runtimeBuild: string; parity: string } | null;
+  /**
+   * The base's ranker after provisioning (`ranker-revalidation.ts`): `runtimeBuild` is the product's
+   * build name its stored validation names (`memora-mlx-helper@sha256:<hex>`), with the build it named
+   * before, whether the product's validation ran again, its parity class, pairs and duration.
+   */
+  ranker: RankerPreparation | null;
   areas: { asked: boolean; detail: string } | null;
+}
+
+/** The helper as provisioned: its route, digests, the bundles it loads, and the main checkout it came from. */
+export interface HelperRecord {
+  route: HelperRoute;
+  sha256: string;
+  sourcesSha256: string;
+  metallibSha256: string;
+  /** The resource bundles beside the helper (their digest is `digests.helperBundles`). */
+  bundles: string[];
+  /** The main checkout at provisioning: its HEAD, and whether its `native/` had no change (porcelain status empty). */
+  mainCheckout: { head: string; nativeClean: boolean };
 }
 
 export interface ProvisioningRecord {
@@ -456,10 +550,10 @@ export interface ProvisioningRecord {
   worktree: string;
   macosBuild: string;
   node: { path: string; version: string; sha256: string };
-  helper: { route: HelperRoute; sha256: string; sourcesSha256: string; metallibSha256: string };
+  helper: HelperRecord;
   sidecar: string;
   lockfile: { hiddenSha256: string; matchesCommit: boolean };
-  /** Every input's digest, by key (`node_modules`, `cassette:<n>`, `base:<n>`, `input:<id>`, `helper`, `metallib`). */
+  /** Every input's digest, by key (`node_modules`, `cassette:<n>`, `base:<n>`, `input:<id>`, `helper`, `metallib`, `helperBundles`). */
   digests: Record<string, string>;
   bases: Record<string, BasePreparation>;
   cassettes: Record<string, string>;
@@ -483,14 +577,20 @@ export function readProvisioningRecord(worktree: string): ProvisioningRecord {
   return record;
 }
 
-/** C8's base rule (refresh 2026-11-20): every base's ranker validation names the provisioned helper. */
+/**
+ * C8's base rule (refresh 2026-11-20): every base's ranker validation names the provisioned helper,
+ * by the product's build name. It checks the RECORD (what provisioning stored for each base, against
+ * the helper the record names), not the bases' databases: a base's rows are read only by
+ * provisioning, and the base's digest (`base:<name>`) is what tells a run that a clone changed since.
+ */
 export function baseHelperProblems(record: ProvisioningRecord): string[] {
   const out: string[] = [];
+  const provisioned = mlxHelperBuildName(record.helper.sha256);
   for (const [name, base] of Object.entries(record.bases)) {
     if (base.ranker === null) continue;
-    if (base.ranker.runtimeBuild !== record.helper.sha256)
+    if (base.ranker.runtimeBuild !== provisioned)
       out.push(
-        `base ${name}'s ranker validation names helper ${base.ranker.runtimeBuild.slice(0, 12)}, not the provisioned ${record.helper.sha256.slice(0, 12)}: re-provision (duty 1)`
+        `base ${name}'s ranker validation names ${base.ranker.runtimeBuild.slice(0, 60)}, not the provisioned ${provisioned.slice(0, 37)}: re-provision (duty 1)`
       );
   }
   return out;
@@ -554,6 +654,16 @@ export async function observe(
   } catch {
     problems.push("the helper's mlx.metallib is absent");
     provisioningDigests.metallib = sha256("unreadable metallib");
+  }
+  // The resource bundles the helper loads beside itself (cloned with `.build`): one gone or changed is C8.
+  try {
+    const bundles = await helperBundlesDigest(worktree, ports.digest);
+    provisioningDigests.helperBundles = bundles.sha256;
+    if (!bundles.names.includes(requiredHelperBundle))
+      problems.push(`the helper's ${requiredHelperBundle} is absent from ${helperRelease}`);
+  } catch (error) {
+    problems.push(`the helper's resource bundles: ${(error as Error).message.split("\n")[0]}`);
+    provisioningDigests.helperBundles = sha256("unreadable helperBundles");
   }
   for (const [key, digest] of Object.entries(record.digests))
     if (provisioningDigests[key] !== digest)
@@ -627,11 +737,27 @@ export interface ProvisionPorts extends ObservePorts {
     legacyCleanup: unknown;
     verify: { command: string; ok: boolean; detail: string };
   }>;
-  /** Re-validates the base's installed ranker on the provisioned helper (smoke + 64-pair parity, no app start [I]). */
-  revalidateRanker(
-    clone: string,
-    helperSha256: string
-  ): Promise<{ runtimeBuild: string; parity: string }>;
+  /**
+   * The base's ranker on the provisioned helper (`ranker-revalidation.ts`): judged as stored; when its
+   * validation names another helper build, the product's own validation runs again on the provisioned
+   * helper against the clone's database (smoke and 64-pair parity, no app start) and is stored as the
+   * app stores it; a failure leaves the row as it was and refuses the base.
+   */
+  revalidateRanker(clone: string, helperSha256: string): Promise<RankerPreparation>;
+  /**
+   * Takes the machine lock (`LOCAL_MODEL_BUSY` of the main checkout) for the whole provisioning
+   * (`holdMachineLock`): ANY existing line refuses, naming whose it is. The re-validations then run
+   * under it (`lockHeldByCaller`); it is given back on every path, a signal included.
+   */
+  takeMachineLock(): Promise<{ release(): Promise<ReleaseResult> }>;
+  /**
+   * Why provisioning may not run now: a nightly run holds the machine (its `nightly:` line in
+   * `LOCAL_MODEL_BUSY`, a live run without its log line, a held run-log lock, or a run left
+   * unrecovered); a provisioning would move the helper and the bases away from a live process.
+   */
+  runLockProblems(): string[];
+  /** The porcelain status of one path of a checkout (untracked files listed). */
+  pathStatus(cwd: string, path: string): string;
   /** Asks Areas once on the soak base when its last result qualifies (refresh 2026-11-20) [I]. */
   askAreasOnce(clone: string): Promise<{ asked: boolean; detail: string }>;
   node(): { path: string; version: string };
@@ -647,85 +773,6 @@ export interface ProvisionOptions {
   helperRoute: HelperRoute;
   /** Replace inputs already in the worktree (moved to the Trash); without it an existing one refuses. */
   refresh: boolean;
-}
-
-/** A validated ranker of a base (`local_models.metadata.decideValidation`, packages/ai ranker-validation.ts). */
-export interface StoredRankerValidation {
-  catalogId: string;
-  runtimeBuild: string | null;
-  /** `parity.passed`; null when the validation holds no parity run. */
-  parityPassed: boolean | null;
-}
-
-/** The SQL that reads them [I: confirmed on a base at the first provisioning]. */
-export const rankerValidationSql = `select catalog_id as "catalogId",
-    metadata->'decideValidation'->>'runtimeBuild' as "runtimeBuild",
-    (metadata->'decideValidation'->'parity'->>'passed')::boolean as "parityPassed"
-  from local_models where metadata ? 'decideValidation'`;
-
-/** The product's name for an MLX helper build (`mlxHelperBuild`, packages/ai local-ranker-adapters.ts): what a validation stores. */
-export const mlxHelperBuildPrefix = "memora-mlx-helper@sha256:";
-/** The product's name for the GGUF runtime's build (`runtimeBuild` of the node-llama-cpp ranker, same file). */
-export const ggufRuntimeBuildPrefix = "node-llama-cpp@";
-
-/** `runtimeBuild` as the product writes it for the helper whose executable has this sha256. */
-export function mlxHelperBuildName(helperSha256: string): string {
-  return `${mlxHelperBuildPrefix}${helperSha256}`;
-}
-
-/**
- * C8's base rule on what a base holds (refresh 2026-11-20): every ranker validated on an MLX helper names the
- * provisioned one, and its parity did not fail. The validation then carries; a ranker validated on another helper
- * needs a re-validation, whose no-app route is not wired [I]: the refusal says what to do. The stored value is the
- * product's build name, `memora-mlx-helper@sha256:<hex>` (read on a real base at the first provisioning, 2026-11-26:
- * the rule first compared it with the bare digest and refused every base). A validation bound to the GGUF runtime
- * (`node-llama-cpp@…`) names no helper: its build is the worktree's `node_modules`, digested on its own. A build of
- * any other shape, or none, refuses: the rule cannot judge it.
- */
-export function rankerValidationOf(
-  base: string,
-  rows: readonly StoredRankerValidation[],
-  helperSha256: string
-): { runtimeBuild: string; parity: string } {
-  if (rows.length === 0)
-    throw new ProvisionError(
-      `${base}: no validated ranker in the base (local_models.metadata.decideValidation); set rankerRevalidation false for it in plan.json, or install and validate the ranker on the base first`
-    );
-  const provisioned = mlxHelperBuildName(helperSha256);
-  const short = (build: string | null) =>
-    build === null
-      ? "no build"
-      : build.startsWith(mlxHelperBuildPrefix)
-        ? `helper ${build.slice(mlxHelperBuildPrefix.length, mlxHelperBuildPrefix.length + 12)}`
-        : build.slice(0, 60);
-  const unknown = rows.filter(
-    (row) =>
-      row.runtimeBuild === null ||
-      !(
-        row.runtimeBuild.startsWith(mlxHelperBuildPrefix) ||
-        row.runtimeBuild.startsWith(ggufRuntimeBuildPrefix)
-      )
-  );
-  if (unknown.length > 0)
-    throw new ProvisionError(
-      `${base}: ranker ${unknown.map((row) => `${row.catalogId} validated on ${short(row.runtimeBuild)}`).join(", ")}: not a build name this rule knows (an MLX helper or the GGUF runtime)`
-    );
-  const onHelper = rows.filter((row) => row.runtimeBuild?.startsWith(mlxHelperBuildPrefix));
-  const other = onHelper.filter((row) => row.runtimeBuild !== provisioned);
-  if (other.length > 0)
-    throw new ProvisionError(
-      `${base}: ranker ${other.map((row) => `${row.catalogId} validated on ${short(row.runtimeBuild)}`).join(", ")}, not the provisioned helper ${helperSha256.slice(0, 12)}; the no-app re-validation is not wired [I]: provision with the helper the base was validated on (the cloned native/mlx-helper/.build with unchanged sources), or re-validate on a clone in the app (runbook)`
-    );
-  if (onHelper.length === 0)
-    throw new ProvisionError(
-      `${base}: no ranker validated on an MLX helper (${rows.map((row) => `${row.catalogId} on ${short(row.runtimeBuild)}`).join(", ")}); set rankerRevalidation false for it in plan.json if the base ranks on the GGUF runtime only`
-    );
-  if (rows.some((row) => row.parityPassed === false))
-    throw new ProvisionError(`${base}: a stored ranker validation reads parity failed`);
-  return {
-    runtimeBuild: helperSha256,
-    parity: rows.every((row) => row.parityPassed === true) ? "passed" : "calibrated"
-  };
 }
 
 const helperBuild = {
@@ -745,7 +792,7 @@ const helperBuild = {
   }
 } as const;
 
-/** The helper's build command for a route (D25: (b) is the default while the Metal Toolchain is uninstalled). */
+/** The helper's build command for routes (a) and (b) (D25); route (c), the default, builds nothing. */
 export function helperBuildCommand(route: "a" | "b"): { command: string; args: readonly string[] } {
   return helperBuild[route];
 }
@@ -783,10 +830,66 @@ async function place(
 }
 
 /**
+ * Why a provisioning may not start while a nightly run may be live (`run.ts` holds the machine from
+ * its claim to its log line): the machine lock names a `nightly:` holder (alive or not: a dead run's
+ * line is recovered first, `run.ts recover`), or the run log's start checks (`startRefusals`: a held
+ * run-log lock, a live run folder without its log line, an unrecovered one) refuse. Empty: free.
+ */
+export function runLockRefusals(input: {
+  logDir: string;
+  lockText: string | null;
+  liveness: LogLockLiveness;
+}): string[] {
+  const out: string[] = [];
+  const lock = input.lockText === null ? null : parseLock(input.lockText);
+  if (lock?.owner?.startsWith("nightly:"))
+    out.push(
+      `the machine lock is held by a nightly run (${lock.first.slice(0, 120)}): a provisioning would move the helper and the bases away from it`
+    );
+  for (const refusal of startRefusals({
+    logDir: input.logDir,
+    ownRunId: "",
+    liveness: input.liveness
+  }))
+    out.push(`${refusal.condition}: ${refusal.detail}`);
+  return out;
+}
+
+/**
  * Provisions the worktree: inputs, helper, bases, digests, the record, `.metadata_never_index`.
- * Refuses a dirty worktree (C7) and an input it cannot find; every step is logged.
+ * Refuses while a nightly run holds the machine, while ANY line stands in the machine lock (taken
+ * once here, right after the run checks, and held until the record is written; given back on every
+ * path), a dirty worktree (C7), an input it cannot find (the helper's per route) and, for route (c),
+ * a main checkout whose `native/` has changes; every step is logged.
  */
 export async function provision(
+  options: ProvisionOptions,
+  ports: ProvisionPorts
+): Promise<ProvisioningRecord> {
+  const running = ports.runLockProblems();
+  if (running.length > 0)
+    throw new ProvisionError(`a nightly run may be live: ${running.join("; ")}`);
+  // The machine lock, once, before anything is trashed, cloned or migrated, until the record is written.
+  const hold = await ports.takeMachineLock();
+  let record: ProvisioningRecord;
+  try {
+    record = await provisionHeld(options, ports);
+  } catch (error) {
+    const released = await hold.release().catch((problem: unknown) => String(problem));
+    if (released !== "removed")
+      ports.log(`the machine lock's release after the refusal read ${released}: look at it`);
+    throw error;
+  }
+  const released = await hold.release();
+  if (released !== "removed")
+    throw new ProvisionError(
+      `the provisioning record is written, but the machine lock's release read ${released}, not removed: look at LOCAL_MODEL_BUSY before anything runs a model`
+    );
+  return record;
+}
+
+/** `provision` under the machine lock. */
+async function provisionHeld(
   options: ProvisionOptions,
   ports: ProvisionPorts
 ): Promise<ProvisioningRecord> {
@@ -796,10 +899,29 @@ export async function provision(
     throw new ProvisionError(`the runner worktree is not clean (C7): ${status.slice(0, 200)}`);
   const commit = ports.gitHead(worktree);
   const nodeModules = workspaceNodeModules(options.mainRoot);
-  const dry = dryRun(plan, options.mainRoot, worktree, nodeModules, ports.exists);
+  const dry = dryRun(
+    plan,
+    options.mainRoot,
+    worktree,
+    nodeModules,
+    ports.exists,
+    options.helperRoute
+  );
   if (dry.missing.length > 0)
     throw new ProvisionError(
       `missing inputs: ${dry.missing.map((entry) => `${entry.input.key} (${entry.detail})`).join("; ")}`
+    );
+  // The main checkout the helper comes from: its HEAD and whether native/ has changes there (route (c)
+  // takes its build only from a native/ with none: an edited source would leave a binary built from
+  // files no commit holds).
+  const nativeStatus = ports.pathStatus(options.mainRoot, "native");
+  const mainCheckout = {
+    head: ports.gitHead(options.mainRoot),
+    nativeClean: nativeStatus === ""
+  };
+  if (options.helperRoute === "c" && !mainCheckout.nativeClean)
+    throw new ProvisionError(
+      `the main checkout's native/ has changes (${nativeStatus.slice(0, 200)}): route (c) takes its build only from a native/ with none`
     );
   const inputs = planInputs(plan, nodeModules);
   for (const { input, coveredBy } of placementOf(inputs)) {
@@ -866,6 +988,14 @@ export async function provision(
       throw new ProvisionError(
         `the cloned helper is ${helperSha}, not the main checkout's ${mainHelperSha}: route (c) takes that binary or nothing`
       );
+    const mainBundles = await helperBundlesDigest(options.mainRoot, ports.digest);
+    const ownBundles = await helperBundlesDigest(worktree, ports.digest);
+    if (mainBundles.sha256 !== ownBundles.sha256)
+      throw new ProvisionError(
+        `the cloned helper's resource bundles (${ownBundles.names.join(", ") || "none"}) are not the main checkout's (${mainBundles.names.join(", ") || "none"}): route (c) takes the build whole or nothing`
+      );
+    // This compares the two working trees' tracked files; it cannot prove what the main checkout's
+    // binary was built from (the digest above and the bases' validations name the binary itself).
     const mainSourcesSha = await helperSourcesDigest(
       options.mainRoot,
       ports.gitTracked(options.mainRoot)
@@ -873,9 +1003,14 @@ export async function provision(
     const ownSourcesSha = await helperSourcesDigest(worktree, ports.gitTracked(worktree));
     if (mainSourcesSha !== ownSourcesSha)
       throw new ProvisionError(
-        `the helper's sources differ between the main checkout (${mainSourcesSha}) and the worktree (${ownSourcesSha}): the main checkout's build is not this commit's`
+        `the helper's tracked source files differ between the main checkout's working tree (${mainSourcesSha.slice(0, 12)}) and the worktree's (${ownSourcesSha.slice(0, 12)}): route (c) takes the main checkout's binary only when the two trees hold the same helper sources`
       );
   }
+  const bundleNames = helperBundleNames(worktree);
+  if (!bundleNames.includes(requiredHelperBundle))
+    throw new ProvisionError(
+      `the helper's ${requiredHelperBundle} is missing from ${join(worktree, helperRelease)}: the helper cannot load a tokenizer without it`
+    );
   const sourcesSha = await helperSourcesDigest(worktree, ports.gitTracked(worktree));
 
   // The bases: copy, start, migrate, clean, verify, re-validate, stop, digest.
@@ -900,12 +1035,16 @@ export async function provision(
         );
     }
     const ranker = base.rankerRevalidation ? await ports.revalidateRanker(target, helperSha) : null;
-    if (ranker !== null && ranker.runtimeBuild !== helperSha)
+    if (ranker !== null && ranker.runtimeBuild !== mlxHelperBuildName(helperSha))
       throw new ProvisionError(
-        `${name}: its ranker validation names ${ranker.runtimeBuild}, not the provisioned helper ${helperSha} (C8)`
+        `${name}: its ranker validation names ${ranker.runtimeBuild}, not the provisioned helper ${mlxHelperBuildName(helperSha)} (C8)`
       );
-    if (ranker !== null && !/^(?:passed|calibrated)$/u.test(ranker.parity))
-      throw new ProvisionError(`${name}: the ranker re-validation reads ${ranker.parity}`);
+    if (ranker !== null && !/^(?:passed|baseline|unchecked)$/u.test(ranker.parity))
+      throw new ProvisionError(`${name}: the ranker's parity reads ${String(ranker.parity)}`);
+    if (ranker !== null)
+      ports.log(
+        `${name}: ranker ${ranker.catalogId} on ${ranker.runtimeBuild.slice(0, 37)}… (was ${ranker.runtimeBuildBefore.slice(0, 37)}…), ${ranker.revalidated ? `re-validated in ${ranker.durationMs} ms, ${ranker.pairs ?? 0} pairs` : "not re-run"}, parity ${ranker.parity}`
+      );
     const areas = base.areasAsk ? await ports.askAreasOnce(target) : null;
     bases[name] = {
       source: base.source,
@@ -934,7 +1073,9 @@ export async function provision(
       route: options.helperRoute,
       sha256: helperSha,
       sourcesSha256: sourcesSha,
-      metallibSha256: metallibSha
+      metallibSha256: metallibSha,
+      bundles: bundleNames,
+      mainCheckout
     },
     sidecar: sidecarVersion,
     lockfile: { hiddenSha256: "", matchesCommit: false },
@@ -1061,8 +1202,50 @@ async function realPrepareDatabase(worktree: string, clone: string) {
   }
 }
 
+/** The last `lines` lines of a command's output, for a refusal (empty when there is none). */
+export function outputTail(text: unknown, lines = 25): string {
+  const value =
+    typeof text === "string" ? text : Buffer.isBuffer(text) ? text.toString("utf8") : "";
+  return value.trimEnd().split("\n").slice(-lines).join("\n");
+}
+
+/**
+ * The refusal of a command that failed (the real `exec` port): its exit status or signal and the
+ * tails of its stdout and stderr, so a build's error is never lost (the first provisioning lost
+ * `swift build`'s).
+ */
+export function commandFailure(
+  command: string,
+  args: readonly string[],
+  error: unknown
+): ProvisionError {
+  const failed = error as {
+    status?: number | null;
+    signal?: string | null;
+    stdout?: unknown;
+    stderr?: unknown;
+    message?: string;
+  };
+  const how =
+    typeof failed.status === "number"
+      ? `exited ${failed.status}`
+      : failed.signal
+        ? `ended by ${failed.signal}`
+        : `failed (${String(failed.message ?? error).split("\n")[0]})`;
+  const stdout = outputTail(failed.stdout);
+  const stderr = outputTail(failed.stderr);
+  return new ProvisionError(
+    `${[command, ...args].join(" ")} ${how}` +
+      `\n--- stdout (last lines) ---\n${stdout || "(empty)"}` +
+      `\n--- stderr (last lines) ---\n${stderr || "(empty)"}`
+  );
+}
+
 export function realProvisionPorts(worktree: string): ProvisionPorts {
   const observePorts = realObservePorts();
+  const log = (message: string) => console.error(`[provision] ${message}`);
+  // The provisioning's hold of the machine lock: every re-validation runs under it.
+  let hold: MachineLockHold | null = null;
   return {
     ...observePorts,
     exists: existsSync,
@@ -1074,25 +1257,78 @@ export function realProvisionPorts(worktree: string): ProvisionPorts {
       await rename(path, target);
       return target;
     },
-    exec: async (command, args, options) =>
-      execFileSync(command, args, {
-        cwd: worktree,
-        encoding: "utf8",
-        maxBuffer: 256 * 1024 * 1024,
-        ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
-      }),
+    exec: async (command, args, options) => {
+      try {
+        return execFileSync(command, args, {
+          cwd: worktree,
+          encoding: "utf8",
+          maxBuffer: 256 * 1024 * 1024,
+          stdio: ["ignore", "pipe", "pipe"],
+          ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+        });
+      } catch (error) {
+        throw commandFailure(command, args, error);
+      }
+    },
     prepareDatabase: (clone) => realPrepareDatabase(worktree, clone),
     revalidateRanker: async (clone, helperSha256) => {
+      const base = clone.split(sep).at(-1) ?? clone;
+      if (hold === null)
+        throw new ProvisionError(
+          `${base}: a re-validation runs only under the provisioning's machine lock`
+        );
+      // Before anything is started: the clone lies strictly inside the worktree's bases folder.
+      assertCloneInsideBases(worktree, clone);
       const server = await startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true });
-      const pool = createPgPool({ connectionString: server.connectionString, max: 1 });
+      const pool = createPgPool({ connectionString: server.connectionString, max: 4 });
       try {
-        const rows = (await pool.query<StoredRankerValidation>(rankerValidationSql)).rows;
-        return rankerValidationOf(clone.split(sep).at(-1) ?? clone, rows, helperSha256);
+        return await revalidateBaseRanker(
+          base,
+          helperSha256,
+          realRevalidationRuntime({
+            base,
+            pool,
+            worktree,
+            userDataPath: clone,
+            lockPath: defaultLockPath(worktree),
+            log,
+            outerHold: hold,
+            stopServerNow: () => stopPostgresNow(profilePaths(server.profileDir).dataDir)
+          }),
+          { lockHeldByCaller: true }
+        );
       } finally {
         await closePgPool(pool).catch(() => undefined);
         await server.stop();
       }
     },
+    takeMachineLock: async () => {
+      const taken = await holdMachineLock({
+        lockPath: defaultLockPath(worktree),
+        pid: process.pid,
+        log
+      });
+      hold = taken;
+      return {
+        release: async () => {
+          const result = await taken.release();
+          hold = null;
+          return result;
+        }
+      };
+    },
+    runLockProblems: () =>
+      runLockRefusals({
+        logDir: defaultLogDir(worktree),
+        lockText: observePorts.readText(defaultLockPath(worktree)),
+        liveness: { isAlive: realIsAlive }
+      }),
+    pathStatus: (cwd, path) =>
+      execFileSync("git", ["status", "--porcelain", "--untracked-files=all", "--", path], {
+        cwd,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024
+      }).trimEnd(),
     askAreasOnce: async () => ({
       asked: false,
       detail: "not asked: the Areas route is not wired [I] (runbook)"
@@ -1100,7 +1336,7 @@ export function realProvisionPorts(worktree: string): ProvisionPorts {
     node: () => ({ path: process.execPath, version: process.version }),
     macosBuild: () => execFileSync("sw_vers", ["-buildVersion"], { encoding: "utf8" }).trim(),
     now: () => new Date(),
-    log: (message) => console.error(`[provision] ${message}`)
+    log
   };
 }
 
@@ -1121,10 +1357,19 @@ async function main(argv: readonly string[]): Promise<number> {
     JSON.parse(await readFile(join(worktree, "scripts", "nightly", "plan.json"), "utf8"))
   );
   if (values["dry-run"]) {
-    const result = dryRun(plan, mainRoot, worktree, workspaceNodeModules(mainRoot));
+    const dryRoute = (values["helper-route"] ?? "c") as HelperRoute;
+    if (!helperRoutes.includes(dryRoute)) throw new ProvisionError("--helper-route is a, b or c");
+    const result = dryRun(
+      plan,
+      mainRoot,
+      worktree,
+      workspaceNodeModules(mainRoot),
+      existsSync,
+      dryRoute
+    );
     for (const entry of result.entries)
       console.info(
-        `${entry.present ? "ok     " : "MISSING"} ${entry.input.key.padEnd(34)} ${entry.path}  read by ${entry.input.readBy.join(", ") || "-"}${entry.present ? "" : `  (${entry.detail})`}`
+        `${entry.present ? "ok     " : "MISSING"} ${entry.input.key.padEnd(34)} ${entry.path}  read by ${entry.input.readBy.join(", ") || "-"}${entry.present && entry.input.kind !== "helper" ? "" : `  (${entry.detail})`}`
       );
     return result.missing.length === 0 ? 0 : 1;
   }

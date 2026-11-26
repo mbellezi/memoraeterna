@@ -311,14 +311,21 @@ export async function writeJourneys(
 
 function provisioningFor(plan: RunPlan, commit: string): ProvisioningRecord {
   return {
-    schema: "memora-nightly-provisioning/v1",
+    schema: "memora-nightly-provisioning/v2",
     provisionedAt: new Date(fakeT0 - 3_600_000).toISOString(),
     commit,
     mainCheckout: "/main",
     worktree: "/w",
     macosBuild: "25A1",
     node: { path: "/n/node", version: "v24.0.0", sha256: sha("5") },
-    helper: { route: "b", sha256: sha("6"), sourcesSha256: sha("2"), metallibSha256: sha("7") },
+    helper: {
+      route: "c",
+      sha256: sha("6"),
+      sourcesSha256: sha("2"),
+      metallibSha256: sha("7"),
+      bundles: ["swift-crypto_Crypto.bundle", "swift-transformers_Hub.bundle"],
+      mainCheckout: { head: commit, nativeClean: true }
+    },
     sidecar: "postgresql-18.4",
     lockfile: { hiddenSha256: sha("1"), matchesCommit: true },
     digests: { node_modules: sha("3") },

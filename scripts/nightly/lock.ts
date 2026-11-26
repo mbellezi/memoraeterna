@@ -11,7 +11,17 @@
 // never stale: that run is recovered first. A stale lock is moved, never deleted, to
 // `<run folder>/stale-lock.txt` (`stale-lock-2.txt` … when one is there). A lock that is a
 // symlink is refused.
-import { closeSync, fsyncSync, openSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeSync
+} from "node:fs";
 import { link, lstat, mkdir, readFile, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -316,5 +326,42 @@ export async function releaseLine(
     return parseLock(moved).first === line ? "extra-lines" : "not-ours";
   }
   await unlink(aside);
+  return "removed";
+}
+
+/**
+ * `releaseLine` without awaiting, for a process that is about to exit (an `exit` listener, a forced
+ * exit after a signal): the same rule, the same private rename and the same put-back.
+ */
+export function releaseLineSync(lockPath: string, line: string): ReleaseResult {
+  let status;
+  try {
+    status = lstatSync(lockPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw error;
+  }
+  if (status.isSymbolicLink()) return "not-ours";
+  const text = readFileSync(lockPath, "utf8");
+  if (parseLock(text).first !== line) return "not-ours";
+  if (!isExactly(text, line)) return "extra-lines";
+  const aside = `${lockPath}.release-${process.pid}-${Date.now()}`;
+  try {
+    renameSync(lockPath, aside);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw error;
+  }
+  const moved = readFileSync(aside, "utf8");
+  if (!isExactly(moved, line)) {
+    try {
+      linkSync(aside, lockPath);
+      unlinkSync(aside);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    return parseLock(moved).first === line ? "extra-lines" : "not-ours";
+  }
+  unlinkSync(aside);
   return "removed";
 }
