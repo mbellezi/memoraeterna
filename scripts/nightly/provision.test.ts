@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { mlxHelperBuild } from "@app/ai";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { assertScratchProfilePath } from "../lib/profile-server.ts";
@@ -24,6 +25,7 @@ import {
   provision,
   ProvisionError,
   provisioningRecordPath,
+  mlxHelperBuildName,
   rankerValidationOf,
   readDropVerify,
   readProvisioningRecord,
@@ -532,9 +534,14 @@ describe("pure parts", () => {
     );
   });
 
-  it("a base's stored ranker validation carries only on the provisioned helper", () => {
+  it("a base's stored ranker validation carries only on the provisioned helper, named as the product names a build", async () => {
     const helper = "a".repeat(64);
-    const row = { catalogId: "ranker", runtimeBuild: helper, parityPassed: true };
+    // What the product stores: `memora-mlx-helper@sha256:<hex>` (the real bases, read 2026-11-26).
+    const row = {
+      catalogId: "ranker",
+      runtimeBuild: mlxHelperBuildName(helper),
+      parityPassed: true
+    };
     expect(rankerValidationOf("env-g", [row], helper)).toEqual({
       runtimeBuild: helper,
       parity: "passed"
@@ -543,11 +550,46 @@ describe("pure parts", () => {
       "calibrated"
     );
     expect(() =>
-      rankerValidationOf("env-g", [{ ...row, runtimeBuild: "b".repeat(64) }], helper)
-    ).toThrow(/not the provisioned helper .*not wired \[I\]/u);
+      rankerValidationOf(
+        "env-g",
+        [{ ...row, runtimeBuild: mlxHelperBuildName("b".repeat(64)) }],
+        helper
+      )
+    ).toThrow(
+      /validated on helper bbbbbbbbbbbb, not the provisioned helper aaaaaaaaaaaa.*not wired \[I\]/u
+    );
+    // The bare digest is not the product's name of a build: not judged as equal, and said.
+    expect(() => rankerValidationOf("env-g", [{ ...row, runtimeBuild: helper }], helper)).toThrow(
+      /not a build name this rule knows/u
+    );
+    expect(() => rankerValidationOf("env-g", [{ ...row, runtimeBuild: null }], helper)).toThrow(
+      /validated on no build: not a build name this rule knows/u
+    );
+    // A ranker validated on the GGUF runtime names no helper: it rides beside one that does, never alone.
+    const gguf = {
+      catalogId: "gguf-ranker",
+      runtimeBuild: "node-llama-cpp@3.0.0+llama.cpp@b1/metal/prebuilt",
+      parityPassed: true
+    };
+    expect(rankerValidationOf("env-g", [row, gguf], helper).runtimeBuild).toBe(helper);
+    expect(() => rankerValidationOf("env-g", [gguf], helper)).toThrow(
+      /no ranker validated on an MLX helper .*rankerRevalidation false/u
+    );
+    // One helper row on another build refuses the base even beside one on the provisioned build.
+    expect(() =>
+      rankerValidationOf(
+        "env-g",
+        [row, { ...row, catalogId: "second", runtimeBuild: mlxHelperBuildName("c".repeat(64)) }],
+        helper
+      )
+    ).toThrow(/second validated on helper cccccccccccc/u);
     expect(() => rankerValidationOf("env-g", [{ ...row, parityPassed: false }], helper)).toThrow(
       /parity failed/u
     );
+    // The name is the product's own: `mlxHelperBuild` of a file is this name of the file's sha256.
+    const file = join(root, "helper-binary");
+    await put(file, "bytes of a helper");
+    expect(await mlxHelperBuild(file)).toBe(mlxHelperBuildName(await treeDigest(file)));
     expect(() => rankerValidationOf("env-g", [], helper)).toThrow(/rankerRevalidation false/u);
   });
 

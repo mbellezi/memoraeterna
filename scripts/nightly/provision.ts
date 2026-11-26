@@ -663,10 +663,24 @@ export const rankerValidationSql = `select catalog_id as "catalogId",
     (metadata->'decideValidation'->'parity'->>'passed')::boolean as "parityPassed"
   from local_models where metadata ? 'decideValidation'`;
 
+/** The product's name for an MLX helper build (`mlxHelperBuild`, packages/ai local-ranker-adapters.ts): what a validation stores. */
+export const mlxHelperBuildPrefix = "memora-mlx-helper@sha256:";
+/** The product's name for the GGUF runtime's build (`runtimeBuild` of the node-llama-cpp ranker, same file). */
+export const ggufRuntimeBuildPrefix = "node-llama-cpp@";
+
+/** `runtimeBuild` as the product writes it for the helper whose executable has this sha256. */
+export function mlxHelperBuildName(helperSha256: string): string {
+  return `${mlxHelperBuildPrefix}${helperSha256}`;
+}
+
 /**
- * C8's base rule on what a base holds (refresh 2026-11-20): every validated ranker names the
- * provisioned helper and its parity did not fail. The validation then carries; a ranker validated on
- * another helper needs a re-validation, whose no-app route is not wired [I]: the refusal says what to do.
+ * C8's base rule on what a base holds (refresh 2026-11-20): every ranker validated on an MLX helper names the
+ * provisioned one, and its parity did not fail. The validation then carries; a ranker validated on another helper
+ * needs a re-validation, whose no-app route is not wired [I]: the refusal says what to do. The stored value is the
+ * product's build name, `memora-mlx-helper@sha256:<hex>` (read on a real base at the first provisioning, 2026-11-26:
+ * the rule first compared it with the bare digest and refused every base). A validation bound to the GGUF runtime
+ * (`node-llama-cpp@…`) names no helper: its build is the worktree's `node_modules`, digested on its own. A build of
+ * any other shape, or none, refuses: the rule cannot judge it.
  */
 export function rankerValidationOf(
   base: string,
@@ -677,10 +691,34 @@ export function rankerValidationOf(
     throw new ProvisionError(
       `${base}: no validated ranker in the base (local_models.metadata.decideValidation); set rankerRevalidation false for it in plan.json, or install and validate the ranker on the base first`
     );
-  const other = rows.filter((row) => row.runtimeBuild !== helperSha256);
+  const provisioned = mlxHelperBuildName(helperSha256);
+  const short = (build: string | null) =>
+    build === null
+      ? "no build"
+      : build.startsWith(mlxHelperBuildPrefix)
+        ? `helper ${build.slice(mlxHelperBuildPrefix.length, mlxHelperBuildPrefix.length + 12)}`
+        : build.slice(0, 60);
+  const unknown = rows.filter(
+    (row) =>
+      row.runtimeBuild === null ||
+      !(
+        row.runtimeBuild.startsWith(mlxHelperBuildPrefix) ||
+        row.runtimeBuild.startsWith(ggufRuntimeBuildPrefix)
+      )
+  );
+  if (unknown.length > 0)
+    throw new ProvisionError(
+      `${base}: ranker ${unknown.map((row) => `${row.catalogId} validated on ${short(row.runtimeBuild)}`).join(", ")}: not a build name this rule knows (an MLX helper or the GGUF runtime)`
+    );
+  const onHelper = rows.filter((row) => row.runtimeBuild?.startsWith(mlxHelperBuildPrefix));
+  const other = onHelper.filter((row) => row.runtimeBuild !== provisioned);
   if (other.length > 0)
     throw new ProvisionError(
-      `${base}: ranker ${other.map((row) => `${row.catalogId} validated on ${String(row.runtimeBuild).slice(0, 12)}`).join(", ")}, not the provisioned helper ${helperSha256.slice(0, 12)}; the no-app re-validation is not wired [I]: provision with the helper the base was validated on (the cloned native/mlx-helper/.build with unchanged sources), or re-validate on a clone in the app (runbook)`
+      `${base}: ranker ${other.map((row) => `${row.catalogId} validated on ${short(row.runtimeBuild)}`).join(", ")}, not the provisioned helper ${helperSha256.slice(0, 12)}; the no-app re-validation is not wired [I]: provision with the helper the base was validated on (the cloned native/mlx-helper/.build with unchanged sources), or re-validate on a clone in the app (runbook)`
+    );
+  if (onHelper.length === 0)
+    throw new ProvisionError(
+      `${base}: no ranker validated on an MLX helper (${rows.map((row) => `${row.catalogId} on ${short(row.runtimeBuild)}`).join(", ")}); set rankerRevalidation false for it in plan.json if the base ranks on the GGUF runtime only`
     );
   if (rows.some((row) => row.parityPassed === false))
     throw new ProvisionError(`${base}: a stored ranker validation reads parity failed`);
