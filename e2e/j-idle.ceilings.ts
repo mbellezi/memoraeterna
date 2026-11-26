@@ -8,8 +8,9 @@
 // readout table's rows) and one mark (its path bar); no other place draws a chart or a key. The key
 // follows the base's tree: on the BASE-J of the `journeys-f6` record (O-REC, 2026-11-25) it was eight
 // swatches and the mark; on the BASE-J of the record pass of 2026-11-26 (D82), whose tree is flat (six topics under
-// the root, no area), it is nine swatches and no mark (the chart drew no path bar on that tree), read in both themes by the
-// first replay on that base; a new BASE-J re-measures it.
+// the root, no area), it was nine swatches and no mark (the chart drew no path bar on that tree); since T233's round 2 (2026-11-26) a tree
+// whose blocks all share one colour class draws its key as one line with one swatch, so on that base (a first import:
+// every note new) it is seven, read in both themes by the first replay after that merge; a new BASE-J re-measures it.
 export interface SkippedCeiling {
   drawing: number;
   swatch: number;
@@ -22,6 +23,6 @@ export const skippedCeilings: Record<string, SkippedCeiling> = {
   explore: { drawing: 0, swatch: 0, mark: 0 },
   library: { drawing: 0, swatch: 0, mark: 0 },
   inbox: { drawing: 0, swatch: 0, mark: 0 },
-  map: { drawing: 1, swatch: 9, mark: 0 },
+  map: { drawing: 1, swatch: 7, mark: 0 },
   settings: { drawing: 0, swatch: 0, mark: 0 }
 };
