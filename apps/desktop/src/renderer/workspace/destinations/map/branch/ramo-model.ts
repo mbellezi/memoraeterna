@@ -57,8 +57,24 @@ import { isSingular } from "../../../../lib/plural";
 export const ramoLevels = 3;
 /** An open topic lists at least this many notes when it has them (its connected ones first). */
 export const ramoMinListed = 2;
+/**
+ * A branch that is one topic's notes (a leaf drawn as the branch: a flat tree's topic) lists this
+ * many before its "+N notas" row: about what the card holds at 960 px (T233 V2 round 2: two notes
+ * of seventeen, then "+15 notas", read as unfinished).
+ */
+export const ramoLeafListed = 12;
 /** A page of a topic's own notes, read to fill an open topic (`topics.notes`). */
-export const ramoFillPage = 4;
+export const ramoFillPage = ramoLeafListed;
+
+/** How many notes a topic lists at least: a branch that is only its notes lists a card's worth. */
+export function ramoListedFloor(
+  topic: Pick<RamoTopic, "id" | "children" | "directItems">,
+  drawnRootId: string
+): number {
+  const floor =
+    topic.id === drawnRootId && topic.children.length === 0 ? ramoLeafListed : ramoMinListed;
+  return Math.min(floor, topic.directItems);
+}
 
 /** A topic of the tree as Ramo reads it (`topics.shape`'s node with its absolute depth). */
 export interface RamoTopic {
@@ -313,12 +329,13 @@ export function listedNotes(
   own: readonly RamoNoteLeaf[],
   page: readonly RamoNoteLeaf[] | undefined,
   directItems: number,
-  locale: string
+  locale: string,
+  floor = Math.min(ramoMinListed, directItems)
 ): RamoNoteLeaf[] {
   const listed = [...own].sort(byTitle(locale));
   const seen = new Set(listed.map((note) => note.id));
   for (const note of page ?? []) {
-    if (listed.length >= Math.min(ramoMinListed, directItems)) break;
+    if (listed.length >= floor) break;
     if (seen.has(note.id)) continue;
     seen.add(note.id);
     listed.push(note);
@@ -424,9 +441,13 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     const page = (input.pages.get(topicId) ?? [])
       .filter((note) => (home.get(note.id) ?? topicId) === topicId && !listedIds.has(note.id))
       .map((note) => ({ id: note.id, title: named(note.title) }));
-    const listed = listedNotes(notesOn.get(topicId) ?? [], page, topic.directItems, locale).filter(
-      (note) => !listedIds.has(note.id)
-    );
+    const listed = listedNotes(
+      notesOn.get(topicId) ?? [],
+      page,
+      topic.directItems,
+      locale,
+      ramoListedFloor(topic, drawnRootId)
+    ).filter((note) => !listedIds.has(note.id));
     for (const note of listed) listedIds.add(note.id);
     const rows: RamoRow[] = listed.map((note) => ({
       key: `note:${note.id}`,

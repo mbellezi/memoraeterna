@@ -18,7 +18,10 @@ import {
   plainPhrase,
   ramoHeadline,
   ramoKicker,
+  ramoLeafListed,
   ramoLevels,
+  ramoListedFloor,
+  ramoMinListed,
   ramoPhrase,
   ramoReadoutGroups,
   ramoTopicsOf,
@@ -654,10 +657,16 @@ describe("round 3", () => {
     expect(built.branch).toEqual({ notes: 17, topics: 0, subtopics: 0 });
     expect(ramoKicker(pt, built)).toBe(nb("Ramo · 17 notas"));
     expect(ramoKicker(en, built)).toBe(nb("Branch · 17 notes"));
-    expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "more:A"]);
-    expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+15 notas ›"));
+    // A branch that is only its notes lists what its page holds, up to a card's worth, before the
+    // "+N" row (T233 V2 round 2: two of seventeen read as unfinished).
+    expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "note:n2", "more:A"]);
+    expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+14 notas ›"));
+    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "A")).toBe(ramoLeafListed);
+    expect(ramoListedFloor({ id: "A", children: ["B"], directItems: 17 }, "A")).toBe(ramoMinListed);
+    expect(ramoListedFloor({ id: "A", children: [], directItems: 17 }, "root")).toBe(ramoMinListed);
+    // No note picked, no connection drawn: the connections column has no head.
     const heads = layOut(built).heads.map((head) => head.text);
-    expect(heads).toEqual([pt("map.ramo.columns.notes"), pt("map.ramo.columns.connections")]);
+    expect(heads).toEqual([pt("map.ramo.columns.notes")]);
     // A topic with subtopics keeps its own notes in the dashed box beside them.
     const deep = build(
       tree([

@@ -1148,7 +1148,10 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         anchor: "start"
       });
   heads.push({ text: t("map.ramo.columns.notes"), x: cols.notesX + g.noteText, anchor: "start" });
-  heads.push({ text: t("map.ramo.columns.connections"), x: width - 10, anchor: "end" });
+  // No column is headed while it is empty: "Conexões" only once a picked note's connections end on
+  // rows (T233 V2 round 2: the head stood over an empty column before a note was chosen).
+  if (model.targets.length > 0)
+    heads.push({ text: t("map.ramo.columns.connections"), x: width - 10, anchor: "end" });
 
   return {
     mode: cols.mode,

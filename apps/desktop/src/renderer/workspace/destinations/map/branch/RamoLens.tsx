@@ -66,7 +66,7 @@ import {
   ramoHeadline,
   ramoKicker,
   ramoReadoutGroups,
-  ramoMinListed,
+  ramoListedFloor,
   ramoPhrase,
   restText,
   suggestionWords,
@@ -420,11 +420,11 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
       if (row.kind !== "topic" || !row.open) continue;
       const topic = topics.get(row.id);
       const listed = row.children.filter((kid) => kid.kind === "note").length;
-      if (topic && listed < Math.min(ramoMinListed, topic.directItems)) wanted.push(row.id);
+      if (topic && listed < ramoListedFloor(topic, model.drawnRootId)) wanted.push(row.id);
     }
     const root = topics.get(model.drawnRootId);
     const rootListed = model.rows.filter((row) => row.kind === "note").length;
-    if (root && rootListed < Math.min(ramoMinListed, root.directItems)) wanted.push(root.id);
+    if (root && rootListed < ramoListedFloor(root, model.drawnRootId)) wanted.push(root.id);
     const next = [...new Set(wanted)];
     if (next.length !== pagesWanted.length || next.some((id, i) => pagesWanted[i] !== id)) {
       askingMore = next.some((id) => !pagesWanted.includes(id) && !pages.capped.has(id));
