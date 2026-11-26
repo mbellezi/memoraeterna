@@ -48,8 +48,6 @@ export const branchConfig = {
   /** A leader of a ranked note's label is at most this long, in px (round 8, J2). */
   rankedLeaderMax: 60,
   rankedLeaderMin: 8,
-  /** The caption under the view switch is at most this wide, in px (round 7, H3). */
-  captionMaxWidth: 560,
   /** A count's plate keeps this far from any dot and from another count, in px; in a frame narrower than 600 px at most `countsNarrow` are printed, and none when the picture is crowded as well (round 8, J3; round 10). */
   countDotGap: 4,
   countApart: 20,

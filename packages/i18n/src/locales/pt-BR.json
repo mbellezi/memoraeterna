@@ -6647,9 +6647,9 @@
         "quiet": "menos de {share}",
         "rolled": "Partes pequenas juntas numa linha, por tamanho ({counts})",
         "strip": "faixa = subtópicos: largura = notas, cor = % nova",
-        "uniformLoud": "todas as partes: {share} ou mais nova em 7 dias",
+        "uniformLoud": "todas as partes com {share} ou mais de notas novas em 7 dias",
         "uniformNone": "nenhuma parte tem nota nova em 7 dias",
-        "uniformQuiet": "todas as partes: menos de {share} nova em 7 dias",
+        "uniformQuiet": "todas as partes com menos de {share} de notas novas em 7 dias",
         "warn": "aviso"
       },
       "kicker": {

@@ -303,13 +303,18 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
     ).not.toContain("of 28 bands");
   });
 
-  it("leaves the bands' explanation to the caption in the frame, not the key lines below it (H3)", () => {
+  it("says what a band is in the key while bands are drawn, out of the plot's way (T233 V2 round 2)", () => {
     expect(en("mapRelations.canvas.caption")).toBe(
       "band = connections between two topics · choose a note or a kind to see each one"
     );
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).not.toContain(
-      "choose a note or a kind"
-    );
+    const said = "choose a note or a kind";
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(said);
+    // No band drawn (none, a topic drilled into, connections emphasised): nothing to explain.
+    expect(html({ bundled: true, bandPairs: 0, bandsPrinted: 0 })).not.toContain(said);
+    expect(
+      html({ bundled: true, bandPairs: 28, bandsPrinted: 10, emphasised: true })
+    ).not.toContain(said);
+    expect(html({ bundled: false, bandPairs: 28, bandsPrinted: 10 })).not.toContain(said);
   });
 
   it("says in view what the number after a title is, while such a label is on screen (G8)", () => {

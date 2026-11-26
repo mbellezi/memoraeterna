@@ -240,9 +240,16 @@ describe("the readout, the how-to-read line, the focus ring and the sparkline", 
     );
     // Two dots: the lead's (clipped at the line's start) and the third item's; none before "▢".
     expect(html.match(/data-viz-separator=""/gu)).toHaveLength(2);
-    // The lead has no mark, so it wraps in the box instead of running past its edge.
-    expect(html).toContain('max-w-full min-w-0 [text-wrap:pretty]" data-viz-how-to-read-item=""');
-    expect(html.match(/whitespace-nowrap" data-viz-how-to-read-item=""/gu)).toHaveLength(2);
+    // Every item wraps in the box instead of running past its edge: the lead, and an item with a
+    // mark whose words alone are wider than the line (T233 V2 round 2: the Grafo's topic line was
+    // cut at 1440 px); the mark itself never shrinks.
+    expect(
+      html.match(
+        /max-w-full min-w-0 items-center[^"]*\[text-wrap:pretty\]" data-viz-how-to-read-item=""/gu
+      )
+    ).toHaveLength(3);
+    expect(html).not.toContain("whitespace-nowrap");
+    expect(html.match(/inline-flex shrink-0 items-center/gu)).toHaveLength(2);
   });
 
   it("the focus ring is the accent outside a gap, 2 px out from the shape", () => {

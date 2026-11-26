@@ -1645,7 +1645,12 @@ export function DialView({
                 }
               : {})}
             state={chartState}
-            reservedHeight={reservedGeometry.height + 190}
+            // Loading, empty and failed frames keep the regime's room; a drawn dial takes its own
+            // drawn extent, so its key is not pushed under the fold by empty room above and below
+            // the figure (T233 V2 round 2: "Como ler" under the card's fade at 960).
+            reservedHeight={
+              (ready && layout ? layout.view.y1 - layout.view.y0 : reservedGeometry.height) + 190
+            }
             stateMaxWidth="26.25rem"
             backdrop={<DialBackdrop bands={[146, 182]} rings={[128, 164, 200]} disc={212} />}
             chart={
