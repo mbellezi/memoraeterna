@@ -3,6 +3,7 @@ import {
   boxesOverlap,
   distanceToBox,
   distanceToSegment,
+  segmentLengthInBox,
   textForms,
   type Box,
   type FittedText,
@@ -59,6 +60,13 @@ export interface NameFrame {
   dots: readonly NameDot[];
   clusters: readonly NameCluster[];
   zones?: readonly Box[];
+  /**
+   * The connections drawn at rest (a small branch's lines, the notes labels' `softLines`): within a
+   * level, a place no line crosses is taken before one a line crosses, so a name's plate does not hide
+   * a connection and its kind glyph (T233 V2: "FERMENTAÇÃO (NOTAS DIRETAS)" covered a whole
+   * "relacionada" line at 960). A soft rule: where every place of the level is crossed, the first holds.
+   */
+  lines?: readonly Segment[];
   /** A test's counter of the work done (never set in production). */
   work?: WorkCounter;
 }
@@ -283,7 +291,13 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
     };
 
     const ladder = cluster.central ? [levels[0]!] : levels;
+    // A place that holds the level's rules but lies on a drawn connection: taken only when the
+    // level has no place clear of every line (`frame.lines`), or the budget ends first.
+    let crossed: { label: PlacedLabel; levelIndex: number } | null = null;
+    const onLine = (box: Box) =>
+      frame.lines?.some((line) => segmentLengthInBox(line, box, 0) > 0) ?? false;
     search: for (const [levelIndex, level] of ladder.entries()) {
+      if (crossed !== null) break;
       for (const mode of level.modes)
         for (const turn of turns) {
           const angle = base + turn;
@@ -305,7 +319,7 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
                 );
                 const verdict = judge(level, mode, at.box);
                 if (verdict === null) continue;
-                found = {
+                const label: PlacedLabel = {
                   id: `cluster:${cluster.id}`,
                   owner: `cluster:${cluster.id}`,
                   anchor: 0,
@@ -320,10 +334,19 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
                   text: form,
                   ...(mode.leader ? { leader: nameLeader(verdict.dot, at.box) } : {})
                 };
+                if (onLine(at.box)) {
+                  crossed ??= { label, levelIndex };
+                  continue;
+                }
+                found = label;
                 if (levelIndex > 0) (cluster.central ? exempt : relaxed).push(cluster.id);
                 break search;
               }
         }
+    }
+    if (found === null && crossed !== null) {
+      found = crossed.label;
+      if (crossed.levelIndex > 0) (cluster.central ? exempt : relaxed).push(cluster.id);
     }
     if (found === null && cluster.central) {
       // An enclosed cluster at the graph's centre has no free side: its name stands ON its own cluster,

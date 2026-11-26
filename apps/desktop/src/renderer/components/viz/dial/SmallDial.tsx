@@ -59,13 +59,20 @@ function NumberDisc({
   mark: Pick<SmallMark, "item" | "number">;
   x: number;
   y: number;
-  sheet: string;
+  /**
+   * The hollow disc's inside: the sheet's token in the figure (it covers the bands and the spokes
+   * under it), null in the list, where nothing lies under it and the row's own ground shows through.
+   * A list disc filled with the sheet read as a 1:1 glyph in the journeys' scan, which takes an
+   * icon's fill before its ring (T233 V2, live `context-graph`).
+   */
+  sheet: string | null;
   ring?: string | null;
   marked?: boolean;
 }) {
   const scale = kindScale(mark.item.kind);
   const r = smallDial.markRadius;
   const markTag = marked ? { "data-contrast-mark": "neighbour" } : {};
+  const inside = sheet === null ? "none" : ink(sheet);
   return (
     <g data-small-dial-mark={mark.number}>
       {ring ? (
@@ -73,7 +80,7 @@ function NumberDisc({
           cx={x}
           cy={y}
           r={r + 3}
-          style={{ fill: ink(sheet), stroke: ink(ring), strokeWidth: 2 }}
+          style={{ fill: inside, stroke: ink(ring), strokeWidth: 2 }}
         />
       ) : null}
       {mark.item.suggested ? (
@@ -82,7 +89,7 @@ function NumberDisc({
           cx={x}
           cy={y}
           r={r - 1}
-          style={{ fill: ink(sheet), stroke: scale.color, strokeWidth: 2 }}
+          style={{ fill: inside, stroke: scale.color, strokeWidth: 2 }}
         />
       ) : (
         <circle {...markTag} cx={x} cy={y} r={r} style={{ fill: scale.color }} />
@@ -275,7 +282,7 @@ export function SmallDial({
                     viewBox="0 0 20 20"
                     className="shrink-0"
                   >
-                    <NumberDisc mark={mark} x={10} y={10} sheet="--surface-raised" />
+                    <NumberDisc mark={mark} x={10} y={10} sheet={null} />
                   </svg>
                   <span
                     aria-hidden="true"

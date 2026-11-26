@@ -411,7 +411,10 @@ export function distanceToSegmentPoint(disc: { x: number; y: number }, segment: 
 
 /** The topics' names for a frame: `placeClusterNames` over the marks on screen, and whether every rule held. */
 export function namesPlanOf(
-  frame: Pick<BranchLabelFrame, "width" | "height" | "locale" | "measure" | "zones" | "work">,
+  frame: Pick<
+    BranchLabelFrame,
+    "width" | "height" | "locale" | "measure" | "zones" | "work" | "softLines"
+  >,
   marks: readonly BranchLabelMark[],
   clusters: readonly BranchClusterMark[]
 ): NamesPlaced {
@@ -433,6 +436,8 @@ export function namesPlanOf(
     dots,
     clusters,
     ...(frame.zones ? { zones: frame.zones } : {}),
+    // A name keeps off the connections drawn at rest where its level allows (T233 V2).
+    ...(frame.softLines && frame.softLines.length > 0 ? { lines: frame.softLines } : {}),
     ...(frame.work ? { work: frame.work } : {})
   });
 }

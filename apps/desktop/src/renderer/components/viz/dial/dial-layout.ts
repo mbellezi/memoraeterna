@@ -38,8 +38,8 @@ import {
  * marks, and the confidence words find their spot at 12 o'clock. Two calls with the same input give
  * the same numbers, so two renders are the same SVG (A7).
  *
- * Two sizes: `wide` (a figure 832 px across, the record's 1440 frame) and `compact` (a figure about
- * 800 px across at 960: rings and RL × 0.85 at ≤12; the record's rings at density).
+ * Two sizes: `wide` (a figure 832 px across, the record's 1440 frame) and `compact` (a figure
+ * `compactFigureWidth` across at 960: rings and RL × 0.85 at ≤12; the record's rings at density).
  * Two regimes: `full` (≤12: 16 px discs with glyphs, spokes, three-line names and a meta line) and
  * `dense` (13-40: 8 px dots, no spokes but the selected one's, one or two lines).
  */
@@ -77,6 +77,14 @@ export interface DialGeometry {
 export const wideFigureWidth = 832;
 
 /**
+ * The compact figure's width: the chart slot of the narrowest window (960 px, the app's minimum) with
+ * the rail and the closed context strip beside the Map, about 788 px, less a margin. It was 800, read
+ * on the screens' stand (an 896 px card); live, at 960, the slot was 12 px narrower, so the figure
+ * scrolled and cut the right column's last word mid-word (T233 V2, live `map-dial` at 960).
+ */
+export const compactFigureWidth = 784;
+
+/**
  * How far a full window may grow the figure above its natural size, text with it (FULLW). Never
  * below it: the figure is drawn at its own size or larger, so no chart text falls under 12 px.
  */
@@ -102,7 +110,7 @@ export const compactDenseHeight = 560;
 export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
   // Compact (design §5.1): rings and RL × 0.75 with names in full. At density the rings stay the
   // record's: on rings × 0.75 (or × 0.9) 40 dots touch and leaders cross (the sweep's own checks,
-  // 1.9-2.2 px apart), and the 800 px figure still leaves each label column 190 px.
+  // 1.9-2.2 px apart), and the compact figure still leaves each label column about 180 px.
   // Measured in round 3 at a 685 px column: rings × 0.75 at density leave 40 marks touching
   // (19-28 defects), × 0.85 still 9-10; so density keeps the record's rings.
   // Round 4: the full regime holds to 12 at compact width too; rings × 0.75 leave an alta mark at
@@ -112,7 +120,7 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
     regime === "full"
       ? { rings: [128, 164, 200], bands: [146, 182], disc: 212, arc: 217, rl: 230, max: 224 }
       : { rings: [112, 144, 176], bands: [128, 160], disc: 188, arc: 194, rl: 210, max: 244 };
-  const width = size === "wide" ? wideFigureWidth : 800;
+  const width = size === "wide" ? wideFigureWidth : compactFigureWidth;
   const height =
     regime === "dense"
       ? size === "wide"
@@ -136,7 +144,7 @@ export function dialGeometry(size: DialSize, regime: DialRegime): DialGeometry {
     arcWidth: 6,
     labelRadius: scaled(base.rl, factor),
     corridor: scaled(64, factor),
-    // Compact density keeps every label inside its 800 px frame (round 4: the English 40).
+    // Compact density keeps every label inside its compact frame (round 4: the English 40).
     maxWidth: size === "compact" && regime === "dense" ? base.max - 8 : base.max
   };
 }

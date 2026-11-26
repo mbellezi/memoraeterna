@@ -1136,9 +1136,11 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
   }
 
   const heads: RamoHead[] = [];
-  if (compact)
+  // A leaf topic's branch has no topic column to name: its notes hang from the crumb (T233 V2).
+  const topicHeads = model.branch.topics > 0;
+  if (topicHeads && compact)
     heads.push({ text: input.head(model.rootDepth + 1), x: cols.col(1) + 22, anchor: "start" });
-  else
+  else if (topicHeads)
     for (let level = 1; level <= model.levels; level += 1)
       heads.push({
         text: input.head(model.rootDepth + level),

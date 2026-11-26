@@ -112,7 +112,8 @@ export function sampleNodes(): TopicShapeNode[] {
     shapeNode(sample.madness, sample.literature, 2, "Madness and reason", 12),
     shapeNode(sample.irony, sample.literature, 2, "Irony and sacrifice", 10),
     shapeNode(sample.fair, sample.science, 2, "FAIR principles", 10),
-    shapeNode(sample.decay, sample.forgetting, 3, "Decay models", 11),
+    // Two of Forgetting curve's 8 new notes are here, so its 6 direct notes hold the other 6.
+    shapeNode(sample.decay, sample.forgetting, 3, "Decay models", 11, { newThisWeek: 2 }),
     shapeNode(sample.replications, sample.forgetting, 3, "Ebbinghaus replications", 9),
     shapeNode(sample.alienist, sample.machado, 3, "The Alienist", 24),
     shapeNode(sample.cartomancer, sample.machado, 3, "The Fortune Teller", 12)
@@ -199,7 +200,12 @@ export function oneLevelShape(): TopicShape {
       hard: 0
     },
     nodes: [
-      shapeNode(1, null, 0, null, items, { directItems: 0, children: oneLevelTopics.length }),
+      // The root's newThisWeek counts its subtree: the one new note of the first topic.
+      shapeNode(1, null, 0, null, items, {
+        directItems: 0,
+        children: oneLevelTopics.length,
+        newThisWeek: 1
+      }),
       ...oneLevelTopics.map(([title, count], index) =>
         shapeNode(100 + index, 1, 1, title, count, { newThisWeek: index === 0 ? 1 : 0 })
       )

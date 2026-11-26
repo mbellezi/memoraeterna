@@ -19,28 +19,30 @@ function KeyChevrons() {
     </span>
   );
 }
+/**
+ * The chart's chevron on its plate. The plate is the box's own border and ground, not a shape of the
+ * svg: the glyph is the chevron alone, so a scan that reads an icon by its largest filled shape reads
+ * the chevron, not the plate (T233 V2: the live journeys read the plate, 1.07:1).
+ */
 function KeyChevron({ open }: { open: boolean }) {
   return (
-    <svg width={16} height={16} viewBox="0 0 16 16" className="block">
-      <rect
-        x={0.5}
-        y={0.5}
-        width={15}
-        height={15}
-        rx={4}
-        style={{ fill: "var(--surface-canvas)", stroke: "var(--border-strong)", strokeWidth: 1 }}
-      />
-      <path
-        d={open ? "M4 6l4 4 4-4" : "M6 4l4 4-4 4"}
-        style={{
-          fill: "none",
-          stroke: "var(--text-primary)",
-          strokeWidth: 1.5,
-          strokeLinecap: "round",
-          strokeLinejoin: "round"
-        }}
-      />
-    </svg>
+    <span
+      className="block size-4 rounded-[4px] border border-border-strong"
+      style={{ background: "var(--surface-canvas)" }}
+    >
+      <svg width={14} height={14} viewBox="1 1 14 14" className="block">
+        <path
+          d={open ? "M4 6l4 4 4-4" : "M6 4l4 4-4 4"}
+          style={{
+            fill: "none",
+            stroke: "var(--text-primary)",
+            strokeWidth: 1.5,
+            strokeLinecap: "round",
+            strokeLinejoin: "round"
+          }}
+        />
+      </svg>
+    </span>
   );
 }
 function KeyDirect() {

@@ -227,6 +227,24 @@ describe("the readout, the how-to-read line, the focus ring and the sparkline", 
     expect(html).toContain("pl-4");
   });
 
+  it("a lead sentence is its own wrapping item and the swatch after it is joined without a dot (T233 V2)", () => {
+    const html = renderToStaticMarkup(
+      <HowToRead
+        label="Como ler"
+        items={[
+          { id: "lead", text: "altura = notas · cor = % nova em 7 dias:" },
+          { id: "none", joined: true, mark: <span>▢</span>, text: "nenhuma" },
+          { id: "next", mark: <span>■</span>, text: "15% ou mais" }
+        ]}
+      />
+    );
+    // Two dots: the lead's (clipped at the line's start) and the third item's; none before "▢".
+    expect(html.match(/data-viz-separator=""/gu)).toHaveLength(2);
+    // The lead has no mark, so it wraps in the box instead of running past its edge.
+    expect(html).toContain('max-w-full min-w-0 [text-wrap:pretty]" data-viz-how-to-read-item=""');
+    expect(html.match(/whitespace-nowrap" data-viz-how-to-read-item=""/gu)).toHaveLength(2);
+  });
+
   it("the focus ring is the accent outside a gap, 2 px out from the shape", () => {
     const html = renderToStaticMarkup(
       <svg>
@@ -504,7 +522,8 @@ describe("the primitives sheet, round 4 of the review: a newcomer's key", () => 
     }
     const ring = renderToStaticMarkup(<SwatchKindMark kind="supports" hollow glyph={false} />);
     expect(ring).not.toContain("data-viz-mark-glyph");
-    expect(ring).toContain("fill:var(--surface-raised)");
+    // An open ring: no fill of its own, so the ring is what is read, in a key as in a list row (T233 V2).
+    expect(ring).toContain("fill:none;stroke:var(--stance-supports)");
   });
 
   it("names the confidence bands in the key and on the dial, clear of every mark and leader (item 2)", () => {

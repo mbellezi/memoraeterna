@@ -17,7 +17,6 @@ import {
   cellStepOf,
   countTopicsBelow,
   topicKey,
-  topicsByDepth,
   type ArvLayout,
   type ArvNode,
   type ArvPart,
@@ -556,12 +555,24 @@ export function arvWords(t: Translator): ArvWords {
 const topicsOf = (node: ArvNode): ArvNode[] =>
   node.children.filter((child) => child.kind === "topic");
 
-/** The topics under a node by level: the first level below the root, the second, and deeper. */
-function levelCounts(root: ArvNode): { areas: number; topics: number; subtopics: number } {
-  const byDepth = topicsByDepth(root);
-  let subtopics = 0;
-  for (const [depth, n] of byDepth) if (depth >= 3) subtopics += n;
-  return { areas: byDepth.get(1) ?? 0, topics: byDepth.get(2) ?? 0, subtopics };
+/**
+ * The topics under a node by level (`arvLevel`): the areas, the topics (the second level and the
+ * first-level topics that hold none) and the subtopics.
+ */
+export function levelCounts(root: ArvNode): { areas: number; topics: number; subtopics: number } {
+  const counts = { areas: 0, topics: 0, subtopics: 0 };
+  const walk = (node: ArvNode) => {
+    for (const child of node.children) {
+      if (child.kind !== "topic") continue;
+      const level = arvLevel(child);
+      if (level === "area") counts.areas += 1;
+      else if (level === "topic") counts.topics += 1;
+      else counts.subtopics += 1;
+      walk(child);
+    }
+  };
+  walk(root);
+  return counts;
 }
 
 /** "Árvore · 412 notas · 5 áreas, 17 tópicos, 8 subtópicos · +25 em 7 dias" (a branch: "Árvore › X"). */
@@ -575,8 +586,9 @@ export function arvKicker(t: Translator, root: ArvNode, whole: boolean, warn = f
         values: { count: formatCount(t.locale, areas) }
       })
     );
-  if (topics > 0 || split.length > 0) split.push(countPhrase(t, "topics", topics));
-  if (subtopics > 0 || split.length > 0) split.push(countPhrase(t, "subtopics", subtopics));
+  // A level with none is not said (T233 V2: "6 áreas, 0 tópicos, 0 subtópicos").
+  if (topics > 0) split.push(countPhrase(t, "topics", topics));
+  if (subtopics > 0) split.push(countPhrase(t, "subtopics", subtopics));
   const lead = whole
     ? t("map.shape.kicker.tree")
     : t("map.shape.kicker.branch", {
@@ -629,7 +641,7 @@ export function arvHeadline(t: Translator, root: ArvNode, layout: ArvLayout): st
   if (total <= 0 || first.length === 0) {
     const largest = first[0];
     if (!largest) return "";
-    return t(largest.depth <= 1 ? "map.shape.headline.noneArea" : "map.shape.headline.noneTopic", {
+    return t(isArea(largest) ? "map.shape.headline.noneArea" : "map.shape.headline.noneTopic", {
       values: { name: largest.name, notes: countPhrase(t, "notes", largest.notes) }
     });
   }
@@ -693,12 +705,37 @@ export function arvKeyNotes(
   return notes;
 }
 
-/** The level word of a node by its absolute depth: área, tópico, subtópico. */
-export function levelWord(t: Translator, depth: number): string {
+/**
+ * An area is a first-level topic that holds topics (T233 V2, the orchestrator's ruling of 11-26): a
+ * first-level topic with none under it is a topic, as Home names it, so a flat tree is "6 tópicos",
+ * never "6 áreas, 0 tópicos".
+ */
+export function isArea(node: Pick<ArvNode, "depth" | "kind" | "subtopics" | "children">): boolean {
+  return (
+    node.kind === "topic" &&
+    node.depth <= 1 &&
+    (node.subtopics > 0 || node.children.some((child) => child.kind === "topic"))
+  );
+}
+
+/** A node's level: área (a first-level topic with topics), tópico, subtópico. */
+export function arvLevel(node: ArvNode): "area" | "topic" | "subtopic" {
+  return node.depth <= 1
+    ? isArea(node)
+      ? "area"
+      : "topic"
+    : node.depth === 2
+      ? "topic"
+      : "subtopic";
+}
+
+/** The level word of a node: área, tópico, subtópico (`arvLevel`). */
+export function levelWord(t: Translator, node: ArvNode): string {
+  const level = arvLevel(node);
   return t(
-    depth <= 1
+    level === "area"
       ? "map.shape.level.area"
-      : depth === 2
+      : level === "topic"
         ? "map.shape.level.topic"
         : "map.shape.level.subtopic"
   );
@@ -751,7 +788,7 @@ export function arvPartLabel(t: Translator, part: ArvPart): string {
         ? words.unsorted(node.notes)
         : words.direct(node.notes)
       : node.name,
-    node.kind === "direct" ? null : levelWord(t, node.depth),
+    node.kind === "direct" ? null : levelWord(t, node),
     node.kind === "direct" ? null : countPhrase(t, "notes", node.notes),
     growth,
     node.health !== "good" ? t(arvHealthWordKeys[node.health]) : null,
@@ -879,7 +916,7 @@ function fanOutOf(warnings: readonly TopicShapeWarning[], topicId: string) {
 
 /** "área", "tópico em X", "subtópico em Y": where a node sits. */
 function whereText(t: Translator, node: ArvNode, parent: ArvNode | undefined): string {
-  if (node.depth <= 1) return t("map.shape.level.area");
+  if (node.depth <= 1) return levelWord(t, node);
   return t(node.depth === 2 ? "map.shape.readout.inArea" : "map.shape.readout.inTopic", {
     values: { name: parent?.name ?? "" }
   });
@@ -924,7 +961,9 @@ export function arvNodeReadout(
   // S6: the read's own child count (`children`), listed or not.
   const children = node.subtopics;
   const deeper = Math.max(0, countTopicsBelow(node) - topicsOf(node).length);
-  const childDepth = node.depth + 1;
+  // A first-level topic that holds no topic is a topic: what it would hold are subtopics.
+  const area = isArea(node);
+  const childDepth = node.depth <= 1 && !area ? 3 : node.depth + 1;
   // A subtopic's readout has no subtopic line or figure (round 3, §4).
   const subtopic = node.depth >= 3 && children === 0;
   const counted = (n: number, depth: number) =>
@@ -934,7 +973,7 @@ export function arvNodeReadout(
         ? countPhrase(t, "topics", n)
         : countPhrase(t, "subtopics", n);
   const contents =
-    node.depth <= 1
+    node.depth <= 1 && area
       ? `${counted(children, 2)}, ${counted(deeper, 3)}`
       : counted(children + deeper, 3);
   const facts: ArvFact[] = [
@@ -1083,18 +1122,27 @@ export function arvWholeReadout(
   warnings: readonly TopicShapeWarning[]
 ): ArvWholeReadout {
   const { topics, subtopics } = levelCounts(root);
+  // A level with none is not a figure (T233 V2: a flat tree read "tópicos 0, subtópicos 0").
   const facts: ArvFact[] = [
     notesFact(t, root.notes),
-    {
-      id: "topics",
-      value: formatCount(t.locale, topics),
-      label: t("map.shape.readout.topicsLabel")
-    },
-    {
-      id: "subtopics",
-      value: formatCount(t.locale, subtopics),
-      label: t("map.shape.readout.subtopicsLabel")
-    },
+    ...(topics > 0
+      ? [
+          {
+            id: "topics",
+            value: formatCount(t.locale, topics),
+            label: t("map.shape.readout.topicsLabel")
+          }
+        ]
+      : []),
+    ...(subtopics > 0
+      ? [
+          {
+            id: "subtopics",
+            value: formatCount(t.locale, subtopics),
+            label: t("map.shape.readout.subtopicsLabel")
+          }
+        ]
+      : []),
     growthFact(t, root.grow, root.notes)
   ];
   const rows: ArvWarningRow[] = [];
@@ -1180,7 +1228,8 @@ export function arvWholeReadout(
     warnings: rows,
     meter,
     bars,
-    barsByArea: root.depth === 0
+    // "por área" only when every first-level topic is an area; else they are topics (T233 V2).
+    barsByArea: root.depth === 0 && topicsOf(root).every(isArea)
   };
 }
 

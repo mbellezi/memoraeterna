@@ -6228,6 +6228,7 @@
     "chart": {
       "columns": {
         "areas": "Aree",
+        "areasAndTopics": "Aree e argomenti",
         "subtopics": "Sottoargomenti",
         "topics": "Argomenti"
       },
@@ -6479,6 +6480,7 @@
         "suggested": "suggerita"
       },
       "kicker": "Ramo · {notes} in {topics}",
+      "kickerNotes": "Ramo · {notes}",
       "kickerSub": "Ramo · {notes} in {topics} e {subtopics}",
       "phrase": {
         "compact": {

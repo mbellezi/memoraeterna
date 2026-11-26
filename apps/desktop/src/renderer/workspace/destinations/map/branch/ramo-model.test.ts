@@ -622,6 +622,34 @@ describe("round 3", () => {
     expect(phrase.dashed).toBe(false);
   });
 
+  it("draws a leaf topic's branch as its notes: no zero count, no direct box, no empty column head (T233 V2)", () => {
+    const topics = tree([["A", null, 17]]);
+    const page = ["Intervalos", "O intervalo", "Repetições"].map((title, index) => ({
+      id: `n${index}`,
+      title
+    }));
+    const built = build(topics, null, [], new Map([["A", page]]));
+    expect(built.branch).toEqual({ notes: 17, topics: 0, subtopics: 0 });
+    expect(ramoKicker(pt, built)).toBe(nb("Ramo · 17 notas"));
+    expect(ramoKicker(en, built)).toBe(nb("Branch · 17 notes"));
+    expect(built.flat.map((row) => row.key)).toEqual(["note:n0", "note:n1", "more:A"]);
+    expect(restText(pt, built.byKey.get("more:A")!)).toBe(nb("+15 notas ›"));
+    const heads = layOut(built).heads.map((head) => head.text);
+    expect(heads).toEqual([pt("map.ramo.columns.notes"), pt("map.ramo.columns.connections")]);
+    // A topic with subtopics keeps its own notes in the dashed box beside them.
+    const deep = build(
+      tree([
+        ["A", null, 9],
+        ["B", "A", 4]
+      ]),
+      null,
+      [],
+      new Map([["A", page]])
+    );
+    expect(deep.byKey.has("direct:A")).toBe(true);
+    expect(ramoKicker(pt, deep)).toBe(nb("Ramo · 13 notas em 1 tópico"));
+  });
+
   it('offers "carregar" on the "+k" row of a topic the page cap left unread', () => {
     const topics = tree([
       ["A", null, 0],

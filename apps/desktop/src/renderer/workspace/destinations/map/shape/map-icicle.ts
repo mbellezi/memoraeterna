@@ -187,6 +187,26 @@ export function arvPath(root: ArvNode, key: string): ArvNode[] {
   return [];
 }
 
+/**
+ * The area a hoisted Árvore opens at: the area of the first key that lies in one (where the person
+ * was, then the selection), else the area with the most new notes. Only an area with parts below
+ * it qualifies: hoisted into a leaf, the chart would draw nothing but its ruler (T233 V2, a flat
+ * tree at 960). Null when no area has parts: the whole tree is drawn.
+ */
+export function hoistArea(tree: ArvNode, ...keys: readonly (string | null)[]): ArvNode | null {
+  const drawable = (node: ArvNode | undefined): node is ArvNode =>
+    node !== undefined && node.kind === "topic" && node.children.length > 0;
+  for (const key of keys) {
+    if (!key) continue;
+    const area = arvPath(tree, key)[1];
+    if (drawable(area)) return area;
+  }
+  return tree.children.reduce<ArvNode | null>(
+    (best, area) => (drawable(area) && (best === null || area.grow > best.grow) ? area : best),
+    null
+  );
+}
+
 /** Every topic below a node, at any depth (the node excluded). */
 export function countTopicsBelow(node: ArvNode): number {
   let count = 0;

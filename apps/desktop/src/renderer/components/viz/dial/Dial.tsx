@@ -1085,7 +1085,17 @@ function BandSteps({ t }: { t: Translator }) {
   return (
     <span className="inline-flex items-center gap-1.5" data-dial-band-steps="">
       <span>{t("map.grafo.center.key.ring")}</span>
-      <svg width={32} height={12} viewBox="0 0 32 12" aria-hidden="true" className="block">
+      {/* A key strip: its fills are 1.10-1.17:1 apart and its words carry the bands (the item's
+          `markText`), so it is tagged a key swatch, not a glyph (T233 V2: the live
+          scan read its first cell as a 1.23:1 icon). */}
+      <svg
+        width={32}
+        height={12}
+        viewBox="0 0 32 12"
+        aria-hidden="true"
+        className="block"
+        data-contrast-key=""
+      >
         {(["high", "medium", "low"] as const).map((value, index) => (
           <rect
             key={value}

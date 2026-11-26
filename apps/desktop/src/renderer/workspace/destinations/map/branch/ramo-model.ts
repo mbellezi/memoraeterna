@@ -446,10 +446,14 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     }));
     const rest = Math.max(0, topic.directItems - listed.length);
     const hasSubtopicRows = level <= ramoLevels && topic.children.length > 0 && topicId !== "";
+    // The dashed "notas diretas" box tells a topic's own notes from its subtopics'; a topic with
+    // none (a leaf drawn as the branch) has only its notes, and its rest is "+15 notas ›", which
+    // opens the topic (T233 V2: a lone "notas diretas" box beside two notes read as broken).
+    const direct = hasSubtopicRows || (topicId === drawnRootId && topic.children.length > 0);
     if (rest > 0)
       rows.push({
-        key: `${hasSubtopicRows || topicId === drawnRootId ? "direct" : "more"}:${topicId}`,
-        kind: hasSubtopicRows || topicId === drawnRootId ? "direct" : "more",
+        key: `${direct ? "direct" : "more"}:${topicId}`,
+        kind: direct ? "direct" : "more",
         id: topicId,
         parentKey,
         level,
@@ -462,9 +466,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
         selected: false,
         target: null,
         children: [],
-        ...(!(hasSubtopicRows || topicId === drawnRootId) && input.capped?.has(topicId)
-          ? { load: true }
-          : {})
+        ...(!direct && input.capped?.has(topicId) ? { load: true } : {})
       });
     // The notes below subtopics that draw no row (past the last column, or missing from a cut
     // read) are one row, where the connections to those notes end (`targetKeyOf`).
@@ -720,6 +722,8 @@ export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): str
     topics: countPhrase(t, "topics", topics),
     subtopics: countPhrase(t, "subtopics", subtopics)
   };
+  // A leaf topic's branch is its notes: no "em 0 tópicos" (T233 V2, live on the flat base).
+  if (topics === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });
   return subtopics > 0 ? t("map.ramo.kickerSub", { values }) : t("map.ramo.kicker", { values });
 }
 

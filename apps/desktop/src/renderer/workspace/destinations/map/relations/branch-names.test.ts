@@ -364,3 +364,35 @@ describe("a name with no place is not drawn, and the fit looks for more room fir
     expect(counter.candidates).toBeLessThanOrEqual(branchConfig.nameCandidates * clusters.length);
   });
 });
+
+describe("a name keeps off a connection drawn at rest where its level has a free place (T233 V2, 4.1)", () => {
+  it("moves off a line through its first place, and keeps every other rule", () => {
+    const size = { width: 480, height: 320 };
+    const marks: BranchLabelMark[] = [];
+    for (let index = 0; index < 12; index += 1) {
+      const angle = (index / 12) * Math.PI * 2;
+      marks.push({
+        id: `a${index}`,
+        text: "n",
+        x: 240 + Math.cos(angle) * 30,
+        y: 160 + Math.sin(angle) * 30,
+        r: 4,
+        weight: 1,
+        group: "a"
+      });
+    }
+    const clusters = clusterMarks(marks, size, () => "DECAY MODELS");
+    const frame = { ...size, locale: "en", measure: tableMeasure };
+    const before = namesPlanOf(frame, marks, clusters);
+    const first = before.placed[0]!.box;
+    const middle = (first.y0 + first.y1) / 2;
+    const line = { x1: first.x0 - 6, y1: middle, x2: first.x1 + 6, y2: middle };
+    expect(segmentLengthInBox(line, first, 0)).toBeGreaterThan(0);
+    const after = namesPlanOf({ ...frame, softLines: [line] }, marks, clusters);
+    expect(after.placed).toHaveLength(1);
+    expect(segmentLengthInBox(line, after.placed[0]!.box, 0)).toBe(0);
+    expect(after.relaxed).toEqual(before.relaxed);
+    expect(after.exempt).toEqual(before.exempt);
+    expect(nameBreaks(after.placed[0]!, clusters[0]!, marks, after.placed, size)).toEqual([]);
+  });
+});

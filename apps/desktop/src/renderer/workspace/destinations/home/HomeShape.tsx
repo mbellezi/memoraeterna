@@ -7,6 +7,7 @@ import {
   foldShape,
   segmentFloor,
   shapeSegments,
+  stripWeight,
   tooBigTopics,
   type FoldedShape,
   type ShapeSegment
@@ -283,7 +284,7 @@ function Segment({
       // strip draws the tree's shape. The fold keeps only roots whose share is at least this floor,
       // so the floor guards a misestimate and never decides a width.
       style={{
-        flex: `${Math.max(1, segment.notes)} 1 0%`,
+        flex: `${stripWeight(segment.notes)} 1 0%`,
         minWidth: segmentFloor(title, segment.tooBig)
       }}
     >
@@ -332,10 +333,10 @@ function MoreSegment({
   return (
     <li
       data-shape-more=""
-      // No topic, so no share of the notes: as wide as its own words on two lines (the fold's
-      // width), and the named roots share the rest (gate U2, fifth reading).
-      // To scale like the named roots (its notes), never narrower than its two lines of words.
-      style={{ flex: `${Math.max(1, more.notes)} 1 0%`, minWidth: more.width }}
+      // The width the fold gave it (`foldShape`): its notes' share where the named roots still hold
+      // their names, never narrower than its two lines of words; the named roots share the rest by
+      // their notes, so no root's floor decides its width (T233 V2).
+      style={{ flex: `0 0 ${more.width}px` }}
     >
       <button
         type="button"
