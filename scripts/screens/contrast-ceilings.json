@@ -1265,8 +1265,9 @@
   "map-relations-dense/success|en|dark|960": {
     "canvas": 14,
     "clipped": 487,
-    "covered": 3,
-    "focus-lost": 2
+    "covered": 2,
+    "focus-lost": 2,
+    "unresolved-ground": 1
   },
   "map-relations-dense/success|pt-BR|dark|1440": {
     "canvas": 14,
