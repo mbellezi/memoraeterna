@@ -432,7 +432,9 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         anchorIndex
       )
     : { lanes: 0, merged: false, widest: 0 };
-  const cols = columnsOf(width, model.levels, gutterOf(plan));
+  // Before a note is picked no connection is drawn: the lanes' gutter goes back to the notes
+  // (T233 round 3b item 4), leaving the scroll thumb its clear edge.
+  const cols = columnsOf(width, model.levels, model.selected ? gutterOf(plan) : ramoThumbClear);
   const compact = cols.mode === "compact";
   const tag = t("map.ramo.thisNote");
   const suggestedWord = t("map.ramo.suggested");
@@ -1246,7 +1248,9 @@ function groupEnds(
     side: end.side,
     members: [member(end)]
   }));
-  if (groups.length > g.arcsMax) {
+  // One rail per side and kind at most (T233 round 3b item 1: parallel connectors of one kind
+  // piled into one bundle at 960); `arcsMax` stays the record's ceiling for the rest.
+  if (groups.length > 1) {
     const merged = new Map<string, ArcGroup>();
     for (const end of ends) {
       const id = `${end.side}:${end.kind}`;
