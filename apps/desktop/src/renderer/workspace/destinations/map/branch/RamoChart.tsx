@@ -74,6 +74,8 @@ export interface RamoChartHandle {
 
 export interface RamoChartProps {
   layout: RamoLayout;
+  /** Each topic's hue token by id (`topicHueToken`): marks only, never text (T233 round 3c). */
+  hues?: ReadonlyMap<string, string>;
   label: string;
   crumbLabel: string;
   crumb: readonly RamoCrumb[];
@@ -177,7 +179,18 @@ function TextLine({ line, kind }: { line: RamoLine; kind?: RamoTargetKind }) {
   );
 }
 
-function Chevron({ x, cy, open }: { x: number; cy: number; open: boolean }) {
+function Chevron({
+  x,
+  cy,
+  open,
+  hue = null
+}: {
+  x: number;
+  cy: number;
+  open: boolean;
+  /** The topic's hue token (T233 round 3c): on the plate's edge only, never on the words. */
+  hue?: string | null;
+}) {
   return (
     <g aria-hidden="true" data-mark={open ? "open" : "collapsed"}>
       <rect
@@ -187,7 +200,12 @@ function Chevron({ x, cy, open }: { x: number; cy: number; open: boolean }) {
         height={16}
         rx={4}
         className="[stroke:var(--border-strong)] group-hover:[stroke:var(--text-secondary)]"
-        style={{ fill: "var(--surface-canvas)", strokeWidth: 1 }}
+        style={{
+          fill: "var(--surface-canvas)",
+          strokeWidth: hue ? 1.5 : 1,
+          ...(hue ? { stroke: `var(${hue})` } : {})
+        }}
+        {...(hue ? { "data-topic-hue": hue } : {})}
       />
       <path
         d={open ? `M${x + 5} ${round1(cy - 2)}l4 4 4-4` : `M${x + 7} ${round1(cy - 4)}l4 4-4 4`}
@@ -240,10 +258,13 @@ function KindGlyph({ kind, x, y }: { kind: RelationKind; x: number; y: number })
 function RowMarks({
   entry,
   arcX,
-  reached
+  reached,
+  hue = null
 }: {
   entry: RamoLayoutRow;
   arcX: number;
+  /** A topic row's hue token: its plate's edge, or its dot (T233 round 3c). */
+  hue?: string | null;
   /** Its connection reaches it in this view: a row not in view gets no end dot (round 4b). */
   reached: boolean;
 }) {
@@ -271,14 +292,15 @@ function RowMarks({
       ) : null}
       {entry.chevron ? (
         row.expandable || row.open ? (
-          <Chevron x={entry.chevron.x} cy={entry.chevron.cy} open={entry.chevron.open} />
+          <Chevron x={entry.chevron.x} cy={entry.chevron.cy} open={entry.chevron.open} hue={hue} />
         ) : (
           <circle
             aria-hidden="true"
             cx={entry.chevron.x + 9}
             cy={round1(entry.chevron.cy)}
-            r={2.5}
-            style={{ fill: "var(--border-strong)" }}
+            r={hue ? 3.5 : 2.5}
+            style={{ fill: hue ? `var(${hue})` : "var(--border-strong)" }}
+            {...(hue ? { "data-topic-hue": hue } : {})}
           />
         )
       ) : null}
@@ -436,8 +458,10 @@ export function ramoMove(
 export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
   function RamoChart(props, ref) {
     const { layout, selectedKey } = props;
-    // The strips lie over the rows (round 3 item 5): the viewport is the whole height.
-    const height = props.height;
+    // The strips take their own room above and below the rows (T233 round 3c): a branch that scrolls
+    // gives them `ramoBandStrip` each, and the rows' viewport is what is left between them.
+    const scrolls = layout.height > props.height + 0.5;
+    const height = scrolls ? Math.max(1, props.height - 2 * ramoBandStrip) : props.height;
     const scroller = useRef<HTMLDivElement | null>(null);
     const svgRef = useRef<SVGSVGElement | null>(null);
     const [scrollTop, setScrollTop] = useState(0);
@@ -446,7 +470,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
     const maxScroll = Math.max(0, layout.height - height);
     const top = Math.min(scrollTop, maxScroll);
     const view = useMemo(
-      () => ramoView(layout, top, height, selectedKey),
+      () => ramoView(layout, top, height, selectedKey, true),
       [layout, top, height, selectedKey]
     );
     const onView = props.onView;
@@ -509,7 +533,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
       if (!entry || !box) return;
       // Keep the row inside the viewport's readable part: under a strip and the stuck parents,
       // above the bottom strip (each counted as if it showed).
-      const cover = ramoBandStrip + ramoFadeShort;
+      const cover = ramoFadeShort;
       const upper = box.scrollTop + cover + view.stuckHeight;
       const lower = box.scrollTop + height - cover;
       if (entry.y < upper) box.scrollTop = Math.max(0, entry.y - cover - view.stuckHeight - 4);
@@ -589,6 +613,29 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           })()
         : null;
     const bands = props.bands(view);
+    // A strip's own room (it never lies over a row): its words only when it has something to say.
+    const strip = (edge: "top" | "bottom") => {
+      const words = view.strip[edge] ? bands[edge] : null;
+      return (
+        <div
+          className="relative min-w-0"
+          style={{ height: ramoBandStrip }}
+          data-band-strip={edge}
+          {...(words ? {} : { "data-band-empty": "" })}
+        >
+          {words ? (
+            <button
+              type="button"
+              className="absolute right-2.5 top-0 text-xs leading-5 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+              data-edge={edge}
+              onClick={() => props.onBand(edge, view)}
+            >
+              {words}
+            </button>
+          ) : null}
+        </div>
+      );
+    };
 
     return (
       <div className="grid min-w-0" data-ramo-chart="" style={{ width: layout.width }}>
@@ -699,6 +746,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             style={{ stroke: "var(--border-subtle)", strokeWidth: 1 }}
           />
         </svg>
+        {scrolls ? strip("top") : null}
         <div
           className="relative min-w-0"
           style={{ height }}
@@ -796,6 +844,11 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                         entry={entry}
                         arcX={layout.arcX}
                         reached={view.where.get(entry.key) === "in"}
+                        hue={
+                          entry.row.kind === "topic"
+                            ? (props.hues?.get(entry.row.id) ?? null)
+                            : null
+                        }
                       />
                     </g>
                   );
@@ -935,7 +988,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_bottom,var(--surface-canvas),transparent)]"
               style={{
-                top: view.strip.top ? ramoBandStrip : 0,
+                top: 0,
                 height: view.strip.top ? ramoFadeShort : ramoFade
               }}
               data-fade="top"
@@ -951,8 +1004,8 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-raised)_calc(100%-6px),transparent)]"
               style={{
-                bottom: view.strip.bottom ? ramoBandStrip : 0,
-                height: (view.strip.bottom ? 0 : ramoBandStrip) + ramoFadeShort + snapRowClear
+                bottom: 0,
+                height: ramoFadeShort + snapRowClear
               }}
               data-fade="bottom"
             />
@@ -1006,7 +1059,12 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                       />
                     ) : null}
                     {entry.chevron ? (
-                      <Chevron x={entry.chevron.x} cy={own.cy} open={entry.chevron.open} />
+                      <Chevron
+                        x={entry.chevron.x}
+                        cy={own.cy}
+                        open={entry.chevron.open}
+                        hue={props.hues?.get(entry.row.id) ?? null}
+                      />
                     ) : null}
                     {own.lines.map((line, index) => (
                       <TextLine key={index} line={line} />
@@ -1051,43 +1109,6 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               })}
             </svg>
           ) : null}
-          {/* The strips, over the rows, only when they have something to say. */}
-          {view.strip.top ? (
-            <div
-              className="absolute inset-x-0 top-0 bg-background"
-              style={{ height: ramoBandStrip }}
-              data-band-strip="top"
-            >
-              {bands.top ? (
-                <button
-                  type="button"
-                  className="absolute right-2.5 top-0 text-xs leading-5 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                  data-edge="top"
-                  onClick={() => props.onBand("top", view)}
-                >
-                  {bands.top}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-          {view.strip.bottom ? (
-            <div
-              className="absolute inset-x-0 bottom-0 bg-background"
-              style={{ height: ramoBandStrip }}
-              data-band-strip="bottom"
-            >
-              {bands.bottom ? (
-                <button
-                  type="button"
-                  className="absolute right-2.5 top-0 text-xs leading-5 text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-                  data-edge="bottom"
-                  onClick={() => props.onBand("bottom", view)}
-                >
-                  {bands.bottom}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
           {thumb ? (
             <div
               aria-hidden="true"
@@ -1097,6 +1118,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             />
           ) : null}
         </div>
+        {scrolls ? strip("bottom") : null}
       </div>
     );
   }

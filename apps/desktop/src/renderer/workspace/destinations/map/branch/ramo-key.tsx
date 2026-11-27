@@ -4,6 +4,12 @@ import type { Translator } from "@app/i18n";
 
 import { StanceGlyph } from "../../../../components/ui/glyphs";
 import { HowToRead, tableMeasure, type HowToReadItem } from "../../../../components/viz";
+import {
+  kind as kindScale,
+  kindOrder,
+  kindPhrase,
+  type RelationKind
+} from "../../../../components/viz/scales";
 import { MixedGlyph } from "./RamoChart";
 import type { RamoLayout } from "./ramo-layout";
 
@@ -102,14 +108,6 @@ function KeyLine({ dashed = false }: { dashed?: boolean }) {
     </svg>
   );
 }
-/** A merged trunk's count: a neutral kind glyph (its colour is the kind's in the chart). */
-function KeyMerged() {
-  return (
-    <span className="inline-flex items-center text-secondary-foreground">
-      <StanceGlyph stance="related" size={12} />
-    </span>
-  );
-}
 /** A lane of mixed kinds: the neutral double hairline and the "mixed" glyph its count carries. */
 function KeyMixed() {
   return (
@@ -142,8 +140,8 @@ export function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[]
     layout.rows.some((entry) => entry.phrase?.dashed);
   if (suggested)
     keyItems.push({ id: "suggested", mark: <KeyLine dashed />, text: t("map.ramo.key.suggested") });
-  if (layout.arcs.some((arc) => arc.count && arc.kind !== "mixed"))
-    keyItems.push({ id: "merged", mark: <KeyMerged />, text: t("map.ramo.key.merged") });
+  // A merged rail's "×N" is said in words above the drawing (`RamoRailLegend`, T233 round 3c), so
+  // the key keeps no "×N do mesmo tipo" line.
   if (layout.arcs.some((arc) => arc.kind === "mixed"))
     keyItems.push({ id: "mixed", mark: <KeyMixed />, text: t("map.ramo.key.mixed") });
   return keyItems;
@@ -292,5 +290,42 @@ export function KeyDisclosure({
         </>
       ) : null}
     </div>
+  );
+}
+
+/** The merged rails' kinds and their connections, in the kinds' order (both sides summed). */
+export function ramoRailKinds(layout: RamoLayout): { kind: RelationKind; count: number }[] {
+  const sums = new Map<RelationKind, number>();
+  for (const arc of layout.arcs) {
+    if (!arc.count || arc.kind === "mixed") continue;
+    sums.set(arc.kind, (sums.get(arc.kind) ?? 0) + arc.count.connections);
+  }
+  return kindOrder
+    .filter((kind) => sums.has(kind))
+    .map((kind) => ({ kind, count: sums.get(kind)! }));
+}
+
+/**
+ * The merged rails in words (T233 round 3c: "×6 / ×2" beside dashed lines was cryptic to a first
+ * reader): above the drawing, each kind's glyph in its colour and its count in words on the
+ * neutral ground ("↦ 6 estendem · ⊕ 2 apoiam"); the rails keep their "×N".
+ */
+export function RamoRailLegend({ t, layout }: { t: Translator; layout: RamoLayout }) {
+  const kinds = ramoRailKinds(layout);
+  if (kinds.length === 0) return null;
+  return (
+    <p
+      className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary-foreground"
+      data-ramo-rail-legend=""
+    >
+      {kinds.map(({ kind, count }) => (
+        <span key={kind} className="inline-flex items-center gap-1.5" data-rail-kind={kind}>
+          <span className="inline-flex" style={{ color: kindScale(kind).color }}>
+            <StanceGlyph stance={kind} size={12} />
+          </span>
+          {kindPhrase(t, kind, count, "chip")}
+        </span>
+      ))}
+    </p>
   );
 }

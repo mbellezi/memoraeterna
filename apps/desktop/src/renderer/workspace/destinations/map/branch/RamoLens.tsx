@@ -48,11 +48,12 @@ import { useObjectChanged } from "../../../../lib/object-events";
 import { columnWidth } from "../../columns";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
+import { topicHueToken } from "../../../../components/graph/topic-hue";
 import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { useChartTop } from "../shape/ShapeView";
 import { useHostBottom } from "../shape/use-host-bottom";
 import { MixedGlyph, RamoChart, type RamoChartHandle, type RamoCrumb } from "./RamoChart";
-import { layoutRamo, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
+import { layoutRamo, ramoBandStrip, type RamoLayout, type RamoLayoutRow } from "./ramo-layout";
 import { snapToRows } from "./ramo-snap";
 import {
   buildRamoModel,
@@ -80,7 +81,7 @@ import {
   type RamoTopic
 } from "./ramo-model";
 import { useRamoRefresh, useRamoTree, useTopicPages } from "./ramo-reads";
-import { KeyFirstLine, keyMoreRoom, ramoKeyItems, ramoKeyLines } from "./ramo-key";
+import { KeyFirstLine, keyMoreRoom, RamoRailLegend, ramoKeyItems, ramoKeyLines } from "./ramo-key";
 export { KeyDisclosure, ramoKeyLines } from "./ramo-key";
 
 /**
@@ -559,14 +560,35 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
       : 0;
   const [hostBottom, hostRef] = useHostBottom();
   const bottom = hostBottom ?? windowHeight - windowPad;
+  // A branch that scrolls keeps a strip's room above its rows (T233 round 3c: the strips take their
+  // own room, the rows never lie under one); the bottom strip's room is in the snap's cover.
   const viewportHeight = layout
     ? Math.max(
         Math.min(viewportMin, layout.height),
-        snapToRows(layout, bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines))
+        (() => {
+          const room = bottom - (chartTop ?? 260) - headsHeight - ramoTail(keyLines, noteLines);
+          const snapped = snapToRows(layout, room - ramoBandStrip);
+          return snapped < layout.height ? snapped + ramoBandStrip : snapped;
+        })()
       )
     : viewportMin;
 
   const chartRef = useRef<RamoChartHandle | null>(null);
+  // One topic, one hue (T233 round 3c): the topics the lens holds, through the app-wide rule.
+  const hues = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!topics) return out;
+    const list = [...topics.values()].map((topic) => ({
+      id: topic.id,
+      parentId: topic.parentId,
+      title: topic.title
+    }));
+    for (const topic of list) {
+      const token = topicHueToken(list, topic.id);
+      if (token) out.set(topic.id, token);
+    }
+    return out;
+  }, [topics]);
   const [where, setWhere] = useState<ReadonlyMap<string, "in" | "above" | "below">>(new Map());
 
   // States.
@@ -732,9 +754,11 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const chart =
     layout && model ? (
       <div ref={chartTopRef} className="min-w-0">
+        {model.selected ? <RamoRailLegend t={t} layout={layout} /> : null}
         <RamoChart
           ref={chartRef}
           layout={layout}
+          hues={hues}
           label={`${t("map.ramo.chart.label", { values: { root: crumb.at(-1)?.text ?? "" } })}. ${t("map.ramo.chart.help")}`}
           crumbLabel={t("map.ramo.crumb.label")}
           crumb={crumb}

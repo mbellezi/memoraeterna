@@ -348,9 +348,10 @@ interface Columns {
   arcX: number;
 }
 
-function columnsOf(width: number, levels: number, gutter: number): Columns {
+function columnsOf(width: number, levels: number, gutter: number, phrases = true): Columns {
   const arcX = width - gutter;
-  const wordRight = arcX - g.phraseGap;
+  // With no phrase drawn (no note picked) the notes reach the thumb's clear edge (T233 round 3c).
+  const wordRight = arcX - (phrases ? g.phraseGap : 0);
   if (wideFits(width, levels, gutter)) {
     const extra = Math.min(g.firstExtra, wideExtra(width, levels, gutter));
     const col = (level: number) => g.inset + (level > 1 ? extra : 0) + (level - 1) * g.pitch;
@@ -434,7 +435,9 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     : { lanes: 0, merged: false, widest: 0 };
   // Before a note is picked no connection is drawn: the lanes' gutter goes back to the notes
   // (T233 round 3b item 4), leaving the scroll thumb its clear edge.
-  const cols = columnsOf(width, model.levels, model.selected ? gutterOf(plan) : ramoThumbClear);
+  const cols = model.selected
+    ? columnsOf(width, model.levels, gutterOf(plan))
+    : columnsOf(width, model.levels, ramoThumbClear, false);
   const compact = cols.mode === "compact";
   const tag = t("map.ramo.thisNote");
   const suggestedWord = t("map.ramo.suggested");
@@ -1618,14 +1621,20 @@ export function ramoView(
   layout: RamoLayout,
   scrollTop: number,
   height: number,
-  selectedKey: string | null
+  selectedKey: string | null,
+  /**
+   * The strips take their own room outside the viewport (T233 round 3c): they never cover a row,
+   * so only the fades count as covers and the plates stick at the viewport's top.
+   */
+  stripsOutside = false
 ): RamoView {
+  const stripRoom = stripsOutside ? 0 : ramoBandStrip;
   const fadeTop = scrollTop > 0.5;
   const fadeBottom = scrollTop + height < layout.height - 0.5;
   const own = selectedKey ? layout.byKey.get(selectedKey) : undefined;
   const ownY = own ? (own.tag ? own.tag.top + 8 : own.anchor) : null;
   const cover = (fade: boolean, strip: boolean) =>
-    !fade ? 0 : strip ? ramoBandStrip + ramoFadeShort / 2 : ramoFade / 2;
+    !fade ? 0 : strip ? stripRoom + ramoFadeShort / 2 : ramoFade / 2;
   /**
    * The plates for a top strip (or none), and the rows they take (round 4 item 1). One rule: a row
    * whose label lies even partly under a plate is wholly under it. The plate reaches down to that
@@ -1633,7 +1642,7 @@ export function ramoView(
    * so it reads as above; every other row's label is clear of the plates.
    */
   const platesFor = (stripTop: boolean) => {
-    const at0 = scrollTop + (stripTop ? ramoBandStrip : 0);
+    const at0 = scrollTop + (stripTop ? stripRoom : 0);
     const placed: { entry: RamoLayoutRow; top: number; h: number; short: boolean }[] = [];
     let stack = at0;
     for (const entry of layout.rows) {
