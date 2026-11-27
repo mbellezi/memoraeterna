@@ -264,8 +264,9 @@ describe("the Árvore's full window (FULLW)", () => {
       const body = layer()!.cloneNode(true) as HTMLElement;
       body.querySelector("[data-full-window-close]")!.remove();
       expect(body.textContent, `${width}`).not.toMatch(/\bEsc\b/u);
-      // The band is there at 960 (the tree does not fit), without its hint.
-      if (width === 960) expect(layer()!.textContent).toContain("does not fit this width");
+      // At 960 the whole tree is drawn too (T233 round 3: no hoist below the wide tier), so no
+      // band says it does not fit.
+      if (width === 960) expect(layer()!.textContent).not.toContain("does not fit this width");
       await dom.act(() => closeButton().click());
     }
   });

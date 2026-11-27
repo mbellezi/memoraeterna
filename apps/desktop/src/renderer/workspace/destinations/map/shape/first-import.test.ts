@@ -4,7 +4,16 @@ import { createTranslator } from "@app/i18n";
 import { tableMeasure } from "../../../../components/viz";
 import { buildArvTree, layoutArvore, type ArvLayout, type ArvNode } from "./map-icicle";
 import { firstImportShape, sampleShape } from "./shape-fixtures";
-import { arvHeadline, arvHeadlineKeys, arvUniformStep, arvWords, nodeName } from "./shape-model";
+import {
+  arvGroupHues,
+  arvGroupWord,
+  arvHeadline,
+  arvHeadlineKeys,
+  arvPartHue,
+  arvUniformStep,
+  arvWords,
+  nodeName
+} from "./shape-model";
 
 /**
  * A first import (T233 V2 round 2): every note is new, so every block takes the same fill; the key
@@ -55,5 +64,29 @@ describe("the Árvore of a library where every note is new", () => {
     expect(arvHeadline(pt, mixed.tree, mixed.layout)).toMatch(/recebeu/u);
     const scoped = arvHeadline(pt, mixed.tree, mixed.layout, "Memória");
     if (!/todas as|única/u.test(scoped)) expect(scoped).toMatch(/notas novas de Memória/u);
+  });
+
+  it("colours every part by its first-level group, in the Grafo's order of titles (round 3)", () => {
+    const shape = firstImportShape();
+    const { tree, layout } = draw(shape);
+    const hues = arvGroupHues(tree, shape.nodes);
+    const groups = tree.children.filter((node) => node.kind === "topic");
+    const titleOf = new Map(shape.nodes.map((node) => [node.id, node.title ?? ""]));
+    const byTitle = [...groups].sort((x, y) =>
+      titleOf.get(x.topicId)! < titleOf.get(y.topicId)! ? -1 : 1
+    );
+    byTitle.forEach((group, index) =>
+      expect(hues.get(group.key)).toBe(`--graph-topic-${index + 1}`)
+    );
+    // Distinct groups, distinct colours; a part below a group takes the group's.
+    expect(new Set(groups.map((group) => hues.get(group.key))).size).toBe(groups.length);
+    for (const part of layout.parts) {
+      if (!part.node || part.column === 0) continue;
+      let parent = layout.byId.get(part.parentId!)!;
+      while (parent.column > 0) parent = layout.byId.get(parent.parentId!)!;
+      expect(arvPartHue(part, hues)).toBe(arvPartHue(parent, hues));
+    }
+    // The key's word follows what the first level is.
+    expect(["area", "mixed"]).toContain(arvGroupWord(tree));
   });
 });

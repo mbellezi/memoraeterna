@@ -34,6 +34,7 @@ import {
   FullWindowButton,
   fullWindowCorner,
   chartPhase,
+  countPhrase,
   HowToRead,
   Readout,
   ReadoutList,
@@ -50,7 +51,7 @@ import { useAddSource } from "../../../workspace-bridge";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
-import { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
+import { arvoreHoistNodes, tableFooter, zoomBand } from "./zoom-band";
 export { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoom-band";
 import { ReadoutScroll } from "./ReadoutScroll";
 import { useHostBottom } from "./use-host-bottom";
@@ -79,6 +80,9 @@ import {
   arvNodeReadout,
   arvPartLabel,
   arvTableRows,
+  arvGroupHues,
+  arvGroupWord,
+  arvPartHue,
   arvUniformStep,
   arvWholeReadout,
   arvWords,
@@ -92,8 +96,15 @@ import {
 import { ShapeChanges } from "./ShapeChanges";
 import { ShapeWarnings } from "./ShapeWarnings";
 
-/** The key's one line when every block shares a fill step (T233 V2 round 2): its swatch and its words. */
-const uniformSwatch = ["--viz-cell-0", "--viz-cell-1", "--viz-cell-2"] as const;
+/**
+ * The key's lines when every block shares a fill step (T233 round 3): what colour means now (the
+ * group), then why the scale is not drawn.
+ */
+const hueKey = {
+  area: "map.shape.key.hueArea",
+  topic: "map.shape.key.hueTopic",
+  mixed: "map.shape.key.hueMixed"
+} as const;
 const uniformKey = [
   "map.shape.key.uniformNone",
   "map.shape.key.uniformQuiet",
@@ -558,8 +569,10 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       ? snapshot.selectedKey
       : null;
   const topicCount = tree ? countTopicsBelow(tree) : 0;
-  const hoist =
-    tree !== null && !zoomed && (topicCount > arvoreHoistNodes || viewportWidth < arvoreHoistWidth);
+  // Only a busy tree opens at one area (T233 round 3): at a narrow width the whole tree is drawn,
+  // two levels deep (`maxLevels`), so the first view shows every area and the library's total; a
+  // cold reader took a hoisted area's 40 notes for the library's 72.
+  const hoist = tree !== null && !zoomed && topicCount > arvoreHoistNodes;
   const area = tree ? hoistArea(tree, originKey, selectedKey) : null;
   const viewRoot: ArvNode | null = !tree
     ? null
@@ -636,6 +649,13 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     [selectedDrawn, selectedKey, layoutInput]
   );
   const layout = selectionLayout ?? baseLayout;
+  // One fill step on every block: the scale says nothing, so the parts take their group's colour
+  // (T233 round 3); the key and the readout's swatches say so.
+  const uniform = layout ? arvUniformStep(layout) : null;
+  const hues = useMemo(
+    () => (uniform !== null && viewRoot && shape ? arvGroupHues(viewRoot, shape.nodes) : null),
+    [uniform, viewRoot, shape]
+  );
 
   const readoutInput = useMemo(
     () => ({
@@ -868,19 +888,36 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     // first swatch's mark they ran past the chart's edge at 1280 px); the swatch after them is
     // joined, so no " · " follows "7 dias:".
     const share = { share: percentText(t, arvoreLoudShare) };
-    const uniform = arvUniformStep(layout);
-    if (uniform !== null)
-      // One colour on every block: the scale would promise what the drawing does not show; the key
-      // says what the one colour means, in one line (T233 V2 round 2).
+    if (uniform !== null && viewRoot && hues) {
+      // One step on every block: the scale would promise what the drawing does not show. The parts
+      // take their group's colour, and the key says what colour means now and why (T233 round 3).
+      const shown = [
+        ...new Set(layout.parts.map((part) => arvPartHue(part, hues)).filter((hue) => hue !== null))
+      ].slice(0, 3);
+      const allNew = uniform === 2 && viewRoot.notes > 0 && viewRoot.grow >= viewRoot.notes;
       keyItems.push(
         { id: "height", text: t("map.shape.key.height") },
         {
+          id: "hue",
+          mark: (
+            <span className="inline-flex gap-px" data-key-hue="">
+              {shown.map((hue) => (
+                <SwatchBox key={hue} token={hue} width={4} />
+              ))}
+            </span>
+          ),
+          text: t(hueKey[arvGroupWord(viewRoot)])
+        },
+        {
           id: "uniform",
-          mark: <SwatchBox token={uniformSwatch[uniform]} outlined={uniform === 0} />,
-          text: t(uniformKey[uniform], { values: share })
+          text: allNew
+            ? t("map.shape.key.uniformAll", {
+                values: { notes: countPhrase(t, "notes", viewRoot.notes) }
+              })
+            : t(uniformKey[uniform], { values: share })
         }
       );
-    else
+    } else
       keyItems.push(
         { id: "lead", text: t("map.shape.key.lead") },
         {
@@ -902,7 +939,11 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       );
     // S11: the key lists only the marks drawn (a direct part dashed, inline direct notes too).
     if (layout.parts.some((part) => part.strip))
-      keyMarks.push({ id: "strip", mark: <StripSwatch />, text: t("map.shape.key.strip") });
+      keyMarks.push({
+        id: "strip",
+        mark: <StripSwatch />,
+        text: t(hues ? "map.shape.key.stripHue" : "map.shape.key.strip")
+      });
     if (
       layout.parts.some(
         (part) => part.kind === "direct" || part.lines.some((line) => line.swatches?.length)
@@ -934,6 +975,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
           rollTip={(part) => arvRollTip(t, part)}
           originKey={originKey}
           takeFocus={takeFocus}
+          hueOf={hues ? (part) => arvPartHue(part, hues) : undefined}
         />
         {layout.unnamed.length > 0 ? (
           <p className="m-0 mt-1 text-xs text-muted-foreground" data-arvore-unnamed="">
@@ -1067,6 +1109,7 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
                     readout={readout}
                     viewKey={viewRoot?.key ?? null}
                     originKey={originKey}
+                    hues={hues}
                     onOpenTopic={openTopic}
                     onOpen={(id) => open(id)}
                     onOpenInbox={warnings.length > 0 ? openInbox : undefined}
@@ -1204,6 +1247,7 @@ function ArvReadout({
   readout,
   viewKey,
   originKey,
+  hues,
   onOpenTopic,
   onOpen,
   onOpenInbox,
@@ -1212,6 +1256,8 @@ function ArvReadout({
 }: {
   t: Translator;
   readout: ArvNodeReadout | ArvWholeReadout;
+  /** The groups' colours when the chart draws them (one fill step): each row's swatch takes its own. */
+  hues: ReadonlyMap<string, string> | null;
   /** The part the chart shows: its own "Ver só" is hidden. */
   viewKey: string | null;
   originKey: string | null;
@@ -1270,7 +1316,11 @@ function ArvReadout({
                   <tr key={bar.key}>
                     <th scope="row" className="py-0.5 text-left font-normal text-foreground">
                       <span className="flex min-w-0 items-center gap-2">
-                        <SwatchBox token={`--viz-cell-${bar.step}`} outlined />
+                        {hues?.get(bar.key) ? (
+                          <SwatchBox token={hues.get(bar.key)!} />
+                        ) : (
+                          <SwatchBox token={`--viz-cell-${bar.step}`} outlined />
+                        )}
                         <span className="min-w-0 [overflow-wrap:break-word]">
                           {bar.name}
                           {bar.key === originKey ? <HerePill t={t} /> : null}
