@@ -645,7 +645,18 @@ describe("round 3", () => {
       { kind: "depends_on", count: 1 },
       { kind: "related", count: 1 }
     ]);
-    expect(mixWords(pt, target)).toMatch(/^4 conexões com esta nota: 2\u00a0apoiam, /u);
+    expect(mixWords(pt, target)).toMatch(/^4[ \u00a0]conexões com esta nota: 2\u00a0apoiam, /u);
+    // A mix of decided and proposed says both (T233 round 3c): a suggestion is never a "conexão".
+    const mixed = targetOf([
+      { ...member("supports", "in"), suggested: true } as DialNeighbour,
+      member("supports", "in"),
+      member("related", "none"),
+      member("depends_on", "out")
+    ]);
+    expect(mixWords(pt, mixed)).toMatch(
+      /^3[ \u00a0]conexões e 1[ \u00a0]sugestão com esta nota: /u
+    );
+    expect(suggestionWords(pt, mixed)).toBeNull();
   });
 
   it("counts the suggested members a row says after its phrase", () => {

@@ -6515,7 +6515,7 @@
           "extendsOutOne": "estendida por [esta]",
           "extendsOutOther": "{count} estendidas por [esta]",
           "mixedNoneOne": "ligada",
-          "mixedNoneOther": "{count} conexões",
+          "mixedNoneOther": "{amount}",
           "relatedNoneOne": "relacionada",
           "relatedNoneOther": "{count} relacionadas",
           "supportsInOne": "apoia",
@@ -6526,7 +6526,7 @@
           "supportsOutOther": "{count} apoiadas por [esta]"
         },
         "mixedAriaOne": "{count} conexão com esta nota: {parts}",
-        "mixedAriaOther": "{count} conexões com esta nota: {parts}",
+        "mixedAriaOther": "{amount} com esta nota: {parts}",
         "wide": {
           "contradictsInOne": "contradiz [esta nota]",
           "contradictsInOther": "{count} contradizem [esta nota]",
@@ -6553,7 +6553,7 @@
           "extendsOutOne": "estendida por [esta nota]",
           "extendsOutOther": "{count} estendidas por [esta nota]",
           "mixedNoneOne": "ligada a [esta nota]",
-          "mixedNoneOther": "{count} conexões com [esta nota]",
+          "mixedNoneOther": "{amount} com [esta nota]",
           "relatedNoneOne": "relacionada",
           "relatedNoneOther": "{count} relacionadas",
           "supportsInOne": "apoia [esta nota]",

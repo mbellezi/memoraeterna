@@ -1209,44 +1209,44 @@
   "map-ramo/loading|pt-BR|light|960": {},
   "map-ramo/success/full/full|en|dark|960": {
     "clipped": 3,
-    "covered": 7,
+    "covered": 6,
     "drawing": 2,
     "focus-lost": 1
   },
   "map-ramo/success/full/full|pt-BR|dark|1440": {
     "clipped": 1,
-    "covered": 5,
-    "drawing": 2,
+    "covered": 4,
+    "drawing": 3,
     "focus-lost": 1
   },
   "map-ramo/success/full/full|pt-BR|dark|960": {
     "clipped": 3,
-    "covered": 4,
-    "drawing": 2,
+    "covered": 6,
+    "drawing": 3,
     "focus-lost": 1
   },
   "map-ramo/success/full/full|pt-BR|light|1440": {
     "clipped": 1,
-    "covered": 5,
-    "drawing": 2,
+    "covered": 4,
+    "drawing": 3,
     "focus-lost": 1
   },
   "map-ramo/success/full/full|pt-BR|light|960": {
     "clipped": 3,
-    "covered": 4,
-    "drawing": 2,
+    "covered": 6,
+    "drawing": 3,
     "focus-lost": 1
   },
-  "map-ramo/success|en|dark|960": { "clipped": 3, "covered": 8, "drawing": 2, "focus-lost": 2 },
-  "map-ramo/success|pt-BR|dark|1440": { "clipped": 1, "covered": 7, "drawing": 2, "focus-lost": 2 },
-  "map-ramo/success|pt-BR|dark|960": { "clipped": 3, "covered": 7, "drawing": 2, "focus-lost": 2 },
+  "map-ramo/success|en|dark|960": { "clipped": 3, "covered": 5, "drawing": 2, "focus-lost": 2 },
+  "map-ramo/success|pt-BR|dark|1440": { "clipped": 1, "covered": 1, "drawing": 3, "focus-lost": 2 },
+  "map-ramo/success|pt-BR|dark|960": { "clipped": 3, "covered": 3, "drawing": 3, "focus-lost": 2 },
   "map-ramo/success|pt-BR|light|1440": {
     "clipped": 1,
-    "covered": 7,
-    "drawing": 2,
+    "covered": 1,
+    "drawing": 3,
     "focus-lost": 2
   },
-  "map-ramo/success|pt-BR|light|960": { "clipped": 3, "covered": 7, "drawing": 2, "focus-lost": 2 },
+  "map-ramo/success|pt-BR|light|960": { "clipped": 3, "covered": 3, "drawing": 3, "focus-lost": 2 },
   "map-relations-dense/empty|en|dark|960": { "focus-lost": 1 },
   "map-relations-dense/empty|pt-BR|dark|1440": { "focus-lost": 1 },
   "map-relations-dense/empty|pt-BR|dark|960": { "focus-lost": 1 },
