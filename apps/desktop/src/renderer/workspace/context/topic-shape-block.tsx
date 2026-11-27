@@ -1,6 +1,8 @@
 import type { TopicShape } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { graphTopicTokenName } from "../../components/graph/graph-tokens";
+import { topicHueIndices } from "../../components/graph/topic-hue";
 import { Skeleton } from "../../components/ui/skeleton";
 import { cell, countPhrase, formatCount } from "../../components/viz";
 import { buildArvTree, cellStepOf, type ArvNode } from "../destinations/map/shape/map-icicle";
@@ -132,7 +134,13 @@ export function TopicShapeBlock({
           <BlockLink onClick={retry}>{t("shell.actions.retry")}</BlockLink>
         </p>
       ) : tree ? (
-        <ShapeRows t={t} tree={tree} label={heading} level={level} />
+        <ShapeRows
+          t={t}
+          tree={tree}
+          label={heading}
+          level={level}
+          hues={read.status === "ready" && read.value ? topicHueIndices(read.value.nodes) : null}
+        />
       ) : null}
       {pending && active ? <PendingLine t={t} changeSetId={pending} onOpen={onOpen} /> : null}
       {/* The Map opens in this window: no "↗" (that mark means another window). */}
@@ -173,12 +181,15 @@ function ShapeRows({
   t,
   tree,
   label,
-  level
+  level,
+  hues = null
 }: {
   t: Translator;
   tree: ArvNode;
   label: string;
   level: "area" | "topic";
+  /** Each topic's own hue index (`topicHueIndices`, ruling 1): a dot before a subtopic's name. */
+  hues?: ReadonlyMap<string, number> | null;
 }) {
   const topics = tree.children.filter((child) => child.kind === "topic");
   const direct = tree.children.find((child) => child.kind === "direct") ?? null;
@@ -210,7 +221,7 @@ function ShapeRows({
     name: string,
     notes: number,
     grow: number,
-    options: { dashed?: boolean; health?: ArvNode["health"]; muted?: boolean }
+    options: { dashed?: boolean; health?: ArvNode["health"]; muted?: boolean; hue?: number }
   ) => (
     // The row's own background carries its step of new notes (round 3, §5); the bar its share.
     <li
@@ -232,6 +243,22 @@ function ShapeRows({
               : "min-w-0 text-foreground [overflow-wrap:break-word]"
           }
         >
+          {options.hue === undefined ? null : (
+            // The subtopic's own hue (ruling 1), a dot on the mark side, never on its words; on a
+            // plate of the canvas so it holds 3:1 on every step of the row's fill.
+            <span
+              aria-hidden="true"
+              className="mr-1.5 inline-flex rounded-full p-[2px] align-[0px]"
+              style={{ background: "var(--surface-canvas)" }}
+            >
+              <span
+                data-contrast-mark="topic-swatch"
+                data-topic-hue={options.hue + 1}
+                className="block size-2 rounded-full"
+                style={{ background: `var(${graphTopicTokenName(options.hue)})` }}
+              />
+            </span>
+          )}
           {name}
           {options.health && options.health !== "good" ? (
             <HealthMark
@@ -268,7 +295,10 @@ function ShapeRows({
     <div className="grid min-w-0 gap-2">
       <ul className="m-0 grid min-w-0 list-none gap-1 p-0" aria-label={label}>
         {shown.map((child) =>
-          row(child.key, child.name, child.notes, child.grow, { health: child.health })
+          row(child.key, child.name, child.notes, child.grow, {
+            health: child.health,
+            ...(hues?.has(child.topicId) ? { hue: hues.get(child.topicId)! } : {})
+          })
         )}
         {rest.length > 0
           ? row("rest", countPhrase(t, "andMore", rest.length), restNotes, restGrow, {

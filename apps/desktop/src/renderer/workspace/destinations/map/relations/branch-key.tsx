@@ -309,7 +309,10 @@ export function TopicKey({
     <section
       aria-label={t("mapRelations.legend.topics")}
       data-branch-topic-key=""
-      className="grid min-w-0 gap-y-1 text-xs text-muted-foreground"
+      // A rule and a gap set the topic colours apart from the connection kinds above them (T233
+      // round 3b: the two colour families met with nothing between them); the kinds are drawn with
+      // their glyph and word, the topics with dot swatches only.
+      className="grid min-w-0 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground"
     >
       {emphasised ? (
         <p className="m-0" data-branch-key-emphasis="">
