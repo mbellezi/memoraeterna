@@ -49,6 +49,7 @@ import { relationsBranchChannels, type RelationsBranchApi } from "./ipc-relation
 import { searchIpcChannels, type SearchApi } from "./ipc-search.js";
 import { settingsDescribeChannels, type SettingsDescribeApi } from "./ipc-settings-describe.js";
 import { topicsHistoryChannels, type TopicsHistoryApi } from "./ipc-topics-history.js";
+import { topicsHuesChannels, type TopicsHuesApi } from "./ipc-topics-hues.js";
 import type {
   ViewHistoryEntry,
   ViewHistoryListInput,
@@ -179,6 +180,7 @@ export const ipcChannels = {
   entitiesPage: entitiesChannels.page,
   relationsBranch: relationsBranchChannels.branch,
   topicsHistory: topicsHistoryChannels.topicsHistory,
+  topicsHues: topicsHuesChannels.topicsHues,
   changesForObject: changesObjectChannels.forObject,
   settingsDescribe: settingsDescribeChannels.describe,
   settingsReset: settingsDescribeChannels.reset,
@@ -1753,6 +1755,8 @@ export interface DesktopApi {
     cancelOverview: (input: TopicOverviewCancelInput) => Promise<boolean>;
     /** Daily arrivals per topic over the last days, for Home's growth (F5 D20); read-only. */
     history: TopicsHistoryApi["history"];
+    /** Every live topic's hue index (T233 round 3): one source of a topic's hue for every lens. */
+    hues: TopicsHuesApi["hues"];
   };
   /**
    * Change-sets of every store (F4 D10): the topic engine's, relation passes and overview writes,

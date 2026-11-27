@@ -3,6 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { graphTopicTokenName } from "../../../components/graph/graph-tokens";
 import { topicHueIndices } from "../../../components/graph/topic-hue";
+import { useTopicHues } from "../../../components/graph/topic-hue-store";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import {
@@ -49,6 +50,7 @@ export function ShapeStrip({
   onOpenRoot?: ((id: string) => void) | undefined;
   onOpenUnsorted?: (() => void) | undefined;
 }) {
+  useTopicHues();
   const [room, setStrip] = useStripWidth();
   const totals = shapeTotals(shape);
   // The "Sem lugar" piece keeps its words whole, after a wider gap that sets it apart from the
@@ -76,8 +78,9 @@ export function ShapeStrip({
     needBelow
   );
   const tooBig = tooBigTopics(shape);
-  // Each named piece in its topic's own hue, the one the Map, Explore and the side panel give it
-  // (ruling 1); the folded "mais N tópicos" piece and "Sem lugar" stay neutral.
+  // Each named piece in its topic's own hue from the one hue map (finding 1), the one the Map,
+  // Explore and the side panel give it; the folded "mais N tópicos" piece and "Sem lugar" stay
+  // neutral.
   const hueOf = topicHueIndices(
     shape.roots.map((root) => ({ id: root.id, parentId: null, title: root.title }))
   );

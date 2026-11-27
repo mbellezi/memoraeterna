@@ -4,6 +4,7 @@ import type { Translator } from "@app/i18n";
 
 import { graphTopicTokenName } from "../../../components/graph/graph-tokens";
 import { topicHueIndices } from "../../../components/graph/topic-hue";
+import { useTopicHues } from "../../../components/graph/topic-hue-store";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { ErrorState } from "../../../components/ui/error-state";
@@ -142,6 +143,8 @@ export function Areas({
   unplaced?: readonly UnplacedNote[] | null;
   onOpen: PanelProps["onOpen"];
 }) {
+  // Each area's own hue from the one hue map (finding 1).
+  useTopicHues();
   const hueOf = topicHueIndices(
     tree.topics.map((area) => ({ id: area.id, parentId: null, title: area.title }))
   );

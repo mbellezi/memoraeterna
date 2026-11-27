@@ -48,6 +48,7 @@ import {
 } from "../../../../components/viz";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
+import { useTopicHues } from "../../../../components/graph/topic-hue-store";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
 import { buildIcicle } from "./icicle-layout";
@@ -81,7 +82,6 @@ import {
   arvPartLabel,
   arvTableRows,
   arvGroupHues,
-  arvGroupWord,
   arvPartHue,
   arvUniformStep,
   arvWholeReadout,
@@ -96,15 +96,6 @@ import {
 import { ShapeChanges } from "./ShapeChanges";
 import { ShapeWarnings } from "./ShapeWarnings";
 
-/**
- * The key's lines when every block shares a fill step (T233 round 3): what colour means now (the
- * group), then why the scale is not drawn.
- */
-const hueKey = {
-  area: "map.shape.key.hueArea",
-  topic: "map.shape.key.hueTopic",
-  mixed: "map.shape.key.hueMixed"
-} as const;
 const uniformKey = [
   "map.shape.key.uniformNone",
   "map.shape.key.uniformQuiet",
@@ -652,9 +643,12 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
   // One fill step on every block: the scale says nothing, so the parts take their group's colour
   // (T233 round 3); the key and the readout's swatches say so.
   const uniform = layout ? arvUniformStep(layout) : null;
+  // The one hue map (finding 1): the version re-paints when it answers or the tree changes.
+  const hueVersion = useTopicHues();
   const hues = useMemo(
     () => (uniform !== null && viewRoot && shape ? arvGroupHues(viewRoot, shape.nodes) : null),
-    [uniform, viewRoot, shape]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hue map is read through the store
+    [uniform, viewRoot, shape, hueVersion]
   );
 
   const readoutInput = useMemo(
@@ -906,7 +900,8 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
               ))}
             </span>
           ),
-          text: t(hueKey[arvGroupWord(viewRoot)])
+          // Each topic in its own hue (finding 1): colour names the topic, an area included.
+          text: t("map.shape.key.hueTopic")
         },
         {
           id: "uniform",

@@ -1,3 +1,4 @@
+import { useTopicHues } from "../../../../components/graph/topic-hue-store";
 import {
   useEffect,
   useMemo,
@@ -439,6 +440,8 @@ function BranchLens({
   }, [active, loadKey]);
 
   // The model is worded in the interface's language: a new language words the same answer again.
+  // Its groups take each topic's hue from the one hue map (finding 1), re-read on `hueVersion`.
+  const hueVersion = useTopicHues();
   const model = useMemo(
     () =>
       load.status === "ready"
@@ -449,7 +452,8 @@ function BranchLens({
             t
           })
         : null,
-    [load, t]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hue map is read through the store
+    [load, t, hueVersion]
   );
 
   // Pushed changes to notes, relations or the tree read the branch again in place.
