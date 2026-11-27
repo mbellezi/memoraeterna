@@ -72,6 +72,12 @@ export interface MapChartProps {
    * remounts the chart).
    */
   takeFocus: () => boolean;
+  /**
+   * When the fill scale has one step (T233 round 3): each part's group colour (`--graph-topic-*`),
+   * or null for a part no one group holds. The blocks then take the neutral fill and a 6 px bar of
+   * their group's colour on the left edge; the strips' segments take it too.
+   */
+  hueOf?: ((part: ArvPart) => string | null) | undefined;
 }
 
 const inkToken: Readonly<Record<ArvInk, string>> = {
@@ -79,6 +85,9 @@ const inkToken: Readonly<Record<ArvInk, string>> = {
   secondary: "--text-secondary",
   tertiary: "--text-tertiary"
 };
+
+/** The group-colour bar of the one-step state: 6 px, inside the 10 px the words keep from the edge. */
+const arvoreHueBar = 6;
 
 const headFont: VizFont = { family: "ui", size: 12, weight: 500 };
 const tickFont: VizFont = { family: "ui", size: 11, weight: 400 };
@@ -195,7 +204,15 @@ interface PartAria {
  * the track), 2 px apart, no stroke anywhere. Segments narrower than 4 px merge into one tail; the
  * origin's segment is never merged (at least 4 px, filled in `--accent`).
  */
-function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string | null }) {
+function SubtopicStrip({
+  part,
+  originKey,
+  hue
+}: {
+  part: ArvPart;
+  originKey: string | null;
+  hue: string | null;
+}) {
   const segments = stripSegments(part, originKey);
   if (segments.length === 0) return null;
   const top = part.y + part.h - arvoreStripBottom - arvoreStripTrack;
@@ -225,9 +242,11 @@ function SubtopicStrip({ part, originKey }: { part: ArvPart; originKey: string |
             style={{
               fill: segment.origin
                 ? "var(--accent)"
-                : segment.step === 0
-                  ? "var(--thread)"
-                  : `var(${cell(segment.step)})`
+                : hue
+                  ? `var(${hue})`
+                  : segment.step === 0
+                    ? "var(--thread)"
+                    : `var(${cell(segment.step)})`
             }}
           />
         )
@@ -248,7 +267,8 @@ function Part({
   originKey,
   tip,
   tipSide,
-  hovered
+  hovered,
+  hue
 }: {
   part: ArvPart;
   here: string;
@@ -264,8 +284,13 @@ function Part({
   /** Where the tooltip opens: below the roll, else above, never over a protected cell. */
   tipSide: { side: TipSide; fixed: boolean };
   hovered: boolean;
+  /** The part's group colour in the one-step state (null: the fill scale's step). */
+  hue: string | null | undefined;
 }) {
   const direct = part.kind === "direct";
+  // One step everywhere: the fill says nothing, so every block takes the neutral step and its
+  // group's colour is the bar on its left edge (T233 round 3).
+  const fill = hue === undefined ? cell(part.step) : cell(0);
   const block = (
     <g
       data-part={part.id}
@@ -303,9 +328,20 @@ function Part({
         className={
           direct ? undefined : "[stroke:var(--thread)] group-hover:[stroke:var(--text-secondary)]"
         }
-        style={{ fill: `var(${cell(part.step)})`, strokeWidth: direct ? 0 : 1 }}
+        style={{ fill: `var(${fill})`, strokeWidth: direct ? 0 : 1 }}
       />
-      <SubtopicStrip part={part} originKey={originKey} />
+      {hue ? (
+        <rect
+          x={part.x}
+          y={part.y}
+          width={arvoreHueBar}
+          height={part.h}
+          data-mark="hue"
+          data-hue={hue}
+          style={{ fill: `var(${hue})` }}
+        />
+      ) : null}
+      <SubtopicStrip part={part} originKey={originKey} hue={hue ?? null} />
       {direct ? (
         <rect
           x={round1(part.x + 0.5)}
@@ -416,7 +452,8 @@ export function MapChart({
   rollTip,
   originKey,
   takeFocus,
-  here
+  here,
+  hueOf
 }: MapChartProps & { here: string }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const first = layout.order[0] ?? null;
@@ -637,6 +674,7 @@ export function MapChart({
             aria={aria.get(part.id)}
             selected={part.id === selectedId}
             originKey={originKey}
+            hue={hueOf ? hueOf(part) : undefined}
             tip={part.kind === "roll" ? rollTip(part) : null}
             tipSide={
               part.kind === "roll"

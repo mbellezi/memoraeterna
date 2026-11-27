@@ -8,6 +8,7 @@ import type {
 } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
+import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
 import { countLabel, type HealthTone } from "../../../../components/topic-page/topic-page-model";
 import { countPhrase, formatCount, sentenceCase } from "../../../../components/viz";
 import { isSingular } from "../../../../lib/plural";
@@ -717,6 +718,53 @@ export function arvUniformStep(layout: ArvLayout): CellStep | null {
   }
   const [only] = steps;
   return only ?? null;
+}
+
+/** Code-unit order, as `relationBranchColours` sorts a scope's groups (never the locale's). */
+const codeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The colour of each node of the view when the fill scale has one step (T233 round 3): every part
+ * is coloured by its group, the view's first level (its root's topic children), with the topic
+ * colours the Grafo draws a scope's groups in (`--graph-topic-<i + 1>`): the groups take their
+ * indices in the code-unit order of their titles (an unnamed topic as ""), then their ids, as
+ * `relationBranchColours` orders them, so a first import reads as a map of its topics instead of one
+ * flat colour. Keys: every node key under a group (its direct part included) → the token name.
+ */
+export function arvGroupHues(
+  view: ArvNode,
+  nodes: readonly Pick<TopicShapeNode, "id" | "title">[]
+): Map<string, string> {
+  const titleOf = new Map(nodes.map((node) => [node.id, node.title ?? ""]));
+  const groups = view.children
+    .filter((child) => child.kind === "topic")
+    .sort(
+      (x, y) =>
+        codeUnits(titleOf.get(x.topicId) ?? "", titleOf.get(y.topicId) ?? "") ||
+        codeUnits(x.topicId, y.topicId)
+    );
+  const hues = new Map<string, string>();
+  const paint = (node: ArvNode, token: string) => {
+    hues.set(node.key, token);
+    for (const child of node.children) paint(child, token);
+  };
+  groups.forEach((group, index) => paint(group, graphTopicTokenName(index)));
+  return hues;
+}
+
+/** The colour of a drawn part under `arvGroupHues`: its node's, or its members' when they share one. */
+export function arvPartHue(part: ArvPart, hues: ReadonlyMap<string, string>): string | null {
+  const keys = part.node ? [part.node.key] : part.members.map((member) => member.key);
+  const tokens = new Set(keys.map((key) => hues.get(key) ?? null));
+  const [only] = tokens;
+  return tokens.size === 1 ? (only ?? null) : null;
+}
+
+/** What the first level of the view is called in the key: areas, topics, or both. */
+export function arvGroupWord(view: ArvNode): "area" | "topic" | "mixed" {
+  const groups = view.children.filter((child) => child.kind === "topic");
+  const areas = groups.filter((group) => isArea(group)).length;
+  return areas === 0 ? "topic" : areas === groups.length ? "area" : "mixed";
 }
 
 /** What the key says beyond its marks: the topics that share a line, and where subtopics open. */

@@ -80,8 +80,27 @@ export const branchConfig = {
   /** The dash and gap, in px, of a topic-view line that holds suggestions only (V10). */
   topicDash: [6, 4],
   /** A topic's notes fit the frame with this much margin, in px, on every side (B4). */
-  topicFitMargin: 80
+  topicFitMargin: 80,
+  /**
+   * A note's dot in the notes view, in px (T233 round 3: a dense topic overplotted into one blob at
+   * the ego graph's sizes): at least `min`, growing by `perDoubling` with each doubling of its
+   * connections, at most `max`.
+   */
+  dot: { min: 3, perDoubling: 1.3, max: 8 },
+  /**
+   * The notes of one topic are spread inside its disc so that no two stand nearer than `spacing`
+   * times the disc's radius over the square root of their count (an even share of the disc), in
+   * `spreadPasses` deterministic passes (T233 round 3).
+   */
+  spacing: 1.55,
+  spreadPasses: 48
 } as const;
+
+/** The radius of a note's dot in the notes view, from its connections (`branchConfig.dot`). */
+export function branchDotSize(degree: number): number {
+  const { min, perDoubling, max } = branchConfig.dot;
+  return Math.min(max, min + Math.log2(Math.max(0, degree) + 1) * perDoubling);
+}
 
 /** The camera of one topic's notes: the share of the frame the cluster fills (A2's "Ver as notas deste tópico"). */
 export const branchTopicClusterShare = 0.72;

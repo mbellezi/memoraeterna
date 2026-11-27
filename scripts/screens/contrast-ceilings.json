@@ -420,6 +420,51 @@
   "destination-map-compact/success|pt-BR|dark|960": {},
   "destination-map-compact/success|pt-BR|light|1440": {},
   "destination-map-compact/success|pt-BR|light|960": {},
+  "destination-map-first-import/empty|en|dark|960": {},
+  "destination-map-first-import/empty|pt-BR|dark|1440": {},
+  "destination-map-first-import/empty|pt-BR|dark|960": {},
+  "destination-map-first-import/empty|pt-BR|light|1440": {},
+  "destination-map-first-import/empty|pt-BR|light|960": {},
+  "destination-map-first-import/error|en|dark|960": {},
+  "destination-map-first-import/error|pt-BR|dark|1440": {},
+  "destination-map-first-import/error|pt-BR|dark|960": {},
+  "destination-map-first-import/error|pt-BR|light|1440": {},
+  "destination-map-first-import/error|pt-BR|light|960": {},
+  "destination-map-first-import/loading|en|dark|960": {},
+  "destination-map-first-import/loading|pt-BR|dark|1440": {},
+  "destination-map-first-import/loading|pt-BR|dark|960": {},
+  "destination-map-first-import/loading|pt-BR|light|1440": {},
+  "destination-map-first-import/loading|pt-BR|light|960": {},
+  "destination-map-first-import/success|en|dark|960": {
+    "clipped": 3,
+    "drawing": 1,
+    "focus-lost": 1,
+    "swatch": 5
+  },
+  "destination-map-first-import/success|pt-BR|dark|1440": {
+    "clipped": 2,
+    "drawing": 1,
+    "focus-lost": 1,
+    "swatch": 4
+  },
+  "destination-map-first-import/success|pt-BR|dark|960": {
+    "clipped": 3,
+    "drawing": 1,
+    "focus-lost": 1,
+    "swatch": 5
+  },
+  "destination-map-first-import/success|pt-BR|light|1440": {
+    "clipped": 2,
+    "drawing": 1,
+    "focus-lost": 1,
+    "swatch": 4
+  },
+  "destination-map-first-import/success|pt-BR|light|960": {
+    "clipped": 3,
+    "drawing": 1,
+    "focus-lost": 1,
+    "swatch": 5
+  },
   "destination-map-one-level/empty|en|dark|960": {},
   "destination-map-one-level/empty|pt-BR|dark|1440": {},
   "destination-map-one-level/empty|pt-BR|dark|960": {},
@@ -436,34 +481,34 @@
   "destination-map-one-level/loading|pt-BR|light|1440": {},
   "destination-map-one-level/loading|pt-BR|light|960": {},
   "destination-map-one-level/success|en|dark|960": {
-    "clipped": 1,
+    "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 7
+    "swatch": 6
   },
   "destination-map-one-level/success|pt-BR|dark|1440": {
     "clipped": 1,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 7
+    "swatch": 6
   },
   "destination-map-one-level/success|pt-BR|dark|960": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 7
+    "swatch": 6
   },
   "destination-map-one-level/success|pt-BR|light|1440": {
     "clipped": 1,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 7
+    "swatch": 6
   },
   "destination-map-one-level/success|pt-BR|light|960": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 7
+    "swatch": 6
   },
   "destination-map/empty|en|dark|960": {},
   "destination-map/empty|pt-BR|dark|1440": {},
@@ -481,10 +526,10 @@
   "destination-map/loading|pt-BR|light|1440": {},
   "destination-map/loading|pt-BR|light|960": {},
   "destination-map/success/full/full|en|dark|960": {
-    "clipped": 3,
+    "clipped": 4,
     "covered": 3,
     "drawing": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "destination-map/success/full/full|pt-BR|dark|1440": {
     "clipped": 2,
@@ -493,10 +538,10 @@
     "swatch": 8
   },
   "destination-map/success/full/full|pt-BR|dark|960": {
-    "clipped": 3,
+    "clipped": 4,
     "covered": 3,
     "drawing": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "destination-map/success/full/full|pt-BR|light|1440": {
     "clipped": 2,
@@ -505,17 +550,16 @@
     "swatch": 8
   },
   "destination-map/success/full/full|pt-BR|light|960": {
-    "clipped": 3,
+    "clipped": 4,
     "covered": 3,
     "drawing": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "destination-map/success|en|dark|960": {
-    "clipped": 4,
-    "covered": 5,
+    "clipped": 9,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "destination-map/success|pt-BR|dark|1440": {
     "clipped": 3,
@@ -525,11 +569,10 @@
     "swatch": 8
   },
   "destination-map/success|pt-BR|dark|960": {
-    "clipped": 4,
-    "covered": 5,
+    "clipped": 9,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "destination-map/success|pt-BR|light|1440": {
     "clipped": 3,
@@ -539,11 +582,10 @@
     "swatch": 8
   },
   "destination-map/success|pt-BR|light|960": {
-    "clipped": 4,
-    "covered": 5,
+    "clipped": 9,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 11
+    "swatch": 9
   },
   "drop-overlay/empty|en|dark|960": { "covered": 29 },
   "drop-overlay/empty|pt-BR|dark|1440": { "covered": 29 },
@@ -1180,6 +1222,51 @@
     "focus-lost": 2
   },
   "map-ramo/success|pt-BR|light|960": { "clipped": 2, "covered": 3, "drawing": 2, "focus-lost": 2 },
+  "map-relations-dense/empty|en|dark|960": { "focus-lost": 1 },
+  "map-relations-dense/empty|pt-BR|dark|1440": { "focus-lost": 1 },
+  "map-relations-dense/empty|pt-BR|dark|960": { "focus-lost": 1 },
+  "map-relations-dense/empty|pt-BR|light|1440": { "focus-lost": 1 },
+  "map-relations-dense/empty|pt-BR|light|960": { "focus-lost": 1 },
+  "map-relations-dense/error|en|dark|960": { "focus-lost": 1 },
+  "map-relations-dense/error|pt-BR|dark|1440": { "focus-lost": 1 },
+  "map-relations-dense/error|pt-BR|dark|960": { "focus-lost": 1 },
+  "map-relations-dense/error|pt-BR|light|1440": { "focus-lost": 1 },
+  "map-relations-dense/error|pt-BR|light|960": { "focus-lost": 1 },
+  "map-relations-dense/loading|en|dark|960": {},
+  "map-relations-dense/loading|pt-BR|dark|1440": {},
+  "map-relations-dense/loading|pt-BR|dark|960": {},
+  "map-relations-dense/loading|pt-BR|light|1440": {},
+  "map-relations-dense/loading|pt-BR|light|960": {},
+  "map-relations-dense/success|en|dark|960": {
+    "canvas": 14,
+    "clipped": 487,
+    "covered": 3,
+    "focus-lost": 2
+  },
+  "map-relations-dense/success|pt-BR|dark|1440": {
+    "canvas": 14,
+    "clipped": 479,
+    "covered": 4,
+    "focus-lost": 2
+  },
+  "map-relations-dense/success|pt-BR|dark|960": {
+    "canvas": 14,
+    "clipped": 487,
+    "covered": 3,
+    "focus-lost": 2
+  },
+  "map-relations-dense/success|pt-BR|light|1440": {
+    "canvas": 14,
+    "clipped": 479,
+    "covered": 4,
+    "focus-lost": 2
+  },
+  "map-relations-dense/success|pt-BR|light|960": {
+    "canvas": 14,
+    "clipped": 487,
+    "covered": 3,
+    "focus-lost": 2
+  },
   "map-relations-table/empty|en|dark|960": { "focus-lost": 1 },
   "map-relations-table/empty|pt-BR|dark|1440": { "focus-lost": 1 },
   "map-relations-table/empty|pt-BR|dark|960": { "focus-lost": 1 },
@@ -2011,11 +2098,11 @@
   "shape/loading|pt-BR|light|1440": {},
   "shape/loading|pt-BR|light|960": {},
   "shape/success|en|dark|960": {
-    "clipped": 2,
-    "covered": 1,
+    "clipped": 4,
+    "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 6
+    "swatch": 8
   },
   "shape/success|pt-BR|dark|1440": {
     "clipped": 2,
@@ -2025,11 +2112,11 @@
     "swatch": 7
   },
   "shape/success|pt-BR|dark|960": {
-    "clipped": 2,
-    "covered": 1,
+    "clipped": 4,
+    "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 6
+    "swatch": 8
   },
   "shape/success|pt-BR|light|1440": {
     "clipped": 2,
@@ -2039,11 +2126,11 @@
     "swatch": 7
   },
   "shape/success|pt-BR|light|960": {
-    "clipped": 2,
-    "covered": 1,
+    "clipped": 4,
+    "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 6
+    "swatch": 8
   },
   "shell/empty|en|dark|960": {},
   "shell/empty|pt-BR|dark|1440": {},

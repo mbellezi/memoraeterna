@@ -780,6 +780,22 @@ export const surfaces: readonly SurfaceEntry[] = [
     "destination",
     "workspace/destinations/home/home-fixtures.ts",
     "workspace/destinations/home/home-unsorted.screen.tsx"
+  ),
+  // The Grafo's notes view over a dense branch (T233 round 3): 40 notes, a topic of 20 and 93
+  // suggestions, the live cluster that drew as one blob; its dots spread inside the topic's disc.
+  entry(
+    "map-relations-dense",
+    "destination",
+    "workspace/destinations/map/relations/__fixtures__/density-fixtures.ts",
+    "workspace/destinations/map/relations/relations-dense.screen.tsx"
+  ),
+  // The Map › Árvore of a deep tree right after its first import (T233 round 3): one fill step on
+  // every block, so the parts take their area's colour; at 960 the whole tree, never one area.
+  entry(
+    "destination-map-first-import",
+    "destination",
+    "workspace/destinations/map/shape/first-import-fixture.ts",
+    "workspace/destinations/map/shape/map-first-import.screen.tsx"
   )
 ];
 

@@ -9,6 +9,8 @@
  * Pure functions: no DOM, no timer, no random choice (ties break by id).
  */
 
+import { branchConfig } from "./branch-config";
+
 export interface TopicInput {
   id: string;
   /** Notes drawn in the topic: the disc's area. */
@@ -237,6 +239,64 @@ export function fitTopicDiscs(
 }
 
 /**
+ * Spreads one topic's notes inside its disc (T233 round 3: a dense topic overplotted into one blob):
+ * any two nearer than an even share of the disc (`branchConfig.spacing` · R / √n) are pushed apart
+ * along the line between them, half each, and every note is kept within `limit` of the centre; a
+ * fixed number of passes in index order, and coincident notes part along an angle of their index,
+ * so the same input gives the same picture (no random jitter). The physics' arrangement survives:
+ * only the notes that crowd each other move.
+ */
+export function spreadInDisc(
+  out: Float32Array,
+  indices: readonly number[],
+  cx: number,
+  cy: number,
+  limit: number
+): void {
+  const n = indices.length;
+  if (n < 2 || !(limit > 0)) return;
+  const want = (branchConfig.spacing * limit) / Math.sqrt(n);
+  for (let pass = 0; pass < branchConfig.spreadPasses; pass += 1) {
+    let moved = false;
+    for (let a = 0; a < n; a += 1) {
+      const i = indices[a]!;
+      for (let b = a + 1; b < n; b += 1) {
+        const j = indices[b]!;
+        let dx = out[j * 2]! - out[i * 2]!;
+        let dy = out[j * 2 + 1]! - out[i * 2 + 1]!;
+        const d = Math.hypot(dx, dy);
+        if (d >= want) continue;
+        if (d < 1e-9) {
+          const angle = (a * n + b) * goldenAngle;
+          dx = Math.cos(angle);
+          dy = Math.sin(angle);
+        } else {
+          dx /= d;
+          dy /= d;
+        }
+        // Half the shortfall each, damped so a crowd settles over the passes instead of bouncing.
+        const push = (want - d) * 0.3;
+        out[i * 2] = out[i * 2]! - dx * push;
+        out[i * 2 + 1] = out[i * 2 + 1]! - dy * push;
+        out[j * 2] = out[j * 2]! + dx * push;
+        out[j * 2 + 1] = out[j * 2 + 1]! + dy * push;
+        moved = true;
+      }
+    }
+    for (const index of indices) {
+      const ox = out[index * 2]! - cx;
+      const oy = out[index * 2 + 1]! - cy;
+      const length = Math.hypot(ox, oy);
+      if (length > limit) {
+        out[index * 2] = cx + (ox / length) * limit;
+        out[index * 2 + 1] = cy + (oy / length) * limit;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+/**
  * The notes of a topic inside its disc (B1): each topic's notes keep the arrangement the physics
  * gave them, moved to the topic's centre and scaled to fill its disc; a note with no topic keeps
  * the place the physics gave it, pushed outside the discs. `positions` are `[x0, y0, x1, y1, …]`
@@ -291,6 +351,7 @@ export function gatherNotes(input: {
       out[index * 2] = target.x * unit + dx;
       out[index * 2 + 1] = target.y * unit + dy;
     }
+    spreadInDisc(out, indices, target.x * unit, target.y * unit, room * 1.08);
   }
   if (loose.length > 0) {
     // Outside the discs, on a ring just beyond the farthest one, in the direction the physics put them.

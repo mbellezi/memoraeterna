@@ -5,9 +5,9 @@ import {
   type RelationBranchStance,
   type RelationsBranchResult
 } from "../../../../../shared/ipc-relations-branch";
+import { branchDotSize } from "./branch-config";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { relationTypeView, stances } from "../../../../lib/relation-stance";
-import { graphNodeSize } from "../../../../components/graph/view-model";
 
 /**
  * The Map › Grafo of one branch as data (F5 D19, design record 7.5), built from a
@@ -377,7 +377,7 @@ export function buildBranchModel(
       groupId,
       colourIndex: topic ? (group?.colourIndex ?? topic.colourIndex) : null,
       degree: node.degree,
-      size: graphNodeSize(node.degree)
+      size: branchDotSize(node.degree)
     });
   }
 
