@@ -27,15 +27,17 @@ const area = (n: number, title: string, items: number, children: number) =>
  */
 const tree = {
   generation: 4,
-  // One source is placed in "Replicação": 86 items, 85 notes; every count Explore prints is notes.
-  // Five items wait on the root: three current notes (Home's "3 sem lugar"), a source and a note
-  // that a newer version replaced; every "Sem lugar" Explore prints says the three notes.
+  // One source is placed in "Replicação": the areas hold 86 items, 85 notes. Five items wait on the
+  // root: three current notes (Home's "3 sem lugar"), a source and a note a newer version replaced.
+  // Every count Explore prints is notes: 85 in the areas and 3 with no place make the tree's 88.
   parent: nodeSummary({
     id: id(1),
     title: null,
-    items: 86,
-    noteItems: 85,
+    items: 91,
+    noteItems: 88,
+    directItems: 5,
     directNoteItems: 3,
+    unsorted: 5,
     children: 6
   }),
   nodes: [
