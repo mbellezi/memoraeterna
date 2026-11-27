@@ -94,8 +94,8 @@ export const ramoFonts = {
   name1: { family: "ui", size: 13, weight: 550 },
   name: { family: "ui", size: 13, weight: 500 },
   meta: { family: "ui", size: 12, weight: 400 },
-  note: { family: "ui", size: 12, weight: 400 },
-  noteSelected: { family: "ui", size: 12, weight: 550 },
+  note: { family: "ui", size: 13, weight: 400 },
+  noteSelected: { family: "ui", size: 13, weight: 550 },
   phrase: { family: "ui", size: 12, weight: 550 },
   head: { family: "ui", size: 12, weight: 550 }
 } as const satisfies Readonly<Record<string, VizFont>>;
@@ -715,7 +715,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       const reserve = row.selected ? tagW + 18 : phraseReserve(row);
       const maxLines = row.selected
         ? undefined
-        : (compact ? 3 : 2) + (row.target?.suggested ? 1 : 0);
+        : 2 + (row.target?.suggested ? 1 : 0);
       const wrapped = wrapTextBalanced(breakLong(row.title, full, measure, font), full, {
         measure: (text, f) => measure(text, f) * measureMargin,
         font,
