@@ -1,6 +1,6 @@
 import type { TopicShape } from "@app/domain";
 
-import { firstImportShape, sampleShape } from "./shape-fixtures";
+import { firstImportShape, sampleShape } from "../shape-fixtures";
 
 /**
  * A deep tree right after its first import (T233 round 3, the live deep library): areas with topics

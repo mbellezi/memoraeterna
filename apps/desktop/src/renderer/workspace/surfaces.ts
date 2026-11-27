@@ -805,7 +805,7 @@ export const surfaces: readonly SurfaceEntry[] = [
   entry(
     "destination-map-first-import",
     "destination",
-    "workspace/destinations/map/shape/first-import-fixture.ts",
+    "workspace/destinations/map/shape/__fixtures__/first-import-fixtures.ts",
     "workspace/destinations/map/shape/map-first-import.screen.tsx"
   )
 ];

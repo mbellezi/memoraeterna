@@ -4,7 +4,7 @@ import type { ScreenModule } from "../../../surfaces";
 import { AddSourceContext } from "../../../workspace-bridge";
 import { MapRoot } from "../MapRoot";
 import { fixtures as mapFixtures } from "../map.screen";
-import { deepFirstImportShape } from "./first-import-fixture";
+import { deepFirstImportShape } from "./__fixtures__/first-import-fixtures";
 
 export const surface = "destination-map-first-import";
 
