@@ -236,7 +236,7 @@ export const surfaces: readonly SurfaceEntry[] = [
     openLayer
   ),
   // Map › Ramo on a flat tree's leaf topic before a note is picked (T233 V2 round 2): a card's worth
-  // of its notes, then "+N notas", and no head over the empty connections column.
+  // of its notes, then "+N notas", the empty connections column's place saying the next action.
   withStanding(
     entry(
       "map-ramo-leaf",

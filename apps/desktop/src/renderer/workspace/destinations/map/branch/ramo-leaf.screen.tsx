@@ -9,8 +9,9 @@ import { ramoLeafListed } from "./ramo-model";
 /**
  * Map › Ramo on a leaf topic of a flat tree, before a note is picked (T233 V2 round 2: the live flat
  * base's first view listed 2 of 17 notes, then "+15 notas", under an empty "Conexões" head). The
- * branch is one topic's notes: it lists a card's worth of them before its "+N notas" row, and no
- * column is headed while it is empty.
+ * branch is one topic's notes: it lists a card's worth of them before its "+N notas" row; the empty
+ * connections column's place says the next action ("Conexões: escolha uma nota", round 3), the key
+ * draws no mark the branch does not use, and the readout offers the first notes as buttons.
  */
 export const surface = "map-ramo-leaf";
 
