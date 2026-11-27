@@ -321,25 +321,25 @@ observation after the tally not read leaves every started step's tally unmeasure
 <!-- plan-step-table:start -->
 | Step | Kind | Command (argv) | Environment (an empty base plus) | Timeout (min) | Fatal jobs | Cassettes | Bases (clones) | KPI lines |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| prepare | prepare | prepare | - | 30 | - | - | - | - |
-| ratchet | gating, exit code reported | `node scripts/quality-ratchet.mjs` | - | 10 | none | - | - | rawPaletteClasses@tree, pollers@tree, ratchet.exitCode@tree |
-| contrast | gating | `npx tsx scripts/contrast/check-contrast.ts` | - | 10 | none | - | - | - |
-| parity | gating | `npx vitest run --config scripts/nightly/vitest.parity.config.ts` | - | 10 | none | - | - | - |
-| replay | gating | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --out {step}/reports` | - | 60 | none | - | - | unsorted.replay@replay, shape.replay.meanDepth@replay, shape.replay.fanOutInTarget@replay, shape.replay.fanOutLowestSeed@replay, shape.replay.singleChildChains@replay, churn.replay@replay, reachability.replay@replay |
-| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 180 | topic-name, topic-areas, topic-label-embed, relation-match, relation-link, relation-promote, relation-retype, relation-composite, relation-labels, relation-rematch, relation-explain-backfill | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
-| s0 | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 80 | any | m2-s0n2 | env-f | reachability.tree@env-f, topicsOnPath.tree@env-f |
-| s0-evaluate | gating | `npx tsx scripts/golden/evaluate-matching.ts --db {connection} --label env-f --json {step}/matching.json` | - | 20 | none | - | env-f | matching.heldOutFound@env-f, matching.forbiddenFound@env-f |
-| tpg | gating, timing | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_AI_CASSETTE_TIMING, MEMORA_AI_LANES, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_LINK, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 60 | any | m2-tpg1 | env-g | tpg.minutes@env-g, reachability.tree@env-g, topicsOnPath.tree@env-g |
-| envc | gating | read | - | 40 | none | - | env-c | reachability.tree@env-c, topicsOnPath.tree@env-c, unsorted.tree@env-c, shape.tree.meanDepth@env-c, inbox.countMs@env-c, jobs.stuck.db@env-c |
-| soak | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_FAKE_REMOTE, MEMORA_SOAK, MEMORA_SOAK_PROFILE, MEMORA_SOAK_DATA_ROOT, MEMORA_SOAK_RUN | 170 | none | - | env-g-local-m2b | reachability.tree@soak-style, topicsOnPath.tree@soak-style |
-| soak-report | gating | `npx tsx scripts/soak/report.ts {run}/soak/f6/soak/{runId} --power-record --json {step}/soak-report.json --out {step}/soak-report.md` | - | 20 | none | - | - | undoDrill@soak-style, e1.blocked@soak-style, jobs.stuck@soak-style, quarantine.share@soak-style, unsorted.soak@soak-style, shape.soak.meanDepth@soak-style, shape.soak.fanOutInTarget@soak-style, shape.soak.singleChildChains@soak-style, e1.exposure@soak-style, undoDrill.exactShare@soak-style, soakStyle.hostSleeps@soak-style |
-| j1 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j1-first-run.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | - |
-| j2 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j2-import.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | import.gestures@base-j |
-| j5 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j5-inbox.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | j5.verdict@base-j |
-| jidle | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j-idle.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 30 | none | journeys-f6 (journeys) | base-j | jidle.uncaused@base-j |
-| replay-undo | reported | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --undo-check --naming --out {step}/reports` | - | 90 | none | - | - | undo.replay.exactShare@replay, renameDrift.replay@replay |
-| omni | reported | `npm run bench:omni -- --profile {clone:env-c} --out-dir {step}/omni` | - | 40 | none | - | env-c | omni.question.p95@env-c, omni.search.worstKind.p95@env-c |
-| cmdk | reported | `npx playwright test -c e2e/playwright.config.ts e2e/cmdk-latency.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM, MEMORA_CMDK_PROFILE | 30 | none | journeys-f6 (journeys) | base-j, env-c-cmdk=env-c | cmdk.p95@base-j, cmdk.longestInterKeyWait@base-j, cmdk.keysWaitedOver1s@base-j |
+| prepare | prepare | prepare | - | 5 | - | - | - | - |
+| ratchet | gating, exit code reported | `node scripts/quality-ratchet.mjs` | - | 5 | none | - | - | rawPaletteClasses@tree, pollers@tree, ratchet.exitCode@tree |
+| contrast | gating | `npx tsx scripts/contrast/check-contrast.ts` | - | 5 | none | - | - | - |
+| parity | gating | `npx vitest run --config scripts/nightly/vitest.parity.config.ts` | - | 5 | none | - | - | - |
+| replay | gating | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --out {step}/reports` | - | 5 | none | - | - | unsorted.replay@replay, shape.replay.meanDepth@replay, shape.replay.fanOutInTarget@replay, shape.replay.fanOutLowestSeed@replay, shape.replay.singleChildChains@replay, churn.replay@replay, reachability.replay@replay |
+| firstrun | gating, timing | `npm run firstrun:e2e -- --replays 2 --cassette-dir {cassette:firstrun-hybrid-f6} --seed-dir {worktree}/.cache/models --work-dir {step}/work --keep --report {step}/report` | - | 160 | topic-name, topic-areas, topic-label-embed, relation-match, relation-link, relation-promote, relation-retype, relation-composite, relation-labels, relation-rematch, relation-explain-backfill | firstrun-hybrid-f6 | - | firstrun.replay1.minutes@fr2, firstrun.replay2.minutes@fr2 |
+| s0 | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 5 | any | m2-s0n2 | env-f | reachability.tree@env-f, topicsOnPath.tree@env-f |
+| s0-evaluate | gating | `npx tsx scripts/golden/evaluate-matching.ts --db {connection} --label env-f --json {step}/matching.json` | - | 5 | none | - | env-f | matching.heldOutFound@env-f, matching.forbiddenFound@env-f |
+| tpg | gating, timing | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_AI_CASSETTE, MEMORA_AI_CASSETTE_DIR, MEMORA_AI_CASSETTE_TIMING, MEMORA_AI_LANES, MEMORA_RELATIONS_REMATCH, MEMORA_RELATIONS_REMATCH_LINK, MEMORA_RELATIONS_REMATCH_OUT, MEMORA_RELATIONS_REMATCH_DRAIN_MS | 10 | any | m2-tpg1 | env-g | tpg.minutes@env-g, reachability.tree@env-g, topicsOnPath.tree@env-g |
+| envc | gating | read | - | 5 | none | - | env-c | reachability.tree@env-c, topicsOnPath.tree@env-c, unsorted.tree@env-c, shape.tree.meanDepth@env-c, inbox.countMs@env-c, jobs.stuck.db@env-c |
+| soak | gating | `npm run dev -w @app/desktop` | MEMORA_USER_DATA_DIR, MEMORA_WORKSPACE_ROOT, MEMORA_DEV_BACKGROUND, MEMORA_WINDOW_BACKGROUND, MEMORA_FAKE_REMOTE, MEMORA_SOAK, MEMORA_SOAK_PROFILE, MEMORA_SOAK_DATA_ROOT, MEMORA_SOAK_RUN | 245 | none | - | env-g-local-m2b | reachability.tree@soak-style, topicsOnPath.tree@soak-style |
+| soak-report | gating | `npx tsx scripts/soak/report.ts {run}/soak/f6/soak/{runId} --power-record --json {step}/soak-report.json --out {step}/soak-report.md` | - | 5 | none | - | - | undoDrill@soak-style, e1.blocked@soak-style, jobs.stuck@soak-style, quarantine.share@soak-style, unsorted.soak@soak-style, shape.soak.meanDepth@soak-style, shape.soak.fanOutInTarget@soak-style, shape.soak.singleChildChains@soak-style, e1.exposure@soak-style, undoDrill.exactShare@soak-style, soakStyle.hostSleeps@soak-style |
+| j1 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j1-first-run.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 5 | none | journeys-f6 (journeys) | base-j | - |
+| j2 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j2-import.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 5 | none | journeys-f6 (journeys) | base-j | import.gestures@base-j |
+| j5 | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j5-inbox.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 5 | none | journeys-f6 (journeys) | base-j | j5.verdict@base-j |
+| jidle | gating | `npx playwright test -c e2e/playwright.config.ts e2e/j-idle.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM | 15 | none | journeys-f6 (journeys) | base-j | jidle.uncaused@base-j |
+| replay-undo | reported | `npx tsx scripts/topics/replay.ts weekly --engine real --audit --dataset corpus-notitle --seeds evaluation --role evaluation --arrival chronological --undo-check --naming --out {step}/reports` | - | 10 | none | - | - | undo.replay.exactShare@replay, renameDrift.replay@replay |
+| omni | reported | `npm run bench:omni -- --profile {clone:env-c} --out-dir {step}/omni` | - | 5 | none | - | env-c | omni.question.p95@env-c, omni.search.worstKind.p95@env-c |
+| cmdk | reported | `npx playwright test -c e2e/playwright.config.ts e2e/cmdk-latency.spec.ts` | MEMORA_JOURNEYS_RUN, MEMORA_JOURNEYS_BUILD, MEMORA_JOURNEYS_CASSETTE, MEMORA_JOURNEYS_BASE_FROM, MEMORA_CMDK_PROFILE | 5 | none | journeys-f6 (journeys) | base-j, env-c-cmdk=env-c | cmdk.p95@base-j, cmdk.longestInterKeyWait@base-j, cmdk.keysWaitedOver1s@base-j |
 <!-- plan-step-table:end -->
 
 What the file holds (spec 3.8):
@@ -1332,32 +1332,38 @@ T206 … T210 (D32).
 
 | Value | Start value | Calibrated value |
 | --- | --- | --- |
-| Step durations and timeouts | D25's durations *(cal.)* (section 3) | *To fill* |
-| Registered length L | — | *To fill* |
-| `startLoadThreshold` | 8, written after I-01 (`exit-runs.md` 5.1) | *To fill* |
-| `minFreeDiskGiB` | 40 GiB *(cal.)* | *To fill* |
+| Step durations and timeouts | D25's durations *(cal.)* (section 3) | each unit's longest duration over I-02 and I-03 (`longestInformationalMs` in `plan.json`; the two runs differ by under 4 s per step) and a timeout of twice that, rounded up to 5 min: 5 min for prepare, ratchet, contrast, parity, replay (147 s), s0 (28 s), s0-evaluate, envc, soak-report, j1 (107 s), j2 (114 s), j5 (12 s), omni, cmdk (97 s); 10 min for tpg (156 s) and replay-undo (153 s); 15 min for jidle (397 s); 160 min for firstrun (78.2 min, both replays); 245 min for the soak (120.1 min) |
+| Registered length L | — | 279 min (base 218.7 min, I-02's sum of step durations, the longer of the two completed runs by 10 s; + 60) |
+| `startLoadThreshold` | 8, written after I-01 (`exit-runs.md` 5.1) | 8 (the three starts read 3.0 to 3.9) |
+| `minFreeDiskGiB` | 40 GiB *(cal.)* | 40 GiB: a run's clones took about 7 GiB (free at start 138.4 GiB before I-02, 131.5 before I-03, a provisioning between them), so peak use + 10 % stays under the start value |
 | `hardEndOverrunFactor` | 1.5 | fixed: registered before I-01 |
-| `soakStyleShapeGating` | the rule of section 3 | *To fill* (from I-01 alone, once) |
+| `soakStyleShapeGating` | the rule of section 3 | **false** (reported, never gating): decided by I-03, the first informational run whose record decides it (`decideSoakStyleShapeGating`; I-01 was recovered and I-02 read the soak-style lines missing): 60 % of 5 internal nodes at 4-9 children against the rule's ≥88 %; mean depth 1.75, 0 single-child chains (I-02's own end state, read by hand from its report: 100 % of 5, mean depth 2.31, Unsorted 1.52 %: five internal nodes do not hold a share steady) |
 
-*To fill:* the calibrated values — the orchestrator after I-01 (Sat 11-28), in one scripts-only commit with
+Filled Fri 2026-11-27 (D85) from I-02 and I-03, both run in the night of Thu 11-26, in one scripts-only commit with
 `scripts/nightly/plan.json`; revised only from a later informational run's record; fixed at the final commit
-(`exit-runs.md` 5.1; spec 3.8).
+(`exit-runs.md` 5.1; spec 3.8). I-03 (`3289b457`) read green (rule 5): every gating unit passed, the tally 0, no host
+event, in 3 h 41 min.
 
 ### Red informational runs and their fixes (`exit-runs.md` 6)
 
 | Run | Card | Fix commit |
 | --- | --- | --- |
+| I-01 (`85a6cb4c`; recovered, stopped by the orchestrator during the soak) | T194b (the runner): every step through `tsx` died at `listen EINVAL`, the steps' `TMPDIR` under the run folder making a Unix socket path of 107 bytes (macOS allows 103); the launch before it died at `spawnSync sysctl ENOENT` (the runbook's PATH) | `e2fa207e` (a short `TMPDIR` per run and a start refusal when a socket would not fit; the host readers' PATH), with tests |
+| I-02 (`e2fa207e`; all 19 steps ran) | T194b (the runner and its plan): `s0-evaluate` could not read the connection file and the worktree lacked F3's freeze record; the soak report read INCONCLUSIVE for want of a power record and its lines were compared with the wrong profile name | `2b9d9535` (`connectionFileText`; the input `f3-freeze`) and `3289b457` (`report.ts --power-record`; the read's `soakProfile`; the Cmd-K read's profile), with tests; `s0-evaluate` and the soak report proven by hand on I-02's kept data before I-03 |
 
-*To fill:* one row per red informational run — the orchestrator after each red informational run, before the final
-build (Wed 12-02 night aggressive, Thu 12-03 night likely).
+One row per red informational run, written by the orchestrator after each, before the final build.
 
 ### Step changes after I-01 (`exit-runs.md` 6; spec 3.8)
 
 | Card | Commit | Reason |
 | --- | --- | --- |
+| T194b | `e2fa207e` | every step's `TMPDIR` is `<worktree>/.cache/f6/tmp/<run-id>` instead of `{run}/tmp` (a socket path must fit under it) |
+| T194b | `2b9d9535` | the plan's inputs gain `f3-freeze` (`.cache/f3/freeze/frozen.json`, read by `s0-evaluate`); no command changes |
+| T194b | `3289b457` | `soak-report`'s argv gains `--power-record`; its read names `soakProfile` `nightly2h`; `cmdk`'s read names the clone `env-c-cmdk` |
+| calibration | D85 (the commit that writes this row) | every step's timeout is twice its longest informational duration, rounded up to 5 min (the table above), and each unit's `longestInformationalMs` is written |
 
-*To fill:* one row per change of a step's command, argv, environment or timeout after I-01 — the orchestrator with
-each such change (a defect card's step fix with its test, or a calibration).
+One row per change of a step's command, argv, environment or timeout after I-01, written by the orchestrator with each
+such change (a defect card's step fix with its test, or a calibration).
 
 ### Ingestion A/B rulings added before A1 (D53, section 4)
 

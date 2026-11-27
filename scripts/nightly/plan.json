@@ -2,8 +2,8 @@
   "schema": "memora-nightly-plan/v1",
   "description": "The steps of one nightly run (F6 exit-runs.md 2, spec 3.8; T194b). Read by scripts/nightly/run.ts from the commit it runs. Every step's environment is an empty base (PATH of the provisioned node, HOME, TMPDIR, LANG) plus `env` below and MEMORA_SLOT_HOLDER; templates: {worktree}, {run} (the run's scratch folder), {step} (the step's folder in it), {runId}, {clone:<alias>}, {cassette:<name>}, {connection} (a step with `sidecar`), {journeysRun}.",
   "hardEndOverrunFactor": 1.5,
-  "soakStyleShapeGating": null,
-  "registeredLengthMinutes": null,
+  "soakStyleShapeGating": false,
+  "registeredLengthMinutes": 279,
   "startLoadThreshold": 8,
   "minFreeDiskGiB": 40,
   "hardEndHours": 9,
@@ -108,7 +108,8 @@
       "gating": false,
       "timing": false,
       "fatalJobs": [],
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "prepare": 6584 },
       "kpis": []
     },
     {
@@ -121,7 +122,8 @@
       "command": "node",
       "argv": ["scripts/quality-ratchet.mjs"],
       "env": {},
-      "timeoutMinutes": 10,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "ratchet": 351 },
       "exitCodeReported": true,
       "reads": [{ "reader": "ratchet" }],
       "kpis": [
@@ -152,7 +154,8 @@
       "command": "npx",
       "argv": ["tsx", "scripts/contrast/check-contrast.ts"],
       "env": {},
-      "timeoutMinutes": 10,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "contrast": 619 },
       "kpis": []
     },
     {
@@ -165,7 +168,8 @@
       "command": "npx",
       "argv": ["vitest", "run", "--config", "scripts/nightly/vitest.parity.config.ts"],
       "env": {},
-      "timeoutMinutes": 10,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "parity": 508 },
       "kpis": []
     },
     {
@@ -195,7 +199,8 @@
         "{step}/reports"
       ],
       "env": {},
-      "timeoutMinutes": 60,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "replay": 146644 },
       "reads": [{ "reader": "replay", "dir": "{step}/reports", "lines": ["shape"] }],
       "kpis": [
         {
@@ -281,7 +286,8 @@
         "{step}/report"
       ],
       "env": {},
-      "timeoutMinutes": 180,
+      "timeoutMinutes": 160,
+      "longestInformationalMs": { "firstrun.replay1": 4689870, "firstrun.replay2": 4689870 },
       "cassettes": ["firstrun-hybrid-f6"],
       "reads": [{ "reader": "firstrun", "dir": "{step}/report" }],
       "kpis": [
@@ -329,7 +335,8 @@
         "MEMORA_RELATIONS_REMATCH_OUT": "{step}/rematch",
         "MEMORA_RELATIONS_REMATCH_DRAIN_MS": "3600000"
       },
-      "timeoutMinutes": 80,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "s0": 28139 },
       "cassettes": ["m2-s0n2"],
       "clones": { "env-f": "env-f" },
       "reads": [{ "reader": "tree-db", "clone": "env-f", "profile": "env-f" }],
@@ -369,7 +376,8 @@
         "{step}/matching.json"
       ],
       "env": {},
-      "timeoutMinutes": 20,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "s0-evaluate": 887 },
       "sidecar": "env-f",
       "clones": { "env-f": "env-f" },
       "reads": [{ "reader": "matching", "file": "{step}/matching.json", "profile": "env-f" }],
@@ -413,7 +421,8 @@
         "MEMORA_RELATIONS_REMATCH_OUT": "{step}/rematch",
         "MEMORA_RELATIONS_REMATCH_DRAIN_MS": "3600000"
       },
-      "timeoutMinutes": 60,
+      "timeoutMinutes": 10,
+      "longestInformationalMs": { "tpg": 155945 },
       "cassettes": ["m2-tpg1"],
       "clones": { "env-g": "env-g" },
       "reads": [
@@ -454,7 +463,8 @@
       "gating": true,
       "timing": false,
       "fatalJobs": [],
-      "timeoutMinutes": 40,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "envc": 789 },
       "clones": { "env-c": "env-c" },
       "reads": [
         {
@@ -506,7 +516,8 @@
         "MEMORA_SOAK_DATA_ROOT": "{run}/soak",
         "MEMORA_SOAK_RUN": "{runId}"
       },
-      "timeoutMinutes": 170,
+      "timeoutMinutes": 245,
+      "longestInformationalMs": { "soak": 7208004 },
       "clones": { "env-g-local-m2b": "env-g-local-m2b" },
       "reads": [{ "reader": "tree-db", "clone": "env-g-local-m2b", "profile": "soak-style" }],
       "kpis": [
@@ -545,7 +556,8 @@
         "{step}/soak-report.md"
       ],
       "env": {},
-      "timeoutMinutes": 20,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "soak-report": 3270 },
       "reads": [
         {
           "reader": "soak-style",
@@ -646,7 +658,8 @@
         "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
         "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
       },
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "j1": 107099 },
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/j1-first-run.spec.ts" },
       "clones": { "base-j": "base-j" },
       "reads": [{ "reader": "playwright" }],
@@ -667,7 +680,8 @@
         "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
         "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
       },
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "j2": 113577 },
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/j2-import.spec.ts" },
       "clones": { "base-j": "base-j" },
       "reads": [{ "reader": "playwright" }, { "reader": "gestures", "firstRunStep": "j1" }],
@@ -701,7 +715,8 @@
         "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
         "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
       },
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "j5": 11862 },
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/j5-inbox.spec.ts" },
       "clones": { "base-j": "base-j" },
       "reads": [{ "reader": "playwright", "kpi": "j5.verdict" }],
@@ -730,7 +745,8 @@
         "MEMORA_JOURNEYS_CASSETTE": "journeys-f6",
         "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base"
       },
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 15,
+      "longestInformationalMs": { "jidle": 396937 },
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/j-idle.spec.ts" },
       "clones": { "base-j": "base-j" },
       "reads": [{ "reader": "playwright" }, { "reader": "jidle" }],
@@ -773,7 +789,8 @@
         "{step}/reports"
       ],
       "env": {},
-      "timeoutMinutes": 90,
+      "timeoutMinutes": 10,
+      "longestInformationalMs": { "replay-undo": 152560 },
       "reads": [{ "reader": "replay", "dir": "{step}/reports", "lines": ["undo", "renameDrift"] }],
       "kpis": [
         { "id": "undo.replay.exactShare", "profile": "replay", "bar": "reported", "gating": false },
@@ -790,7 +807,8 @@
       "command": "npm",
       "argv": ["run", "bench:omni", "--", "--profile", "{clone:env-c}", "--out-dir", "{step}/omni"],
       "env": {},
-      "timeoutMinutes": 40,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "omni": 9650 },
       "clones": { "env-c": "env-c" },
       "reads": [{ "reader": "omni", "dir": "{step}/omni", "profile": "env-c" }],
       "kpis": [
@@ -819,7 +837,8 @@
         "MEMORA_JOURNEYS_BASE_FROM": "{clone:base-j}/profiles/base",
         "MEMORA_CMDK_PROFILE": "{clone:env-c-cmdk}"
       },
-      "timeoutMinutes": 30,
+      "timeoutMinutes": 5,
+      "longestInformationalMs": { "cmdk": 96769 },
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/cmdk-latency.spec.ts" },
       "clones": { "base-j": "base-j", "env-c-cmdk": "env-c" },
       "reads": [{ "reader": "cmdk", "profile": "env-c-cmdk" }],
