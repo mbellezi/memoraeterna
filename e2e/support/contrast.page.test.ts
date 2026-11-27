@@ -62,6 +62,18 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"><style>
   <label for="off" style="color:#2a3544">Label of a disabled field</label><input id="off" disabled style="width:40px">
   <fieldset disabled style="border:0;padding:0"><span style="color:#2a3544">In a disabled fieldset</span></fieldset>
 </section>
+<section id="charts">
+  <svg data-contrast-drawing="" aria-label="Tagged chart" width="220" height="40" viewBox="0 0 220 40">
+    <rect x="0" y="4" width="60" height="18" rx="9" fill="#5b9cf5"/>
+    <text x="30" y="17" text-anchor="middle" font-size="11" fill="#0e2530">on its pill</text>
+    <text x="70" y="17" font-size="11" fill="#2a3544">dim on the page</text>
+    <text x="70" y="34" font-size="11" fill="#e4eaf2">good on the page</text>
+  </svg>
+  <svg aria-label="Untagged chart" width="120" height="24" viewBox="0 0 120 24">
+    <rect x="0" y="3" width="110" height="18" rx="9" fill="#5b9cf5"/>
+    <text x="55" y="16" text-anchor="middle" font-size="11" fill="#0e2530">untagged on a pill</text>
+  </svg>
+</section>
 <section id="fields">
   <input class="dim-placeholder" placeholder="Dim placeholder">
   <input class="good-placeholder" placeholder="Good placeholder">
@@ -103,6 +115,25 @@ describe.skipIf(!electronAvailable)("the contrast scan on a real page", () => {
       expect(failed("Line sample")).toBeUndefined();
       expect(seen("Outline icon")).toBe(true);
       expect(failed("Outline icon")).toBeUndefined();
+    });
+  });
+
+  describe("text inside a chart (V2's live captures: the Árvore's \"aqui\" read 1:1 against the page behind its pill)", () => {
+    it("leaves a text that stands on a shape of its own tagged chart to the screens scan", () => {
+      expect(seen("on its pill")).toBe(false);
+      expect(failed("on its pill")).toBeUndefined();
+      // The chart itself is counted as left out, as before.
+      expect(scan.skipped.drawing.count).toBeGreaterThanOrEqual(1);
+    });
+
+    it("still judges a tagged chart's text that stands on the page", () => {
+      expect(seen("good on the page")).toBe(true);
+      expect(failed("good on the page")).toBeUndefined();
+      expect(failed("dim on the page")).toMatchObject({ kind: "text" });
+    });
+
+    it("an untagged svg keeps the old reading: nothing is left out silently", () => {
+      expect(seen("untagged on a pill")).toBe(true);
     });
   });
 
