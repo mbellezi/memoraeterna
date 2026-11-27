@@ -26,16 +26,16 @@
       "generatingOne": "Uma fonte ainda está gerando notas.",
       "generatingOther": "{count} fontes ainda estão gerando notas.",
       "label": "O que mudou enquanto você esteve fora",
-      "noneYetOne": "{count} ainda procura lugar na árvore.",
-      "noneYetOther": "{count} ainda procuram lugar na árvore.",
+      "noneYetOne": "{count} ainda está sem lugar na árvore.",
+      "noneYetOther": "{count} ainda estão sem lugar na árvore.",
       "notesOnlyOne": "Chegou {notes};",
       "notesOnlyOther": "Chegaram {notes};",
       "placedAll": "todas com lugar na árvore.",
       "placedOne": "{count} já tem lugar na árvore",
       "placedOther": "{count} já têm lugar na árvore",
       "reassurance": "Nada foi apagado. Cada mudança fica no histórico do objeto e, sempre que possível, tem Desfazer.",
-      "unplacedOne": "e {count} ainda procura.",
-      "unplacedOther": "e {count} ainda procuram."
+      "unplacedOne": "e {count} ainda está sem lugar.",
+      "unplacedOther": "e {count} ainda estão sem lugar."
     },
     "calm": {
       "body": "Sem fontes novas, sem mudanças do Jardineiro e nada esperando por você."
@@ -143,14 +143,19 @@
       "title": "Continuar de onde parou"
     },
     "shape": {
-      "label": "A forma da sua árvore",
+      "biggestArea": "{name} é a maior área, com {notes}.",
+      "biggestTopic": "{name} é o maior tópico, com {notes}.",
+      "label": "A forma da sua árvore, em notas por tópico",
       "more": "mais {count} tópicos",
       "rootTooBig": "grande demais",
       "seeInMap": "Ver no Mapa",
       "summary": "{notes} em {topics}",
+      "summaryUnsorted": "{notes}: {placed} em {topics} e {unsorted}",
       "title": "Sua árvore",
       "tooBigOne": "{count} tópico grande demais",
-      "tooBigOther": "{count} tópicos grandes demais"
+      "tooBigOther": "{count} tópicos grandes demais",
+      "unsorted": "Sem lugar",
+      "unsortedCount": "{count} sem lugar"
     },
     "since": {
       "visit": "desde a sua última visita",
@@ -4798,9 +4803,9 @@
       "errorKept": "Suas fontes e notas continuam intactas.",
       "label": "Navegador",
       "retry": "Tentar de novo",
-      "rowLabel": "{title}, {count} itens",
+      "rowLabel": "{title}, {count} notas",
       "title": "Árvore",
-      "total": "{count} itens",
+      "total": "{count} notas",
       "unsortedMany": "Sem lugar · {count} itens",
       "unsortedOne": "Sem lugar · {count} item"
     },

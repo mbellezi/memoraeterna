@@ -243,6 +243,31 @@ export function tooBigTopics(shape: HomeShape): number {
   return Math.max(shape.outOfBounds, roots);
 }
 
+/**
+ * The root the strip's sentence names: the one with the most notes (the first among equals, as the
+ * digest orders them). `area` when it holds topics of its own, as the Map's Árvore words it ("a
+ * maior área"); null with no root.
+ */
+export function biggestRoot(
+  shape: HomeShape
+): { id: string; title: string | null; notes: number; area: boolean } | null {
+  let best: HomeShape["roots"][number] | null = null;
+  for (const root of shape.roots) if (best === null || root.notes > best.notes) best = root;
+  return best === null
+    ? null
+    : { id: best.id, title: best.title, notes: best.notes, area: best.topics > 1 };
+}
+
+/**
+ * The strip's arithmetic (T233 round 3): the notes with a place (the roots' pieces) and the notes on
+ * the tree's root, which have none ("Sem lugar", the Map's word): `placed + unsorted = total`, the
+ * total the strip's line prints.
+ */
+export function shapeTotals(shape: HomeShape): { total: number; placed: number; unsorted: number } {
+  const unsorted = Math.min(shape.unsorted, shape.notes);
+  return { total: shape.notes, placed: shape.notes - unsorted, unsorted };
+}
+
 export function shapeSegments(shape: HomeShape): ShapeSegment[] {
   const total = shape.roots.reduce((sum, root) => sum + root.notes, 0);
   return shape.roots.map((root) => {

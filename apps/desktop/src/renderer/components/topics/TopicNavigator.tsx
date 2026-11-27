@@ -38,6 +38,7 @@ import {
 } from "./topic-navigator-store";
 import {
   placeRows,
+  nodeNotes,
   rootBranchKey,
   rootState,
   topicRows,
@@ -202,7 +203,8 @@ export function TopicNavigatorView({
     () => (quiet ? [] : statusLines(snapshot.status)),
     [quiet, snapshot.status]
   );
-  const total = root?.data?.parent.items;
+  // Notes, as the rows count them and as Home and the Map print them (T233 round 3).
+  const total = root?.data ? nodeNotes(root.data.parent) : undefined;
   const format = (value: number) => new Intl.NumberFormat(t.locale).format(value);
   // Pinned and Recents are short lists that are not windowed: their rows show the whole name on up
   // to two lines, so "…ferment" never stands for a note.

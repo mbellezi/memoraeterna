@@ -1,12 +1,15 @@
-import { useCallback, useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState, type CSSProperties } from "react";
 import type { Translator } from "@app/i18n";
 
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import {
+  biggestRoot,
   foldShape,
   segmentFloor,
   shapeSegments,
+  shapeLabelMetrics,
+  shapeTotals,
   stripWeight,
   tooBigTopics,
   type FoldedShape,
@@ -16,27 +19,42 @@ import { countText, pluralKey } from "./home-text";
 import { nameLines, useFittedLines, type Measure } from "../fitted-lines";
 import type { HomeShape } from "../../../../shared/ipc-home";
 
-const nbsp = "\u00a0";
+const nbsp = " ";
+
+/** The gap before the "Sem lugar" piece, in px: its `ml-2.5` and the strip's own 2 px gap. */
+const unsortedGapPx = 12;
 
 /**
- * The plan's Shape lens on Home, as one strip (design record §7.1): the tree's size in a line, one
- * segment per root topic with its width following its notes, a solid triangle and a warning outline
- * on a root that is too big, the count of topics too big anywhere in the tree, and the way to the
- * Map. A segment's full name and count are also its hover text and its screen-reader name.
+ * The plan's Shape lens on Home, as one small chart (design record §7.1; T233 round 3): a line with
+ * the tree's size, a sentence with the one thing worth knowing (its biggest root), and a bar of the
+ * notes, one piece per root with its width following its notes, the root's name and count printed
+ * under its piece. The smallest roots fold into one "mais N tópicos" piece; the notes on the tree's
+ * root, which have no place ("Sem lugar", as the Map's Árvore draws them), close the bar with a
+ * dashed piece of their own that opens where they are listed, so the pieces add up to the total the
+ * line prints. A root that is too big carries a solid triangle and a warning edge. A piece's full
+ * name and count are also its hover text and its screen-reader name.
  */
 export function ShapeStrip({
   t,
   shape,
   onOpenMap,
-  onOpenRoot
+  onOpenRoot,
+  onOpenUnsorted
 }: {
   t: Translator;
   shape: HomeShape;
   onOpenMap?: (() => void) | undefined;
   onOpenRoot?: ((id: string) => void) | undefined;
+  onOpenUnsorted?: (() => void) | undefined;
 }) {
   const [room, setStrip] = useStripWidth();
-  const folded = foldShape(shapeSegments(shape), room, {
+  const totals = shapeTotals(shape);
+  // The "Sem lugar" piece keeps its words whole, after a wider gap that sets it apart from the
+  // topics; the roots share what it leaves.
+  const unsortedWidth = totals.unsorted > 0 ? unsortedRoom(t, totals.unsorted) : 0;
+  const rootsRoom =
+    room === null ? null : room - (totals.unsorted > 0 ? unsortedWidth + unsortedGapPx : 0);
+  const folded = foldShape(shapeSegments(shape), rootsRoom, {
     title: (segment) => segmentTitle(t, segment),
     more: (count, notes) => moreLabel(t, count, notes)
   });
@@ -56,33 +74,68 @@ export function ShapeStrip({
     needBelow
   );
   const tooBig = tooBigTopics(shape);
-  // The tree's size alone: no depth and no week count over tiles that show no growth (T213).
-  const summary = [
-    t("home.shape.summary", {
-      values: {
-        notes: countText(t, "notes", shape.notes),
-        topics: countText(t, "topics", shape.topics)
-      }
-    })
-  ];
+  const n = (value: number) => new Intl.NumberFormat(t.locale).format(value);
+  // The tree's size alone (T213); with notes on the root, the sum the bar draws ("72 notas: 69 em 8
+  // tópicos e 3 sem lugar").
+  const summary =
+    totals.unsorted > 0
+      ? t("home.shape.summaryUnsorted", {
+          values: {
+            notes: countText(t, "notes", totals.total),
+            placed: n(totals.placed),
+            topics: countText(t, "topics", shape.topics),
+            unsorted: t("home.shape.unsortedCount", { values: { count: n(totals.unsorted) } })
+          }
+        })
+      : t("home.shape.summary", {
+          values: {
+            notes: countText(t, "notes", totals.total),
+            topics: countText(t, "topics", shape.topics)
+          }
+        });
+  const biggest = biggestRoot(shape);
+  const headline =
+    biggest === null || biggest.notes === 0
+      ? null
+      : t(biggest.area ? "home.shape.biggestArea" : "home.shape.biggestTopic", {
+          values: {
+            name:
+              biggest.title === null || biggest.title === "" ? t("topics.unnamed") : biggest.title,
+            notes: countText(t, "notes", biggest.notes)
+          }
+        });
+  // One scale for the bar: the "Sem lugar" piece is as long as its notes on the roots' scale, inside
+  // the room its words take.
+  const rootNotes = shape.roots.reduce((sum, root) => sum + root.notes, 0);
+  const unsortedPiece =
+    rootsRoom === null || rootNotes === 0
+      ? unsortedWidth
+      : Math.min(unsortedWidth, Math.max(6, Math.round((totals.unsorted * rootsRoom) / rootNotes)));
   return (
     <section aria-label={t("home.shape.label")} className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="m-0 min-w-0 text-sm text-muted-foreground [text-wrap:pretty]">
-          <span className="font-medium text-foreground">{t("home.shape.title")}</span>
-          {summary.map((part) => (
-            <span key={part} className="whitespace-nowrap">
-              {`${nbsp}·${nbsp}${part}`}
-            </span>
-          ))}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="grid min-w-0 gap-1">
+          <p className="m-0 min-w-0 text-sm text-muted-foreground [text-wrap:pretty]">
+            <span className="font-medium text-foreground">{t("home.shape.title")}</span>
+            {`${nbsp}·${nbsp}`}
+            {summary}
+          </p>
+          {headline === null ? null : (
+            <p
+              data-shape-headline=""
+              className="m-0 min-w-0 font-reading text-base text-foreground [text-wrap:pretty]"
+            >
+              {headline}
+            </p>
+          )}
+        </div>
         <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-secondary-foreground">
           {tooBig > 0 ? (
             <>
               <SolidTriangle className="size-3.5 text-warning" />
               <span className="font-medium text-foreground">
                 {t(pluralKey(t.locale, tooBig, "home.shape.tooBigOne", "home.shape.tooBigOther"), {
-                  values: { count: new Intl.NumberFormat(t.locale).format(tooBig) }
+                  values: { count: n(tooBig) }
                 })}
               </span>
               <span aria-hidden="true">·</span>
@@ -101,8 +154,8 @@ export function ShapeStrip({
           </button>
         </p>
       </div>
-      {/* One row once folded, each cell as wide as its share; the wrap only catches a misestimate. */}
-      <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap gap-0.5 p-0">
+      {/* One row once folded, each piece as wide as its share; the wrap only catches a misestimate. */}
+      <ul ref={setStrip} className="m-0 flex min-w-0 list-none flex-wrap items-start gap-0.5 p-0">
         {folded.segments.map((segment) => (
           <Segment
             key={segment.id}
@@ -114,9 +167,29 @@ export function ShapeStrip({
           />
         ))}
         {folded.more ? <MoreSegment t={t} more={folded.more} onOpen={onOpenMap} /> : null}
+        {totals.unsorted > 0 ? (
+          <UnsortedSegment
+            t={t}
+            count={totals.unsorted}
+            width={unsortedWidth}
+            piece={unsortedPiece}
+            countsBelow={countsBelow}
+            onOpen={onOpenUnsorted}
+          />
+        ) : null}
       </ul>
     </section>
   );
+}
+
+/**
+ * The room the "Sem lugar" piece's words take on one line ("Sem lugar 3"), with the words' right
+ * inset: the app's own short words, so no two-line floor, and the roots keep the rest.
+ */
+function unsortedRoom(t: Translator, count: number): number {
+  const { charPx, countGapPx: gap } = shapeLabelMetrics;
+  const digits = new Intl.NumberFormat(t.locale).format(count).length;
+  return Math.ceil((t("home.shape.unsorted").length + digits) * charPx + gap + 12);
 }
 
 const segmentTitle = (t: Translator, segment: ShapeSegment) =>
@@ -156,17 +229,24 @@ function useStripWidth(): [number | null, (node: HTMLUListElement | null) => voi
   return [width, setNode];
 }
 
-const cellClass = cn(
-  "flex h-full min-h-11 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] px-3 py-2 text-left text-sm text-foreground",
-  "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
+/**
+ * A piece of the chart and its words under it, one button (T233 round 3: chips with a frame read as
+ * a list of links, not as a chart). Hover and focus outline the piece and underline the name.
+ */
+const columnClass = cn(
+  "group flex w-full min-w-0 cursor-pointer flex-col gap-2 rounded-sm border-0 bg-transparent p-0 pb-0.5 text-left text-sm text-foreground",
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
 
-/**
- * A root's chip: in light, a raised sheet on the desk (the soft fill on the light desk read as faint
- * grey boxes, gate U2); in dark, the soft fill that already stands clear of the desk.
- */
-const rootChipClass =
-  "bg-surface [box-shadow:var(--shadow-sheet)] dark:bg-soft dark:[box-shadow:none]";
+/** The bar's piece: the height of a bar, the roots' sequential teal, the "more" piece one step quieter. */
+const pieceClass =
+  "block h-3.5 w-full rounded-[3px] group-hover:outline group-hover:outline-2 group-hover:outline-offset-1 group-hover:outline-accent";
+
+/** The words under a piece: a little inset from its right edge so neighbours never touch. */
+const wordsClass = "block min-w-0 pr-3 group-hover:[&_[data-piece-name]]:underline";
+
+const rootFill: CSSProperties = { background: "var(--viz-seq-3)" };
+const moreFill: CSSProperties = { background: "var(--viz-seq-2)" };
 
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
@@ -242,7 +322,10 @@ function SegmentLabel({
         <span aria-hidden="true">
           {nameLinesShown.map((line, at) => (
             <span key={at} className="flex min-w-0 items-baseline gap-1.5">
-              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+              <span
+                data-piece-name=""
+                className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap underline-offset-2"
+              >
                 {line}
               </span>
               {!countBelow && at === nameLinesShown.length - 1 ? countSpan : null}
@@ -294,28 +377,33 @@ function Segment({
         aria-label={label}
         onClick={onOpen ? () => onOpen(segment.id) : undefined}
         disabled={!onOpen}
-        className={cn(
-          cellClass,
-          rootChipClass,
-          // A hairline frame keeps the cell visible on the light page; too big is the warning one.
-          segment.tooBig ? "border-warning" : "border-border"
-        )}
+        className={columnClass}
       >
-        {segment.tooBig ? <SolidTriangle className="size-3.5 shrink-0 text-warning" /> : null}
+        <span
+          aria-hidden="true"
+          data-shape-piece=""
+          className={cn(pieceClass, segment.tooBig ? "border-2 border-warning" : null)}
+          style={rootFill}
+        />
         {/* The person's title on at most two lines, cut only between words; the count whole
             after its last line or under it. The button's label says both to a screen reader. */}
-        <SegmentLabel
-          title={title}
-          count={String(segment.notes)}
-          countsBelow={countsBelow}
-          onNeedsBelow={report}
-        />
+        <span className={cn(wordsClass, "flex items-start gap-1.5")}>
+          {segment.tooBig ? (
+            <SolidTriangle className="mt-[3px] size-3.5 shrink-0 text-warning" />
+          ) : null}
+          <SegmentLabel
+            title={title}
+            count={String(segment.notes)}
+            countsBelow={countsBelow}
+            onNeedsBelow={report}
+          />
+        </span>
       </button>
     </li>
   );
 }
 
-/** The smallest roots, folded into one dashed cell that opens the Map ("mais 3 tópicos · 31 notas"). */
+/** The smallest roots, folded into one quieter piece that opens the Map ("mais 3 tópicos · 31 notas"). */
 function MoreSegment({
   t,
   more,
@@ -330,6 +418,7 @@ function MoreSegment({
     title === null || title === "" ? t("topics.unnamed") : title
   );
   const label = `${text}: ${names.join(", ")}`;
+  const [topics, notes] = moreParts(t, more.count, more.notes);
   return (
     <li
       data-shape-more=""
@@ -344,17 +433,70 @@ function MoreSegment({
         aria-label={label}
         onClick={onOpen}
         disabled={!onOpen}
-        className={cn(
-          cellClass,
-          // The siblings' own chip and border (round 3, §5); its words in the secondary ink.
-          rootChipClass,
-          "border-border text-secondary-foreground"
-        )}
+        className={columnClass}
       >
+        <span aria-hidden="true" data-shape-piece="" className={pieceClass} style={moreFill} />
         {/* Two lines, the two counts: no "·" left dangling at the end of the first (T213 polish). */}
-        <span className="grid min-w-0">
-          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[0]}</span>
-          <span className="whitespace-nowrap">{moreParts(t, more.count, more.notes)[1]}</span>
+        <span className={cn(wordsClass, "grid text-secondary-foreground")}>
+          <span data-piece-name="" className="whitespace-nowrap underline-offset-2">
+            {topics}
+          </span>
+          <span className="whitespace-nowrap tabular-nums text-muted-foreground">{notes}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The notes on the tree's root, which have no place yet ("Sem lugar", the Map's Árvore's word and
+ * Explore's): a dashed piece as long as its notes on the bar's scale, set apart by a wider gap, its
+ * words whole under it. It opens the "Sem lugar" listing.
+ */
+function UnsortedSegment({
+  t,
+  count,
+  width,
+  piece,
+  countsBelow,
+  onOpen
+}: {
+  t: Translator;
+  count: number;
+  /** The room its words take, in px. */
+  width: number;
+  /** The piece's own length, in px: its notes on the roots' scale. */
+  piece: number;
+  countsBelow: boolean;
+  onOpen?: (() => void) | undefined;
+}) {
+  const name = t("home.shape.unsorted");
+  const notes = countText(t, "notes", count);
+  const label = `${name} · ${notes}`;
+  const number = new Intl.NumberFormat(t.locale).format(count);
+  return (
+    <li data-shape-unsorted="" className="ml-2.5" style={{ flex: `0 0 ${width}px` }}>
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={onOpen}
+        disabled={!onOpen}
+        className={columnClass}
+      >
+        <span
+          aria-hidden="true"
+          data-shape-piece=""
+          className={cn(pieceClass, "border border-dashed border-border-strong")}
+          style={{ width: piece }}
+        />
+        <span className={cn(wordsClass, "text-secondary-foreground")} aria-hidden="true">
+          <span className={countsBelow ? "grid" : "flex items-baseline gap-1.5"}>
+            <span data-piece-name="" className="whitespace-nowrap underline-offset-2">
+              {name}
+            </span>
+            <span className="tabular-nums text-muted-foreground">{number}</span>
+          </span>
         </span>
       </button>
     </li>

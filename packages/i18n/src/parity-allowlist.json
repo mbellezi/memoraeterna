@@ -352,7 +352,9 @@
     "viz.headline.suggestionsOther",
     "viz.kinds.contradictsOne",
     "viz.kinds.contradictsOther",
-    "wiki.title"
+    "wiki.title",
+    "workspace.navigator.rowLabel",
+    "workspace.navigator.total"
   ],
   "it": [
     "activity.sections.budget",

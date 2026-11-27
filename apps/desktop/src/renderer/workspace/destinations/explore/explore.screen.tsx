@@ -27,14 +27,15 @@ const area = (n: number, title: string, items: number, children: number) =>
  */
 const tree = {
   generation: 4,
-  parent: nodeSummary({ id: id(1), title: null, items: 86, children: 6 }),
+  // One source is placed in "Replicação": 86 items, 85 notes; every count Explore prints is notes.
+  parent: nodeSummary({ id: id(1), title: null, items: 86, noteItems: 85, children: 6 }),
   nodes: [
     area(2, "Modelagem matemática do esquecimento", 11, 3),
     area(3, "Método da economia na memória", 6, 0),
     area(4, "Dinâmica temporal e serial do esquecimento", 14, 0),
     area(5, "Procedimentos de aprendizagem e reprodução", 17, 0),
     area(6, "Desenho experimental da retenção", 14, 0),
-    area(7, "Replicação experimental do esquecimento", 24, 0)
+    { ...area(7, "Replicação experimental do esquecimento", 24, 0), noteItems: 23, sourceItems: 1 }
   ],
   items: [],
   moreItems: 0,

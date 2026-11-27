@@ -57,6 +57,7 @@ const record = (overrides: Partial<HomeDigestRecord> = {}): HomeDigestRecord => 
   shape: {
     hasTree: true,
     notes: 10,
+    unsorted: 0,
     topics: 3,
     depth: 2,
     violations: { hard: 0, soft: 1 },

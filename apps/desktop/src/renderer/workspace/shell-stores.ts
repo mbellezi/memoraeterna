@@ -127,13 +127,13 @@ export interface NavigatorTreeApi {
 /** One top-level topic as the host lists it. */
 export type NavigatorTopic = Pick<
   TopicNodeSummary,
-  "id" | "title" | "items" | "children" | "health"
+  "id" | "title" | "items" | "noteItems" | "children" | "health"
 >;
 
 export interface NavigatorTree {
   /** The top-level topics, in the tree's own order. */
   topics: NavigatorTopic[];
-  /** Every item below the root (notes and sources). */
+  /** Every note below the root, its own included (the notes split of the read; items without it). */
   total: number;
   /** Items that wait for a place. */
   unsorted: number;
@@ -159,14 +159,15 @@ export class NavigatorTreeStore extends Store<NavigatorTree> {
           status: "ready",
           value: tree
             ? {
-                topics: tree.nodes.map(({ id, title, items, children, health }) => ({
+                topics: tree.nodes.map(({ id, title, items, noteItems, children, health }) => ({
                   id,
                   title,
                   items,
+                  ...(noteItems === undefined ? {} : { noteItems }),
                   children,
                   health
                 })),
-                total: tree.parent.items,
+                total: tree.parent.noteItems ?? tree.parent.items,
                 unsorted: tree.unsorted
               }
             : { topics: [], total: 0, unsorted: 0 }

@@ -26,16 +26,16 @@
       "generatingOne": "Une source génère encore des notes.",
       "generatingOther": "{count} sources génèrent encore des notes.",
       "label": "Ce qui a changé pendant votre absence",
-      "noneYetOne": "{count} cherche encore sa place dans l’arbre.",
-      "noneYetOther": "{count} cherchent encore leur place dans l’arbre.",
+      "noneYetOne": "{count} n’a pas encore de place dans l’arbre.",
+      "noneYetOther": "{count} n’ont pas encore de place dans l’arbre.",
       "notesOnlyOne": "{notes} est arrivée ;",
       "notesOnlyOther": "{notes} sont arrivées ;",
       "placedAll": "toutes ont une place dans l’arbre.",
       "placedOne": "{count} a déjà une place dans l’arbre",
       "placedOther": "{count} ont déjà une place dans l’arbre",
       "reassurance": "Rien n’a été supprimé. Chaque changement reste dans l’historique de l’objet et, quand c’est possible, peut être annulé.",
-      "unplacedOne": "et {count} en cherche encore une.",
-      "unplacedOther": "et {count} en cherchent encore une."
+      "unplacedOne": "et {count} n’en a pas encore.",
+      "unplacedOther": "et {count} n’en ont pas encore."
     },
     "calm": {
       "body": "Pas de nouvelles sources, aucun changement du Jardinier et rien qui vous attende."
@@ -143,14 +143,19 @@
       "title": "Reprendre où vous en étiez"
     },
     "shape": {
-      "label": "La forme de votre arbre",
+      "biggestArea": "{name} est le plus grand domaine, avec {notes}.",
+      "biggestTopic": "{name} est le plus grand sujet, avec {notes}.",
+      "label": "La forme de votre arbre, en notes par sujet",
       "more": "{count} sujets de plus",
       "rootTooBig": "trop grand",
       "seeInMap": "Voir dans la Carte",
       "summary": "{notes} dans {topics}",
+      "summaryUnsorted": "{notes} : {placed} dans {topics} et {unsorted}",
       "title": "Votre arbre",
       "tooBigOne": "{count} sujet trop grand",
-      "tooBigOther": "{count} sujets trop grands"
+      "tooBigOther": "{count} sujets trop grands",
+      "unsorted": "Sans place",
+      "unsortedCount": "{count} sans place"
     },
     "since": {
       "visit": "depuis votre dernière visite",
@@ -4798,9 +4803,9 @@
       "errorKept": "Vos sources et vos notes sont intactes.",
       "label": "Navigateur",
       "retry": "Réessayer",
-      "rowLabel": "{title}, {count} éléments",
+      "rowLabel": "{title}, {count} notes",
       "title": "Arbre",
-      "total": "{count} éléments",
+      "total": "{count} notes",
       "unsortedMany": "Sans place · {count} éléments",
       "unsortedOne": "Sans place · {count} élément"
     },

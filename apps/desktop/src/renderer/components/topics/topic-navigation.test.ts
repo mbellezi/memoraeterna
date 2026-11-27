@@ -8,6 +8,7 @@ import {
   leafRowKey,
   mergeChange,
   navigationAction,
+  nodeNotes,
   navLineHeight,
   navOverscan,
   navRowHeight,
@@ -714,5 +715,15 @@ describe("reaching a topic", () => {
     expect(rootState(branch(root, [areaA]))).toBe("tree");
     // A failed reload keeps showing the tree it had.
     expect(rootState({ ...branch(root, [areaA]), phase: "error" })).toBe("tree");
+  });
+});
+
+describe("a topic's count", () => {
+  it("is its notes, as Home and the Map print them: a placed source is an item, not a note", () => {
+    // T233 V2: a branch of 40 notes and one placed source read 41 in the navigator.
+    expect(nodeNotes({ items: 41, noteItems: 40 })).toBe(40);
+    expect(nodeNotes({ items: 21, noteItems: 20 })).toBe(20);
+    // An answer without the notes split says what it has.
+    expect(nodeNotes({ items: 7 })).toBe(7);
   });
 });

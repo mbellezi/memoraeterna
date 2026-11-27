@@ -87,7 +87,10 @@ export interface HomeArrival {
 export interface HomeArrivals {
   /** Root sources created after `since`. */
   sources: { total: number; items: HomeArrival[] };
-  /** Current notes created after `since`; `placed` have a primary place in the active tree. */
+  /**
+   * Current notes created after `since`; `placed` have a primary place in the active tree below its
+   * root (a note on the root itself is "sem lugar", as everywhere else).
+   */
   notes: { total: number; placed: number; unplaced: number; items: HomeArrival[] };
 }
 
@@ -127,8 +130,10 @@ export interface HomeShapeRoot {
 export interface HomeShape {
   /** An active tree exists. */
   hasTree: boolean;
-  /** Current notes with a primary place. */
+  /** Current notes with a primary place, the root's own included: `roots`' notes + `unsorted`. */
   notes: number;
+  /** Current notes primarily placed on the root itself: no place yet ("Sem lugar"). */
+  unsorted: number;
   /** Live topics below the root. */
   topics: number;
   /** Levels below the root. */
@@ -180,9 +185,12 @@ const arrivalsSql = {
       from atomic_notes n
      where n.created_at > $1::timestamptz and ${currentNoteSql("n")}
      order by n.created_at desc, n.id limit $2::int`,
+  // A note whose primary place is the tree's root has no place yet (D27: every direct item of the
+  // root waits; the Map's Árvore draws them as "Sem lugar"), so only a place below the root counts.
   noteCounts: `select count(*)::int as total,
          (count(*) filter (where exists (
             select 1 from topic_placements p
+              join topics r on r.id = p.topic_id and r.role <> 'root'
              where p.note_id = n.id and p.rank = 0 and p.tree_id = ${activeTreeId})))::int as placed
       from atomic_notes n
      where n.created_at > $1::timestamptz and ${currentNoteSql("n")}`
@@ -256,6 +264,7 @@ const asCount = (value: unknown): number => Number(value ?? 0);
 const emptyShape = (): HomeShape => ({
   hasTree: false,
   notes: 0,
+  unsorted: 0,
   topics: 0,
   depth: 0,
   violations: { hard: 0, soft: 0 },
@@ -447,9 +456,11 @@ function digestReads(db: Queryable) {
       topics: asCount(row.topics),
       health: row.health === "violation" || row.health === "attention" ? row.health : "good"
     }));
+    const unsorted = asCount(rootNotes.rows[0]?.notes);
     return {
       hasTree: true,
-      notes: rows.reduce((sum, row) => sum + row.notes, asCount(rootNotes.rows[0]?.notes)),
+      notes: rows.reduce((sum, row) => sum + row.notes, unsorted),
+      unsorted,
       topics: rows.reduce((sum, row) => sum + row.topics, 0),
       depth: roots.rows.reduce((deepest, row) => Math.max(deepest, asCount(row.depth)), 0),
       violations: { hard, soft: counted.length - hard },

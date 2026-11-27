@@ -14,6 +14,14 @@ import type { RecentTarget } from "../../lib/view-history";
  * a pushed change touches. The store loads and the views draw; both are driven by these functions.
  */
 
+/**
+ * A topic's notes, as every screen counts them (T233 round 3: the navigator printed items, 41 and
+ * 21, where Home, the Map and the Grafo print notes, 40 and 20; a placed source is an item, never a
+ * note). `noteItems` is the read's notes split (FU-09); an answer without it falls back to items.
+ */
+export const nodeNotes = (node: { items: number; noteItems?: number | undefined }): number =>
+  node.noteItems ?? node.items;
+
 /** Every row is this tall (the 4 px grid), which is what lets a long tree render only a window. */
 export const navRowHeight = 28;
 /** Children asked for per `topics.tree` page, leaves peeked per branch and leaves per page. */

@@ -175,7 +175,7 @@ describe.skipIf(!sidecarInstalled)("home digest on a real PostgreSQL database", 
     expect(digest.growth).toEqual([]);
     expect(digest.gardener).toEqual({ count: 0, top: [] });
     expect(digest.shape.hasTree).toBe(false);
-    expect(digest.shape).toMatchObject({ notes: 0, topics: 0, depth: 0, roots: [] });
+    expect(digest.shape).toMatchObject({ notes: 0, unsorted: 0, topics: 0, depth: 0, roots: [] });
   });
 
   describe("with a library", () => {
@@ -457,6 +457,7 @@ describe.skipIf(!sidecarInstalled)("home digest on a real PostgreSQL database", 
       expect(shape).toMatchObject({
         hasTree: true,
         notes: 2,
+        unsorted: 0,
         topics: 4,
         depth: 3,
         violations: { hard: 1, soft: 1 },
