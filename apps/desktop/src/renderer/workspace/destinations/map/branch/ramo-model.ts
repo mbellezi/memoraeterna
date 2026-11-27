@@ -400,13 +400,17 @@ export function mixWords(t: Translator, target: RamoTarget): string {
     t,
     { one: "map.ramo.phrase.mixedAriaOne", other: "map.ramo.phrase.mixedAriaOther" },
     target.members.length,
-    { parts: parts.join(", ") }
+    {
+      parts: parts.join(", "),
+      amount: ramoAmount(t, ramoSplit(target.members).decided, ramoSplit(target.members).suggested)
+    }
   );
 }
 
 /** The suggestions among a row's members, as the row says them after its phrase. */
 export function suggestionWords(t: Translator, target: RamoTarget): string | null {
-  if (target.suggestions === 0) return null;
+  // A mixed row's total already says its suggestions apart (T233 round 3c).
+  if (target.suggestions === 0 || target.kind === "mixed") return null;
   if (target.members.length === 1) return t("map.ramo.suggested");
   return pluralize(
     t,
@@ -777,7 +781,10 @@ export function ramoPhrase(t: Translator, target: RamoTarget, compact: boolean):
   const number = isSingular(t.locale, count) ? "One" : "Other";
   // One line, so the key-references scan sees the builder (round 4 item 8).
   const key = `map.ramo.phrase.${mode}.${stem}${dir}${number}` as MessageKey;
-  return phraseRuns(t(key, { values: { count: formatCount(t.locale, count) } }));
+  // A mixed row's total says decided and proposed apart ("2 conexões e 1 sugestão", T233 round 3c).
+  const split = ramoSplit(target.members);
+  const amount = ramoAmount(t, split.decided, split.suggested);
+  return phraseRuns(t(key, { values: { count: formatCount(t.locale, count), amount } }));
 }
 
 /** One group of the readout's list, as the headline counts it. */
