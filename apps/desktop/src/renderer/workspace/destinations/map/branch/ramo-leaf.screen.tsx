@@ -1,4 +1,14 @@
-import type { TopicItemLeaf, TopicShape } from "@app/domain";
+import type {
+  ObjectNeighborhood,
+  ObjectNeighborhoodPlace,
+  TopicItemLeaf,
+  TopicShape
+} from "@app/domain";
+
+import {
+  neighbourEdge,
+  type NeighbourFixtureKind
+} from "../../../../components/viz/__fixtures__/neighbours-fixtures";
 
 import { screenLocale, screenTranslator } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
@@ -109,8 +119,94 @@ const leaf = (title: string, index: number): TopicItemLeaf => ({
   provenance: "ai"
 });
 
+/**
+ * A picked note's neighbourhood as the live flat base showed it (T233 round 3b item 1): seven
+ * suggestions to notes of the leaf (four extensions, two supports, one example) and two outside
+ * it, so `--interact` can pick a note and draw its rails.
+ */
+function neighbourhood(input: { objectId: string }): ObjectNeighborhood | null {
+  const index = titles().findIndex((_, at) => shapeId(300 + at) === input.objectId);
+  if (index < 0) return null;
+  const leafTitle = shape().nodes[1]!.title;
+  const here = {
+    topicId: leafId,
+    topicTitle: leafTitle,
+    areaId: leafId,
+    areaTitle: leafTitle,
+    pathIds: [leafId]
+  };
+  const away = (topic: number) => {
+    const node = shape().nodes.find((each) => each.id === shapeId(topic))!;
+    return {
+      topicId: node.id,
+      topicTitle: node.title,
+      areaId: node.id,
+      areaTitle: node.title,
+      pathIds: [node.id]
+    };
+  };
+  const plan: ReadonlyArray<readonly [number, NeighbourFixtureKind, boolean]> = [
+    [0, "extends", true],
+    [1, "extends", true],
+    [2, "extends", true],
+    [5, "supports", true],
+    [8, "extends", true],
+    [10, "supports", true],
+    [12, "exampleOf", true]
+  ];
+  const node = (id: string, title: string, place: ObjectNeighborhoodPlace) => ({
+    id,
+    kind: "note" as const,
+    title,
+    ideaStatement: `${title}.`,
+    language: screenLocale() === "pt-BR" ? "pt-BR" : "en",
+    depth: (id === input.objectId ? 0 : 1) as 0 | 1,
+    place
+  });
+  const inside = plan
+    .filter(([at]) => at !== index)
+    .map(([at, rel, suggested]) => ({
+      node: node(shapeId(300 + at), titles()[at]!, here),
+      rel,
+      suggested
+    }));
+  const outside = [
+    {
+      node: node(shapeId(400), "Replicação da curva clássica", away(202)),
+      rel: "related" as const
+    },
+    {
+      node: node(shapeId(401), "Desenho de listas equivalentes", away(203)),
+      rel: "supports" as const
+    }
+  ].map((each) => ({ ...each, suggested: true }));
+  const neighbours = [...inside, ...outside];
+  return {
+    focus: input.objectId,
+    depth: 1,
+    nodes: [node(input.objectId, titles()[index]!, here), ...neighbours.map((each) => each.node)],
+    edges: neighbours.map((each) =>
+      neighbourEdge(input.objectId, {
+        id: each.node.id,
+        kind: each.rel,
+        title: each.node.title,
+        band: "medium",
+        path: [],
+        suggested: each.suggested,
+        directed: true,
+        confidencePercent: null,
+        keptOn: null,
+        quote: null
+      })
+    ),
+    neighbourTotal: neighbours.length,
+    truncated: false
+  };
+}
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
+    "objects.neighborhood": neighbourhood,
     "topics.shape": () => shape(),
     "topics.notes": (input: { id: string; limit?: number }) => ({
       items:
