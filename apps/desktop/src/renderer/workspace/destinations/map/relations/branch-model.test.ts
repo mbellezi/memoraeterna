@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
+import { topicHueStore } from "../../../../components/graph/topic-hue-store";
 import { branchId, branchNotes, branchTopics, sampleBranch } from "./branch-fixtures";
 import {
   assignHues,
@@ -22,6 +23,18 @@ import {
 const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
 const scope = { kind: "topic", id: branchTopics.fermentation } as const;
+/**
+ * The one hue map of the sample's tree (finding 1): Fermentação is its parent's third child, its
+ * two children the first and second of theirs, Kefir the second of Fermentação lática's.
+ */
+const sampleHues = () =>
+  topicHueStore().set([
+    { topicId: branchTopics.fermentation, hue: 2 },
+    { topicId: branchTopics.alcoholic, hue: 0 },
+    { topicId: branchTopics.lactic, hue: 1 },
+    { topicId: branchTopics.kefir, hue: 1 }
+  ]);
+afterEach(() => topicHueStore().set([]));
 const model = (answer = sampleBranch(), t = en) =>
   buildBranchModel(answer, { scope, colourDepth: 1, t });
 
@@ -61,6 +74,8 @@ describe("the branch model", () => {
   });
 
   it("names every drawn group in the legend, by colour index, the scope's own notes as such", () => {
+    // The scope's own notes take the scope topic's own hue from the one map, no exception.
+    sampleHues();
     const built = model(sampleBranch(), pt);
     expect(
       built.groups.map((group) => [group.legendLabel, group.colourIndex, group.notes])
@@ -344,6 +359,7 @@ describe("one colour token for each drawn topic (E1)", () => {
   });
 
   it("draws the sample branch's topics, all of them, in different tokens", () => {
+    sampleHues();
     const built = model();
     const tokens = built.groups.map((group) => group.colourIndex);
     expect(new Set(tokens).size).toBe(tokens.length);

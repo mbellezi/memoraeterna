@@ -183,6 +183,7 @@ import {
   createTopicsHistoryService,
   registerTopicsHistoryIpc
 } from "./services/topics-history-ipc.js";
+import { createTopicsHuesService, registerTopicsHuesIpc } from "./services/topics-hues-ipc.js";
 
 // F5 T137 (spec 3.14): the IPC trace wraps `ipcMain.handle` before any handler registers, so this
 // is the first statement of the entry. Only an unpackaged build with MEMORA_IPC_TRACE=1 traces.
@@ -727,6 +728,7 @@ void app.whenReady().then(() => {
   registerEntitiesIpc(ipcMain, readPool);
   registerRelationsBranchIpc(ipcMain, relationsBranchReader(readPool));
   registerTopicsHistoryIpc(ipcMain, createTopicsHistoryService({ getPool: readPool }));
+  registerTopicsHuesIpc(ipcMain, createTopicsHuesService({ getPool: readPool }));
   // Who writes a relation's explanation now (the prompt and the writer model): the key of a cached
   // explanation includes it, and the Note page judges explanations by it (F3 D22).
   const explanationWriter = createRelationExplanationWriterResolver(

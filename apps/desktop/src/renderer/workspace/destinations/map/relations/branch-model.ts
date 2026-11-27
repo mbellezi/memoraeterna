@@ -358,8 +358,8 @@ export function buildBranchModel(
     sourceTitle?: string | null;
     t: Translator;
     /**
-     * Each topic's hue (`topicHueIndices` over the full sibling lists, ruling 1) when the lens has
-     * read them; else the ranks among the siblings the answer carries.
+     * Each topic's hue when a caller fixes the map (tests); else the one hue map (`topicHueIndices`,
+     * finding 1), or the ranks among the siblings the answer carries before that map is read.
      */
     topicHues?: ReadonlyMap<string, number>;
   }
@@ -429,22 +429,9 @@ export function buildBranchModel(
         notes
       };
     });
-  // One topic, one hue (ruling 1): each group keeps its topic's own hue, the one every other screen
-  // gives it; two groups of one hue (siblings past six, or topics of different parents) are named
-  // by the key, which says the colours repeat.
-  // The scope's own notes ("Fermentação (notas diretas)") are drawn as a peer of its children, which
-  // the ruling never makes peers: that one group takes the first hue none of the children drawn
-  // uses, while one is free, so a parent and a child never read as one group in the key.
-  const direct = scopeTopic ? realGroups.find((group) => group.id === scopeTopic.id) : undefined;
-  if (direct) {
-    const taken = new Set(realGroups.filter((g) => g !== direct).map((g) => g.colourIndex!));
-    if (taken.has(direct.colourIndex!)) {
-      const free = Array.from({ length: graphTopicColourCount }, (_, i) => i).find(
-        (i) => !taken.has(i)
-      );
-      if (free !== undefined) direct.colourIndex = free;
-    }
-  }
+  // One topic, one hue (finding 1): each group keeps its topic's own hue from the one hue map, the
+  // one every other screen gives it, the scope topic's own notes included; two groups of one hue
+  // (siblings past six, or topics of different parents) are named by the key, which says so.
   const hues = new Map(realGroups.map((group) => [group.id, group.colourIndex!]));
   const shared = new Set(hues.values()).size < hues.size;
   // While every topic has its own colour the key reads in colour order. Once colours repeat the

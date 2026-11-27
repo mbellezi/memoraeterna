@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { topicHueIndices } from "../../../../components/graph/topic-hue";
 import { createTranslator } from "@app/i18n";
 
 import { tableMeasure } from "../../../../components/viz";
@@ -66,7 +67,7 @@ describe("the Árvore of a library where every note is new", () => {
     if (!/todas as|única/u.test(scoped)) expect(scoped).toMatch(/notas novas de Memória/u);
   });
 
-  it("colours every part by its first-level group, in the Grafo's order of titles (round 3)", () => {
+  it("colours every part in its own topic's hue, an area and its sub-topics apart (finding 1)", () => {
     const shape = firstImportShape();
     const { tree, layout } = draw(shape);
     const hues = arvGroupHues(tree, shape.nodes);
@@ -78,13 +79,16 @@ describe("the Árvore of a library where every note is new", () => {
     byTitle.forEach((group, index) =>
       expect(hues.get(group.key)).toBe(`--graph-topic-${index + 1}`)
     );
-    // Distinct groups, distinct colours; a part below a group takes the group's.
+    // Distinct groups, distinct colours; a topic below a group takes its OWN hue (the one every
+    // lens gives it), and a topic's own notes take that topic's.
     expect(new Set(groups.map((group) => hues.get(group.key))).size).toBe(groups.length);
+    const own = topicHueIndices(shape.nodes);
     for (const part of layout.parts) {
-      if (!part.node || part.column === 0) continue;
-      let parent = layout.byId.get(part.parentId!)!;
-      while (parent.column > 0) parent = layout.byId.get(parent.parentId!)!;
-      expect(arvPartHue(part, hues)).toBe(arvPartHue(parent, hues));
+      if (!part.node || part.node.unsorted) continue;
+      const index = own.get(part.node.topicId);
+      expect(arvPartHue(part, hues)).toBe(
+        index === undefined ? null : `--graph-topic-${index + 1}`
+      );
     }
     // The key's word follows what the first level is.
     expect(["area", "mixed"]).toContain(arvGroupWord(tree));

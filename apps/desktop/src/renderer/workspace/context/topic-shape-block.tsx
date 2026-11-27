@@ -3,6 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { graphTopicTokenName } from "../../components/graph/graph-tokens";
 import { topicHueIndices } from "../../components/graph/topic-hue";
+import { useTopicHues } from "../../components/graph/topic-hue-store";
 import { Skeleton } from "../../components/ui/skeleton";
 import { cell, countPhrase, formatCount } from "../../components/viz";
 import { buildArvTree, cellStepOf, type ArvNode } from "../destinations/map/shape/map-icicle";
@@ -84,6 +85,8 @@ export function TopicShapeBlock({
 }: TopicShapeBlockProps) {
   const heading = t(level === "area" ? "map.shape.panel.titleArea" : "map.shape.panel.title");
   const loadingRows = Math.max(1, Math.min(blockRows, childCount ?? 3));
+  // The one hue map (finding 1): held here, so the rows re-paint when it answers.
+  useTopicHues();
   const { read, retry } = useContextRead<TopicShape | null>({
     key: `topic-shape:${id}`,
     active,
@@ -212,6 +215,11 @@ function ShapeRows({
     );
   const room = blockRows - (direct ? 1 : 0);
   const shown = topics.length > room ? topics.slice(0, room - 1) : topics;
+  // One step on every row (a first import: all new): the fill says nothing, so the rows take the
+  // neutral step and each subtopic's own hue is the bar on its left edge, as the Árvore's blocks
+  // do (finding 1): the dot and the bar come from the same lookup, never a step's colour.
+  const uniform =
+    hues !== null && new Set(topics.map((child) => cellStepOf(child.grow, child.notes))).size === 1;
   const rest = topics.slice(shown.length);
   const restNotes = rest.reduce((sum, child) => sum + child.notes, 0);
   const restGrow = rest.reduce((sum, child) => sum + child.grow, 0);
@@ -222,75 +230,79 @@ function ShapeRows({
     notes: number,
     grow: number,
     options: { dashed?: boolean; health?: ArvNode["health"]; muted?: boolean; hue?: number }
-  ) => (
-    // The row's own background carries its step of new notes (round 3, §5); the bar its share.
-    <li
-      key={key}
-      className="grid min-w-0 gap-1 rounded-sm px-2 py-1.5"
-      data-step={cellStepOf(grow, notes)}
-      style={{
-        background: `var(${cell(cellStepOf(grow, notes))})`,
-        ...(options.dashed
-          ? { outline: "1px dashed var(--text-secondary)", outlineOffset: -1 }
-          : {})
-      }}
-    >
-      <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-sm">
-        <span
-          className={
-            options.muted
-              ? `min-w-0 ${quietInk(cellStepOf(grow, notes))} [overflow-wrap:break-word]`
-              : "min-w-0 text-foreground [overflow-wrap:break-word]"
-          }
-        >
-          {options.hue === undefined ? null : (
-            // The subtopic's own hue (ruling 1), a dot on the mark side, never on its words; on a
-            // plate of the canvas so it holds 3:1 on every step of the row's fill.
-            <span
-              aria-hidden="true"
-              className="mr-1.5 inline-flex rounded-full p-[2px] align-[0px]"
-              style={{ background: "var(--surface-canvas)" }}
-            >
+  ) => {
+    const step = uniform ? 0 : cellStepOf(grow, notes);
+    return (
+      // The row's own background carries its step of new notes (round 3, §5); the bar its share.
+      <li
+        key={key}
+        className="grid min-w-0 gap-1 rounded-sm px-2 py-1.5"
+        data-step={step}
+        style={{
+          background: `var(${cell(step)})`,
+          ...(uniform && options.hue !== undefined
+            ? { boxShadow: `inset 3px 0 0 var(${graphTopicTokenName(options.hue)})` }
+            : {}),
+          ...(options.dashed
+            ? { outline: "1px dashed var(--text-secondary)", outlineOffset: -1 }
+            : {})
+        }}
+      >
+        <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-sm">
+          <span
+            className={
+              options.muted
+                ? `min-w-0 ${quietInk(step)} [overflow-wrap:break-word]`
+                : "min-w-0 text-foreground [overflow-wrap:break-word]"
+            }
+          >
+            {options.hue === undefined ? null : (
+              // The subtopic's own hue (ruling 1), a dot on the mark side, never on its words; on a
+              // plate of the canvas so it holds 3:1 on every step of the row's fill.
               <span
-                data-contrast-mark="topic-swatch"
-                data-topic-hue={options.hue + 1}
-                className="block size-2 rounded-full"
-                style={{ background: `var(${graphTopicTokenName(options.hue)})` }}
+                aria-hidden="true"
+                className="mr-1.5 inline-flex rounded-full p-[2px] align-[0px]"
+                style={{ background: "var(--surface-canvas)" }}
+              >
+                <span
+                  data-contrast-mark="topic-swatch"
+                  data-topic-hue={options.hue + 1}
+                  className="block size-2 rounded-full"
+                  style={{ background: `var(${graphTopicTokenName(options.hue)})` }}
+                />
+              </span>
+            )}
+            {name}
+            {options.health && options.health !== "good" ? (
+              <HealthMark
+                t={t}
+                health={options.health}
+                short
+                glyphOnly
+                className="ml-1 align-[-2px]"
               />
-            </span>
-          )}
-          {name}
-          {options.health && options.health !== "good" ? (
-            <HealthMark
-              t={t}
-              health={options.health}
-              short
-              glyphOnly
-              className="ml-1 align-[-2px]"
-            />
-          ) : null}
+            ) : null}
+          </span>
+          <span className={`flex items-baseline gap-2 text-xs tabular-nums ${quietInk(step)}`}>
+            <span>{formatCount(t.locale, notes)}</span>
+            {grow > 0 ? (
+              <span className="font-semibold text-foreground">{`+${formatCount(t.locale, grow)}`}</span>
+            ) : null}
+          </span>
         </span>
-        <span
-          className={`flex items-baseline gap-2 text-xs tabular-nums ${quietInk(cellStepOf(grow, notes))}`}
-        >
-          <span>{formatCount(t.locale, notes)}</span>
-          {grow > 0 ? (
-            <span className="font-semibold text-foreground">{`+${formatCount(t.locale, grow)}`}</span>
-          ) : null}
-        </span>
-      </span>
-      <svg aria-hidden="true" className="block h-1.5 w-full" preserveAspectRatio="none">
-        <rect
-          x={0.5}
-          y={0.5}
-          rx={1}
-          height={5}
-          width={`${Math.max(2, (notes / total) * 100)}%`}
-          style={{ fill: "var(--text-tertiary)", stroke: "none" }}
-        />
-      </svg>
-    </li>
-  );
+        <svg aria-hidden="true" className="block h-1.5 w-full" preserveAspectRatio="none">
+          <rect
+            x={0.5}
+            y={0.5}
+            rx={1}
+            height={5}
+            width={`${Math.max(2, (notes / total) * 100)}%`}
+            style={{ fill: "var(--text-tertiary)", stroke: "none" }}
+          />
+        </svg>
+      </li>
+    );
+  };
   return (
     <div className="grid min-w-0 gap-2">
       <ul className="m-0 grid min-w-0 list-none gap-1 p-0" aria-label={label}>

@@ -35,6 +35,48 @@ export const isSubscription = (name: string): boolean => /^(subscribe|on)[A-Z]/u
 
 const never = (): Promise<never> => new Promise<never>(() => undefined);
 
+interface HueTopic {
+  id: string;
+  parentId: string | null;
+  depth?: number;
+}
+
+/**
+ * The hue map of a screen's fixture tree, by the rule of `topics.hues`: each topic's rank among its
+ * siblings in the order the fixture lists them (its order of creation), modulo six. The topics are
+ * the ones of the screen's `topics.shape` (the root left out) and `relations.branch` fixtures.
+ */
+export function fixtureHues(
+  fixtures: Readonly<Record<string, unknown>>
+): Array<{ topicId: string; hue: number }> {
+  const read = (path: string): unknown => {
+    const fixture = fixtures[path];
+    try {
+      return typeof fixture === "function" ? (fixture as () => unknown)() : fixture;
+    } catch {
+      return null;
+    }
+  };
+  const listed = (value: unknown, key: string): HueTopic[] => {
+    const list = (value as Record<string, unknown> | null)?.[key];
+    return Array.isArray(list) ? (list as HueTopic[]) : [];
+  };
+  const seen = new Set<string>();
+  const counts = new Map<string | null, number>();
+  const hues: Array<{ topicId: string; hue: number }> = [];
+  for (const topic of [
+    ...listed(read("topics.shape"), "nodes").filter((node) => node.depth !== 0),
+    ...listed(read("relations.branch"), "topics")
+  ]) {
+    if (typeof topic?.id !== "string" || topic.parentId === null || seen.has(topic.id)) continue;
+    seen.add(topic.id);
+    const rank = counts.get(topic.parentId) ?? 0;
+    counts.set(topic.parentId, rank + 1);
+    hues.push({ topicId: topic.id, hue: rank % 6 });
+  }
+  return hues;
+}
+
 export function createFakeApi(
   mode: FakeMode,
   fixtures: Readonly<Record<string, unknown>> = {},
@@ -46,6 +88,11 @@ export function createFakeApi(
 
   const answer = (path: string, args: unknown[]): unknown => {
     calls.push({ path, args });
+    // `topics.hues` (T233 round 3, finding 1) is answered for every screen that does not give it,
+    // by the main process's rule over the screen's own fixture tree, so every lens of a screen
+    // paints a topic in one hue.
+    if (path === "topics.hues" && (mode === "empty" || mode === "success"))
+      if (!Object.hasOwn(fixtures, path)) return Promise.resolve(fixtureHues(fixtures));
     if (mode === "loading" && !Object.hasOwn(loadingFixtures, path)) return never();
     if (mode === "error" && !Object.hasOwn(errorFixtures, path))
       return Promise.reject(new Error(`fake window.app: ${path} fails`));

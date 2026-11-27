@@ -722,12 +722,12 @@ export function arvUniformStep(layout: ArvLayout): CellStep | null {
 }
 
 /**
- * The colour of each node of the view when the fill scale has one step (T233 round 3): every part
- * is coloured by its group, the view's first level (its root's topic children), in the group
- * topic's own hue (`topicHueIndices`, ruling 1: its rank among its live siblings), the hue the
- * Grafo, Home, Explore and the side panel give the same topic, so a first import reads as a map of
- * its topics instead of one flat colour. Keys: every node key under a group (its direct part
- * included) → the token name.
+ * The colour of each node of the view when the fill scale has one step (T233 round 3, finding 1):
+ * every topic in its OWN hue (`topicHueIndices`: the one hue map, by topic id), the hue the Grafo,
+ * the Ramo, Home, Explore and the side panel give the same topic; a topic's own notes (its direct
+ * part) take that topic's hue. An area and its sub-topics therefore differ, as they do elsewhere.
+ * Keys: every node key (a direct part included) → the token name. The notes with no place (the
+ * root's) take none.
  */
 export function arvGroupHues(
   view: ArvNode,
@@ -735,15 +735,14 @@ export function arvGroupHues(
 ): Map<string, string> {
   const hueOf = topicHueIndices(nodes);
   const hues = new Map<string, string>();
-  const paint = (node: ArvNode, token: string) => {
-    hues.set(node.key, token);
-    for (const child of node.children) paint(child, token);
+  const paint = (node: ArvNode) => {
+    if (!node.unsorted) {
+      const hue = hueOf.get(node.topicId);
+      if (hue !== undefined) hues.set(node.key, graphTopicTokenName(hue));
+    }
+    for (const child of node.children) paint(child);
   };
-  for (const group of view.children) {
-    if (group.kind !== "topic") continue;
-    const hue = hueOf.get(group.topicId);
-    if (hue !== undefined) paint(group, graphTopicTokenName(hue));
-  }
+  for (const child of view.children) paint(child);
   return hues;
 }
 

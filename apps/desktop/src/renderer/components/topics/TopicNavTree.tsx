@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { Translator } from "@app/i18n";
 import { internSiblings } from "../../workspace/destinations/explore/label-fit";
 import { topicHueIndices } from "../graph/topic-hue";
+import { useTopicHues } from "../graph/topic-hue-store";
 import { TopicNavRow } from "./TopicNavRow";
 import { actionRowOf, type NavRowOps } from "./ops/nav-ops";
 import { useRowWindow } from "./row-window";
@@ -97,8 +98,9 @@ export function TopicNavTree({
   const stop = rovingKey(rows, remembered);
   const pendingFocus = useRef<string | null>(null);
   const { rows: rowWindow, viewport, attach } = useRowWindow(windowed);
-  // Each topic row's mark in its topic's own hue, ranked among the sibling rows the tree holds
-  // (ruling 1: the same hue the Map, Home and Explore's cards give it).
+  // Each topic row's mark in its topic's own hue from the one hue map (finding 1: the same hue the
+  // Map, Home and Explore's cards give it); the local rank only before that map answers.
+  const hueVersion = useTopicHues();
   const hueOf = useMemo(
     () =>
       topicHueIndices(
@@ -108,7 +110,8 @@ export function TopicNavTree({
             : []
         )
       ),
-    [rows]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hue map is read through the store
+    [rows, hueVersion]
   );
   const format = useMemo(() => {
     const numbers = new Intl.NumberFormat(t.locale);

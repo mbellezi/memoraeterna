@@ -68,4 +68,5 @@ export * from "./homeDigestRepository.js";
 export * from "./relationBranchRepository.js";
 export * from "./relationDetailRepository.js";
 export * from "./topicHistoryRepository.js";
+export * from "./topicHueRepository.js";
 export * from "./calibrationSampleRepository.js";

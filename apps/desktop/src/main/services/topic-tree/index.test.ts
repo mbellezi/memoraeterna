@@ -18,9 +18,12 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-// `topicsHistory` belongs to the topics-history area (F5 T171), registered by its own IPC module.
+// `topicsHistory` belongs to the topics-history area (F5 T171) and `topicsHues` to the topics-hues
+// area (F6 T233), each registered by its own IPC module.
 const topicChannels = Object.entries(ipcChannels)
-  .filter(([name]) => name.startsWith("topics") && name !== "topicsHistory")
+  .filter(
+    ([name]) => name.startsWith("topics") && name !== "topicsHistory" && name !== "topicsHues"
+  )
   .map(([, channel]) => channel);
 
 /** An `ipcMain` that, like Electron's, refuses a second handler for a channel. */
