@@ -293,8 +293,10 @@ export function TopicKey({
 }) {
   const topics = topicEntries(t, model);
   if (topics.length === 0) return null;
-  const lead = t("mapRelations.legend.topics");
-  const leadWidth = tableMeasure(lead, { ...keyFont, weight: 650 }) + markGap * 2;
+  // A titled group, "Tópicos", beside the kinds' "Tipos de conexão" (T233 round 3c: the two families
+  // are told apart by the form of their marks; a topic is always a filled dot).
+  const lead = t("mapRelations.key.topicsTitle");
+  const leadWidth = groupLeadWidth(t);
   const widths: KeyItemWidth[] = topics.map((topic) => ({
     id: topic.id,
     mark: 10,
@@ -361,6 +363,64 @@ export function TopicKey({
           {t("mapRelations.key.hueShared")}
         </p>
       ) : null}
+    </section>
+  );
+}
+
+/** The two groups' titles share one column, so their swatches and glyphs start at one x. */
+function groupLeadWidth(t: Translator): number {
+  const bold = { ...keyFont, weight: 650 } as const;
+  return (
+    Math.max(
+      tableMeasure(t("mapRelations.key.topicsTitle"), bold),
+      tableMeasure(t("mapRelations.key.kinds"), bold)
+    ) +
+    markGap * 2
+  );
+}
+
+/**
+ * "Tipos de conexão": each kind drawn on the canvas as its glyph (in the kind's colour) and its word
+ * (in the neutral ink), never as a filled dot, so no kind reads as a topic swatch (T233 round 3c).
+ * The dashed line is said once here, as a suggestion.
+ */
+export function KindKey({ t, model }: { t: Translator; model: BranchModel }) {
+  if (model.stances.length === 0 && !model.hasSuggestions) return null;
+  const lead = t("mapRelations.key.kinds");
+  return (
+    <section
+      aria-label={lead}
+      data-branch-kind-key=""
+      className="flex min-w-0 items-start gap-x-4 border-t border-border pt-2 text-xs text-muted-foreground"
+    >
+      <span
+        className="shrink-0 font-semibold text-secondary-foreground"
+        style={{ width: groupLeadWidth(t) - markGap * 2 }}
+      >
+        {lead}
+      </span>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        {model.stances.map((stance) => (
+          <span
+            key={stance}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+            data-branch-kind-key-item={stance}
+          >
+            <span aria-hidden="true" style={{ color: kindScale(stance).color }}>
+              <StanceGlyph stance={stance} size={12} />
+            </span>
+            {t(relationTypeView(stance).wordKey)}
+          </span>
+        ))}
+        {model.hasSuggestions ? (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span aria-hidden="true" style={{ color: "var(--border-strong)" }}>
+              <LineSample suggested />
+            </span>
+            {t("mapRelations.key.dashed")}
+          </span>
+        ) : null}
+      </span>
     </section>
   );
 }
@@ -446,6 +506,8 @@ export function BranchKey({
   const topics = drilled ? null : (
     <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
   );
+  // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics, apart.
+  const kinds = view === "notes" ? <KindKey t={t} model={model} /> : null;
   // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
   // number after a shared title (G8), each only while it is on screen.
   const visible = [
@@ -503,12 +565,14 @@ export function BranchKey({
         <>
           <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
           {topics}
+          {kinds}
           {visibleLines}
         </>
       ) : (
         <>
           <HowToRead label={label} items={items} />
           {topics}
+          {kinds}
           {visibleLines}
         </>
       )}

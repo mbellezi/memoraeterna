@@ -11,6 +11,8 @@ export const branchConfig = {
   topicsFirstAbove: branchTopicsFirstAbove,
   /** The most connected notes of a frame are named at rest, wherever they can be read (B2). */
   hubLabels: 8,
+  /** At rest (nothing emphasised) only this many of the most connected notes are named, and only a title that fits whole (T233 round 3c: no "…" at rest). */
+  restLabels: 3,
   /** A cut label keeps at least this many words, so no two-word stub stands where a third fits. */
   minCutWords: 3,
   /** Both views fit their content to at least this share of the frame's limiting dimension (A3). */

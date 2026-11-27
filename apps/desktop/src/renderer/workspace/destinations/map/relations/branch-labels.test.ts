@@ -191,8 +191,10 @@ describe("the Grafo's labels on the density fixtures (FU-13)", () => {
       // The board names what it can and says what it could not: nothing is lost silently.
       expect(result.placed.length + result.refused.length).toBe(result.asked);
       expect(result.asked).toBeLessThanOrEqual(branchLabelCandidates);
-      expect(result.placed.length).toBeGreaterThan(0);
-      if (variant === "density-10") expect(result.placed.length).toBeGreaterThanOrEqual(6);
+      // At rest only the few most connected notes are named, each whole or not at all (T233 round 3c).
+      const notesNamed = result.placed.filter((label) => !label.id.startsWith("cluster:"));
+      expect(notesNamed.length).toBeLessThanOrEqual(branchConfig.restLabels);
+      if (variant === "density-10") expect(notesNamed.length).toBeGreaterThan(0);
       // Two frames of the same marks are the same labels, byte for byte.
       expect(JSON.stringify(layoutBranchLabels(frame(marks, language)).placed)).toBe(
         JSON.stringify(result.placed)
