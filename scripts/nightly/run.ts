@@ -381,6 +381,14 @@ export function readRunPlan(value: unknown): RunPlan {
       if (!readers.has(read.reader)) bad(`${where}: unknown reader ${read.reader}`);
       if (read.reader === "tree-db" && !(String(read.clone) in (step.clones ?? {})))
         bad(`${where}: tree-db reads clone ${String(read.clone)}, not one of its clones`);
+      // The Cmd-K report names the folder of the library it measured: the read's `profile` is
+      // that clone's alias (the lines themselves are BASE-J's; the first real run read every
+      // Cmd-K line missing because the plan said "base-j" here).
+      const measured = /^\{clone:([^}]+)\}$/u.exec(step.env?.MEMORA_CMDK_PROFILE ?? "")?.[1];
+      if (read.reader === "cmdk" && measured !== undefined && read.profile !== measured)
+        bad(
+          `${where}: the cmdk read names profile ${String(read.profile)}, the step measures {clone:${measured}}`
+        );
       if (read.reader === "gestures" && !ids.has(String(read.firstRunStep)))
         bad(`${where}: gestures reads step ${String(read.firstRunStep)}, not in the plan`);
     }
@@ -2275,7 +2283,9 @@ export function realReadKpis(worktree: string): RunPorts["readKpis"] {
         return readSoakStyleLines(context.expand(String(read.file)), {
           step: step.id,
           run: context.expand(String(read.run)),
-          profile: String(read.profile),
+          // The report names the soak plan's profile it ran (`MEMORA_SOAK_PROFILE` of the soak
+          // step), which is not the KPI lines' label: `soakProfile` says it.
+          profile: String(read.soakProfile ?? read.profile),
           notBefore,
           shapeGating: context.plan.soakStyleShapeGating === true
         });

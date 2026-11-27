@@ -538,6 +538,7 @@
         "tsx",
         "scripts/soak/report.ts",
         "{run}/soak/f6/soak/{runId}",
+        "--power-record",
         "--json",
         "{step}/soak-report.json",
         "--out",
@@ -550,6 +551,7 @@
           "reader": "soak-style",
           "file": "{step}/soak-report.json",
           "run": "{runId}",
+          "soakProfile": "nightly2h",
           "profile": "soak-style"
         }
       ],
@@ -820,7 +822,7 @@
       "timeoutMinutes": 30,
       "journeys": { "cassette": "journeys-f6", "spec": "e2e/cmdk-latency.spec.ts" },
       "clones": { "base-j": "base-j", "env-c-cmdk": "env-c" },
-      "reads": [{ "reader": "cmdk", "profile": "base-j" }],
+      "reads": [{ "reader": "cmdk", "profile": "env-c-cmdk" }],
       "kpis": [
         { "id": "cmdk.p95", "profile": "base-j", "bar": "reported", "gating": false },
         {

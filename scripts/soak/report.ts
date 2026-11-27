@@ -34,6 +34,7 @@ import {
   relationsLine,
   type F4Report
 } from "./report-f4.ts";
+import { pmsetSleepFile, writePowerRecord } from "./power-record.ts";
 import { soakStyleChecks, styleVerdictOf, type StyleVerdict } from "./report-style.ts";
 import {
   parseNdjson,
@@ -2047,7 +2048,7 @@ export function renderReport(report: SoakReport): string {
 }
 
 /** The file `watch-soak.sh` writes beside a run: its Sleep, Wake and DarkWake lines (F6 T195). */
-export const pmsetSleepFile = "pmset-sleep.log";
+export { pmsetSleepFile };
 
 /** Reads a run directory. */
 export async function loadRun(directory: string): Promise<LoadedRun> {
@@ -2089,6 +2090,8 @@ export const soakReportUsage = `Usage: npx tsx scripts/soak/report.ts <run direc
                           and .json, never into the stopped run or an earlier tail.
   --out <file.md>         Where to write the Markdown (default: <run>/report.md).
   --json <file.json>      Where to write the data (default: <run>/report.json).
+  --power-record          Read \`pmset -g log\` now and write <run>/pmset-sleep.log first (a run
+                          nothing watched: the nightly runner's soak-style step).
   --help                  Show this text.
 
 Exit code: 0 pass, 2 needs a person's judgement, 1 fail or unreadable.`;
@@ -2144,6 +2147,7 @@ export async function runSoakReport(
       join: { type: "string", multiple: true },
       out: { type: "string" },
       json: { type: "string" },
+      "power-record": { type: "boolean", default: false },
       help: { type: "boolean", default: false }
     }
   });
@@ -2160,6 +2164,12 @@ export async function runSoakReport(
       values,
       explanations
     );
+  // A run nothing watched (the nightly runner's soak-style step): its power record is read now.
+  // A read that fails leaves the record as it was, and the verdict then says what is missing.
+  if (values["power-record"] && !values.status) {
+    const problem = await writePowerRecord(directory);
+    if (problem !== null) console.error(`[soak:report] ${problem}`);
+  }
   const run = await loadRun(directory);
   const report = analyzeRun(run, {
     presoak: values.presoak,

@@ -50,6 +50,28 @@ describe("plan.json", () => {
     for (const step of heldOut) expect(freeze?.readBy).toContain(step.id);
   });
 
+  it("the soak report is read as the soak step's own profile, and writes its power record (the first real run's soak-report)", () => {
+    const soak = plan.steps.find((step) => step.id === "soak");
+    const report = plan.steps.find((step) => step.id === "soak-report");
+    const read = report?.reads?.find((entry) => entry.reader === "soak-style");
+    expect(typeof soak?.env?.MEMORA_SOAK_PROFILE).toBe("string");
+    expect(read?.soakProfile).toBe(soak?.env?.MEMORA_SOAK_PROFILE);
+    // Nothing watches the runner's soak: without the flag the style verdict is inconclusive.
+    expect(report?.argv).toContain("--power-record");
+  });
+
+  it("the Cmd-K read names the library the step measures, and a plan that names another is refused", () => {
+    const cmdk = plan.steps.find((step) => step.id === "cmdk");
+    expect(cmdk?.env?.MEMORA_CMDK_PROFILE).toBe("{clone:env-c-cmdk}");
+    expect(cmdk?.reads).toEqual([{ reader: "cmdk", profile: "env-c-cmdk" }]);
+    const wrong = structuredClone(raw()) as RunPlan;
+    const step = wrong.steps.find((entry) => entry.id === "cmdk") as unknown as {
+      reads: unknown[];
+    };
+    step.reads = [{ reader: "cmdk", profile: "base-j" }];
+    expect(() => readRunPlan(wrong)).toThrow(/cmdk read names profile base-j/u);
+  });
+
   it("docs/kpi-f6.md's step table is the file's", () => {
     const doc = readFileSync(join(repoRoot, "docs", "kpi-f6.md"), "utf8");
     const match = /<!-- plan-step-table:start -->\n([\s\S]*?)\n<!-- plan-step-table:end -->/u.exec(
