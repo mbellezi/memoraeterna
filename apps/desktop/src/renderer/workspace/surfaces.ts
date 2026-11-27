@@ -236,13 +236,24 @@ export const surfaces: readonly SurfaceEntry[] = [
     openLayer
   ),
   // Map › Ramo on a flat tree's leaf topic before a note is picked (T233 V2 round 2): a card's worth
-  // of its notes, then "+N notas", and no head over the empty connections column.
+  // of its notes, then "+N notas", the empty connections column's place saying the next action.
   withStanding(
     entry(
       "map-ramo-leaf",
       "destination",
       "workspace/destinations/map/branch/ramo-model.ts",
       "workspace/destinations/map/branch/ramo-leaf.screen.tsx"
+    ),
+    openLayer
+  ),
+  // Map › Ramo on a topic whose subtopics are leaves, before a note is picked (T233 V2 round 3):
+  // the largest opens, "você está aqui", the next action in the drawing and the readout.
+  withStanding(
+    entry(
+      "map-ramo-topic",
+      "destination",
+      "workspace/destinations/map/branch/__fixtures__/ramo-topic-fixtures.ts",
+      "workspace/destinations/map/branch/ramo-topic.screen.tsx"
     ),
     openLayer
   ),

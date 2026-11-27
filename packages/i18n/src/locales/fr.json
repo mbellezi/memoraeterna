@@ -6440,12 +6440,15 @@
       },
       "columns": {
         "connections": "Connexions",
+        "connectionsPick": "Connexions : choisissez une note",
+        "connectionsPickShort": "Choisissez une note",
         "level": "Niveau {level}",
         "notes": "Notes",
         "subtopics": "Sous-sujets",
         "topics": "Sujets"
       },
       "crumb": {
+        "here": "vous êtes ici",
         "label": "Où se trouve cette branche",
         "whole": "↑ Arbre entier"
       },
@@ -6480,8 +6483,11 @@
       "key": {
         "connection": "connexion",
         "direct": "notes directes",
+        "less": "moins",
         "merged": "×N d’un même type",
         "mixed": "types mêlés",
+        "more": "{count} de plus",
+        "moreLabel": "Afficher {count} éléments de plus de Comment lire",
         "openCollapsed": "ouvert / replié",
         "path": "chemin jusqu’à la racine",
         "suggested": "suggérée"
@@ -6578,6 +6584,10 @@
         "open": "Ouvrir à côté",
         "outside": "Hors de cette branche",
         "pickBody": "Choisissez une note dans la branche : la Branche montre son chemin jusqu’à la racine et où finissent ses connexions.",
+        "pickHint": "Ou cliquez sur n'importe quelle note de la branche.",
+        "pickHintTopic": "Ou ouvrez n'importe quel sujet de la branche.",
+        "pickStart": "Commencez par une note",
+        "pickStartTopic": "Commencez par un sujet",
         "pickTitle": "Aucune note choisie",
         "place": "dans {place}",
         "scrollTo": "Montrer dans la branche : {name}",

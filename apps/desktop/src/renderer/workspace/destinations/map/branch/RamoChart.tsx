@@ -19,6 +19,7 @@ import {
   type RelationKind
 } from "../../../../components/viz";
 import type { RamoTargetKind } from "./ramo-model";
+import { snapRowClear } from "./ramo-snap";
 import {
   arcMarksInView,
   ramoBandStrip,
@@ -61,6 +62,8 @@ export interface RamoCrumb {
   text: string;
   /** "405 notas" after the drawn root's name. */
   count?: string;
+  /** "você está aqui" after the drawn root, while no note is picked. */
+  here?: string;
   onClick?: () => void;
 }
 
@@ -628,6 +631,15 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                   {item.count}
                 </span>
               ) : null}
+              {item.here ? (
+                // "Você está aqui": the topic the branch was opened on, before a note is picked.
+                <span
+                  className="shrink-0 whitespace-nowrap rounded-sm bg-accent-soft px-1.5 font-semibold text-accent"
+                  data-ramo-here=""
+                >
+                  {item.here}
+                </span>
+              ) : null}
             </span>
           ))}
           {props.error ? (
@@ -670,7 +682,11 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               x={round1(head.x)}
               y={round1(baselineOf(4, 16, headFont))}
               textAnchor={head.anchor}
-              style={{ ...vizTextStyle(headFont), fill: "var(--text-tertiary)" }}
+              style={{
+                ...vizTextStyle(headFont),
+                fill: head.hint ? "var(--accent)" : "var(--text-tertiary)"
+              }}
+              {...(head.hint ? { "data-ramo-hint": "" } : {})}
             >
               {head.text}
             </text>
@@ -925,13 +941,18 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               data-fade="top"
             />
           ) : null}
+          {/* At the bottom the fade lies over padding, never over letters (T233 V2 round 3: the leaf
+              Ramo's last row was cut in half): the viewport ends on a whole row (`snapToRows`) and
+              what lies under it, the strip's room and the short fade's, is covered whole in the
+              card's own ground (it reads as the card's padding, not a band), its top 6 px easing
+              into the rows. */}
           {view.fadeBottom ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-canvas),transparent)]"
+              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-raised)_calc(100%-6px),transparent)]"
               style={{
                 bottom: view.strip.bottom ? ramoBandStrip : 0,
-                height: view.strip.bottom ? ramoFadeShort : ramoFade
+                height: (view.strip.bottom ? 0 : ramoBandStrip) + ramoFadeShort + snapRowClear
               }}
               data-fade="bottom"
             />

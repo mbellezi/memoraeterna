@@ -84,12 +84,14 @@ function KeyLine({ dashed = false }: { dashed?: boolean }) {
         }}
       />
       {dashed ? (
+        // Hollow by its ring alone: no line runs under it in the key, so it needs no canvas fill,
+        // which the live scan read as the mark's colour (1.07:1 and 1.09:1 at 1440, T233 V2 round 3).
         <circle
           cx={14.5}
           cy={5}
           r={2.25}
           style={{
-            fill: "var(--surface-canvas)",
+            fill: "none",
             stroke: "var(--text-secondary)",
             strokeWidth: 1.25
           }}
@@ -126,7 +128,9 @@ function KeyMixed() {
  */
 export function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
   const keyItems: HowToReadItem[] = [];
-  keyItems.push({ id: "chevrons", mark: <KeyChevrons />, text: t("map.ramo.key.openCollapsed") });
+  // Only when a chevron is drawn: a leaf drawn as the branch has none (T233 V2 round 3).
+  if (layout.rows.some((entry) => entry.row.kind === "topic"))
+    keyItems.push({ id: "chevrons", mark: <KeyChevrons />, text: t("map.ramo.key.openCollapsed") });
   if (layout.rows.some((entry) => entry.box))
     keyItems.push({ id: "direct", mark: <KeyDirect />, text: t("map.ramo.key.direct") });
   if (layout.segments.some((segment) => segment.path))
@@ -187,6 +191,65 @@ export function ramoKeyLines(
   if (lines.length > 1 && lines.at(-1)!.length === 1 && lines.at(-2)!.length > 2)
     lines.at(-1)!.unshift(lines.at(-2)!.pop()!);
   return lines;
+}
+
+/** The room the "+N" control of `KeyFirstLine` keeps at the line's end. */
+export const keyMoreRoom = 64;
+
+/**
+ * Ramo's key under 1200 px of window: its first line always shows (the marks a cold reader meets
+ * first, without a click; T233 V2 round 3: a folded key hid the encoding exactly where room is
+ * tight), the rest behind "+N" at the line's end, opened in place and not kept.
+ */
+export function KeyFirstLine({
+  label,
+  items,
+  shown,
+  open,
+  onOpenChange,
+  moreText,
+  moreLabel,
+  lessText
+}: {
+  label: string;
+  items: readonly HowToReadItem[];
+  /** How many items the first line holds. */
+  shown: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  moreText: string;
+  moreLabel: string;
+  lessText: string;
+}) {
+  const hidden = items.length - shown;
+  return (
+    <div
+      className="flex min-w-0 items-start gap-3"
+      data-ramo-key-line={hidden <= 0 ? "whole" : open ? "open" : "first"}
+    >
+      <HowToRead
+        label={label}
+        items={open || hidden <= 0 ? items : items.slice(0, shown)}
+        className="min-w-0 flex-1"
+      />
+      {hidden > 0 ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? lessText : moreLabel}
+          onClick={() => onOpenChange(!open)}
+          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm text-xs font-semibold text-secondary-foreground hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          {open ? lessText : moreText}
+          {open ? (
+            <ChevronDown aria-hidden="true" className="size-3.5" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="size-3.5" />
+          )}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 /**

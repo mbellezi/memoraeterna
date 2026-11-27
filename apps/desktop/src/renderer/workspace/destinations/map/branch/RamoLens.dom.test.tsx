@@ -11,6 +11,8 @@ import {
 } from "./__fixtures__/ramo-fixtures";
 import { RamoLens, ramoKeyLines, ramoTail, type RamoLensProps } from "./RamoLens";
 import { fixtures as screenFixtures, render as renderScreen } from "./ramo.screen";
+import { ramoFirstViewListed } from "./ramo-model";
+import { fixtures as topicScreenFixtures, render as renderTopicScreen } from "./ramo-topic.screen";
 
 // Ramo in a real DOM: one tab stop (`role="tree"`, design §4.3), rows as tree items with their
 // open state, the arrows of a tree, Enter and Space, and the readout's connections.
@@ -512,5 +514,77 @@ describe("Ramo never outgrows its host (round 3b)", () => {
     expect(actions.length).toBeGreaterThanOrEqual(1);
     // The test DOM lays nothing out (no scroll sizes): the captures prove that the page never
     // scrolls; this pins the chain of bounds that makes it so.
+  });
+});
+
+describe("the first view before a pick (T233 V2 round 3)", () => {
+  it("says where the person is, what fills the empty column and offers notes to start with", async () => {
+    await dom.render(lens({ scope: { kind: "topic", id: reads.areaId } }));
+    await settle();
+    expect(dom.document.querySelector("[data-ramo-here]")?.textContent).toBe(
+      pt("map.ramo.crumb.here")
+    );
+    expect(dom.document.querySelector("[data-ramo-hint]")?.textContent).toBe(
+      pt("map.ramo.columns.connectionsPick")
+    );
+    // This frame's open topics list no note of their own yet: the largest closed topics are offered.
+    expect(dom.document.querySelector("[data-ramo-starts]")?.getAttribute("data-ramo-starts")).toBe(
+      "topics"
+    );
+    expect(dom.document.querySelectorAll("[data-ramo-starts] button")).toHaveLength(3);
+    const topicStart = dom.document.querySelector("[data-ramo-starts] button") as HTMLButtonElement;
+    const topicName = topicStart.textContent ?? "";
+    await dom.act(() => topicStart.click());
+    await settle();
+    expect(
+      [...dom.document.querySelectorAll('[role="treeitem"]')]
+        .find((node) =>
+          topicName.startsWith(node.getAttribute("aria-label")?.split(",")[0] ?? "\u0000")
+        )
+        ?.getAttribute("aria-expanded")
+    ).toBe("true");
+    // The table draws no column that is empty in every row: no connection before a pick.
+    const tableToggle = [...dom.document.querySelectorAll("button")].find((each) =>
+      (each.textContent ?? "").includes(pt("map.display.table"))
+    ) as HTMLElement;
+    await dom.act(() => tableToggle.click());
+    const heads = [...dom.document.querySelectorAll("table thead th")].map((th) => th.textContent);
+    expect(heads).not.toContain(pt("map.ramo.table.connection"));
+    expect(heads).toContain(pt("map.ramo.table.notes"));
+  });
+
+  it("opens the largest leaf subtopic with a card's worth of notes and picks a note from the readout", async () => {
+    // The harness's answers for a topic whose subtopics are leaves; the pick's read is held.
+    const success = topicScreenFixtures.success!;
+    const answer = (name: string) => (input: unknown) =>
+      Promise.resolve((success[name] as (input: unknown) => unknown)(input));
+    const asked: string[] = [];
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: { shape: answer("topics.shape"), notes: answer("topics.notes") },
+      objects: {
+        neighborhood: (input: { objectId: string }) => {
+          asked.push(input.objectId);
+          return new Promise(() => undefined);
+        }
+      },
+      onAppEvent: () => () => undefined
+    };
+    await dom.render(renderTopicScreen());
+    await settle();
+    const notes = dom.document.querySelectorAll('[role="treeitem"][aria-level="2"]');
+    // Six notes, then "+14 notas ›" (20 notes in the topic, the headline's count); the three other
+    // subtopics stay closed under it.
+    expect(notes.length).toBe(ramoFirstViewListed + 1);
+    expect(notes[ramoFirstViewListed]!.getAttribute("aria-label")).toMatch(/^\+14\s/u);
+    expect(dom.document.querySelectorAll('[role="treeitem"][aria-expanded="false"]')).toHaveLength(
+      3
+    );
+    const starts = dom.document.querySelector("[data-ramo-starts]");
+    expect(starts?.getAttribute("data-ramo-starts")).toBe("notes");
+    const first = starts!.querySelector("button") as HTMLButtonElement;
+    expect(first.textContent).toBe(notes[0]!.getAttribute("aria-label")?.split(", ")[0]);
+    await dom.act(() => first.click());
+    await settle();
+    expect(asked).toHaveLength(1);
   });
 });

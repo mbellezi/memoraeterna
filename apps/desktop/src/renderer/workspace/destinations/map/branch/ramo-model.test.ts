@@ -676,9 +676,35 @@ describe("round 3", () => {
     expect(ramoListedFloor({ id: "A", children: [], directNotes: 17 }, "A")).toBe(ramoLeafListed);
     expect(ramoListedFloor({ id: "A", children: ["B"], directNotes: 17 }, "A")).toBe(ramoMinListed);
     expect(ramoListedFloor({ id: "A", children: [], directNotes: 17 }, "root")).toBe(ramoMinListed);
-    // No note picked, no connection drawn: the connections column has no head.
-    const heads = layOut(built).heads.map((head) => head.text);
-    expect(heads).toEqual([pt("map.ramo.columns.notes")]);
+    // Before a pick, a root whose subtopics are all leaves opens its largest one, so the first view
+    // lists notes to pick (round 3); a root with subtopics that have their own keeps the old rule.
+    const leaves = tree([
+      ["A", null, 0],
+      ["B", "A", 4],
+      ["C", "A", 20],
+      ["D", "A", 9]
+    ]);
+    expect([...defaultOpen(leaves, "A", null)]).toEqual(["C"]);
+    const nested = tree([
+      ["A", null, 0],
+      ["B", "A", 0],
+      ["B1", "B", 3],
+      ["C", "A", 20]
+    ]);
+    expect([...defaultOpen(nested, "A", null)]).toEqual(["B"]);
+    // No note picked, no connection drawn: the connections column is not headed as if it held
+    // values; its place says the next action instead (round 3), in the accent.
+    const laid = layOut(built).heads;
+    expect(laid.map((head) => head.text)).toEqual([
+      pt("map.ramo.columns.notes"),
+      pt("map.ramo.columns.connectionsPick")
+    ]);
+    expect(laid.at(-1)?.hint).toBe(true);
+    // A narrow frame keeps the short form, then none, never over "Notas".
+    const narrow = layOut(built, 300).heads;
+    expect(
+      narrow.every((head) => !head.hint || head.text !== pt("map.ramo.columns.connectionsPick"))
+    ).toBe(true);
     // A topic with subtopics keeps its own notes in the dashed box beside them.
     const deep = build(
       tree([
