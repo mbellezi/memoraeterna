@@ -5,7 +5,7 @@ import { createTranslator } from "@app/i18n";
 
 import { id } from "../../../components/topics/topic-fixtures";
 import { screenTranslator } from "../../screen-locale";
-import { Areas, Nothing } from "./ExploreRoot";
+import { Areas, areaFacts, Nothing } from "./ExploreRoot";
 import { render } from "./explore.screen";
 
 describe("Explore's areas", () => {
@@ -66,5 +66,16 @@ describe("the Explore screen", () => {
     const html = renderToString(render());
     expect(html).toContain('data-region="navigator"');
     expect(html).toContain("overscroll-contain");
+  });
+});
+
+describe("an area's facts", () => {
+  it("count its notes, as Home and the Map do, never its items (a placed source)", () => {
+    const pt = createTranslator("pt-BR");
+    expect(areaFacts(pt, { items: 41, noteItems: 40, children: 3 })).toEqual([
+      "40 notas",
+      "3 subtópicos"
+    ]);
+    expect(areaFacts(pt, { items: 2, noteItems: 1, children: 0 })).toEqual(["1 nota"]);
   });
 });

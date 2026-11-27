@@ -772,6 +772,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "panel",
     "workspace/panels/import/identify/container-entry.ts",
     "workspace/panels/import/identify/import-container-issue.screen.tsx"
+  ),
+  // Home after a first import that left three notes on the tree's root (T233 V2, round 3): the
+  // briefing and the strip say "sem lugar" as the Map does, and the strip adds up to its total.
+  entry(
+    "destination-home-unsorted",
+    "destination",
+    "workspace/destinations/home/home-fixtures.ts",
+    "workspace/destinations/home/home-unsorted.screen.tsx"
   )
 ];
 

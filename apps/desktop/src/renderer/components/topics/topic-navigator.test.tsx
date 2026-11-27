@@ -190,16 +190,16 @@ describe("the navigator's states", () => {
     expect(waiting).toContain("As notas ainda estão sendo preparadas");
   });
 
-  it("shows the tree, with the count of everything in it, once loaded", async () => {
+  it("shows the tree, with the count of its notes, once loaded", async () => {
     const html = view(await loaded());
     expect(html).toContain("Explore");
     expect(html).toContain("Memory &amp; learning");
     expect(html).toContain("Open science");
     // Memory holds two of its own and Decay models one, and the root holds two unsorted: five in all.
     // The heading says the count; the drawn count ends at the rows' right inset (gate U2).
-    expect(html).toMatch(/>Tree<\/span><span class="sr-only">5 items<\/span><\/h3>/);
+    expect(html).toMatch(/>Tree<\/span><span class="sr-only">5 notes<\/span><\/h3>/);
     expect(html).toMatch(
-      /<div class="group\/section [^"]*pr-1\.5[^"]*">.*?<span aria-hidden="true" class="ml-auto [^"]*tabular-nums[^"]*">5 items<\/span><\/div>/
+      /<div class="group\/section [^"]*pr-1\.5[^"]*">.*?<span aria-hidden="true" class="ml-auto [^"]*tabular-nums[^"]*">5 notes<\/span><\/div>/
     );
   });
 

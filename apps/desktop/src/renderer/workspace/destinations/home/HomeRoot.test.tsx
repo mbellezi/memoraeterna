@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { uuid } from "../../../components/inbox/inbox-fixtures";
-import { homeDigest } from "./home-fixtures";
+import { homeDigest, unsortedShape } from "./home-fixtures";
 import type { HomeData } from "./home-model";
 import type { HomeSnapshot } from "./home-store";
 import { HomeView, homeActions, homeState } from "./HomeRoot";
@@ -102,7 +102,7 @@ describe("the briefing as the person reads it", () => {
     expect(words).toContain("última visita ontem, 22:40");
     expect(words).toContain("Bom dia. Enquanto você esteve fora:");
     expect(words).toContain("Chegaram 3 fontes e já geraram 30 notas;");
-    expect(words).toContain("29 já têm lugar na árvore e 1 ainda procura.");
+    expect(words).toContain("29 já têm lugar na árvore e 1 ainda está sem lugar.");
     expect(words).toContain("Uma fonte ainda está gerando notas.");
     expect(words).toContain("O Jardineiro fez 9 mudanças;");
     expect(words).toContain("4 decisões esperam por você, entre elas");
@@ -166,7 +166,7 @@ describe("the briefing as the person reads it", () => {
       )
     );
     expect(words).toContain("Chegou 1 fonte e já gerou 7 notas;");
-    expect(words).toContain("6 já têm lugar na árvore e 1 ainda procura.");
+    expect(words).toContain("6 já têm lugar na árvore e 1 ainda está sem lugar.");
   });
 
   it("links the counts where there is somewhere to go; the Jardineiro's count takes you to its column", () => {
@@ -221,6 +221,36 @@ describe("the parts of the day's page", () => {
     expect(words).toContain("1 tópico grande demais");
     expect(words).toContain("Ver no Mapa");
     expect(words).toContain("Nutrição 96");
+  });
+
+  it("names the biggest root in one sentence, as the Map's Árvore does", () => {
+    expect(words).toContain("Ciências da vida é a maior área, com 128 notas.");
+  });
+
+  it("says 'sem lugar' for notes on the tree's root, and the strip adds up to its total", () => {
+    // The deep live capture (T233 V2): 72 notes arrived, three of them on the tree's root.
+    const base = data();
+    const digest = {
+      ...base.digest,
+      new: {
+        ...base.digest.new,
+        notes: { ...base.digest.new.notes, total: 72, placed: 69, unplaced: 3 }
+      },
+      shape: unsortedShape
+    };
+    const words = text(view(pt, ready({ ...base, digest })));
+    expect(words).toContain("69 já têm lugar na árvore e 3 ainda estão sem lugar.");
+    expect(words).not.toContain("todas com lugar");
+    expect(words).toContain("72 notas: 69 em 8 tópicos e 3 sem lugar");
+    expect(words).toContain("Curva do esquecimento é a maior área, com 40 notas.");
+    expect(words).toContain("Sem lugar 3");
+    // The number check: the roots' notes and the notes with no place are the total printed.
+    const placed = unsortedShape.roots.reduce((sum, root) => sum + root.notes, 0);
+    expect(placed + unsortedShape.unsorted).toBe(unsortedShape.notes);
+    expect(placed).toBe(69);
+    expect(text(view(en, ready({ ...base, digest })))).toContain(
+      "72 notes: 69 in 8 topics and 3 unplaced"
+    );
   });
 
   it("warns about a topic too big deep in the tree although every root is healthy", () => {

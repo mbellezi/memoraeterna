@@ -8,6 +8,7 @@ import { EmptyState } from "../components/ui/empty-state";
 import { LoadingState, Skeleton } from "../components/ui/skeleton";
 import { cn } from "../lib/cn";
 import { isSingular } from "../lib/plural";
+import { nodeNotes } from "../components/topics/topic-navigation";
 import type { NavigatorTree, Read } from "./shell-stores";
 
 export interface NavigatorHostProps {
@@ -179,7 +180,7 @@ function TreeList({
                   compact && "hidden group-hover:block group-focus-visible:block"
                 )}
               >
-                {count(t, topic.items)}
+                {count(t, nodeNotes(topic))}
               </span>
             </>
           );
@@ -187,7 +188,7 @@ function TreeList({
             "group flex h-(--row-h) w-full items-center gap-2 rounded-md px-2 text-sm text-foreground"
           );
           const label = t("workspace.navigator.rowLabel", {
-            values: { title, count: count(t, topic.items) }
+            values: { title, count: count(t, nodeNotes(topic)) }
           });
           return (
             <li key={topic.id}>

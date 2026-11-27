@@ -90,10 +90,13 @@ export function HomeView({
   snapshot,
   width,
   now,
-  actions
+  actions,
+  surface
 }: {
   t: Translator;
   snapshot: HomeSnapshot;
+  /** The id the frame reports (`destination-home` unless a screen names its own). */
+  surface?: string | undefined;
   /** The window's width: below the compact tier Home draws two columns. */
   width: number;
   /** The day the date line names while the digest is not there (a failed first read). */
@@ -106,7 +109,7 @@ export function HomeView({
     <div
       role="region"
       aria-label={t("home.label")}
-      data-surface="destination-home"
+      data-surface={surface ?? "destination-home"}
       data-state={state}
       className="h-full min-h-0 min-w-0 bg-background text-foreground"
     >
@@ -180,6 +183,7 @@ function HomeContent({
   const briefActions: BriefActions = {
     ...(go ? { openLibrary: () => go(homeAddresses.library) } : {}),
     ...(go ? { openInbox: () => go(homeAddresses.inbox) } : {}),
+    ...(go ? { openUnsorted: () => go(homeAddresses.unsorted) } : {}),
     ...(gardener.length > 0 ? { openChanges: focusGardenerColumn } : {}),
     ...(actions.resume && trail.length > 0
       ? { resume: () => actions.resume?.(trail.map((entry) => entry.address)) }
@@ -212,6 +216,7 @@ function HomeContent({
             t={t}
             shape={digest.shape}
             {...(go ? { onOpenMap: () => go(homeAddresses.map) } : {})}
+            {...(go ? { onOpenUnsorted: () => go(homeAddresses.unsorted) } : {})}
             {...(go
               ? {
                   onOpenRoot: (id: string) =>
@@ -400,7 +405,16 @@ export function homeActions({
 }
 
 /** The root of the Home destination, in the panel stack (`home.panel.tsx` registers it). */
-export function HomeRoot({ t, active, onState, onOpen }: PanelProps) {
+export function HomeRoot({
+  t,
+  active,
+  onState,
+  onOpen,
+  surface
+}: PanelProps & {
+  /** The id the frame reports; a screen of another fixture names its own (`destination-home-unsorted`). */
+  surface?: string;
+}) {
   const bridge = useWorkspaceBridge();
   const addSource = useAddSource();
   const store = useHomeStore(active);
@@ -443,5 +457,14 @@ export function HomeRoot({ t, active, onState, onOpen }: PanelProps) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [resumable, addresses, resume]);
 
-  return <HomeView t={t} snapshot={snapshot} width={width} now={now} actions={actions} />;
+  return (
+    <HomeView
+      t={t}
+      snapshot={snapshot}
+      width={width}
+      now={now}
+      actions={actions}
+      surface={surface}
+    />
+  );
 }

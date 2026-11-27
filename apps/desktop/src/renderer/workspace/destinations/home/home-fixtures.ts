@@ -17,6 +17,7 @@ import { item, summary, uuid } from "../../../components/inbox/inbox-fixtures";
 export const liveShape: HomeDigest["shape"] = {
   hasTree: true,
   notes: 85,
+  unsorted: 0,
   topics: 6,
   depth: 1,
   violations: { hard: 0, soft: 0 },
@@ -36,6 +37,36 @@ export const liveShape: HomeDigest["shape"] = {
     title: title as string,
     notes: notes as number,
     topics: 1,
+    health: "good" as const
+  }))
+};
+
+/**
+ * The deep live capture's tree (T233 V2, round 3): 72 notes, one area with its subtopics and three
+ * smaller roots, and three notes on the tree's root itself, which have no place ("Sem lugar"). The
+ * strip must add up: 40 + 18 + 7 + 4 placed, 3 without a place, 72 printed.
+ */
+export const unsortedShape: HomeDigest["shape"] = {
+  hasTree: true,
+  notes: 72,
+  unsorted: 3,
+  topics: 8,
+  depth: 2,
+  violations: { hard: 0, soft: 0 },
+  outOfBounds: 0,
+  arrivalsThisWeek: 72,
+  roots: (
+    [
+      ["Curva do esquecimento", 40, 5],
+      ["Experimento de aprendizagem e retenção", 18, 1],
+      ["Medida de economia e memória implícita", 7, 1],
+      ["Posição serial e esquecimento", 4, 1]
+    ] as const
+  ).map(([title, notes, topics], index) => ({
+    id: uuid(80 + index),
+    title,
+    notes,
+    topics,
     health: "good" as const
   }))
 };
@@ -81,6 +112,7 @@ export function homeDigest(
   const shape = {
     hasTree: !empty,
     notes: empty ? 0 : 412,
+    unsorted: 0,
     topics: empty ? 0 : 38,
     depth: empty ? 0 : 4,
     violations: { hard: 1, soft: 0 },

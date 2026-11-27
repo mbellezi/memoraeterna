@@ -10,7 +10,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { cn } from "../../../lib/cn";
-import { formatView } from "../../route";
+import { formatView, libraryNoPlace } from "../../route";
 import {
   briefingClauses,
   dateLine,
@@ -66,6 +66,8 @@ export function GardenerWord({ t }: { t: Translator }) {
 export interface BriefActions {
   openLibrary?: () => void;
   openInbox?: () => void;
+  /** The notes with no place: the existing "Sem lugar" listing (Explore's root opens the same). */
+  openUnsorted?: () => void;
   /** The count of the Jardineiro's changes: brings its column into view and puts focus on it. */
   openChanges?: () => void;
   resume?: () => void;
@@ -113,8 +115,12 @@ function clauseText(t: Translator, clause: BriefingClause, actions: BriefActions
       ];
     case "placement": {
       if (clause.unplaced === 0) return [t("home.briefing.placedAll")];
+      // The count of notes with no place opens where they are listed (T233 round 3, item 5).
+      const unplacedCount = (
+        <InlineLink onClick={actions.openUnsorted}>{n(clause.unplaced)}</InlineLink>
+      );
       if (clause.placed === 0)
-        return [
+        return slotted(
           t(
             pluralKey(
               t.locale,
@@ -122,23 +128,27 @@ function clauseText(t: Translator, clause: BriefingClause, actions: BriefActions
               "home.briefing.noneYetOne",
               "home.briefing.noneYetOther"
             ),
-            { values: { count: n(clause.unplaced) } }
-          )
-        ];
+            { values: slotValues("count") }
+          ),
+          { count: unplacedCount }
+        );
       const placed = t(
         pluralKey(t.locale, clause.placed, "home.briefing.placedOne", "home.briefing.placedOther"),
         { values: { count: n(clause.placed) } }
       );
-      const unplaced = t(
-        pluralKey(
-          t.locale,
-          clause.unplaced,
-          "home.briefing.unplacedOne",
-          "home.briefing.unplacedOther"
+      const unplaced = slotted(
+        t(
+          pluralKey(
+            t.locale,
+            clause.unplaced,
+            "home.briefing.unplacedOne",
+            "home.briefing.unplacedOther"
+          ),
+          { values: slotValues("count") }
         ),
-        { values: { count: n(clause.unplaced) } }
+        { count: unplacedCount }
       );
-      return [`${placed} ${unplaced}`];
+      return [`${placed} `, ...unplaced];
     }
     case "generating":
       return [
@@ -415,5 +425,7 @@ export const homeAddresses = {
   explore: formatView({ view: "explore" }),
   library: formatView({ view: "library" }),
   inbox: formatView({ view: "inbox" }),
-  map: formatView({ view: "map", lens: "shape" })
+  map: formatView({ view: "map", lens: "shape" }),
+  /** The "Sem lugar" listing, at the address Explore's own "Sem lugar" line opens (ND4). */
+  unsorted: formatView({ view: "library", query: { topic: libraryNoPlace } })
 } as const;

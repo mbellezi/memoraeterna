@@ -130,7 +130,10 @@ export type HomeShapeRoot = z.infer<typeof HomeShapeRootSchema>;
 export const HomeShapeSchema = z
   .object({
     hasTree: z.boolean(),
+    /** Current notes with a primary place, the root's own included: the roots' notes + `unsorted`. */
     notes: count,
+    /** Current notes primarily placed on the root itself: no place yet ("Sem lugar"). */
+    unsorted: count,
     topics: count,
     depth: count,
     violations: z.object({ hard: count, soft: count }).strict(),

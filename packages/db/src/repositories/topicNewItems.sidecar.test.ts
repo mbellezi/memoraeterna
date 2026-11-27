@@ -309,11 +309,21 @@ describe.skipIf(!sidecarInstalled)("new items this week on a real PostgreSQL dat
       since: ago(topicReadDefaults.recentDays * dayMs),
       now
     });
-    // Home's "Chegou" line and its "notas novas esta semana" are one count of the same notes:
-    // eight notes arrived, seven have a place (the undone one does not), seven are new.
-    expect(home.new.notes).toMatchObject({ total: fresh.length + 2, placed: fresh.length + 1 });
-    expect(home.shape.arrivalsThisWeek).toBe(home.new.notes.placed);
+    // Home's "Chegou" line: eight notes arrived; six have a place (the undone one has none, and the
+    // one on the root waits there, "Sem lugar", as the Map's Árvore draws it: T233 round 3). The
+    // tree holds seven of them, the root's one included, and all seven are new this week.
+    expect(home.new.notes).toMatchObject({
+      total: fresh.length + 2,
+      placed: fresh.length,
+      unplaced: 2
+    });
+    expect(home.shape.arrivalsThisWeek).toBe(home.new.notes.placed + 1);
     expect(home.shape.notes).toBe(fresh.length + 1 + 2);
+    // The strip adds up: the roots' notes and the root's own one are the total it prints.
+    expect(home.shape.unsorted).toBe(1);
+    expect(home.shape.roots.reduce((sum, root) => sum + root.notes, home.shape.unsorted)).toBe(
+      home.shape.notes
+    );
   });
 
   it("(b) counts an item that arrived in one topic and moved within the week once, where it lives", async () => {

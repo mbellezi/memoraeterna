@@ -18,6 +18,7 @@ const empty = {
   shape: {
     hasTree: false,
     notes: 0,
+    unsorted: 0,
     topics: 0,
     depth: 0,
     violations: { hard: 0, soft: 0 },

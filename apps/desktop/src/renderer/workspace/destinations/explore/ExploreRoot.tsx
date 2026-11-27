@@ -7,6 +7,7 @@ import { AddFirstSourceButton } from "../../../components/ui/add-first-source-bu
 import { ErrorState } from "../../../components/ui/error-state";
 import { Kbd } from "../../../components/ui/kbd";
 import { LoadingState, Skeleton } from "../../../components/ui/skeleton";
+import { nodeNotes } from "../../../components/topics/topic-navigation";
 import { cn } from "../../../lib/cn";
 import { destinationRoots } from "../../destinations";
 import { navigatorIsEmpty } from "../../NavigatorHost";
@@ -41,12 +42,19 @@ export const compact = false;
 
 const count = (t: Translator, value: number) => new Intl.NumberFormat(t.locale).format(value);
 
-/** The words under an area's name: its items and its subtopics. */
-export function areaFacts(t: Translator, area: { items: number; children: number }): string[] {
+/**
+ * The words under an area's name: its notes (as Home and the Map count them, T233 round 3) and its
+ * subtopics.
+ */
+export function areaFacts(
+  t: Translator,
+  area: { items: number; noteItems?: number | undefined; children: number }
+): string[] {
+  const notes = nodeNotes(area);
   const parts = [
-    area.items === 1
-      ? t("topics.page.counts.itemsOne")
-      : t("topics.page.counts.items", { values: { count: count(t, area.items) } })
+    notes === 1
+      ? t("topics.page.counts.notesOne")
+      : t("topics.page.counts.notes", { values: { count: count(t, notes) } })
   ];
   if (area.children > 0)
     parts.push(
@@ -159,7 +167,7 @@ export function Areas({
                 type="button"
                 title={name}
                 aria-label={t("workspace.navigator.rowLabel", {
-                  values: { title: name, count: count(t, area.items) }
+                  values: { title: name, count: count(t, nodeNotes(area)) }
                 })}
                 onClick={() => onOpen(formatObjectAddress({ kind: "topic", id: area.id }))}
                 className={cn(

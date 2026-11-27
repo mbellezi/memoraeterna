@@ -18,7 +18,7 @@ import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/
 import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
 import { actionRowOf, actionsLabelKey, itemIdentity, type NavRowOps } from "./ops/nav-ops";
-import { isExpandableRow, type NavRow, type PlaceEntry } from "./topic-navigation";
+import { isExpandableRow, nodeNotes, type NavRow, type PlaceEntry } from "./topic-navigation";
 
 /** Indent per outline level (`--ind`, design record 5.3), and the first level's inset. */
 const levelIndent = 12;
@@ -494,8 +494,8 @@ function RowContent({
           ) : null}
           <HealthMark t={t} health={node.health} />
           <Count
-            value={node.items}
-            spoken={t("topics.navigator.itemCount", { values: { count: node.items } })}
+            value={nodeNotes(node)}
+            spoken={t("topics.navigator.noteCount", { values: { count: nodeNotes(node) } })}
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}

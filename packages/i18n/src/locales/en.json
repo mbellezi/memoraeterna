@@ -26,16 +26,16 @@
       "generatingOne": "One source is still generating notes.",
       "generatingOther": "{count} sources are still generating notes.",
       "label": "What changed while you were away",
-      "noneYetOne": "{count} is still looking for a place in the tree.",
-      "noneYetOther": "{count} are still looking for a place in the tree.",
+      "noneYetOne": "{count} has no place in the tree yet.",
+      "noneYetOther": "{count} have no place in the tree yet.",
       "notesOnlyOne": "{notes} arrived;",
       "notesOnlyOther": "{notes} arrived;",
       "placedAll": "all of them have a place in the tree.",
       "placedOne": "{count} already has a place in the tree",
       "placedOther": "{count} already have a place in the tree",
       "reassurance": "Nothing was deleted. Every change stays in the object’s history and, where possible, can be undone.",
-      "unplacedOne": "and {count} is still looking.",
-      "unplacedOther": "and {count} are still looking."
+      "unplacedOne": "and {count} has no place yet.",
+      "unplacedOther": "and {count} have no place yet."
     },
     "calm": {
       "body": "No new sources, nothing changed by the Gardener and nothing waiting for you."
@@ -143,14 +143,19 @@
       "title": "Continue where you left off"
     },
     "shape": {
-      "label": "The shape of your tree",
+      "biggestArea": "{name} is the largest area, with {notes}.",
+      "biggestTopic": "{name} is the largest topic, with {notes}.",
+      "label": "The shape of your tree, in notes per topic",
       "more": "{count} more topics",
       "rootTooBig": "too large",
       "seeInMap": "See in Map",
       "summary": "{notes} in {topics}",
+      "summaryUnsorted": "{notes}: {placed} in {topics} and {unsorted}",
       "title": "Your tree",
       "tooBigOne": "{count} topic too large",
-      "tooBigOther": "{count} topics too large"
+      "tooBigOther": "{count} topics too large",
+      "unsorted": "Unplaced",
+      "unsortedCount": "{count} unplaced"
     },
     "since": {
       "visit": "since your last visit",
@@ -4798,9 +4803,9 @@
       "errorKept": "Your sources and notes are untouched.",
       "label": "Navigator",
       "retry": "Try again",
-      "rowLabel": "{title}, {count} items",
+      "rowLabel": "{title}, {count} notes",
       "title": "Tree",
-      "total": "{count} items",
+      "total": "{count} notes",
       "unsortedMany": "Unplaced · {count} items",
       "unsortedOne": "Unplaced · {count} item"
     },

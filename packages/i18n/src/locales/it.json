@@ -26,16 +26,16 @@
       "generatingOne": "Una fonte sta ancora generando note.",
       "generatingOther": "{count} fonti stanno ancora generando note.",
       "label": "Cosa è cambiato mentre eri via",
-      "noneYetOne": "{count} cerca ancora un posto nell’albero.",
-      "noneYetOther": "{count} cercano ancora un posto nell’albero.",
+      "noneYetOne": "{count} non ha ancora un posto nell’albero.",
+      "noneYetOther": "{count} non hanno ancora un posto nell’albero.",
       "notesOnlyOne": "È arrivata {notes};",
       "notesOnlyOther": "Sono arrivate {notes};",
       "placedAll": "tutte hanno un posto nell’albero.",
       "placedOne": "{count} ha già un posto nell’albero",
       "placedOther": "{count} hanno già un posto nell’albero",
       "reassurance": "Nulla è stato cancellato. Ogni modifica resta nella cronologia dell’oggetto e, quando possibile, si può annullare.",
-      "unplacedOne": "e {count} lo sta ancora cercando.",
-      "unplacedOther": "e {count} lo stanno ancora cercando."
+      "unplacedOne": "e {count} non ha ancora un posto.",
+      "unplacedOther": "e {count} non hanno ancora un posto."
     },
     "calm": {
       "body": "Nessuna fonte nuova, nessuna modifica del Giardiniere e nulla in attesa di te."
@@ -143,14 +143,19 @@
       "title": "Riprendi da dove avevi lasciato"
     },
     "shape": {
-      "label": "La forma del tuo albero",
+      "biggestArea": "{name} è l’area più grande, con {notes}.",
+      "biggestTopic": "{name} è l’argomento più grande, con {notes}.",
+      "label": "La forma del tuo albero, in note per argomento",
       "more": "altri {count} argomenti",
       "rootTooBig": "troppo grande",
       "seeInMap": "Vedi nella Mappa",
       "summary": "{notes} in {topics}",
+      "summaryUnsorted": "{notes}: {placed} in {topics} e {unsorted}",
       "title": "Il tuo albero",
       "tooBigOne": "{count} argomento troppo grande",
-      "tooBigOther": "{count} argomenti troppo grandi"
+      "tooBigOther": "{count} argomenti troppo grandi",
+      "unsorted": "Senza posto",
+      "unsortedCount": "{count} senza posto"
     },
     "since": {
       "visit": "dalla tua ultima visita",
@@ -4798,9 +4803,9 @@
       "errorKept": "Le tue fonti e le tue note sono intatte.",
       "label": "Navigatore",
       "retry": "Riprova",
-      "rowLabel": "{title}, {count} elementi",
+      "rowLabel": "{title}, {count} note",
       "title": "Albero",
-      "total": "{count} elementi",
+      "total": "{count} note",
       "unsortedMany": "Senza posto · {count} elementi",
       "unsortedOne": "Senza posto · {count} elemento"
     },
