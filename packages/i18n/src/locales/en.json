@@ -6570,12 +6570,12 @@
         "below": "↓ below",
         "center": "Center in Graph",
         "collapsed": "To notes in collapsed topics",
-        "inBranch": "Connections in this branch",
+        "inBranch": "In this branch",
         "label": "Branch readout",
         "listed": "To listed notes",
-        "lists": "The note's connections in the branch",
+        "lists": "The note's connections and suggestions in the branch",
         "noPlace": "no place in the tree",
-        "none": "No connection ends in this branch.",
+        "none": "No connection or suggestion ends in this branch.",
         "open": "Open beside",
         "outside": "Outside this branch",
         "pickBody": "Pick a note in the branch: Branch shows its way to the root and where its connections end.",
@@ -6599,9 +6599,9 @@
         "moreOther": "+{count} notes ›",
         "deeperSome": "notes in subtopics ›"
       },
-      "standfirst": "The highlighted line joins the note to the root; each connection arrives at a row that names its kind.",
+      "standfirst": "The highlighted line joins the note to the root; each connection or suggestion arrives at a row that names its kind.",
       "standfirstNone": "The highlighted line joins the note to the root. They appear when the Gardener suggests a link or when you link two notes.",
-      "standfirstShort": "Each connection arrives at a row that names its kind.",
+      "standfirstShort": "Each connection or suggestion arrives at a row that names its kind.",
       "states": {
         "empty": "This branch has no topics yet",
         "emptyBody": "When notes get topics, Branch shows them here.",
@@ -6617,7 +6617,7 @@
       },
       "suggested": "suggested",
       "table": {
-        "connection": "Connection with this note",
+        "connection": "Connection or suggestion with this note",
         "label": "The branch as a table",
         "name": "Topic or note",
         "notes": "Notes"

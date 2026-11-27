@@ -6570,12 +6570,12 @@
         "below": "↓ en dessous",
         "center": "Centrer dans le Graphe",
         "collapsed": "Avec des notes dans des sujets repliés",
-        "inBranch": "Connexions dans cette branche",
+        "inBranch": "Dans cette branche",
         "label": "Lecture de la branche",
         "listed": "Avec des notes listées",
-        "lists": "Connexions de la note dans la branche",
+        "lists": "Connexions et suggestions de la note dans la branche",
         "noPlace": "sans place dans l’arbre",
-        "none": "Aucune connexion ne finit dans cette branche.",
+        "none": "Aucune connexion ni suggestion ne finit dans cette branche.",
         "open": "Ouvrir à côté",
         "outside": "Hors de cette branche",
         "pickBody": "Choisissez une note dans la branche : la Branche montre son chemin jusqu’à la racine et où finissent ses connexions.",
@@ -6599,9 +6599,9 @@
         "moreOther": "+{count} notes ›",
         "deeperSome": "notes dans les sous-sujets ›"
       },
-      "standfirst": "La ligne en évidence relie la note à la racine ; chaque connexion arrive à une rangée qui en dit le type.",
+      "standfirst": "La ligne en évidence relie la note à la racine ; chaque connexion ou suggestion arrive à une rangée qui en dit le type.",
       "standfirstNone": "La ligne en évidence relie la note à la racine. Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes.",
-      "standfirstShort": "Chaque connexion arrive à une rangée qui en dit le type.",
+      "standfirstShort": "Chaque connexion ou suggestion arrive à une rangée qui en dit le type.",
       "states": {
         "empty": "Cette branche n’a pas encore de sujets",
         "emptyBody": "Quand les notes auront des sujets, la Branche les montrera ici.",
@@ -6617,7 +6617,7 @@
       },
       "suggested": "suggérée",
       "table": {
-        "connection": "Connexion avec cette note",
+        "connection": "Connexion ou suggestion avec cette note",
         "label": "La branche en tableau",
         "name": "Sujet ou note",
         "notes": "Notes"

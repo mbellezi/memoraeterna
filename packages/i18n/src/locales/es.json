@@ -6570,12 +6570,12 @@
         "below": "↓ abajo",
         "center": "Centrar en el Grafo",
         "collapsed": "Con notas en temas plegados",
-        "inBranch": "Conexiones en esta rama",
+        "inBranch": "En esta rama",
         "label": "Lectura de la rama",
         "listed": "Con notas listadas",
-        "lists": "Conexiones de la nota en la rama",
+        "lists": "Conexiones y sugerencias de la nota en la rama",
         "noPlace": "sin lugar en el árbol",
-        "none": "Ninguna conexión termina en esta rama.",
+        "none": "Ninguna conexión o sugerencia termina en esta rama.",
         "open": "Abrir al lado",
         "outside": "Fuera de esta rama",
         "pickBody": "Elige una nota en la rama: la Rama muestra su camino hasta la raíz y dónde terminan sus conexiones.",
@@ -6599,9 +6599,9 @@
         "moreOther": "+{count} notas ›",
         "deeperSome": "notas en subtemas ›"
       },
-      "standfirst": "La línea destacada une la nota a la raíz; cada conexión llega a una fila que dice el tipo.",
+      "standfirst": "La línea destacada une la nota a la raíz; cada conexión o sugerencia llega a una fila que dice el tipo.",
       "standfirstNone": "La línea destacada une la nota con la raíz. Aparecen cuando el Jardinero sugiere un vínculo o cuando vinculas dos notas.",
-      "standfirstShort": "Cada conexión llega a una fila que dice el tipo.",
+      "standfirstShort": "Cada conexión o sugerencia llega a una fila que dice el tipo.",
       "states": {
         "empty": "Esta rama todavía no tiene temas",
         "emptyBody": "Cuando las notas tengan temas, la Rama los mostrará aquí.",
@@ -6617,7 +6617,7 @@
       },
       "suggested": "sugerida",
       "table": {
-        "connection": "Conexión con esta nota",
+        "connection": "Conexión o sugerencia con esta nota",
         "label": "La rama en tabla",
         "name": "Tema o nota",
         "notes": "Notas"
