@@ -772,6 +772,14 @@ export const surfaces: readonly SurfaceEntry[] = [
     "panel",
     "workspace/panels/import/identify/container-entry.ts",
     "workspace/panels/import/identify/import-container-issue.screen.tsx"
+  ),
+  // The Grafo's notes view over a dense branch (T233 round 3): 40 notes, a topic of 20 and 93
+  // suggestions, the live cluster that drew as one blob; its dots spread inside the topic's disc.
+  entry(
+    "map-relations-dense",
+    "destination",
+    "workspace/destinations/map/relations/topic-layout.ts",
+    "workspace/destinations/map/relations/relations-dense.screen.tsx"
   )
 ];
 

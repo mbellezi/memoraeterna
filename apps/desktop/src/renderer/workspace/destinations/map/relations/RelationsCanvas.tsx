@@ -630,6 +630,8 @@ export function RelationsCanvas({
         }
         return fitted;
       };
+      /** A topic's name alone: what a crowded notes view falls back to. */
+      const bareName = (id: string): string => groupById.get(id)?.legendLabel ?? "";
       /** A disc's name with its count: "Prática de recuperação · 96 notas". */
       const topicName = (id: string): string =>
         t("mapRelations.phrase.pair", {
@@ -691,7 +693,8 @@ export function RelationsCanvas({
       // toggle changes none of those, so none re-plans a name (round 6, W7).
       let layoutTicks = 0;
       let bandSession: BandSession | null = null;
-      let namesPlan: { key: string; placed: PlacedLabel[] } | null = null;
+      let namesPlan: { key: string; placed: PlacedLabel[]; clusters: BranchClusterMark[] } | null =
+        null;
       // Notes that share a title are numbered by their ids, once, so a number means the same note in
       // every state ("Ano 3 (2)", never "Ano 3" in one state and "(2)" in another).
       let twinsWere = false;
@@ -1016,8 +1019,10 @@ export function RelationsCanvas({
         // distance to its topic's other notes, so the name is at a note of its own topic.
         let clusters: BranchClusterMark[] = [];
         if (gathers) {
+          // The name carries its count, as the topic view's disc does (T233 round 3: a dense
+          // cluster read as a blob with no size): "PRÁTICA DE RECUPERAÇÃO · 27 NOTAS".
           clusters = clusterMarks(marks, { width, height }, (group) =>
-            (groupById.get(group)?.legendLabel ?? "").toLocaleUpperCase(t.locale)
+            topicName(group).toLocaleUpperCase(t.locale)
           ).filter(() => target?.type !== "topic");
           for (const cluster of clusters)
             at.set(`cluster:${cluster.id}`, { x: cluster.x, y: cluster.y });
@@ -1100,23 +1105,34 @@ export function RelationsCanvas({
           const shown = marks.filter((mark) => mark.text !== "");
           const cameraNow = camera.getState();
           const namesKey = `${width}x${height}|${layoutTicks}|${cameraNow.x.toFixed(5)}|${cameraNow.y.toFixed(5)}|${cameraNow.ratio.toFixed(5)}|${clusters.length}|${shown.length}`;
-          if (namesPlan === null || namesPlan.key !== namesKey)
-            namesPlan = {
-              key: namesKey,
-              placed: namesOf(
-                {
-                  width,
-                  height,
-                  locale: t.locale,
-                  measure: tableMeasure,
-                  zones: controlZones(),
-                  // A name keeps off the connections at rest where it can (T233 V2).
-                  softLines
-                },
-                shown,
-                clusters
-              )
+          if (namesPlan === null || namesPlan.key !== namesKey) {
+            const nameFrame = {
+              width,
+              height,
+              locale: t.locale,
+              measure: tableMeasure,
+              zones: controlZones(),
+              // A name keeps off the connections at rest where it can (T233 V2).
+              softLines
             };
+            let named = namesOf(nameFrame, shown, clusters);
+            // A name that found no place with its count is placed again without it (T233 round 3):
+            // in a crowded frame the name comes first; the key still says the count.
+            const missing = new Set(
+              clusters
+                .filter((cluster) => !named.some((label) => label.id === `cluster:${cluster.id}`))
+                .map((cluster) => cluster.id)
+            );
+            if (missing.size > 0) {
+              clusters = clusters.map((cluster) =>
+                missing.has(cluster.id)
+                  ? { ...cluster, text: bareName(cluster.id).toLocaleUpperCase(t.locale) }
+                  : cluster
+              );
+              named = namesOf(nameFrame, shown, clusters);
+            }
+            namesPlan = { key: namesKey, placed: named, clusters };
+          } else clusters = namesPlan.clusters;
           const result = layoutBranchLabels({
             width,
             height,
@@ -1384,8 +1400,7 @@ export function RelationsCanvas({
               top: margin / 2 + reserveTop,
               bottom: margin / 2
             },
-            textOf: (group) =>
-              (groupById.get(group)?.legendLabel ?? "").toLocaleUpperCase(t.locale),
+            textOf: (group) => topicName(group).toLocaleUpperCase(t.locale),
             locale: t.locale,
             measure: tableMeasure,
             zones: controlZones()

@@ -7,6 +7,7 @@ import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
 import { LineSample } from "../../../../components/graph/LineSamples";
 import { StanceGlyph } from "../../../../components/ui/glyphs";
 import {
+  countPhrase,
   HowToRead,
   kind as kindScale,
   tableMeasure,
@@ -261,11 +262,15 @@ interface TopicEntry {
   token: string | null;
 }
 
-function topicEntries(model: BranchModel): TopicEntry[] {
+function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
   // The notes the tree has not placed are a group of their own in the model (V9), in neutral ink.
+  // Each name carries its count, as the canvas's names do (T233 round 3): a dense cluster's size is
+  // read here when its name on the canvas could not carry it.
   return model.groups.map((group) => ({
     id: group.id,
-    text: group.legendLabel,
+    text: t("mapRelations.phrase.pair", {
+      values: { first: group.legendLabel, second: countPhrase(t, "notes", group.notes) }
+    }),
     token: group.colourIndex === null ? null : graphTopicTokenName(group.colourIndex)
   }));
 }
@@ -286,7 +291,7 @@ export function TopicKey({
   /** Connections are emphasised: the canvas shows kinds, not topics, so the swatches step to ink and the line says so. */
   emphasised?: boolean;
 }) {
-  const topics = topicEntries(model);
+  const topics = topicEntries(t, model);
   if (topics.length === 0) return null;
   const lead = t("mapRelations.legend.topics");
   const leadWidth = tableMeasure(lead, { ...keyFont, weight: 650 }) + markGap * 2;

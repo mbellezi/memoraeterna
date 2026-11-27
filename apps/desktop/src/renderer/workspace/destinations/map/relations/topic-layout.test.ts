@@ -5,6 +5,7 @@ import {
   fitTopicDiscs,
   gatherNotes,
   layoutTopics,
+  spreadInDisc,
   unitDisc,
   type TopicInput,
   type TopicLink
@@ -184,5 +185,46 @@ describe("the notes gathered into their topics' discs (B1)", () => {
         disc.r * unit
       );
     expect(gatherNotes({ ids, groupOf, positions: mixed, discs, unit })).toEqual(gathered);
+  });
+});
+
+describe("a dense topic's notes, spread inside its disc (T233 round 3)", () => {
+  // 27 notes the physics put almost on one spot, four of them exactly on another's place.
+  const crowd = () => {
+    const next = random(27);
+    const out = new Float32Array(27 * 2);
+    for (let index = 0; index < 27; index += 1) {
+      out[index * 2] = index % 7 === 0 ? 0 : (next() - 0.5) * 4;
+      out[index * 2 + 1] = index % 7 === 0 ? 0 : (next() - 0.5) * 4;
+    }
+    return out;
+  };
+  const indices = Array.from({ length: 27 }, (_, index) => index);
+  const nearest = (out: Float32Array) => {
+    let least = Infinity;
+    for (const a of indices)
+      for (const b of indices)
+        if (a < b)
+          least = Math.min(
+            least,
+            Math.hypot(out[a * 2]! - out[b * 2]!, out[a * 2 + 1]! - out[b * 2 + 1]!)
+          );
+    return least;
+  };
+
+  it("parts every pair to most of an even share of the disc and keeps every note inside it", () => {
+    const out = crowd();
+    spreadInDisc(out, indices, 0, 0, 100);
+    expect(nearest(out)).toBeGreaterThan(((1.55 * 100) / Math.sqrt(27)) * 0.6);
+    for (const index of indices)
+      expect(Math.hypot(out[index * 2]!, out[index * 2 + 1]!)).toBeLessThanOrEqual(100 + 1e-3);
+  });
+
+  it("gives the same picture twice: no random jitter", () => {
+    const first = crowd();
+    const second = crowd();
+    spreadInDisc(first, indices, 0, 0, 100);
+    spreadInDisc(second, indices, 0, 0, 100);
+    expect(Array.from(first)).toEqual(Array.from(second));
   });
 });
