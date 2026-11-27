@@ -40,6 +40,16 @@ describe("plan.json", () => {
     expect(gating.indexOf(false)).toBeGreaterThan(gating.lastIndexOf(true));
   });
 
+  it("a step whose KPI is a held-out reading has F3's freeze record among its inputs (the evaluator seals held-out without it)", () => {
+    const heldOut = plan.steps.filter((step) =>
+      step.kpis.some((kpi) => kpi.id === "matching.heldOutFound")
+    );
+    expect(heldOut.map((step) => step.id)).toEqual(["s0-evaluate"]);
+    const freeze = plan.inputs.find((input) => input.path === ".cache/f3/freeze/frozen.json");
+    expect(freeze).toMatchObject({ kind: "file" });
+    for (const step of heldOut) expect(freeze?.readBy).toContain(step.id);
+  });
+
   it("docs/kpi-f6.md's step table is the file's", () => {
     const doc = readFileSync(join(repoRoot, "docs", "kpi-f6.md"), "utf8");
     const match = /<!-- plan-step-table:start -->\n([\s\S]*?)\n<!-- plan-step-table:end -->/u.exec(

@@ -55,6 +55,12 @@
       "readBy": ["s0", "tpg"]
     },
     {
+      "id": "f3-freeze",
+      "path": ".cache/f3/freeze/frozen.json",
+      "kind": "file",
+      "readBy": ["s0-evaluate"]
+    },
+    {
       "id": "corpus-notitle",
       "path": ".cache/spikes/topic-tree/vectors",
       "kind": "files",

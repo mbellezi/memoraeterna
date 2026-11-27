@@ -22,6 +22,7 @@ import {
 import { heartbeatMs } from "./host.ts";
 import {
   atOnce,
+  connectionFileText,
   dataDirOfCommand,
   endOnSignal,
   hardEndOf,
@@ -50,6 +51,7 @@ import {
   type RunPlanStep,
   type RunResult
 } from "./run.ts";
+import { resolveEvaluationConnection } from "../golden/matching-evaluation-db.ts";
 import { measuredLine } from "../kpi/lines.ts";
 import { acquireDelegatedHold } from "./lock.ts";
 import { readRunLog, recover, runLogName, writeProgress, type Progress } from "./runlog.ts";
@@ -466,6 +468,25 @@ describe("--runs and --nightly", () => {
 });
 
 describe("ids and templates", () => {
+  it("a step sidecar's connection file is one the matching evaluator resolves (the first real run's s0-evaluate refused it)", async () => {
+    const m = await make();
+    const file = join(m.root, "connection.json");
+    const connectionString = "postgresql://memora:s%40cret@127.0.0.1:54329/memora_eterna";
+    await writeFile(file, connectionFileText({ connectionString, database: "memora_eterna" }), {
+      mode: 0o600
+    });
+    const resolved = await resolveEvaluationConnection(file);
+    expect(resolved.connectionString).toBe(connectionString);
+    expect(resolved.description).not.toContain("s%40cret");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      host: "127.0.0.1",
+      port: 54329,
+      user: "memora",
+      password: "s@cret",
+      database: "memora_eterna"
+    });
+  });
+
   it("a journeys run id fits the harness's pattern", () => {
     expect(journeysRunId(Date.parse("2026-12-03T01:02:03.000Z"), "X-02", "j-idle")).toBe(
       "20261203T010203Z-x02jidle"

@@ -234,7 +234,9 @@ table follows with T194b's merge, before provisioning.
   own checkout and all of them are untracked: APFS clones of `node_modules` (each workspace's too),
   `.cache/topics/cassettes/<the cassettes the steps name>`, `.cache/golden/{cassettes,sources,matching-fixture}`
   (`M/services/golden-runner.ts:198-205`; the re-match's mapping, `dev/relations-rematch.ts:164-165,365-369`),
-  `.cache/f3/m0/digests.json` (the re-match refuses without it, `:316-324`), the replay's dataset `corpus-notitle` (F2's
+  `.cache/f3/m0/digests.json` (the re-match refuses without it, `:316-324`), `.cache/f3/freeze/frozen.json` (F3's
+  freeze record: without it `evaluate-matching.ts` keeps the held-out partition sealed and `matching.heldOutFound` has
+  no reading; the first real run found it missing), the replay's dataset `corpus-notitle` (F2's
   gate C dataset, 18,632 Wikipedia pseudo-notes; only its three files `corpus-notitle.{f32,index.jsonl,meta.json}`,
   cloned into the worktree's `.cache/spikes/topic-tree/vectors/`, never that folder's `owner.*`;
   `scripts/topics/datasets.ts:23-29`, `replay.ts:942`, verified), `.cache/corpus/wikipedia` and `.cache/models` (for

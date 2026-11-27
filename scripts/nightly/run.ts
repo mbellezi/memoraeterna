@@ -439,6 +439,24 @@ export function runPaths(worktree: string, logDir: string, runId: string): RunPa
   };
 }
 
+/**
+ * A step sidecar's connection file (`{connection}`, mode 0600): `connectionString` is what the
+ * step's tool reads (`resolveEvaluationConnection` in `scripts/golden/matching-evaluation-db.ts`
+ * accepts nothing else; the first real run's `s0-evaluate` refused a file without it), the parts
+ * beside it are for a reader that wants them.
+ */
+export function connectionFileText(server: { connectionString: string; database: string }): string {
+  const url = new URL(server.connectionString);
+  return `${JSON.stringify({
+    connectionString: server.connectionString,
+    host: url.hostname,
+    port: Number(url.port),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database: server.database
+  })}\n`;
+}
+
 /** The longest path of a Unix socket on macOS (`sun_path` is 104 bytes with its terminator). */
 export const macSocketPathBytes = 103;
 
@@ -3551,12 +3569,7 @@ export function realRunPorts(worktree: string): RunPorts {
     readKpis: realReadKpis(worktree),
     startSidecar: async (clone, connectionFile) => {
       const server = await startProfileServer(clone, { repoRoot: worktree, allowIncomplete: true });
-      const url = new URL(server.connectionString);
-      await writeFile(
-        connectionFile,
-        `${JSON.stringify({ host: url.hostname, port: Number(url.port), user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), database: server.database })}\n`,
-        { mode: 0o600 }
-      );
+      await writeFile(connectionFile, connectionFileText(server), { mode: 0o600 });
       return { stop: () => server.stop() };
     },
     tally: realTallyPorts(worktree),
