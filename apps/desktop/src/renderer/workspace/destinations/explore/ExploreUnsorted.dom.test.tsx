@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { id } from "../../../components/topics/topic-fixtures";
-import { parseViewAddress } from "../../route";
-import { Areas } from "./ExploreRoot";
+import { Areas, type UnplacedNote } from "./ExploreRoot";
 
-// "Sem lugar · N" in Explore is a link to the sources with no place (ND4, `topic=none`).
+// "Sem lugar · N notas" on Explore's root lists the notes with no place (T233 round 3): the number
+// is Home's and the Map's (current notes on the tree's root), and the list under it is those notes.
 let dom: TestDom;
 beforeEach(() => {
   dom = createTestDom();
@@ -18,42 +18,57 @@ afterEach(async () => {
 
 const topics = [{ id: id(2), title: "Memória", items: 4, children: 0, health: "good" as const }];
 
-const mount = (unsorted: number, onOpen = vi.fn()) =>
+const mount = (
+  unsortedNotes: number,
+  unplaced: readonly UnplacedNote[] | null,
+  onOpen = vi.fn(),
+  unsorted = unsortedNotes
+) =>
   dom.render(
     <Areas
       t={createTranslator("pt-BR")}
-      tree={{ topics, total: 4 + unsorted, unsorted }}
+      tree={{ topics, total: 4 + unsortedNotes, unsorted, unsortedNotes, rootId: id(1) }}
+      unplaced={unplaced}
       onOpen={onOpen}
     />
   );
 
-describe("Explore's Sem lugar line", () => {
-  it("is a button with the same words and opens the Library on the unplaced sources", async () => {
+const notes = (n: number): UnplacedNote[] =>
+  Array.from({ length: n }, (_, at) => ({ id: id(40 + at), title: `Nota ${at + 1}` }));
+
+describe("Explore's Sem lugar list", () => {
+  it("names the notes with no place, Home's number, and opens each one", async () => {
     const onOpen = vi.fn();
-    await mount(3, onOpen);
-    const button = [...dom.host.querySelectorAll("button")].find((candidate) =>
-      candidate.textContent?.startsWith("Sem lugar")
-    )!;
-    // The visible words are the ones the line always had; the accessible name starts with them and
-    // says where the button goes (WCAG 2.5.3, label in name).
-    expect(button.textContent).toBe("Sem lugar · 3 itens");
-    const name = button.getAttribute("aria-label")!;
-    expect(name).toBe("Sem lugar · 3 itens: abrir as fontes sem lugar na Biblioteca");
-    expect(name.startsWith(button.textContent!)).toBe(true);
+    // Five items wait on the root (a source and a superseded note among them): three notes.
+    await mount(3, notes(3), onOpen, 5);
+    const section = dom.host.querySelector("[data-explore-unplaced]")!;
+    expect(section.querySelector("h3")?.textContent).toBe("Sem lugar · 3 notas");
+    expect(dom.host.textContent).not.toContain("itens");
+    const buttons = [...section.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Nota 1", "Nota 2", "Nota 3"]);
     await dom.act(() => {
-      button.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+      buttons[1]!.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
     });
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    const address = onOpen.mock.calls[0]![0] as string;
-    expect(address).toBe("memora://library?topic=none");
-    expect(parseViewAddress(address)).toEqual({ view: "library", query: { topic: "none" } });
+    expect(onOpen).toHaveBeenCalledWith(`memora://note/${id(41)}`);
+    expect(dom.host.textContent).not.toContain("e mais");
   });
 
-  it("says one item in the singular, and is absent when nothing waits for a place", async () => {
-    await mount(1);
-    expect(dom.host.textContent).toContain("Sem lugar · 1 item");
-    expect(dom.host.textContent).not.toContain("Sem lugar · 1 itens");
-    await mount(0);
+  it("counts what the first page leaves out, and says one note in the singular", async () => {
+    await mount(10, notes(8));
+    expect(dom.host.textContent).toContain("e mais 2 notas");
+    await mount(9, notes(8));
+    expect(dom.host.textContent).toContain("e mais 1 nota");
+    await mount(1, notes(1));
+    expect(dom.host.textContent).toContain("Sem lugar · 1 nota");
+    expect(dom.host.textContent).not.toContain("1 notas");
+  });
+
+  it("keeps the count while the names load, and is absent when no note waits for a place", async () => {
+    await mount(3, null);
+    expect(dom.host.textContent).toContain("Sem lugar · 3 notas");
+    expect(dom.host.querySelectorAll("[data-explore-unplaced] button")).toHaveLength(0);
+    // Items wait on the root but none is a current note: nothing says "Sem lugar".
+    await mount(0, [], vi.fn(), 2);
     expect(dom.host.textContent).not.toContain("Sem lugar");
   });
 });

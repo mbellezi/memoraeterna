@@ -156,6 +156,7 @@ export interface LeafRow extends RowBase {
 }
 export interface UnsortedRow extends RowBase {
   type: "unsorted";
+  /** The notes with no place (the root's current notes, Home's "sem lugar"); its group lists every item. */
   count: number;
   expandable: true;
   expanded: boolean;
@@ -170,7 +171,7 @@ export interface UnnamedRow extends RowBase {
   type: "unnamed";
   /** The unnamed topics it holds, in the branch's order. */
   topicIds: string[];
-  /** Items placed in their subtrees (their rows' counts added up). */
+  /** Notes placed in their subtrees (their rows' counts added up: `nodeNotes`). */
   items: number;
   expandable: true;
   expanded: boolean;
@@ -324,7 +325,7 @@ function branchRows(
           ...base(key),
           type: "unnamed",
           topicIds: unnamed.map((node) => node.id),
-          items: unnamed.reduce((total, node) => total + node.items, 0),
+          items: unnamed.reduce((total, node) => total + nodeNotes(node), 0),
           expandable: true,
           expanded: expanded.has(key) || holdsOpen
         }
@@ -495,7 +496,7 @@ export function unsortedRows(
       parentKey: null,
       posInSet: 1,
       setSize: 1,
-      count: data.parent.unsorted,
+      count: data.parent.directNoteItems ?? data.parent.unsorted,
       expandable: true,
       expanded: open
     }

@@ -397,10 +397,19 @@ describe("the navigator's states", () => {
     value: {
       topics: [{ id: "t1", title: "Nutrition", items: 96, children: 4, health: "good" as const }],
       total: 412,
-      unsorted: 0
+      unsorted: 0,
+      unsortedNotes: 0,
+      rootId: null
     },
     retry
   };
+
+  it("counts the notes with no place, never the items that wait there", () => {
+    // Four items wait on the root, three of them current notes: the line says Home's number.
+    const html = host({ ...ready, value: { ...ready.value, unsorted: 4, unsortedNotes: 3 } });
+    expect(html).toContain("Unplaced · 3 notes");
+    expect(html).not.toContain("4 items");
+  });
 
   it("keeps no empty scrollbar gutter beside the names: a short tree gives them the width", () => {
     // Gate U2 (11-17): a stable gutter kept about 16 px empty at 960 and cut topic names live.

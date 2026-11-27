@@ -21,7 +21,8 @@ const addFlow = new AddFlow({
 
 const tree = {
   generation: 4,
-  parent: nodeSummary({ id: id(1), title: null, items: 412, children: 5 }),
+  // Five items wait on the root, four of them notes: the navigator's line says "4 notas".
+  parent: nodeSummary({ id: id(1), title: null, items: 412, children: 5, directNoteItems: 4 }),
   nodes: [
     nodeSummary({ id: id(2), title: "Life sciences", items: 128, children: 3, position: 0 }),
     nodeSummary({ id: id(3), title: "Nutrition", items: 96, children: 4, position: 1 }),

@@ -211,6 +211,12 @@ describe("the Unsorted group", () => {
     ).toBe(false);
   });
 
+  it("counts the notes with no place, as Home does, when the read gives them", () => {
+    // Three items wait on the root; two are current notes (a source or a replaced note is the third).
+    const split = branches([[rootBranchKey, branch({ ...root, directNoteItems: 2 }, [areaA])]]);
+    expect(unsortedRows(split, new Set())).toMatchObject([{ type: "unsorted", count: 2 }]);
+  });
+
   it("is absent when nothing waits at the root", () => {
     const none = branches([[rootBranchKey, branch({ ...root, unsorted: 0 }, [areaA])]]);
     expect(unsortedRows(none, new Set())).toEqual([]);

@@ -155,7 +155,8 @@
       "tooBigOne": "{count} sujet trop grand",
       "tooBigOther": "{count} sujets trop grands",
       "unsorted": "Sans place",
-      "unsortedCount": "{count} sans place"
+      "unsortedCount": "{count} sans place",
+      "unsortedOpen": "ouvrir la liste de ces notes dans Explorer"
     },
     "since": {
       "visit": "depuis votre dernière visite",
@@ -3719,7 +3720,7 @@
       "recents": "Récents",
       "topics": "Sujets",
       "unnamedFold": "En organisation · {count} sujets",
-      "unnamedFoldHint": "{count} sujets pas encore nommés, avec {items} éléments. Chacun quitte cette ligne quand il reçoit son nom.",
+      "unnamedFoldHint": "{count} sujets pas encore nommés, avec {notes} notes. Chacun quitte cette ligne quand il reçoit son nom.",
       "unsorted": "Sans place",
       "unnamed": "Sujet sans nom",
       "untitled": "Sans titre",
@@ -4806,8 +4807,8 @@
       "rowLabel": "{title}, {count} notes",
       "title": "Arbre",
       "total": "{count} notes",
-      "unsortedMany": "Sans place · {count} éléments",
-      "unsortedOne": "Sans place · {count} élément"
+      "unsortedMany": "Sans place · {count} notes",
+      "unsortedOne": "Sans place · {count} note"
     },
     "rail": {
       "explore": "Explorer",
@@ -5227,7 +5228,9 @@
       "keyPeek": "aperçu sans ouvrir",
       "keySpace": "Espace",
       "keysHeading": "Ensuite, pour naviguer",
-      "unsortedOpen": "ouvrir les sources sans emplacement dans la Bibliothèque"
+      "unplacedLead": "Des notes qui n’ont pas encore de sujet.",
+      "unplacedMore": "et {count} autres notes",
+      "unplacedMoreOne": "et 1 autre note"
     },
     "topic": {
       "error": "Impossible d’ouvrir ce sujet.",

@@ -29,7 +29,7 @@ describe("Explore's areas", () => {
     const html = renderToString(
       <Areas
         t={screenTranslator()}
-        tree={{ topics, total: 86, unsorted: 0 }}
+        tree={{ topics, total: 86, unsorted: 0, unsortedNotes: 0, rootId: null }}
         onOpen={() => undefined}
       />
     );

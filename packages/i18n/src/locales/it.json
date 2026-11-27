@@ -155,7 +155,8 @@
       "tooBigOne": "{count} argomento troppo grande",
       "tooBigOther": "{count} argomenti troppo grandi",
       "unsorted": "Senza posto",
-      "unsortedCount": "{count} senza posto"
+      "unsortedCount": "{count} senza posto",
+      "unsortedOpen": "apri l’elenco di queste note in Esplora"
     },
     "since": {
       "visit": "dalla tua ultima visita",
@@ -3719,7 +3720,7 @@
       "recents": "Recenti",
       "topics": "Argomenti",
       "unnamedFold": "In organizzazione · {count} argomenti",
-      "unnamedFoldHint": "{count} argomenti ancora senza nome, con {items} elementi. Ognuno lascia questa riga quando riceve il nome.",
+      "unnamedFoldHint": "{count} argomenti ancora senza nome, con {notes} note. Ognuno lascia questa riga quando riceve il nome.",
       "unsorted": "Senza posto",
       "unnamed": "Argomento senza nome",
       "untitled": "Senza titolo",
@@ -4806,8 +4807,8 @@
       "rowLabel": "{title}, {count} note",
       "title": "Albero",
       "total": "{count} note",
-      "unsortedMany": "Senza posto · {count} elementi",
-      "unsortedOne": "Senza posto · {count} elemento"
+      "unsortedMany": "Senza posto · {count} note",
+      "unsortedOne": "Senza posto · {count} nota"
     },
     "rail": {
       "explore": "Esplora",
@@ -5227,7 +5228,9 @@
       "keyPeek": "dà un’occhiata senza aprire",
       "keySpace": "Spazio",
       "keysHeading": "Poi, per muoverti",
-      "unsortedOpen": "apri le fonti senza posizione nella Biblioteca"
+      "unplacedLead": "Note che non hanno ancora un argomento.",
+      "unplacedMore": "e altre {count} note",
+      "unplacedMoreOne": "e un’altra nota"
     },
     "topic": {
       "error": "Impossibile aprire questo argomento.",

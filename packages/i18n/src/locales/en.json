@@ -155,7 +155,8 @@
       "tooBigOne": "{count} topic too large",
       "tooBigOther": "{count} topics too large",
       "unsorted": "Unplaced",
-      "unsortedCount": "{count} unplaced"
+      "unsortedCount": "{count} unplaced",
+      "unsortedOpen": "open the list of these notes in Explore"
     },
     "since": {
       "visit": "since your last visit",
@@ -3719,7 +3720,7 @@
       "recents": "Recents",
       "topics": "Topics",
       "unnamedFold": "Organizing · {count} topics",
-      "unnamedFoldHint": "{count} topics not named yet, holding {items} items. Each one leaves this row once it gets its name.",
+      "unnamedFoldHint": "{count} topics not named yet, holding {notes} notes. Each one leaves this row once it gets its name.",
       "unsorted": "Unsorted",
       "unnamed": "Unnamed topic",
       "untitled": "Untitled",
@@ -4806,8 +4807,8 @@
       "rowLabel": "{title}, {count} notes",
       "title": "Tree",
       "total": "{count} notes",
-      "unsortedMany": "Unplaced · {count} items",
-      "unsortedOne": "Unplaced · {count} item"
+      "unsortedMany": "Unplaced · {count} notes",
+      "unsortedOne": "Unplaced · {count} note"
     },
     "rail": {
       "explore": "Explore",
@@ -5227,7 +5228,9 @@
       "keyPeek": "peeks without opening",
       "keySpace": "Space",
       "keysHeading": "Then, to move around",
-      "unsortedOpen": "open the sources with no place in the Library"
+      "unplacedLead": "Notes that have no topic yet.",
+      "unplacedMore": "and {count} more notes",
+      "unplacedMoreOne": "and 1 more note"
     },
     "topic": {
       "error": "Could not open this topic.",

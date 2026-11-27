@@ -135,8 +135,15 @@ export interface NavigatorTree {
   topics: NavigatorTopic[];
   /** Every note below the root, its own included (the notes split of the read; items without it). */
   total: number;
-  /** Items that wait for a place. */
+  /** Items that wait for a place (notes and sources on the root). */
   unsorted: number;
+  /**
+   * The notes with no place: current notes whose primary placement is the root, as Home and the
+   * Map count "sem lugar" (`directNoteItems`; the items without it). What the "Sem lugar" lines print.
+   */
+  unsortedNotes: number;
+  /** The tree's root, whose own notes are the ones with no place; null in an empty library. */
+  rootId: string | null;
 }
 
 /** The top level of the topic tree; an empty library (no topics, no items) reads as empty. */
@@ -168,9 +175,11 @@ export class NavigatorTreeStore extends Store<NavigatorTree> {
                   health
                 })),
                 total: tree.parent.noteItems ?? tree.parent.items,
-                unsorted: tree.unsorted
+                unsorted: tree.unsorted,
+                unsortedNotes: tree.parent.directNoteItems ?? tree.unsorted,
+                rootId: tree.parent.id
               }
-            : { topics: [], total: 0, unsorted: 0 }
+            : { topics: [], total: 0, unsorted: 0, unsortedNotes: 0, rootId: null }
         });
       })
       .catch(() => {

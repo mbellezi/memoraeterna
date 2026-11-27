@@ -472,7 +472,8 @@ function UnsortedSegment({
 }) {
   const name = t("home.shape.unsorted");
   const notes = countText(t, "notes", count);
-  const label = `${name} · ${notes}`;
+  // The visible words first (WCAG 2.5.3), then where the piece goes: the list of these notes.
+  const label = `${name} · ${notes}${onOpen ? `: ${t("home.shape.unsortedOpen")}` : ""}`;
   const number = new Intl.NumberFormat(t.locale).format(count);
   return (
     <li data-shape-unsorted="" className="ml-2.5" style={{ flex: `0 0 ${width}px` }}>
