@@ -28,7 +28,6 @@ import {
   chartPhase,
   HowToRead,
   kind as kindScale,
-  pluralize,
   Readout,
   ReadoutSection,
   SwatchOtherBranch,
@@ -48,6 +47,7 @@ import { useNeighbourhood } from "../../../../components/viz/dial/dial-reads";
 import { useObjectChanged } from "../../../../lib/object-events";
 import { columnWidth } from "../../columns";
 import { useViewportWidth } from "../../../use-workspace";
+import { useAddSource } from "../../../workspace-bridge";
 import { ReadoutScroll } from "../shape/ReadoutScroll";
 import { useChartTop } from "../shape/ShapeView";
 import { useHostBottom } from "../shape/use-host-bottom";
@@ -63,7 +63,9 @@ import {
   mixWords,
   phraseRuns,
   plainPhrase,
+  ramoAmount,
   ramoHeadline,
+  ramoSplit,
   ramoKicker,
   ramoReadoutGroups,
   ramoListedFloor,
@@ -577,6 +579,7 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const pickFailed = selectedId !== null && hood.load.status === "error" && lastHood !== null;
   const emptyTree = topics !== null && rootId === null && scopedRoot !== null && !noPlace;
   const noTopics = topics !== null && [...topics.values()].every((topic) => topic.depth !== 1);
+  const addSource = useAddSource();
   // The skeleton is the first load's only: once drawn, a re-read keeps the picture and marks it
   // busy (round 2 item C).
   const [drawn, setDrawn] = useState(false);
@@ -608,20 +611,39 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
               }
             : {})
         }
-      : noTopics || emptyTree
+      : noTopics
         ? {
+            // Nothing imported yet (no tree, or a tree with no area): what the Ramo is and the
+            // first thing to do, in the Árvore's and the Grafo's words (T233 round 3b), never an
+            // error.
             status: "empty",
-            headline: t("map.ramo.states.empty"),
-            body: t("map.ramo.states.emptyBody"),
+            headline: t("map.ramo.states.noTopics"),
+            body: t("map.ramo.states.noTopicsBody"),
             action: (
-              <Button type="button" variant="secondary" onClick={props.onShowTree}>
-                {t("map.ramo.states.openTree")}
+              <Button
+                type="button"
+                variant="primary"
+                disabled={!addSource}
+                onClick={addSource ?? undefined}
+              >
+                {t("map.states.emptyAdd")}
               </Button>
             )
           }
-        : !model || !layout || (rereading && !busy)
-          ? { status: "loading" }
-          : { status: "ready" };
+        : emptyTree
+          ? {
+              status: "empty",
+              headline: t("map.ramo.states.empty"),
+              body: t("map.ramo.states.emptyBody"),
+              action: (
+                <Button type="button" variant="secondary" onClick={props.onShowTree}>
+                  {t("map.ramo.states.openTree")}
+                </Button>
+              )
+            }
+          : !model || !layout || (rereading && !busy)
+            ? { status: "loading" }
+            : { status: "ready" };
   const panelState: PanelLoadState = state.status === "ready" ? "success" : state.status;
   // The full window is the chart's: with a table alone, a loading, empty or failed branch or a scope
   // that changed, it is over and the focus goes to the lens's own root (FULLW).
@@ -687,12 +709,6 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
         {run.text}
       </span>
     ));
-  const plural = (
-    one: Parameters<Translator>[0],
-    other: Parameters<Translator>[0],
-    count: number
-  ) => pluralize(t, { one, other }, count);
-
   const crumb: RamoCrumb[] = model
     ? [
         { key: "whole", text: t("map.ramo.crumb.whole"), onClick: showTree },
@@ -726,32 +742,32 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
           selectedKey={model.selectedKey}
           rowLabel={rowLabel}
           bands={(view) => {
+            // What lies past an edge in ruling 2's words: "↓ 3 sugestões abaixo" (T233 round 3b).
+            const amountAt = (place: "above" | "below") => {
+              const members = [...view.where.entries()]
+                .filter(([, at]) => at === place)
+                .flatMap(([key]) => model.byKey.get(key)?.target?.members ?? []);
+              const split = ramoSplit(members);
+              return ramoAmount(t, split.decided, split.suggested);
+            };
             let topText: ReactNode | null = null;
             if (view.selected === "above")
               topText = bandRuns(
                 view.above > 0
-                  ? plural(
-                      "map.ramo.edge.selectedAboveOne",
-                      "map.ramo.edge.selectedAboveOther",
-                      view.above
-                    )
+                  ? t("map.ramo.edge.selectedAboveWith", { values: { amount: amountAt("above") } })
                   : t("map.ramo.edge.selectedAbove")
               );
             else if (view.above > 0)
-              topText = plural("map.ramo.edge.aboveOne", "map.ramo.edge.aboveOther", view.above);
+              topText = t("map.ramo.edge.above", { values: { amount: amountAt("above") } });
             let bottomText: ReactNode | null = null;
             if (view.selected === "below")
               bottomText = bandRuns(
                 view.below > 0
-                  ? plural(
-                      "map.ramo.edge.selectedBelowOne",
-                      "map.ramo.edge.selectedBelowOther",
-                      view.below
-                    )
+                  ? t("map.ramo.edge.selectedBelowWith", { values: { amount: amountAt("below") } })
                   : t("map.ramo.edge.selectedBelow")
               );
             else if (view.below > 0)
-              bottomText = plural("map.ramo.edge.belowOne", "map.ramo.edge.belowOther", view.below);
+              bottomText = t("map.ramo.edge.below", { values: { amount: amountAt("below") } });
             return { top: topText, bottom: bottomText };
           }}
           onBand={(edge, view) => {

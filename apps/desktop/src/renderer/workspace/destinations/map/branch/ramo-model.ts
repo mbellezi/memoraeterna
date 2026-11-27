@@ -201,6 +201,11 @@ export interface RamoCounts {
   collapsed: number;
   outside: number;
   total: number;
+  /**
+   * Proposed relations among `total` (ruling 2, T233 round 3b): "sugestões"; the rest, decided,
+   * are "conexões". A count never puts both under one word.
+   */
+  suggested: number;
   /** Related notes the neighbourhood read did not hold (beyond its 40). */
   unread: number;
 }
@@ -676,6 +681,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
       collapsed,
       outside: outside.length,
       total: drawn,
+      suggested: input.neighbours.filter((neighbour) => neighbour.suggested).length,
       unread: Math.max(0, input.neighbourTotal - drawn)
     },
     selected,
@@ -818,17 +824,44 @@ export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): str
 }
 
 const headlineParts = {
-  listed: { one: "map.ramo.headline.listedOne", other: "map.ramo.headline.listedOther" },
-  unlisted: { one: "map.ramo.headline.unlistedOne", other: "map.ramo.headline.unlistedOther" },
-  collapsed: { one: "map.ramo.headline.collapsedOne", other: "map.ramo.headline.collapsedOther" },
+  inBranch: { one: "map.ramo.headline.inBranchOne", other: "map.ramo.headline.inBranchOther" },
   outside: { one: "map.ramo.headline.outsideOne", other: "map.ramo.headline.outsideOther" }
 } as const;
 
 /**
- * The headline from the counts of the state (accepted frame, repair 1): "Esta nota tem 15
- * conexões: 3 com notas listadas, 11 com tópicos recolhidos e 1 fora deste ramo"; `short` drops
- * the subject ("15 conexões: …") for a frame where two lines cannot hold it. A count and its words
- * are held by no-break spaces in the messages; a zero part is left out.
+ * A count of relations in ruling 2's words (T233 round 3b): decided ones are "conexões", proposed
+ * ones "sugestões", a mix says both ("2 conexões e 7 sugestões"); none at all is "0 conexões".
+ */
+export function ramoAmount(t: Translator, decided: number, suggested: number): string {
+  const connections = pluralize(
+    t,
+    { one: "map.ramo.amount.connectionsOne", other: "map.ramo.amount.connectionsOther" },
+    decided
+  );
+  const suggestions = pluralize(
+    t,
+    { one: "map.ramo.amount.suggestionsOne", other: "map.ramo.amount.suggestionsOther" },
+    suggested
+  );
+  if (suggested === 0) return connections;
+  if (decided === 0) return suggestions;
+  return t("map.ramo.amount.both", { values: { connections, suggestions } });
+}
+
+/** Decided and proposed among some relations (a row's members, a band's rows). */
+export function ramoSplit(members: readonly Pick<DialNeighbour, "suggested">[]): {
+  decided: number;
+  suggested: number;
+} {
+  const suggested = members.filter((member) => member.suggested).length;
+  return { decided: members.length - suggested, suggested };
+}
+
+/**
+ * The headline from the counts of the state (accepted frame, repair 1; ruling 2 of T233 round
+ * 3b): "Esta nota tem 9 sugestões: 7 com notas deste ramo e 2 fora dele", the Grafo's split in
+ * the Grafo's words; `short` drops the subject ("9 sugestões: …") for a frame where two lines
+ * cannot hold it. A count and its words are held by no-break spaces; a zero part is left out.
  */
 export function ramoHeadline(
   t: Translator,
@@ -836,22 +869,17 @@ export function ramoHeadline(
   short = false
 ): string {
   if (model.selected === null) return t("map.ramo.headline.noSelection");
-  const { listed, unlisted, collapsed, outside, total } = model.counts;
+  const { listed, unlisted, collapsed, outside, total, suggested } = model.counts;
   if (total === 0) return t("map.ramo.headline.none");
+  const inBranch = listed + unlisted + collapsed;
   const parts = joinPhrases(t.locale, [
-    listed > 0 ? pluralize(t, headlineParts.listed, listed) : "",
-    unlisted > 0 ? pluralize(t, headlineParts.unlisted, unlisted) : "",
-    collapsed > 0 ? pluralize(t, headlineParts.collapsed, collapsed) : "",
+    inBranch > 0 ? pluralize(t, headlineParts.inBranch, inBranch) : "",
     outside > 0 ? pluralize(t, headlineParts.outside, outside) : ""
   ]);
-  return pluralize(
-    t,
-    short
-      ? { one: "map.ramo.headline.shortOne", other: "map.ramo.headline.shortOther" }
-      : { one: "map.ramo.headline.fullOne", other: "map.ramo.headline.fullOther" },
-    total,
-    { parts }
-  );
+  const amount = ramoAmount(t, total - suggested, suggested);
+  return t(short ? "map.ramo.headline.short" : "map.ramo.headline.full", {
+    values: { amount, parts }
+  });
 }
 
 /** A column's head by the absolute depth it draws: Tópicos (2), Subtópicos (3), "4º nível"… */

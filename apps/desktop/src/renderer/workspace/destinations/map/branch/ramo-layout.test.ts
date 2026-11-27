@@ -305,7 +305,7 @@ describe("the accepted 40-topic frame at 1440", () => {
       "Subtópicos",
       "3º nível",
       "Notas",
-      "Conexões"
+      "Conexões e sugestões"
     ]);
   });
 
@@ -504,7 +504,11 @@ describe("the compact width (960)", () => {
     const compact = lay(frameModel, figureWidths[960]);
     expect(compact.mode).toBe("compact");
     expect(compact.columns).toHaveLength(1);
-    expect(compact.heads.map((head) => head.text)).toEqual(["Tópicos", "Notas", "Conexões"]);
+    expect(compact.heads.map((head) => head.text)).toEqual([
+      "Tópicos",
+      "Notas",
+      "Conexões e sugestões"
+    ]);
     // Compact phrases: the short subject.
     const depends = compact.rows.find((entry) =>
       entry.row.title.startsWith("Ebbinghaus reaprendeu")

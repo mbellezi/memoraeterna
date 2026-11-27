@@ -6448,7 +6448,9 @@
         "level": "{level}º nível",
         "notes": "Notas",
         "subtopics": "Subtópicos",
-        "topics": "Tópicos"
+        "topics": "Tópicos",
+        "suggestions": "Sugestões",
+        "both": "Conexões e sugestões"
       },
       "crumb": {
         "here": "você está aqui",
@@ -6456,32 +6458,22 @@
         "whole": "↑ Árvore inteira"
       },
       "edge": {
-        "aboveOne": "↑ {count} conexão acima",
-        "aboveOther": "↑ {count} conexões acima",
-        "belowOne": "↓ {count} conexão abaixo",
-        "belowOther": "↓ {count} conexões abaixo",
         "selectedAbove": "↑ [esta nota] acima",
-        "selectedAboveOne": "↑ [esta nota] e {count} conexão acima",
-        "selectedAboveOther": "↑ [esta nota] e {count} conexões acima",
         "selectedBelow": "↓ [esta nota] abaixo",
-        "selectedBelowOne": "↓ [esta nota] e {count} conexão abaixo",
-        "selectedBelowOther": "↓ [esta nota] e {count} conexões abaixo"
+        "above": "↑ {amount} acima",
+        "below": "↓ {amount} abaixo",
+        "selectedAboveWith": "↑ [esta nota] e {amount} acima",
+        "selectedBelowWith": "↓ [esta nota] e {amount} abaixo"
       },
       "headline": {
-        "collapsedOne": "{count} com nota em tópico recolhido",
-        "collapsedOther": "{count} com notas em tópicos recolhidos",
-        "fullOne": "Esta nota tem {count} conexão: {parts}",
-        "fullOther": "Esta nota tem {count} conexões: {parts}",
-        "listedOne": "{count} com nota listada",
-        "listedOther": "{count} com notas listadas",
         "noSelection": "Escolha uma nota do ramo para ver o caminho até a raiz e as conexões",
         "none": "Esta nota ainda não tem conexões",
-        "outsideOne": "{count} fora deste ramo",
-        "outsideOther": "{count} fora deste ramo",
-        "shortOne": "{count} conexão: {parts}",
-        "shortOther": "{count} conexões: {parts}",
-        "unlistedOne": "{count} com nota não listada",
-        "unlistedOther": "{count} com notas não listadas"
+        "outsideOne": "{count} fora dele",
+        "outsideOther": "{count} fora dele",
+        "full": "Esta nota tem {amount}: {parts}",
+        "short": "{amount}: {parts}",
+        "inBranchOne": "{count} com nota deste ramo",
+        "inBranchOther": "{count} com notas deste ramo"
       },
       "key": {
         "connection": "conexão",
@@ -6619,7 +6611,9 @@
         "pickFailed": "Não foi possível ler esta nota; o ramo mostra a anterior.",
         "treeCut": "Este ramo é grande demais para ler inteiro: alguns tópicos não aparecem.",
         "truncation": "As {count} conexões mais fortes de {total}; as demais estão no Grafo.",
-        "loadFailed": "Não foi possível carregar as notas deste tópico."
+        "loadFailed": "Não foi possível carregar as notas deste tópico.",
+        "noTopics": "O Ramo aparece quando houver tópicos",
+        "noTopicsBody": "Quando a primeira fonte virar notas, os tópicos nascem sozinhos e o Ramo mostra cada nota no ramo dela, com o caminho até a raiz e as conexões que ela tem."
       },
       "suggested": "sugerida",
       "table": {
@@ -6628,7 +6622,14 @@
         "name": "Tópico ou nota",
         "notes": "Notas"
       },
-      "thisNote": "esta nota"
+      "thisNote": "esta nota",
+      "amount": {
+        "connectionsOne": "{count} conexão",
+        "connectionsOther": "{count} conexões",
+        "suggestionsOne": "{count} sugestão",
+        "suggestionsOther": "{count} sugestões",
+        "both": "{connections} e {suggestions}"
+      }
     },
     "selected": {
       "wholeTree": "Árvore inteira"
