@@ -246,7 +246,8 @@ function Unplaced({
     <section
       aria-labelledby={headingId}
       data-explore-unplaced=""
-      className="grid max-w-(--measure) gap-2 border-t border-border pt-4"
+      // The rule spans the cards' width, the words keep the reading measure.
+      className="grid gap-2 border-t border-border pt-4 [&>*]:max-w-(--measure)"
     >
       <h3 id={headingId} className="m-0 text-sm font-semibold text-foreground">
         {words}
