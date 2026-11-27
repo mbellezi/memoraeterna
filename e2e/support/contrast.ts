@@ -1446,6 +1446,27 @@ export async function collectInPage(
         }
         const style = getComputedStyle(parent);
         const inSvg = parent.closest("svg") !== null;
+        // The journeys' page reads a ground through the ancestors alone. A text drawn over a shape of
+        // its own chart (the Árvore's "aqui" on its accent pill) has that shape as its ground, and the
+        // shape is a sibling: read against the page behind the chart it gave a ratio of 1 for a
+        // white-on-accent label. Inside a chart the design tagged (`data-contrast-drawing`, already
+        // counted as left out) such a text is the screens scan's to judge (it reads the layers);
+        // a text of the chart that stands on the page itself is still judged here.
+        if (!layered && inSvg) {
+          const drawing = parent.closest("svg[data-contrast-drawing]");
+          if (drawing !== null) {
+            const onOwnShape = document
+              .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+              .some((under) => {
+                if (under === parent || under === drawing || under.contains(parent)) return false;
+                if (!drawing.contains(under) || under.tagName.toLowerCase() === "text")
+                  return false;
+                const paint = getComputedStyle(under).fill;
+                return paint !== "none" && paint !== "transparent" && paint !== "rgba(0, 0, 0, 0)";
+              });
+            if (onOwnShape) continue;
+          }
+        }
         // The paint of the glyphs: `-webkit-text-fill-color` when the page sets one, else `color`.
         const fill = style.getPropertyValue("-webkit-text-fill-color");
         const color = inSvg ? style.fill : fill && fill !== "" ? fill : style.color;
