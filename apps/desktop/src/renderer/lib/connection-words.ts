@@ -26,7 +26,10 @@ export function countedWords(
   });
 }
 
-/** The parts: ["0 conexões", "19 sugestões"]; the suggestions only when there are some. */
+/**
+ * The parts a strip or a tab shows apart ("Conexões 0" with "19 sugestões" beside it); a line of
+ * words says the pair through `connectionCountWords` instead.
+ */
 export function connectionCountParts(
   t: Translator,
   connections: number,
@@ -37,9 +40,21 @@ export function connectionCountParts(
   return parts;
 }
 
-/** "0 conexões · 19 sugestões". */
+/**
+ * The one phrase for the two numbers (T233 round 3, ruling 2): a "conexão" is a DECIDED relation
+ * and a "sugestão" one that still awaits its decision, never counted under the other's word.
+ * Decided only: "5 conexões"; none decided: "19 sugestões"; both: "5 conexões e 19 sugestões";
+ * neither: "0 conexões".
+ */
 export function connectionCountWords(t: Translator, connections: number, suggestions: number) {
-  return connectionCountParts(t, connections, suggestions).join(" · ");
+  if (suggestions <= 0) return countedWords(t, nouns.connections, connections);
+  if (connections <= 0) return countedWords(t, nouns.suggestions, suggestions);
+  return t("contextPanel.count.connectionsAndSuggestions", {
+    values: {
+      connections: countedWords(t, nouns.connections, connections),
+      suggestions: countedWords(t, nouns.suggestions, suggestions)
+    }
+  });
 }
 
 /** "19 sugestões" alone (a summary chip beside the stance chips). */

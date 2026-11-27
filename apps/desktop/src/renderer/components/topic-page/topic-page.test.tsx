@@ -319,10 +319,10 @@ describe("Topic page map of content", () => {
   it("shows subtopics with their counts and descriptions, localizing the unnamed ones", () => {
     const html = render(ready());
     expect(html).toContain("Decay models");
-    expect(text(html)).toContain("11 items");
+    expect(text(html)).toContain("10 notes and 1 source");
     expect(html).toContain("Exponential, power or a sum of exponentials");
     expect(html).toContain("Unnamed topic");
-    expect(text(html)).toContain("9 items");
+    expect(text(html)).toContain("9 notes");
   });
 
   it("says how many subtopics the map leaves out", () => {
@@ -353,7 +353,7 @@ describe("Topic page map of content", () => {
     expect(third).toBeGreaterThan(second);
     // The note page's count model and words (gate U2 b, 23/38): never one sum called relations.
     expect(text(html)).toMatch(/6\sconnections/u);
-    expect(text(html)).toMatch(/0\sconnections · 19\ssuggestions/u);
+    expect(text(html)).toMatch(/19\ssuggestions/u);
     expect(text(html)).not.toMatch(/\brelations?\b/iu);
     expect(html).toContain("Written by you");
     expect(html).toContain(">AI<");
@@ -524,7 +524,7 @@ describe("Topic page side column", () => {
     const html = render(ready());
     expect(html).toContain("Related topics");
     expect(html).toContain("Spaced repetition");
-    expect(text(html)).toMatch(/8\sconnections · 3\ssuggestions/u);
+    expect(text(html)).toMatch(/8\sconnections and 3\ssuggestions/u);
     expect(text(html)).toMatch(/1\sconnection\b/u);
     expect(html).toContain("Connections of this topic&#x27;s notes");
     expect(html).toMatch(/data-stance-suggestions[^>]*>12\ssuggestions</u);
@@ -570,8 +570,8 @@ describe("Topic page side column", () => {
       )
     );
     expect(html).toContain("Connections of this topic&#x27;s notes");
-    // With no connection, the line says so too, as every surface counts them (gate U2, 11-17).
-    expect(html).toMatch(/data-stance-suggestions[^>]*>0\sconnections · 108\ssuggestions</u);
+    // With no connection decided, the line says the suggestions alone (T233 round 3, ruling 2).
+    expect(html).toMatch(/data-stance-suggestions[^>]*>108\ssuggestions</u);
     expect(html).not.toContain("supports");
   });
 });

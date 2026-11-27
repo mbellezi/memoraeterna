@@ -36,7 +36,7 @@ describe("the relations table", () => {
     for (const word of ["De", "Conexão", "Para"]) expect(html).toContain(`>${word}</th>`);
     expect(html.match(/data-row-id=/g)).toHaveLength(7);
     // Connections and suggestions apart, never one sum (gate U2): 5 kept or applied, 2 suggested.
-    expect(html).toContain("5\u00a0conexões · 2\u00a0sugestões");
+    expect(html).toContain("5\u00a0conexões e 2\u00a0sugestões");
     expect(html).not.toContain("7\u00a0conexões");
   });
 
@@ -231,7 +231,7 @@ describe("the lens controls", () => {
       })
     );
     const apart = renderToString(<OutsideTopics t={pt} model={suggested} onChoose={noop} />);
-    expect(apart).toContain(`0${nbsp}conexões · 28${nbsp}sugestões`);
+    expect(apart).toContain(`28${nbsp}sugestões`);
     expect(apart).not.toContain(`28${nbsp}conexões`);
     expect(html).not.toContain("mais conectados");
     expect(html).not.toContain("truncate");
@@ -265,6 +265,6 @@ describe("the lens controls", () => {
     expect(html).toContain("Entre os tópicos");
     // One connection between the first two topics; between the second pair only a suggestion.
     expect(html).toContain("1\u00a0conexão");
-    expect(html).toContain("0\u00a0conexões · 1\u00a0sugestão");
+    expect(html).toContain("1\u00a0sugestão");
   });
 });

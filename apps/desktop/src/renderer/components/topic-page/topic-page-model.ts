@@ -75,6 +75,26 @@ export function countLabel(t: Translator, noun: CountNoun, count: number): strin
     : t(other, { values: { count: new Intl.NumberFormat(t.locale).format(count) } });
 }
 
+/**
+ * What a subtopic holds, in words a reader has (T233 round 3): "20 notas e 1 fonte" when the read
+ * told its items apart, so the figure never reads as a second count of the notes beside the
+ * panel's "20 notas"; "N itens" only for an answer that predates the split.
+ */
+export function subtopicItemsLabel(
+  t: Translator,
+  subtopic: { items: number; noteItems?: number | undefined; sourceItems?: number | undefined }
+): string {
+  const notes = subtopic.noteItems;
+  const sources = subtopic.sourceItems;
+  if (notes === undefined || sources === undefined || notes + sources === 0)
+    return countLabel(t, "items", subtopic.items);
+  if (sources === 0) return countLabel(t, "notes", notes);
+  if (notes === 0) return countLabel(t, "sources", sources);
+  return t("topics.page.counts.notesAndSources", {
+    values: { notes: countLabel(t, "notes", notes), sources: countLabel(t, "sources", sources) }
+  });
+}
+
 /** The same message with a count that is not a noun of the page (the number of more subtopics). */
 export function moreSubtopicsLabel(t: Translator, count: number): string {
   return count === 1

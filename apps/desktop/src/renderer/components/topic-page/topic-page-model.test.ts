@@ -14,6 +14,7 @@ import {
   isStaleCursor,
   mergeNoteLeaves,
   moreSubtopicsLabel,
+  subtopicItemsLabel,
   nextAnnouncement,
   connectionsLabel,
   noteSourceLine,
@@ -92,13 +93,32 @@ describe("counts", () => {
     expect(moreSubtopicsLabel(en, 4)).toBe("4 more subtopics are in the topic tree.");
   });
 
+  it("tells a subtopic's items apart in words a reader has, never 'N itens' beside the notes' count", () => {
+    const plain = (text: string) => text.replace(/\u00a0/gu, " ");
+    const label = (items: number, noteItems?: number, sourceItems?: number, t = pt) =>
+      plain(
+        subtopicItemsLabel(t, {
+          items,
+          ...(noteItems !== undefined ? { noteItems } : {}),
+          ...(sourceItems !== undefined ? { sourceItems } : {})
+        })
+      );
+    expect(label(21, 20, 1)).toBe("20 notas e 1 fonte");
+    expect(label(21, 20, 1, en)).toBe("20 notes and 1 source");
+    expect(label(9, 9, 0)).toBe("9 notas");
+    expect(label(2, 0, 2)).toBe("2 fontes");
+    // An answer that predates the split, or an empty one, keeps the item count.
+    expect(label(21)).toBe("21 itens");
+    expect(label(0, 0, 0)).toBe("0 itens");
+  });
+
   it("counts connections and suggestions apart in the note page's words (gate U2 b, 23/38)", () => {
     const words = (relationCount: number, suggestedCount: number, t = pt) =>
       connectionsLabel(t, { relationCount, suggestedCount }).replace(/\u00a0/gu, " ");
-    expect(words(0, 19)).toBe("0 conexões · 19 sugestões");
+    expect(words(0, 19)).toBe("19 sugestões");
     expect(words(1, 0)).toBe("1 conexão");
     expect(words(0, 0)).toBe("0 conexões");
-    expect(words(3, 1, en)).toBe("3 connections · 1 suggestion");
+    expect(words(3, 1, en)).toBe("3 connections and 1 suggestion");
     for (const language of supportedLanguageCodes)
       expect(
         connectionsLabel(createTranslator(language), { relationCount: 2, suggestedCount: 5 })

@@ -3837,7 +3837,8 @@
         "subtopics": "{count} sous-sujets",
         "subtopicsOne": "1 sous-sujet",
         "items": "{count} éléments",
-        "itemsOne": "1 élément"
+        "itemsOne": "1 élément",
+        "notesAndSources": "{notes} et {sources}"
       },
       "aliases": "Aussi appelé : {names}",
       "ask": {
@@ -5008,7 +5009,7 @@
         "thisSubject": "{sentence} ?"
       },
       "suggestionTag": "suggestion",
-      "suggestionsLabel": "Connexions suggérées"
+      "suggestionsLabel": "Suggestions"
     },
     "count": {
       "changesOne": "{count} modification",
@@ -5026,7 +5027,8 @@
       "sourcesOne": "{count} source",
       "sourcesOther": "{count} sources",
       "suggestionsOne": "{count} suggestion",
-      "suggestionsOther": "{count} suggestions"
+      "suggestionsOther": "{count} suggestions",
+      "connectionsAndSuggestions": "{connections} et {suggestions}"
     },
     "errors": {
       "connections": "Impossible de charger les connexions.",
@@ -6254,7 +6256,7 @@
     "grafo": {
       "center": {
         "announce": {
-          "cleared": "Aucune connexion sélectionnée.",
+          "cleared": "Aucun lien sélectionné.",
           "focus": "{title}. {relation}, {confidence}. {index} sur {count}.",
           "selected": "Sélectionnée : {title}."
         },
@@ -6265,13 +6267,9 @@
         "chart": {
           "help": "Les flèches parcourent les connexions dans le sens des aiguilles d’une montre et les sélectionnent ; Page précédente et Page suivante sautent de type ; Entrée ouvre la note. Quand la lecture est sous le dessin, la ligne Sélectionnée vient avant lui dans l’ordre de tabulation.",
           "label": "Graphe centré sur la note : {connections} par type et par confiance",
-          "listLabel": "Les connexions de cette note"
+          "listLabel": "Les liens de cette note"
         },
-        "footer": {
-          "suggestedOne": "{count} suggérée",
-          "suggestedOther": "dont {count} suggérées",
-          "suggestedZero": "aucune suggérée"
-        },
+        "footer": {},
         "header": {
           "dependsOnInOne": "dépend de cette note · {count}",
           "dependsOnInOther": "dépendent de cette note · {count}",
@@ -6302,7 +6300,7 @@
           "allSuggestedOther": "{count} suggérées"
         },
         "key": {
-          "arc": "arc = type de connexion",
+          "arc": "arc = type de lien",
           "decided": "décidée (par vous ou par le Jardinier)",
           "otherBranch": "↗ = autre branche",
           "ring": "plus près du centre, plus de confiance :",
@@ -6337,7 +6335,7 @@
           "confidencePercent": "confiance {band} ({percent})",
           "decidedByGardener": "décidée par le Jardinier",
           "keptOn": "gardée par vous le {date}",
-          "list": "Les mêmes connexions en liste",
+          "list": "Les mêmes liens en liste",
           "listConfidence": "confiance",
           "noData": "inconnue",
           "noDecider": "aucune trace de qui a décidé",
@@ -6349,10 +6347,10 @@
           "suggestedUnknown": "Proposée sans trace de son auteur ; pas encore décidée.",
           "decide": "Décider dans les connexions de la note",
           "nothingSelected": "Rien de sélectionné",
-          "nothingHint": "Choisissez une connexion dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin.",
+          "nothingHint": "Choisissez un lien dans le dessin ou dans la liste ; les flèches parcourent aussi le dessin.",
           "suggestedAs": "suggérée comme {kind}",
           "selectedStrip": "Sélectionnée :",
-          "nothingStrip": "choisissez une connexion dans le dessin ou dans la liste"
+          "nothingStrip": "choisissez un lien dans le dessin ou dans la liste"
         },
         "scope": {
           "branchHint": "Les notes d’un sujet et les liens entre elles",
@@ -6403,10 +6401,11 @@
           "emptyReading": "Rien à lire pour l’instant. Quand il y aura des connexions, la lecture par type apparaîtra ici.",
           "errorReading": "La lecture par type apparaît quand le dessin se charge."
         },
-        "truncationOne": "Les {shown} connexions les plus fortes sur {total}. La plus faible n’est pas dessinée ; elle est dans Connexions.",
-        "truncationOther": "Les {shown} connexions les plus fortes sur {total}. Les {rest} plus faibles ne sont pas dessinées ; elles sont toutes dans Connexions.",
+        "truncationOne": "Les {shown} liens les plus forts sur {total}. Le plus faible n’est pas dessiné ; il est dans Connexions.",
+        "truncationOther": "Les {shown} liens les plus forts sur {total}. Les {rest} plus faibles ne sont pas dessinés ; ils sont tous dans Connexions.",
         "kickerPlainNoPlace": "Graphe · note sans place",
-        "connectionsOf": "{shown} sur {total} connexions",
+        "connectionsOf": "{shown} sur {total} liens",
+        "linksTotal": "{count} liens",
         "untitled": "Note sans titre",
         "small": {
           "cut": "{shown} sur {total} dans le dessin",
@@ -6900,13 +6899,13 @@
       "byKind": "Par type de connexion",
       "connectionsOf": "Connexions de cette note",
       "facts": {
-        "connections": "Connexions",
+        "connections": "Connexions décidées",
         "inside": "Dans le thème",
         "links": "Avec d’autres thèmes",
         "notes": "Notes",
         "ofTotal": "sur {total}",
-        "suggestions": "Suggérées",
-        "suggestionsNote": "pas des connexions avant décision"
+        "suggestions": "Suggestions",
+        "suggestionsNote": "attendent votre décision"
       },
       "kicker": {
         "note": "Note",
@@ -8110,7 +8109,7 @@
   "context": {
     "graph": {
       "hint": "Plus près du centre, plus de confiance.",
-      "listLabel": "Les connexions numérotées",
+      "listLabel": "Les liens numérotés",
       "openMap": "Ouvrir dans la Carte",
       "showList": "Voir en liste",
       "suggested": "suggérée"

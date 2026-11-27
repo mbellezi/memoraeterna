@@ -1374,13 +1374,19 @@ export function createTopicReadRepository(pool: PgPool) {
             childIds.ids.slice(0, topicReadLimits.subtopicsMax),
             null
           );
-          subtopics = childRows.map((row) => ({
-            id: row.id,
-            title: row.title,
-            items: row.items,
-            description: row.description,
-            health: row.health
-          }));
+          // `nodeOf` clamps the split (notes and sources never exceed the items).
+          subtopics = childRows.map((row) => {
+            const node = nodeOf(row);
+            return {
+              id: row.id,
+              title: row.title,
+              items: row.items,
+              ...(node.noteItems !== undefined ? { noteItems: node.noteItems } : {}),
+              ...(node.sourceItems !== undefined ? { sourceItems: node.sourceItems } : {}),
+              description: row.description,
+              health: row.health
+            };
+          });
           // Central notes of an internal topic: the best note of each child first, then its own.
           const kids = childIds.ids.slice(0, input.noteLimit);
           const representatives = new Map(

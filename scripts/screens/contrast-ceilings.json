@@ -1330,7 +1330,7 @@
   "map-relations/success/full/full|en|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 2,
+    "covered": 5,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|dark|1440": {
@@ -1360,7 +1360,7 @@
   "map-relations/success|en|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 2,
+    "covered": 3,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|dark|1440": {

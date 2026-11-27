@@ -384,7 +384,7 @@ describe("the tabs", () => {
     // and says the suggestion apart in words, never their sum (gate U2 b, 22/36).
     expect(html).toContain(">1\u00a0conexão</span>");
     expect(html).toContain(">1\u00a0sugestão</span>");
-    expect(html).toContain("1\u00a0conexão · 1\u00a0sugestão");
+    expect(html).toContain("1\u00a0conexão e 1\u00a0sugestão");
     expect(html).toMatch(
       /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1<\/span><span[^>]*>· (?:<!-- -->)?1\u00a0sugestão<\/span>/u
     );
@@ -418,7 +418,7 @@ describe("the tabs", () => {
     // The strip's parts and the tab heading's line, both from connectionCountParts/Words.
     expect(html).toContain(">1.234 conexões</span>");
     expect(html).toContain(">1.234 sugestões</span>");
-    expect(html).toContain("1.234 conexões · 1.234 sugestões");
+    expect(html).toContain("1.234 conexões e 1.234 sugestões");
     expect(html).toMatch(
       /data-tab="connections"[^>]*>Conexões(?:<!-- -->)?<span[^>]*>1.234<\/span>/u
     );
@@ -445,7 +445,7 @@ describe("the tabs", () => {
     const first = render(`${sourceFixtureAddress}#relation=${many[0]!.id}`);
     expect(rows(first)).toBe(30);
     expect(first).toContain("Mostrar mais 30");
-    expect(first).toContain("0\u00a0conexões · 70\u00a0sugestões");
+    expect(first).toContain("70\u00a0sugestões");
     expect(rows(render(`${sourceFixtureAddress}#relation=${many[44]!.id}`))).toBe(45);
   });
 

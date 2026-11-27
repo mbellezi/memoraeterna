@@ -13,7 +13,7 @@ import { StanceGlyph } from "../../components/ui/glyphs";
 import { Button } from "../../components/ui/button";
 import { Kbd } from "../../components/ui/kbd";
 import { cn } from "../../lib/cn";
-import { connectionCountParts, connectionCountWords } from "../../lib/connection-words";
+import { connectionCountWords } from "../../lib/connection-words";
 import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
 import {
   connectionMeta,
@@ -665,7 +665,7 @@ export function topicConnections(
     address: formatObjectAddress({ kind: "topic", id: topic.id }),
     kind: "topic",
     title: topic.title ?? "",
-    meta: connectionCountParts(t, topic.relationCount, topic.suggestedCount)
+    meta: [connectionCountWords(t, topic.relationCount, topic.suggestedCount)]
   }));
   const count = related.reduce((sum, topic) => sum + topic.relationCount, 0);
   const suggestions = related.reduce((sum, topic) => sum + topic.suggestedCount, 0);

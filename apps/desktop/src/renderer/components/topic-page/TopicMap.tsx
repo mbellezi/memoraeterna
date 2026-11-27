@@ -12,6 +12,7 @@ import {
   moreSubtopicsLabel,
   connectionsLabel,
   noteSourceLine,
+  subtopicItemsLabel,
   topicTitle,
   type TopicPageActions
 } from "./topic-page-model";
@@ -148,7 +149,7 @@ function Subtopics({
                   {topicTitle(t, subtopic, false)}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {countLabel(t, "items", subtopic.items)}
+                  {subtopicItemsLabel(t, subtopic)}
                 </span>
               </span>
               {subtopic.description ? (

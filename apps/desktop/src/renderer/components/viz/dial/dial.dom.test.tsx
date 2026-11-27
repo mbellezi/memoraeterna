@@ -420,7 +420,7 @@ describe("the small dial", () => {
         <SmallDial t={pt} model={model} onOpenNote={() => undefined} />
       </>
     );
-    expect(dom.document.body.textContent).toMatch(/57\s+conexões/u);
+    expect(dom.document.body.textContent).toMatch(/57\s+ligações/u);
     // The cut is said at the figure, not in the heading (T233 round 3): "12 de 57 no desenho" under
     // the dial and a "+45" tag on the ring where the clockwise run ends.
     expect(dom.document.querySelector("[data-small-dial-cut]")?.textContent).toBe(

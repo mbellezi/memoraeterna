@@ -26,11 +26,30 @@ describe("the app's one way to count connections", () => {
   it("reads the words of the record in pt-BR and fr", () => {
     const pt = createTranslator("pt-BR");
     const fr = createTranslator("fr");
-    expect(plain(connectionCountWords(pt, 0, 19))).toBe("0 conexões · 19 sugestões");
-    expect(plain(connectionCountWords(pt, 1, 1))).toBe("1 conexão · 1 sugestão");
-    expect(plain(connectionCountWords(pt, 1234, 1234))).toBe("1.234 conexões · 1.234 sugestões");
-    expect(plain(connectionCountWords(fr, 0, 1))).toBe("0 connexion · 1 suggestion");
+    expect(plain(connectionCountWords(pt, 0, 19))).toBe("19 sugestões");
+    expect(plain(connectionCountWords(pt, 1, 1))).toBe("1 conexão e 1 sugestão");
+    expect(plain(connectionCountWords(pt, 1234, 1234))).toBe("1.234 conexões e 1.234 sugestões");
+    expect(plain(connectionCountWords(fr, 0, 1))).toBe("1 suggestion");
     expect(plain(connectionCountWords(fr, 1234, 0))).toBe("1 234 connexions");
+  });
+
+  it("says decided only, suggested only or both, in pt-BR and en (T233 round 3b, ruling 2)", () => {
+    const pt = createTranslator("pt-BR");
+    const en = createTranslator("en");
+    // Neither, decided only, suggested only, both; the singulars at 1.
+    expect(plain(connectionCountWords(pt, 0, 0))).toBe("0 conexões");
+    expect(plain(connectionCountWords(en, 0, 0))).toBe("0 connections");
+    expect(plain(connectionCountWords(pt, 5, 0))).toBe("5 conexões");
+    expect(plain(connectionCountWords(en, 1, 0))).toBe("1 connection");
+    expect(plain(connectionCountWords(pt, 0, 14))).toBe("14 sugestões");
+    expect(plain(connectionCountWords(en, 0, 1))).toBe("1 suggestion");
+    expect(plain(connectionCountWords(pt, 5, 14))).toBe("5 conexões e 14 sugestões");
+    expect(plain(connectionCountWords(en, 5, 14))).toBe("5 connections and 14 suggestions");
+    expect(plain(connectionCountWords(pt, 1, 1))).toBe("1 conexão e 1 sugestão");
+    expect(plain(connectionCountWords(en, 1, 1))).toBe("1 connection and 1 suggestion");
+    // A suggestion is never counted under the word "connection".
+    expect(plain(connectionCountWords(pt, 0, 14))).not.toMatch(/conex/u);
+    expect(plain(connectionCountWords(en, 0, 14))).not.toMatch(/connection/u);
   });
 
   for (const language of ["pt-BR", "fr"] as const)

@@ -3837,7 +3837,8 @@
         "subtopics": "{count} subtopics",
         "subtopicsOne": "1 subtopic",
         "items": "{count} items",
-        "itemsOne": "1 item"
+        "itemsOne": "1 item",
+        "notesAndSources": "{notes} and {sources}"
       },
       "aliases": "Also called: {names}",
       "ask": {
@@ -5008,7 +5009,7 @@
         "thisSubject": "{sentence}?"
       },
       "suggestionTag": "suggestion",
-      "suggestionsLabel": "Suggested connections"
+      "suggestionsLabel": "Suggestions"
     },
     "count": {
       "changesOne": "{count} change",
@@ -5026,7 +5027,8 @@
       "sourcesOne": "{count} source",
       "sourcesOther": "{count} sources",
       "suggestionsOne": "{count} suggestion",
-      "suggestionsOther": "{count} suggestions"
+      "suggestionsOther": "{count} suggestions",
+      "connectionsAndSuggestions": "{connections} and {suggestions}"
     },
     "errors": {
       "connections": "Could not load the connections.",
@@ -6254,7 +6256,7 @@
     "grafo": {
       "center": {
         "announce": {
-          "cleared": "No connection selected.",
+          "cleared": "No link selected.",
           "focus": "{title}. {relation}, {confidence}. {index} of {count}.",
           "selected": "Selected: {title}."
         },
@@ -6265,13 +6267,9 @@
         "chart": {
           "help": "Arrows move through the connections clockwise and select them; Page Up and Page Down jump between kinds; Enter opens the note. When the reading sits under the drawing, the Selected line comes before it in the Tab order.",
           "label": "Graph centred on the note: {connections} by kind and confidence",
-          "listLabel": "The connections of this note"
+          "listLabel": "The links of this note"
         },
-        "footer": {
-          "suggestedOne": "{count} suggested",
-          "suggestedOther": "{count} of them suggested",
-          "suggestedZero": "none suggested"
-        },
+        "footer": {},
         "header": {
           "dependsOnInOne": "depending on this note · {count}",
           "dependsOnInOther": "depending on this note · {count}",
@@ -6302,7 +6300,7 @@
           "allSuggestedOther": "{count} suggested"
         },
         "key": {
-          "arc": "arc = kind of connection",
+          "arc": "arc = kind of link",
           "decided": "decided (by you or the Gardener)",
           "otherBranch": "↗ = other branch",
           "ring": "nearer the centre, more confidence:",
@@ -6337,7 +6335,7 @@
           "confidencePercent": "{band} confidence ({percent})",
           "decidedByGardener": "decided by the Gardener",
           "keptOn": "kept by you on {date}",
-          "list": "The same connections as a list",
+          "list": "The same links as a list",
           "listConfidence": "confidence",
           "noData": "unknown",
           "noDecider": "no record of who decided",
@@ -6349,10 +6347,10 @@
           "suggestedUnknown": "Proposed with no record of by whom; not decided yet.",
           "decide": "Decide in the note’s connections",
           "nothingSelected": "Nothing selected",
-          "nothingHint": "Pick a connection in the drawing or in the list; the arrow keys move through the drawing too.",
+          "nothingHint": "Pick a link in the drawing or in the list; the arrow keys move through the drawing too.",
           "suggestedAs": "suggested as {kind}",
           "selectedStrip": "Selected:",
-          "nothingStrip": "pick a connection in the drawing or in the list"
+          "nothingStrip": "pick a link in the drawing or in the list"
         },
         "scope": {
           "branchHint": "The notes of one topic and the links among them",
@@ -6403,10 +6401,11 @@
           "emptyReading": "Nothing to read yet. Once there are connections, the reading by kind appears here.",
           "errorReading": "The reading by kind appears once the drawing loads."
         },
-        "truncationOne": "The {shown} strongest connections of {total}. The weakest one is not drawn; it is in Connections.",
-        "truncationOther": "The {shown} strongest connections of {total}. The {rest} weakest are not drawn; they are all in Connections.",
+        "truncationOne": "The {shown} strongest links of {total}. The weakest one is not drawn; it is in Connections.",
+        "truncationOther": "The {shown} strongest links of {total}. The {rest} weakest are not drawn; they are all in Connections.",
         "kickerPlainNoPlace": "Graph · note with no place",
-        "connectionsOf": "{shown} of {total} connections",
+        "connectionsOf": "{shown} of {total} links",
+        "linksTotal": "{count} links",
         "untitled": "Untitled note",
         "small": {
           "cut": "{shown} of {total} in the drawing",
@@ -6900,13 +6899,13 @@
       "byKind": "By kind of connection",
       "connectionsOf": "Connections of this note",
       "facts": {
-        "connections": "Connections",
+        "connections": "Decided connections",
         "inside": "Inside the topic",
         "links": "With other topics",
         "notes": "Notes",
         "ofTotal": "of {total}",
-        "suggestions": "Suggested",
-        "suggestionsNote": "not connections until decided"
+        "suggestions": "Suggestions",
+        "suggestionsNote": "await your decision"
       },
       "kicker": {
         "note": "Note",
@@ -8110,7 +8109,7 @@
   "context": {
     "graph": {
       "hint": "Nearer the centre, more confidence.",
-      "listLabel": "The numbered connections",
+      "listLabel": "The numbered links",
       "openMap": "Open in the Map",
       "showList": "Show as a list",
       "suggested": "suggested"

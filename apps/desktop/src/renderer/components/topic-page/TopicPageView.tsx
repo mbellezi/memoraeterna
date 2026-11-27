@@ -15,7 +15,13 @@ import { TopicMap } from "./TopicMap";
 import { TopicOverviewSlot } from "./TopicOverviewSlot";
 import { TopicSideColumn } from "./TopicSideColumn";
 import type { TopicPageSnapshot } from "./topic-page-controller";
-import { countLabel, isRootPage, topicTitle, type TopicPageActions } from "./topic-page-model";
+import {
+  countLabel,
+  isRootPage,
+  subtopicItemsLabel,
+  topicTitle,
+  type TopicPageActions
+} from "./topic-page-model";
 
 export interface TopicPageViewProps {
   t: Translator;
@@ -243,7 +249,7 @@ function TopicCompact(props: TopicPageViewProps & { page: TopicPage }) {
                 kind="topic"
                 address={address}
                 label={topicTitle(t, subtopic, false)}
-                count={countLabel(t, "items", subtopic.items)}
+                count={subtopicItemsLabel(t, subtopic)}
                 current={address === current}
                 onOpen={() => props.onOpenNoteAddress?.(address)}
               />
