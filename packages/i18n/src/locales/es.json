@@ -6301,9 +6301,9 @@
           "suggested": "sugerida",
           "unknown": "confianza desconocida"
         },
-        "kicker": "Grafo · tema {topic} · {connections}",
+        "kicker": "Grafo · nota del tema {topic} · {connections}",
         "kickerNoPlace": "Grafo · nota sin lugar · {connections}",
-        "kickerPlain": "Grafo · tema {topic}",
+        "kickerPlain": "Grafo · nota del tema {topic}",
         "meta": {
           "inPlace": "en {place}",
           "noDirection": "sin dirección dada",
@@ -6401,7 +6401,9 @@
         "connectionsOf": "{shown} de {total} conexiones",
         "untitled": "Nota sin título",
         "small": {
-          "drawn": "{count} en el dibujo"
+          "cut": "{shown} de {total} en el dibujo",
+          "more": "+{count}",
+          "seeAll": "ver todas"
         }
       }
     },
