@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Translator } from "@app/i18n";
 import { internSiblings } from "../../workspace/destinations/explore/label-fit";
+import { topicHueIndices } from "../graph/topic-hue";
 import { TopicNavRow } from "./TopicNavRow";
 import { actionRowOf, type NavRowOps } from "./ops/nav-ops";
 import { useRowWindow } from "./row-window";
@@ -96,6 +97,19 @@ export function TopicNavTree({
   const stop = rovingKey(rows, remembered);
   const pendingFocus = useRef<string | null>(null);
   const { rows: rowWindow, viewport, attach } = useRowWindow(windowed);
+  // Each topic row's mark in its topic's own hue, ranked among the sibling rows the tree holds
+  // (ruling 1: the same hue the Map, Home and Explore's cards give it).
+  const hueOf = useMemo(
+    () =>
+      topicHueIndices(
+        rows.flatMap((row) =>
+          row.type === "topic"
+            ? [{ id: row.node.id, parentId: row.node.parentId, title: row.node.title }]
+            : []
+        )
+      ),
+    [rows]
+  );
   const format = useMemo(() => {
     const numbers = new Intl.NumberFormat(t.locale);
     return (value: number) => numbers.format(value);
@@ -221,6 +235,7 @@ export function TopicNavTree({
             onLines={onLines}
             siblings={row.type === "leaf" ? siblings.get(row.parentKey ?? "") : undefined}
             quietCounts={quietCounts}
+            hue={row.type === "topic" ? hueOf.get(row.node.id) : undefined}
             style={
               windowed
                 ? { position: "absolute", insetInline: 0, top: placed.tops[index] ?? 0 }

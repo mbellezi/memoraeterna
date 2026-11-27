@@ -15,6 +15,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { isSingular } from "../../lib/plural";
 import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
+import { graphTopicTokenName } from "../graph/graph-tokens";
 import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
 import { actionRowOf, actionsLabelKey, itemIdentity, type NavRowOps } from "./ops/nav-ops";
@@ -64,6 +65,8 @@ export interface NavRowProps {
   onActivate: (row: NavRow) => void;
   onFocusRow: (key: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>, row: NavRow) => void;
+  /** A topic row's own hue index (`topicHueIndices`, ruling 1); none draws the kind's colour. */
+  hue?: number | undefined;
 }
 
 /** A glyph beside a title that stands for a state; the words are read, not the picture. */
@@ -206,7 +209,8 @@ export function TopicNavRow({
   onToggle,
   onActivate,
   onFocusRow,
-  onKeyDown
+  onKeyDown,
+  hue
 }: NavRowProps) {
   const expandable = isExpandableRow(row);
   const title = rowTitle(t, row);
@@ -286,6 +290,7 @@ export function TopicNavRow({
         quietCount={quietCounts && !keepsCount}
         openLeaf={selected && row.type === "leaf"}
         menuRoom={Boolean(ops && actionRow)}
+        hue={hue}
       />
       {ops && actionRow ? (
         <button
@@ -424,8 +429,10 @@ function RowContent({
   siblings,
   quietCount,
   openLeaf = false,
-  menuRoom
+  menuRoom,
+  hue
 }: {
+  hue?: number | undefined;
   t: Translator;
   row: NavRow;
   format: (value: number) => string;
@@ -454,7 +461,18 @@ function RowContent({
       const { node } = row;
       return (
         <>
-          <ObjectKindGlyph kind="topic" className={glyphClass("topic")} />
+          {hue === undefined ? (
+            <ObjectKindGlyph kind="topic" className={glyphClass("topic")} />
+          ) : (
+            // The topic's own hue on its mark (ruling 1), never on its name.
+            <span
+              data-topic-hue={hue + 1}
+              className={cn("inline-flex shrink-0", tall && "mt-[3px]")}
+              style={{ color: `var(${graphTopicTokenName(hue)})` }}
+            >
+              <ObjectKindGlyph kind="topic" />
+            </span>
+          )}
           <span className="sr-only">{t("topics.navigator.kinds.topic")}: </span>
           {ops?.renamingKey === row.key ? (
             <InlineTitleEditor

@@ -6742,6 +6742,7 @@
         },
         "proposals": "Vedi le proposte nella Posta in arrivo",
         "share": "% nuova",
+        "shareAll": "Tutte le note sono arrivate negli ultimi 7 giorni.",
         "shareNote": "({share})",
         "sparkLabel": "Note negli ultimi 90 giorni: da {from} a {to}",
         "sparkRange": "90 giorni fa: {from} · oggi: {to} ({growth} in 7 giorni)",

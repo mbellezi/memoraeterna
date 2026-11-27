@@ -6742,6 +6742,7 @@
         },
         "proposals": "Ver las propuestas en la Bandeja de entrada",
         "share": "% nueva",
+        "shareAll": "Todas las notas llegaron en los últimos 7 días.",
         "shareNote": "({share})",
         "sparkLabel": "Notas en los últimos 90 días: de {from} a {to}",
         "sparkRange": "hace 90 días: {from} · hoy: {to} ({growth} en 7 días)",

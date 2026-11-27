@@ -2,6 +2,8 @@ import { Fragment, useEffect, useId, useState } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { graphTopicTokenName } from "../../../components/graph/graph-tokens";
+import { topicHueIndices } from "../../../components/graph/topic-hue";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
 import { AddFirstSourceButton } from "../../../components/ui/add-first-source-button";
 import { ErrorState } from "../../../components/ui/error-state";
@@ -140,6 +142,9 @@ export function Areas({
   unplaced?: readonly UnplacedNote[] | null;
   onOpen: PanelProps["onOpen"];
 }) {
+  const hueOf = topicHueIndices(
+    tree.topics.map((area) => ({ id: area.id, parentId: null, title: area.title }))
+  );
   return (
     <section aria-labelledby="explore-areas" className="grid gap-5">
       <header className="grid max-w-(--measure) gap-1">
@@ -163,6 +168,7 @@ export function Areas({
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3 p-0">
         {tree.topics.map((area) => {
           const name = area.title ?? t("topics.navigator.unnamed");
+          const hue = hueOf.get(area.id);
           return (
             <li key={area.id} className="min-w-0">
               <button
@@ -179,11 +185,19 @@ export function Areas({
                 )}
               >
                 <span className="flex items-start gap-2">
-                  <ObjectKindGlyph
-                    kind="topic"
-                    size={16}
-                    className={cn("mt-1", objectKindTextClass.topic)}
-                  />
+                  {/* The topic's own hue on its mark (ruling 1), never on its words. */}
+                  <span
+                    data-topic-hue={hue === undefined ? undefined : hue + 1}
+                    className={cn(
+                      "mt-1 inline-flex",
+                      hue === undefined && objectKindTextClass.topic
+                    )}
+                    style={
+                      hue === undefined ? undefined : { color: `var(${graphTopicTokenName(hue)})` }
+                    }
+                  >
+                    <ObjectKindGlyph kind="topic" size={16} />
+                  </span>
                   {/* Whole words on up to three lines: a long name never ends inside a word. */}
                   <WrappedLabel
                     text={name}

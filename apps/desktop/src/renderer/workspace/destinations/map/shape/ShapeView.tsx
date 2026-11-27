@@ -1307,6 +1307,7 @@ function ArvReadout({
     "[&_dl]:flex [&_dl]:flex-wrap [&_dl]:items-start [&_dl]:justify-between [&_dl]:gap-x-4 [&_dl]:gap-y-2";
   if (readout.kind === "whole") {
     const title = t(readout.barsByArea ? "map.shape.readout.byArea" : "map.shape.readout.byTopic");
+    const allNew = readout.bars.length > 1 && readout.bars.every((bar) => bar.allNew);
     return (
       <Readout
         label={t("map.shape.readout.label")}
@@ -1330,6 +1331,12 @@ function ArvReadout({
         ) : null}
         {readout.bars.length > 0 ? (
           <ReadoutSection title={title}>
+            {/* Every row 100 % new (a first import): said once above the list, not on every row. */}
+            {allNew ? (
+              <p className="m-0 mb-1 text-xs text-secondary-foreground" data-readout-all-new="">
+                {t("map.shape.readout.shareAll")}
+              </p>
+            ) : null}
             <table className="w-full border-collapse text-sm" aria-label={title}>
               <thead>
                 <tr className="text-xs text-muted-foreground">
@@ -1339,9 +1346,11 @@ function ArvReadout({
                   <th scope="col" className="pb-1 pl-3 text-right font-normal whitespace-nowrap">
                     {t("map.shape.table.growth")}
                   </th>
-                  <th scope="col" className="pb-1 pl-3 text-right font-normal whitespace-nowrap">
-                    {t("map.shape.readout.share")}
-                  </th>
+                  {allNew ? null : (
+                    <th scope="col" className="pb-1 pl-3 text-right font-normal whitespace-nowrap">
+                      {t("map.shape.readout.share")}
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -1366,9 +1375,11 @@ function ArvReadout({
                         ? `+${formatCount(t.locale, bar.grow)}`
                         : formatCount(t.locale, 0)}
                     </td>
-                    <td className="py-0.5 pl-3 text-right tabular-nums text-secondary-foreground">
-                      {bar.share}
-                    </td>
+                    {allNew ? null : (
+                      <td className="py-0.5 pl-3 text-right tabular-nums text-secondary-foreground">
+                        {bar.share}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

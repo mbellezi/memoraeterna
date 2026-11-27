@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useState, type CSSProperties } from "react";
 import type { Translator } from "@app/i18n";
 
+import { graphTopicTokenName } from "../../../components/graph/graph-tokens";
+import { topicHueIndices } from "../../../components/graph/topic-hue";
 import { SolidTriangle } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import {
@@ -74,6 +76,15 @@ export function ShapeStrip({
     needBelow
   );
   const tooBig = tooBigTopics(shape);
+  // Each named piece in its topic's own hue, the one the Map, Explore and the side panel give it
+  // (ruling 1); the folded "mais N tópicos" piece and "Sem lugar" stay neutral.
+  const hueOf = topicHueIndices(
+    shape.roots.map((root) => ({ id: root.id, parentId: null, title: root.title }))
+  );
+  const rootHue = (id: string) => {
+    const index = hueOf.get(id);
+    return index === undefined ? null : graphTopicTokenName(index);
+  };
   const n = (value: number) => new Intl.NumberFormat(t.locale).format(value);
   // The tree's size alone (T213); with notes on the root, the sum the bar draws ("72 notas: 69 em 8
   // tópicos e 3 sem lugar").
@@ -161,6 +172,7 @@ export function ShapeStrip({
             key={segment.id}
             t={t}
             segment={segment}
+            hue={rootHue(segment.id)}
             countsBelow={countsBelow}
             onNeedsBelow={onNeedsBelow}
             onOpen={onOpenRoot}
@@ -238,7 +250,7 @@ const columnClass = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default"
 );
 
-/** The bar's piece: the height of a bar, the roots' sequential teal, the "more" piece one step quieter. */
+/** The bar's piece: the height of a bar; a root in its topic hue, the "more" piece in neutral ink. */
 const pieceClass =
   "block h-3.5 w-full rounded-[3px] group-hover:outline group-hover:outline-2 group-hover:outline-offset-1 group-hover:outline-accent";
 
@@ -246,7 +258,7 @@ const pieceClass =
 const wordsClass = "block min-w-0 pr-3 group-hover:[&_[data-piece-name]]:underline";
 
 const rootFill: CSSProperties = { background: "var(--viz-seq-3)" };
-const moreFill: CSSProperties = { background: "var(--viz-seq-2)" };
+const moreFill: CSSProperties = { background: "var(--border-strong)" };
 
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
@@ -343,10 +355,13 @@ function Segment({
   segment,
   countsBelow,
   onNeedsBelow,
-  onOpen
+  onOpen,
+  hue
 }: {
   t: Translator;
   segment: ShapeSegment;
+  /** The root's own topic hue token (`topicHueIndices`, ruling 1), null for none. */
+  hue: string | null;
   countsBelow: boolean;
   onNeedsBelow: (id: string, needs: boolean) => void;
   onOpen?: ((id: string) => void) | undefined;
@@ -383,7 +398,7 @@ function Segment({
           aria-hidden="true"
           data-shape-piece=""
           className={cn(pieceClass, segment.tooBig ? "border-2 border-warning" : null)}
-          style={rootFill}
+          style={hue === null ? rootFill : { background: `var(${hue})` }}
         />
         {/* The person's title on at most two lines, cut only between words; the count whole
             after its last line or under it. The button's label says both to a screen reader. */}
