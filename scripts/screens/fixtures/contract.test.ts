@@ -17,6 +17,7 @@ import {
   densityScopeId,
   toBranchResult
 } from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/__fixtures__/density-fixtures";
+import { graphTopicColourCount } from "../../../apps/desktop/src/renderer/components/graph/graph-tokens";
 import { buildBranchModel } from "../../../apps/desktop/src/renderer/workspace/destinations/map/relations/branch-model";
 import {
   branchHeadline,
@@ -282,7 +283,7 @@ describe("the density variants through the Grafo's branch model: the sentence an
           } else expect(model.totalNotes).toBe(model.nodes.length);
           // E1: no two drawn topics share a colour token while an unused one remains.
           const tokens = model.groups.map((group) => group.colourIndex);
-          expect(new Set(tokens).size).toBe(Math.min(tokens.length, 12));
-          expect(model.hueShared).toBe(tokens.length > 12);
+          expect(new Set(tokens).size).toBe(Math.min(tokens.length, graphTopicColourCount));
+          expect(model.hueShared).toBe(tokens.length > graphTopicColourCount);
         });
 });

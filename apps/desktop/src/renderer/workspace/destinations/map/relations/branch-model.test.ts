@@ -283,8 +283,8 @@ describe("one colour token for each drawn topic (E1)", () => {
     expect(shared).toBe(false);
   });
 
-  it("never draws two topics in one colour while a token remains, for every count up to twelve", () => {
-    for (let count = 1; count <= 12; count += 1)
+  it("never draws two topics in one colour while a token remains, for every count up to six", () => {
+    for (let count = 1; count <= 6; count += 1)
       for (const spread of [1, 3, 12]) {
         const indices = Array.from({ length: count }, (_, index) => (index * spread) % 4);
         const { hues, shared } = assignHues(groups(indices));
@@ -298,7 +298,49 @@ describe("one colour token for each drawn topic (E1)", () => {
     const first = assignHues(many);
     expect(assignHues(many)).toEqual(first);
     expect(first.shared).toBe(true);
-    expect(new Set(first.hues.values()).size).toBe(12);
+    expect(new Set(first.hues.values()).size).toBe(6);
+  });
+
+  it("keeps two topics of one colour apart in the key once colours repeat, from 7 to 12 topics (D84 (1))", () => {
+    for (let count = 7; count <= 12; count += 1) {
+      const scopeId = branchId("topic:many-scope");
+      const topics = Array.from({ length: count }, (_, index) => ({
+        id: branchId(`topic:many-${index}`),
+        title: `Tópico ${String.fromCharCode(65 + index)}`,
+        colourIndex: index,
+        parentId: scopeId,
+        noteCount: 1
+      }));
+      const answer = sampleBranch({
+        topics: [
+          { id: scopeId, title: "Escopo", colourIndex: 0, parentId: null, noteCount: 0 },
+          ...topics
+        ],
+        nodes: topics.map((topic, index) => ({
+          id: branchId(`note:many-${index}`),
+          title: `Nota ${index}`,
+          topicId: topic.id,
+          degree: 0
+        })),
+        edges: [],
+        superEdges: []
+      });
+      const built = buildBranchModel(answer, {
+        scope: { kind: "topic", id: scopeId },
+        colourDepth: 1,
+        t: en
+      });
+      const hues = built.groups.flatMap((group) =>
+        group.colourIndex === null ? [] : [group.colourIndex]
+      );
+      expect(hues, `${count} topics`).toHaveLength(count);
+      expect(built.hueShared, `${count} topics`).toBe(true);
+      expect(new Set(hues).size).toBe(6);
+      for (let index = 1; index < hues.length; index += 1)
+        expect(hues[index], `${count} topics, key rows ${index} and ${index + 1}`).not.toBe(
+          hues[index - 1]
+        );
+    }
   });
 
   it("draws the sample branch's topics, all of them, in different tokens", () => {

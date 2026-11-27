@@ -6,6 +6,7 @@ import {
   type RelationsBranchResult
 } from "../../../../../shared/ipc-relations-branch";
 import { branchDotSize } from "./branch-config";
+import { graphTopicColourCount } from "../../../../components/graph/graph-tokens";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { relationTypeView, stances } from "../../../../lib/relation-stance";
 
@@ -48,12 +49,12 @@ export interface BranchGroup {
  * Gives each drawn topic its own `--graph-topic-*` token while tokens remain (F6 T214 E1). `groups`
  * come in the branch's order (the read's colour index, then the title); a topic keeps the index the
  * read gave it unless an earlier topic already took it, and then takes the lowest token not yet
- * used. With more topics than the twelve tokens the rest keep their own index and share a colour:
- * `shared` says so, and the key says it.
+ * used. With more topics than the six tokens (D84 (1)) the rest keep their own index and share a
+ * colour: `shared` says so, and the key says it.
  */
 export function assignHues(
   groups: readonly { id: string; colourIndex: number }[],
-  count = 12
+  count = graphTopicColourCount
 ): { hues: Map<string, number>; shared: boolean } {
   const hues = new Map<string, number>();
   const used = new Set<number>();
@@ -422,9 +423,14 @@ export function buildBranchModel(
     realGroups.map((group) => ({ id: group.id, colourIndex: group.colourIndex! }))
   );
   for (const group of realGroups) group.colourIndex = hues.get(group.id) ?? group.colourIndex;
-  realGroups.sort(
-    (left, right) => left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
-  );
+  // While every topic has its own colour the key reads in colour order. Once colours repeat (a
+  // seventh topic, D84 (1)) the groups keep the read's order, so two topics of one colour are never
+  // next to each other in the key or on the layout's spiral (a topic and the sixth after it share).
+  if (!shared)
+    realGroups.sort(
+      (left, right) =>
+        left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
+    );
   for (const node of nodes)
     if (node.groupId !== null && node.groupId !== branchUnplacedId)
       node.colourIndex = hues.get(node.groupId) ?? node.colourIndex;
