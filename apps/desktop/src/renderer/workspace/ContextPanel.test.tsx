@@ -318,12 +318,12 @@ describe("a topic's Conexões (gate U2 b review, 4)", () => {
       { id: uuid(1), title: "A", relationCount: 0, suggestedCount: 3 },
       { id: uuid(2), title: "B", relationCount: 2, suggestedCount: 1 }
     ]);
-    expect(summary.detail.replace(/\u00a0/gu, " ")).toBe("2 conexões · 4 sugestões");
+    expect(summary.detail.replace(/\u00a0/gu, " ")).toBe("2 conexões e 4 sugestões");
     // The strip takes the connections' sum, never the number of topics listed.
     expect(summary.count).toBe(2);
     expect(summary.rows.map((row) => row.meta.join(" · ").replace(/\u00a0/gu, " "))).toEqual([
-      "0 conexões · 3 sugestões",
-      "2 conexões · 1 sugestão"
+      "3 sugestões",
+      "2 conexões e 1 sugestão"
     ]);
   });
 });

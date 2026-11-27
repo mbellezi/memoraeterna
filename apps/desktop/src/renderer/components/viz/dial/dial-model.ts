@@ -5,9 +5,9 @@ import type {
   ObjectNeighborhoodPlace
 } from "@app/domain";
 
+import { connectionCountWords } from "../../../lib/connection-words";
 import { relationTypeView } from "../../../lib/relation-stance";
 import {
-  countPhrase,
   formatCount,
   joinPhrases,
   pluralize,
@@ -436,17 +436,31 @@ export function standfirst(t: Translator, model: Pick<DialModel, "neighbours">):
   return `${factClause}${t("map.grafo.center.standfirst.separator")}${pending}.`;
 }
 
-/** "11 conexões", or "40 de 57 conexões" when the dial draws the strongest of more. */
+/** How many of the neighbours are decided (accepted or applied) and how many still await a decision. */
+export function decidedAndSuggested(list: readonly Pick<DialNeighbour, "suggested">[]): {
+  decided: number;
+  suggested: number;
+} {
+  const suggested = list.filter((each) => each.suggested).length;
+  return { decided: list.length - suggested, suggested };
+}
+
+/**
+ * The dial's count in words (T233 round 3, ruling 2): "11 conexões", "14 sugestões" or "3 conexões
+ * e 11 sugestões" (the app's one phrase, `connectionCountWords`); when the dial draws the strongest
+ * of more, "40 de 57 ligações": the hidden ones' states are unknown, so no word of state is used.
+ */
 export function connectionsCount(
   t: Translator,
   model: Pick<DialModel, "neighbours" | "total">
 ): string {
   const shown = model.neighbours.length;
-  return model.total > shown
-    ? t("map.grafo.center.connectionsOf", {
-        values: { shown: formatCount(t.locale, shown), total: formatCount(t.locale, model.total) }
-      })
-    : countPhrase(t, "connections", shown);
+  if (model.total > shown)
+    return t("map.grafo.center.connectionsOf", {
+      values: { shown: formatCount(t.locale, shown), total: formatCount(t.locale, model.total) }
+    });
+  const { decided, suggested } = decidedAndSuggested(model.neighbours);
+  return connectionCountWords(t, decided, suggested);
 }
 
 /** The kicker of a state with no drawing: the note's topic when it is known, never "uma nota". */
@@ -470,18 +484,10 @@ export function kicker(
     : t("map.grafo.center.kickerNoPlace", { values: { connections } });
 }
 
-/** "11 conexões, 3 delas sugeridas" (design §5.1 round 4: suggestions apart, never "· 3 sugestões"). */
+/** "3 conexões e 11 sugestões", "14 sugestões", "11 conexões": the footer's and the small dial's line. */
 export function connectionsLine(t: Translator, list: readonly DialNeighbour[]): string {
-  const suggested = list.filter((each) => each.suggested).length;
-  const tail =
-    suggested === 0
-      ? t("map.grafo.center.footer.suggestedZero")
-      : pluralize(
-          t,
-          pick("map.grafo.center.footer.suggestedOne", "map.grafo.center.footer.suggestedOther"),
-          suggested
-        );
-  return `${countPhrase(t, "connections", list.length)}, ${tail}`;
+  const { decided, suggested } = decidedAndSuggested(list);
+  return connectionCountWords(t, decided, suggested);
 }
 
 /** The truncation note (design §4.5 round 3 copy), or "" when every related note is drawn. */

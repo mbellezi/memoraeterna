@@ -37,7 +37,7 @@ import {
   type MeasureText,
   type VizFont
 } from "../font-metrics";
-import { countPhrase, formatCount } from "../headline";
+import { formatCount } from "../headline";
 import { HowToRead, SwatchArc, otherBranchPath, type HowToReadItem } from "../how-to-read";
 import { round1, sweepStyles, type SweepLabel, type SweepMark } from "../label-board";
 import { Readout, ReadoutList, type ReadoutRow } from "../readout";
@@ -55,6 +55,7 @@ import {
 import {
   buildDialModel,
   confidenceText,
+  connectionsCount,
   connectionsLine,
   kicker as kickerText,
   openingSelection,
@@ -1582,7 +1583,7 @@ export function DialView({
   const errorKnown = chartState.status === "error" ? known : null;
   const headline = model ? model.focus.title : (errorKnown?.title ?? "");
   const figureLabel = t("map.grafo.center.chart.label", {
-    values: { connections: countPhrase(t, "connections", count) }
+    values: { connections: model ? connectionsCount(t, model) : connectionsLine(t, []) }
   });
   const kicker =
     model && ready

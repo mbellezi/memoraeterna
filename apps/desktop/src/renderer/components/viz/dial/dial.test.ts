@@ -26,6 +26,7 @@ import {
   buildDialModel,
   confidenceText,
   connectionsCount,
+  connectionsLine,
   directionFromFocus,
   kicker,
   metaLine,
@@ -248,9 +249,9 @@ describe("the dial's model", () => {
     const model = buildDialModel(answer(edges, 41));
     expect(model.total).toBe(41);
     expect(truncationNote(pt, model)).toBe(
-      "As 40 conexões mais fortes de 41. A mais fraca não entra no desenho; está em Conexões."
+      "As 40 ligações mais fortes de 41. A mais fraca não entra no desenho; está em Conexões."
     );
-    expect(connectionsCount(pt, model)).toBe("40 de 41 conexões");
+    expect(connectionsCount(pt, model)).toBe("40 de 41 ligações");
     expect(truncationNote(en, buildDialModel(answer(edges)))).toBe("");
   });
 
@@ -277,13 +278,61 @@ describe("the dial's model", () => {
 
   it("writes the kicker with the topic and the count, '40 de 57' when truncated", () => {
     const model = setModel("neighbours-11");
-    expect(kicker(pt, model)).toBe("Grafo · nota do tópico Medida de savings · 11 conexões");
-    expect(kicker(en, setModel("neighbours-11", "en"))).toMatch(
-      /^Graph · note in topic .+ · 11\sconnections$/u
+    expect(kicker(pt, model)).toBe(
+      "Grafo · nota do tópico Medida de savings · 8\u00a0conexões e 3\u00a0sugestões"
     );
-    expect(kicker(pt, setModel("neighbours-40"))).toMatch(/· 40 de 57 conexões$/u);
+    expect(kicker(en, setModel("neighbours-11", "en"))).toMatch(
+      /^Graph · note in topic .+ · 8\sconnections and 3\ssuggestions$/u
+    );
+    expect(kicker(pt, setModel("neighbours-40"))).toMatch(/· 40 de 57 ligações$/u);
     expect(plainKicker(pt, model.focus.place)).toBe("Grafo · nota do tópico Medida de savings");
     expect(plainKicker(pt, null)).toBe("Grafo · nota sem lugar");
+  });
+});
+
+describe("the dial's count words (T233 round 3b, ruling 2)", () => {
+  const neighbours = (decided: number, suggested: number) =>
+    buildDialModel(
+      answer(
+        [
+          ...Array.from({ length: decided }, (_, index) => edge(index + 2)),
+          ...Array.from({ length: suggested }, (_, index) =>
+            edge(decided + index + 2, { state: "suggested" })
+          )
+        ],
+        decided + suggested
+      )
+    );
+
+  it("says a decided link a connection and a proposed one a suggestion, never one sum", () => {
+    const pair = (decided: number, suggested: number) => {
+      const model = neighbours(decided, suggested);
+      const clean = (text: string) => text.replace(/\u00a0/gu, " ");
+      return [
+        clean(connectionsCount(pt, model)),
+        clean(connectionsLine(pt, model.neighbours)),
+        clean(connectionsCount(en, model))
+      ];
+    };
+    expect(pair(0, 0)).toEqual(["0 conexões", "0 conexões", "0 connections"]);
+    expect(pair(3, 0)).toEqual(["3 conexões", "3 conexões", "3 connections"]);
+    expect(pair(0, 14)).toEqual(["14 sugestões", "14 sugestões", "14 suggestions"]);
+    expect(pair(8, 3)).toEqual([
+      "8 conexões e 3 sugestões",
+      "8 conexões e 3 sugestões",
+      "8 connections and 3 suggestions"
+    ]);
+    expect(pair(1, 1)).toEqual([
+      "1 conexão e 1 sugestão",
+      "1 conexão e 1 sugestão",
+      "1 connection and 1 suggestion"
+    ]);
+    expect(pair(0, 1)[0]).toBe("1 sugestão");
+  });
+
+  it("never counts the unknown states of the notes it does not draw", () => {
+    const model = buildDialModel(answer([edge(2), edge(3, { state: "suggested" })], 57));
+    expect(connectionsCount(pt, model)).toBe("2 de 57 ligações");
   });
 });
 

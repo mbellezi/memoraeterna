@@ -191,7 +191,7 @@ describe("the Note page in a panel (design record 6.3)", () => {
         )}
       />
     ).replaceAll("<!-- -->", "");
-    expect(html).toMatch(/0\sconexões · 3\ssugestões/u);
+    expect(html).toMatch(/3\ssugestões/u);
     expect(html).not.toMatch(/0\sconexão\b/u);
     // Docked (gate U2, 11-17, finding 24): the chips are the count, the heading says it no more.
     const docked = renderToString(

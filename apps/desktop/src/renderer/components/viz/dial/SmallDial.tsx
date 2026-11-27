@@ -6,7 +6,7 @@ import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
 import { Skeleton } from "../../ui/skeleton";
 import { baselineOf, tableMeasure, vizTextStyle, type VizFont } from "../font-metrics";
-import { countPhrase, formatCount } from "../headline";
+import { formatCount } from "../headline";
 import { round1 } from "../label-board";
 import { kind as kindScale } from "../scales";
 import { layoutSmallDial, smallDial, type SmallMark } from "./dial-layout";
@@ -146,6 +146,9 @@ export function SmallDial({
   const moreText = t("map.grafo.center.small.more", {
     values: { count: formatCount(t.locale, rest) }
   });
+  // The tag's top: 4 px above the low ring (it was 10), so it keeps clear of the disc's upper edge,
+  // which it touched at 12 o'clock (T233 round 3b); the dial's own geometry is not touched.
+  const moreTop = cy - s.rings.low - 4;
   const moreWidth = Math.max(28, Math.ceil(tableMeasure(moreText, moreFont)) + 14);
   return (
     <div className={cn("min-w-0", side && "@container")} data-small-dial="">
@@ -271,7 +274,7 @@ export function SmallDial({
               <g data-small-dial-more={rest}>
                 <rect
                   x={round1(cx - moreWidth / 2)}
-                  y={round1(cy - s.rings.low - 10)}
+                  y={round1(moreTop)}
                   width={moreWidth}
                   height={20}
                   rx={10}
@@ -284,7 +287,7 @@ export function SmallDial({
                 />
                 <text
                   x={cx}
-                  y={round1(baselineOf(cy - s.rings.low - 10, 20, moreFont))}
+                  y={round1(baselineOf(moreTop, 20, moreFont))}
                   textAnchor="middle"
                   style={{ ...vizTextStyle(moreFont), fill: ink("--text-secondary") }}
                 >
@@ -396,7 +399,7 @@ export function SmallDialCounts({
   // said at the figure ("12 de 14 no desenho", `SmallDialCut`, T233 round 3), not again here.
   const line =
     total > model.neighbours.length
-      ? countPhrase(t, "connections", total)
+      ? t("map.grafo.center.linksTotal", { values: { count: formatCount(t.locale, total) } })
       : connectionsLine(t, model.neighbours);
   return (
     <p className={cn("m-0 grid text-xs text-muted-foreground", className)}>

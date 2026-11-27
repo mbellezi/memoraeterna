@@ -71,6 +71,8 @@ export function topicPage(overrides: Partial<TopicPage> = {}): TopicPage {
         id: topicFixtureId(10),
         title: "Decay models",
         items: 11,
+        noteItems: 10,
+        sourceItems: 1,
         description: "Exponential, power or a sum of exponentials: which function fits the loss.",
         health: "good"
       },
@@ -78,6 +80,8 @@ export function topicPage(overrides: Partial<TopicPage> = {}): TopicPage {
         id: topicFixtureId(11),
         title: null,
         items: 9,
+        noteItems: 9,
+        sourceItems: 0,
         description: null,
         health: "attention"
       }

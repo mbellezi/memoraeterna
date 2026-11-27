@@ -219,7 +219,7 @@ describe("counted nouns at zero, and a note's one count", () => {
   it("say a note's connections and suggestions apart, the same line in the panel and the body", () => {
     const suggested = Array.from({ length: 19 }, () => ({ state: "suggested" as const }));
     expect(connectionsDetail(pt, suggested, { hasMore: false, total: 19 })).toMatch(
-      /^0\sconexões · 19\ssugestões$/u
+      /^19\ssugestões$/u
     );
     expect(
       connectionsDetail(pt, [{ state: "applied" }, { state: "kept" }], {
@@ -229,7 +229,7 @@ describe("counted nouns at zero, and a note's one count", () => {
     ).toMatch(/^2\sconexões$/u);
     // Rows still to load count as connections, as the strip's number does.
     expect(connectionsDetail(en, [{ state: "suggested" }], { hasMore: true, total: 4 })).toMatch(
-      /^3\sconnections · 1\ssuggestion$/u
+      /^3\sconnections and 1\ssuggestion$/u
     );
   });
 });
@@ -608,8 +608,8 @@ describe("the strip's words", () => {
 describe("connection words from split counts", () => {
   it("says connections and suggestions apart, the suggestions only when there are some", () => {
     const words = (a: number, b: number) => connectionCountWords(pt, a, b).replace(/\u00a0/gu, " ");
-    expect(words(0, 19)).toBe("0 conexões · 19 sugestões");
+    expect(words(0, 19)).toBe("19 sugestões");
     expect(words(2, 0)).toBe("2 conexões");
-    expect(words(1, 1)).toBe("1 conexão · 1 sugestão");
+    expect(words(1, 1)).toBe("1 conexão e 1 sugestão");
   });
 });

@@ -131,7 +131,7 @@ describe("the Grafo's readout (design §4.3: pointing writes the panel, never a 
     const html = readout({ type: "node", id: branchNotes.acid.id });
     expect(html).toContain(branchNotes.acid.title);
     expect(html).toContain("Fermentação lática");
-    expect(html).toContain(`3${nbsp}connections · 1${nbsp}suggestion`);
+    expect(html).toContain(`3${nbsp}connections and 1${nbsp}suggestion`);
     expect(html).toContain("Connections of this note");
     // The other note's title, the relation as a predicate of this note, the suggestion as a word.
     expect(html).toContain("supports this note");
@@ -223,7 +223,7 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
   it("says a kind with only suggestions as the suggestions alone", () => {
     expect(kindCountWords(en, 0, 1)).toBe("1\u00a0suggestion");
     expect(kindCountWords(pt, 0, 2)).toBe("2\u00a0sugestões");
-    expect(kindCountWords(en, 3, 1)).toBe("3\u00a0connections · 1\u00a0suggestion");
+    expect(kindCountWords(en, 3, 1)).toBe("3\u00a0connections and 1\u00a0suggestion");
     expect(kindCountWords(en, 0, 0)).toBe("0\u00a0connections");
   });
 });

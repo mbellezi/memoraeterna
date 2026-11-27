@@ -404,6 +404,9 @@ export const TopicSubtopicSchema = z
     id: uuid,
     title: topicName.nullable(),
     items: count,
+    /** `items` told apart (as `TopicNodeSummary`'s): absent in an answer that predates the split. */
+    noteItems: count.optional(),
+    sourceItems: count.optional(),
     description: boundedText(topicLimits.descriptionMaxLength, 1).nullable(),
     health: TopicHealthSchema
   })
