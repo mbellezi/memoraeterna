@@ -5087,7 +5087,7 @@
           "title": "Connessioni di questa fonte"
         },
         "topic": {
-          "description": "Argomenti collegati a questo dalle connessioni tra le note.",
+          "description": "Connessioni e suggerimenti tra le note di questo argomento e quelle di altri argomenti, per argomento collegato.",
           "title": "Connessioni di questo argomento"
         }
       },
@@ -6238,7 +6238,7 @@
     "chart": {
       "columns": {
         "areas": "Aree",
-        "areasAndTopics": "Aree e argomenti",
+        "areasAndTopics": "Primo livello",
         "subtopics": "Sottoargomenti",
         "topics": "Argomenti"
       },
@@ -6664,12 +6664,12 @@
       },
       "key": {
         "direct": "note dirette",
-        "height": "altezza = note",
+        "height": "altezza = note · +N = nuove in 7 giorni",
         "here": "dove eri, e la strada fin lì",
         "hueArea": "colore = area",
         "hueMixed": "colore = area o argomento del primo livello",
         "hueTopic": "colore = argomento",
-        "lead": "altezza = note · colore = % nuova in 7 giorni:",
+        "lead": "altezza = note · +N = nuove in 7 giorni · colore = % nuova:",
         "loud": "{share} o più",
         "none": "nessuna (niente +N)",
         "openOnly": "sottoargomenti solo in {name} (↵ altra area)",
@@ -6788,8 +6788,8 @@
   },
   "mapRelations": {
     "canvas": {
-      "bundled": "Tra gli argomenti, le connessioni sono raggruppate; scegli una nota o un tipo per vederle una per una.",
-      "caption": "fascia = connessioni tra due argomenti · scegli una nota o un tipo per vederle una per una",
+      "bundled": "Tra gli argomenti, i collegamenti sono raggruppati; scegli una nota o un tipo per vederli uno per uno.",
+      "caption": "linea spessa tra due argomenti = quanti collegamenti ci sono tra loro · scegli una nota o un tipo per vederli uno per uno",
       "hint": "Le frecce scorrono le note e poi le connessioni; Invio apre la nota; Esc azzera.",
       "hintTopics": "Le frecce scorrono gli argomenti; Invio sceglie un argomento e, di nuovo, ne mostra le note; Esc cancella.",
       "label": "Grafo di {scope}: {notes}, {connections}.",
@@ -6858,9 +6858,9 @@
     },
     "key": {
       "arrow": "la punta indica la nota di destinazione",
-      "bandsCountedOne": "{count} fascia su {total} ha un numero",
-      "bandsCountedOther": "{count} fasce su {total} hanno un numero",
-      "bandsUncounted": "spessore della fascia = numero di connessioni; i numeri sono in Argomenti",
+      "bandsCountedOne": "{count} linea su {total} tra argomenti ha un numero",
+      "bandsCountedOther": "{count} linee su {total} tra argomenti hanno un numero",
+      "bandsUncounted": "lo spessore della linea tra due argomenti è il suo numero di collegamenti; i numeri sono in Argomenti",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "dashed": "linea tratteggiata = suggerimento",
       "disc": "disco = argomento, area = numero di note",
@@ -6925,7 +6925,7 @@
       "showTopic": "Vedi le note di questo argomento",
       "suggestionsMeta": "ancora senza decisione",
       "suggestionsRow": "Suggerimenti",
-      "topNotes": "Note più connesse",
+      "topNotes": "Note più connesse in questo ramo",
       "topicLinks": "Collegamenti con altri argomenti"
     },
     "scope": {

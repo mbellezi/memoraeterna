@@ -5087,7 +5087,7 @@
           "title": "Conexiones de esta fuente"
         },
         "topic": {
-          "description": "Temas enlazados con este por las conexiones entre notas.",
+          "description": "Conexiones y sugerencias entre las notas de este tema y las de otros temas, por tema enlazado.",
           "title": "Conexiones de este tema"
         }
       },
@@ -6238,7 +6238,7 @@
     "chart": {
       "columns": {
         "areas": "Áreas",
-        "areasAndTopics": "Áreas y temas",
+        "areasAndTopics": "Primer nivel",
         "subtopics": "Subtemas",
         "topics": "Temas"
       },
@@ -6664,12 +6664,12 @@
       },
       "key": {
         "direct": "notas directas",
-        "height": "altura = notas",
+        "height": "altura = notas · +N = nuevas en 7 días",
         "here": "donde estabas, y el camino hasta allí",
         "hueArea": "color = área",
         "hueMixed": "color = área o tema del primer nivel",
         "hueTopic": "color = tema",
-        "lead": "altura = notas · color = % nueva en 7 días:",
+        "lead": "altura = notas · +N = nuevas en 7 días · color = % nueva:",
         "loud": "{share} o más",
         "none": "ninguna (sin +N)",
         "openOnly": "subtemas solo en {name} (↵ otra área)",
@@ -6788,8 +6788,8 @@
   },
   "mapRelations": {
     "canvas": {
-      "bundled": "Entre temas, las conexiones aparecen agrupadas; elige una nota o un tipo para verlas una a una.",
-      "caption": "banda = conexiones entre dos temas · elige una nota o un tipo para ver cada una",
+      "bundled": "Entre temas, los vínculos aparecen agrupados; elige una nota o un tipo para verlos uno a uno.",
+      "caption": "línea gruesa entre dos temas = cuántos vínculos hay entre ellos · elige una nota o un tipo para ver cada uno",
       "hint": "Las flechas recorren las notas y luego las conexiones; Enter abre la nota; Esc limpia.",
       "hintTopics": "Las flechas recorren los temas; Intro elige un tema y, otra vez, muestra sus notas; Esc limpia.",
       "label": "Grafo de {scope}: {notes}, {connections}.",
@@ -6858,9 +6858,9 @@
     },
     "key": {
       "arrow": "la punta señala la nota de destino",
-      "bandsCountedOne": "{count} de {total} bandas tiene número",
-      "bandsCountedOther": "{count} de {total} bandas tienen número",
-      "bandsUncounted": "grosor de la banda = número de conexiones; los números están en Temas",
+      "bandsCountedOne": "{count} de {total} líneas entre temas tiene número",
+      "bandsCountedOther": "{count} de {total} líneas entre temas tienen número",
+      "bandsUncounted": "el grosor de la línea entre dos temas es su número de vínculos; los números están en Temas",
       "colours": "al elegir una nota o un tipo, los colores pasan a indicar el tipo de conexión",
       "dashed": "línea discontinua = sugerencia",
       "disc": "disco = tema, área = número de notas",
@@ -6925,7 +6925,7 @@
       "showTopic": "Ver las notas de este tema",
       "suggestionsMeta": "aún sin decisión",
       "suggestionsRow": "Sugerencias",
-      "topNotes": "Notas más conectadas",
+      "topNotes": "Notas más conectadas en esta rama",
       "topicLinks": "Vínculos con otros temas"
     },
     "scope": {

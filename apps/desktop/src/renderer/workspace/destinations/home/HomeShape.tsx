@@ -27,6 +27,9 @@ const nbsp = " ";
 /** The gap before the "Sem lugar" piece, in px: its `ml-2.5` and the strip's own 2 px gap. */
 const unsortedGapPx = 12;
 
+/** The words' right inset in the "Sem lugar" piece's room, in px (`pr-3`; `unsortedRoom` adds it). */
+const unsortedInsetPx = 12;
+
 /**
  * The plan's Shape lens on Home, as one small chart (design record §7.1; T233 round 3): a line with
  * the tree's size, a sentence with the one thing worth knowing (its biggest root), and a bar of the
@@ -124,7 +127,15 @@ export function ShapeStrip({
   const unsortedPiece =
     rootsRoom === null || rootNotes === 0
       ? unsortedWidth
-      : Math.min(unsortedWidth, Math.max(6, Math.round((totals.unsorted * rootsRoom) / rootNotes)));
+      : Math.min(
+          unsortedWidth,
+          // Never narrower than its own words ("Sem lugar 3"), so the label and the number sit under
+          // the piece and not beside a sliver (T233 round 3c).
+          Math.max(
+            unsortedWidth - unsortedInsetPx,
+            Math.round((totals.unsorted * rootsRoom) / rootNotes)
+          )
+        );
   return (
     <section aria-label={t("home.shape.label")} className="grid min-w-0 gap-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
