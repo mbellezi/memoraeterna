@@ -7,6 +7,7 @@ import {
 } from "../../../../../shared/ipc-relations-branch";
 import { branchDotSize } from "./branch-config";
 import { graphTopicColourCount } from "../../../../components/graph/graph-tokens";
+import { topicHueIndices } from "../../../../components/graph/topic-hue";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { relationTypeView, stances } from "../../../../lib/relation-stance";
 
@@ -351,10 +352,24 @@ export function branchLevels(
 /** The model of an answer; defensive about what the answer should already guarantee. */
 export function buildBranchModel(
   answer: RelationsBranchResult,
-  input: { scope: BranchScope; colourDepth: number; sourceTitle?: string | null; t: Translator }
+  input: {
+    scope: BranchScope;
+    colourDepth: number;
+    sourceTitle?: string | null;
+    t: Translator;
+    /**
+     * Each topic's hue (`topicHueIndices` over the full sibling lists, ruling 1) when the lens has
+     * read them; else the ranks among the siblings the answer carries.
+     */
+    topicHues?: ReadonlyMap<string, number>;
+  }
 ): BranchModel {
   const { scope, colourDepth, t } = input;
   const topicsById = new Map(answer.topics.map((topic) => [topic.id, topic]));
+  const ranked = topicHueIndices(answer.topics);
+  const hueOf: ReadonlyMap<string, number> = input.topicHues
+    ? new Map([...ranked, ...input.topicHues])
+    : ranked;
   const groupOf = colourGroups(answer.topics, colourDepth, scope.kind === "topic" ? 0 : 1);
   const scopeTopic = scope.kind === "topic" ? (answer.topics[0] ?? null) : null;
 
@@ -376,7 +391,7 @@ export function buildBranchModel(
       title: node.title,
       topicId: topic?.id ?? null,
       groupId,
-      colourIndex: topic ? (group?.colourIndex ?? topic.colourIndex) : null,
+      colourIndex: topic ? (hueOf.get(group?.id ?? topic.id) ?? 0) : null,
       degree: node.degree,
       size: branchDotSize(node.degree)
     });
@@ -410,27 +425,41 @@ export function buildBranchModel(
         id,
         title,
         legendLabel: direct ? t("mapRelations.legend.direct", { values: { topic: title } }) : title,
-        colourIndex: topic.colourIndex as number | null,
+        colourIndex: (hueOf.get(id) ?? 0) as number | null,
         notes
       };
-    })
-    .sort(
-      (left, right) =>
-        left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
-    );
-  // One colour for each topic of the branch while there are colours left (E1).
-  const { hues, shared } = assignHues(
-    realGroups.map((group) => ({ id: group.id, colourIndex: group.colourIndex! }))
+    });
+  // One topic, one hue (ruling 1): each group keeps its topic's own hue, the one every other screen
+  // gives it; two groups of one hue (siblings past six, or topics of different parents) are named
+  // by the key, which says the colours repeat.
+  // The scope's own notes ("Fermentação (notas diretas)") are drawn as a peer of its children, which
+  // the ruling never makes peers: that one group takes the first hue none of the children drawn
+  // uses, while one is free, so a parent and a child never read as one group in the key.
+  const direct = scopeTopic ? realGroups.find((group) => group.id === scopeTopic.id) : undefined;
+  if (direct) {
+    const taken = new Set(realGroups.filter((g) => g !== direct).map((g) => g.colourIndex!));
+    if (taken.has(direct.colourIndex!)) {
+      const free = Array.from({ length: graphTopicColourCount }, (_, i) => i).find(
+        (i) => !taken.has(i)
+      );
+      if (free !== undefined) direct.colourIndex = free;
+    }
+  }
+  const hues = new Map(realGroups.map((group) => [group.id, group.colourIndex!]));
+  const shared = new Set(hues.values()).size < hues.size;
+  // While every topic has its own colour the key reads in colour order. Once colours repeat the
+  // groups go parent by parent in sibling order, so the hues cycle and two topics of one colour are
+  // never next to each other in the key or on the layout's spiral.
+  const codeUnits = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  const parentOf = (id: string) => topicsById.get(id)?.parentId ?? "";
+  const rawTitle = (id: string) => topicsById.get(id)?.title ?? "";
+  realGroups.sort((left, right) =>
+    shared
+      ? codeUnits(parentOf(left.id), parentOf(right.id)) ||
+        codeUnits(rawTitle(left.id), rawTitle(right.id)) ||
+        codeUnits(left.id, right.id)
+      : left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
   );
-  for (const group of realGroups) group.colourIndex = hues.get(group.id) ?? group.colourIndex;
-  // While every topic has its own colour the key reads in colour order. Once colours repeat (a
-  // seventh topic, D84 (1)) the groups keep the read's order, so two topics of one colour are never
-  // next to each other in the key or on the layout's spiral (a topic and the sixth after it share).
-  if (!shared)
-    realGroups.sort(
-      (left, right) =>
-        left.colourIndex! - right.colourIndex! || left.title.localeCompare(right.title)
-    );
   for (const node of nodes)
     if (node.groupId !== null && node.groupId !== branchUnplacedId)
       node.colourIndex = hues.get(node.groupId) ?? node.colourIndex;

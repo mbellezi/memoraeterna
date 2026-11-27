@@ -9,6 +9,7 @@ import type {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
+import { topicHueIndices } from "../../../../components/graph/topic-hue";
 import { countLabel, type HealthTone } from "../../../../components/topic-page/topic-page-model";
 import { countPhrase, formatCount, sentenceCase } from "../../../../components/viz";
 import { isSingular } from "../../../../lib/plural";
@@ -720,35 +721,29 @@ export function arvUniformStep(layout: ArvLayout): CellStep | null {
   return only ?? null;
 }
 
-/** Code-unit order, as `relationBranchColours` sorts a scope's groups (never the locale's). */
-const codeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 /**
  * The colour of each node of the view when the fill scale has one step (T233 round 3): every part
- * is coloured by its group, the view's first level (its root's topic children), with the topic
- * colours the Grafo draws a scope's groups in (`--graph-topic-<i + 1>`): the groups take their
- * indices in the code-unit order of their titles (an unnamed topic as ""), then their ids, as
- * `relationBranchColours` orders them, so a first import reads as a map of its topics instead of one
- * flat colour. Keys: every node key under a group (its direct part included) → the token name.
+ * is coloured by its group, the view's first level (its root's topic children), in the group
+ * topic's own hue (`topicHueIndices`, ruling 1: its rank among its live siblings), the hue the
+ * Grafo, Home, Explore and the side panel give the same topic, so a first import reads as a map of
+ * its topics instead of one flat colour. Keys: every node key under a group (its direct part
+ * included) → the token name.
  */
 export function arvGroupHues(
   view: ArvNode,
-  nodes: readonly Pick<TopicShapeNode, "id" | "title">[]
+  nodes: readonly Pick<TopicShapeNode, "id" | "title" | "parentId">[]
 ): Map<string, string> {
-  const titleOf = new Map(nodes.map((node) => [node.id, node.title ?? ""]));
-  const groups = view.children
-    .filter((child) => child.kind === "topic")
-    .sort(
-      (x, y) =>
-        codeUnits(titleOf.get(x.topicId) ?? "", titleOf.get(y.topicId) ?? "") ||
-        codeUnits(x.topicId, y.topicId)
-    );
+  const hueOf = topicHueIndices(nodes);
   const hues = new Map<string, string>();
   const paint = (node: ArvNode, token: string) => {
     hues.set(node.key, token);
     for (const child of node.children) paint(child, token);
   };
-  groups.forEach((group, index) => paint(group, graphTopicTokenName(index)));
+  for (const group of view.children) {
+    if (group.kind !== "topic") continue;
+    const hue = hueOf.get(group.topicId);
+    if (hue !== undefined) paint(group, graphTopicTokenName(hue));
+  }
   return hues;
 }
 
