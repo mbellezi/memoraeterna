@@ -62,7 +62,7 @@ describe("the error and the list twin (round 4)", () => {
       />
     );
     expect(html).toContain("A curva cai rápido");
-    expect(html).toContain("GRAFO · TÓPICO MEDIDA DE SAVINGS");
+    expect(html).toContain("GRAFO · NOTA DO TÓPICO MEDIDA DE SAVINGS");
     expect(html).toContain("A leitura por tipo aparece quando o desenho carregar.");
     expect(html).not.toContain("Use Tentar de novo");
     // The note itself unknown: the kicker stays the lens's word.
@@ -82,14 +82,16 @@ describe("the error and the list twin (round 4)", () => {
 });
 
 describe("the small dial's rows", () => {
-  it("numbers the twelve strongest of 40; the caption says how many are drawn", () => {
+  it("numbers the twelve strongest of 40; the figure says how many are drawn", () => {
     const model = buildDialModel(dialNeighbourhood(dialSet("neighbours-40")));
     const html = renderToString(<SmallDial t={pt} model={model} onOpenNote={noop} />);
     expect(html).toContain(">12<");
     expect(html).not.toContain(">13<");
-    // 57 related, 12 drawn: the caption says how many are drawn; the dial adds no "e mais" (round 4).
+    // 57 related, 12 drawn: the figure says it ("12 de 57 no desenho", T233 round 3), the heading
+    // only the total; no "e mais" (round 4).
     expect(html).not.toContain("e mais");
-    expect(renderToString(<SmallDialCounts t={pt} model={model} />)).toContain("12 no desenho");
+    expect(html).toContain("12 de 57 no desenho");
+    expect(renderToString(<SmallDialCounts t={pt} model={model} />)).not.toContain("no desenho");
   });
 
   it("draws the record's sets without a layout defect", () => {

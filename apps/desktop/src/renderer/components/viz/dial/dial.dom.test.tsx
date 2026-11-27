@@ -421,10 +421,37 @@ describe("the small dial", () => {
       </>
     );
     expect(dom.document.body.textContent).toMatch(/57\s+conexões/u);
-    expect(dom.document.body.textContent).toContain("12 no desenho");
+    // The cut is said at the figure, not in the heading (T233 round 3): "12 de 57 no desenho" under
+    // the dial and a "+45" tag on the ring where the clockwise run ends.
+    expect(dom.document.querySelector("[data-small-dial-cut]")?.textContent).toBe(
+      "12 de 57 no desenho"
+    );
+    expect(dom.document.querySelector("[data-small-dial-more]")?.textContent).toBe("+45");
     expect(dom.document.body.textContent).not.toContain("e mais");
     const row = dom.document.querySelector("[data-small-dial] ol button")!;
     expect(row.getAttribute("title")).toContain("confiança");
     expect(row.querySelector(".sr-only")?.textContent).toContain("confiança");
+  });
+
+  it("leads from the cut to the list twin when the host has one, and draws no cut at 12 or fewer", async () => {
+    const onShowList = vi.fn();
+    const model = buildDialModel(dialNeighbourhood(dialSet("neighbours-24")));
+    await dom.render(
+      <SmallDial t={pt} model={model} onOpenNote={() => undefined} onShowList={onShowList} />
+    );
+    const cut = dom.document.querySelector("[data-small-dial-cut]")!;
+    expect(cut.textContent).toBe("12 de 24 no desenho · ver todas");
+    expect(dom.document.querySelector("[data-small-dial-more]")?.textContent).toBe("+12");
+    cut.querySelector("button")!.click();
+    expect(onShowList).toHaveBeenCalledTimes(1);
+    await dom.render(
+      <SmallDial
+        t={pt}
+        model={buildDialModel(dialNeighbourhood(dialSet("neighbours-11")))}
+        onOpenNote={() => undefined}
+      />
+    );
+    expect(dom.document.querySelector("[data-small-dial-cut]")).toBeNull();
+    expect(dom.document.querySelector("[data-small-dial-more]")).toBeNull();
   });
 });

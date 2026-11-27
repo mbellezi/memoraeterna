@@ -277,12 +277,12 @@ describe("the dial's model", () => {
 
   it("writes the kicker with the topic and the count, '40 de 57' when truncated", () => {
     const model = setModel("neighbours-11");
-    expect(kicker(pt, model)).toBe("Grafo · tópico Medida de savings · 11 conexões");
+    expect(kicker(pt, model)).toBe("Grafo · nota do tópico Medida de savings · 11 conexões");
     expect(kicker(en, setModel("neighbours-11", "en"))).toMatch(
-      /^Graph · topic .+ · 11\sconnections$/u
+      /^Graph · note in topic .+ · 11\sconnections$/u
     );
     expect(kicker(pt, setModel("neighbours-40"))).toMatch(/· 40 de 57 conexões$/u);
-    expect(plainKicker(pt, model.focus.place)).toBe("Grafo · tópico Medida de savings");
+    expect(plainKicker(pt, model.focus.place)).toBe("Grafo · nota do tópico Medida de savings");
     expect(plainKicker(pt, null)).toBe("Grafo · nota sem lugar");
   });
 });
