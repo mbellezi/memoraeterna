@@ -10,7 +10,7 @@ import {
   type RefObject
 } from "react";
 import { createPortal } from "react-dom";
-import { CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
+import { ChevronRight, CornerDownLeft, LayoutPanelLeft, Table2 } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import type { PanelLoadState } from "../../../PanelFrame";
@@ -78,7 +78,7 @@ import {
   type RamoTopic
 } from "./ramo-model";
 import { useRamoRefresh, useRamoTree, useTopicPages } from "./ramo-reads";
-import { KeyDisclosure, ramoKeyItems, ramoKeyLines } from "./ramo-key";
+import { KeyFirstLine, keyMoreRoom, ramoKeyItems, ramoKeyLines } from "./ramo-key";
 export { KeyDisclosure, ramoKeyLines } from "./ramo-key";
 
 /**
@@ -420,7 +420,8 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
       if (row.kind !== "topic" || !row.open) continue;
       const topic = topics.get(row.id);
       const listed = row.children.filter((kid) => kid.kind === "note").length;
-      if (topic && listed < ramoListedFloor(topic, model.drawnRootId)) wanted.push(row.id);
+      if (topic && listed < ramoListedFloor(topic, model.drawnRootId, model.firstView))
+        wanted.push(row.id);
     }
     const root = topics.get(model.drawnRootId);
     const rootListed = model.rows.filter((row) => row.kind === "note").length;
@@ -494,14 +495,23 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const keyFolds = viewportWidth < 1200;
   const keyItems = layout ? ramoKeyItems(t, layout) : [];
   const [keyOpen, setKeyOpen] = useState(false);
-  const keyRows = layout && width ? ramoKeyLines(t, keyItems, width, !keyFolds) : [[]];
+  // Folded, the key's first line shows whole and "+N" keeps its room at the line's end (T233 V2
+  // round 3): the lines are ruled on the width left beside it when one line does not hold them all.
+  const keyWhole = layout && width ? ramoKeyLines(t, keyItems, width, true) : [[]];
+  const keyRows =
+    layout && width
+      ? keyFolds && keyWhole.length > 1
+        ? ramoKeyLines(t, keyItems, Math.max(1, width - keyMoreRoom), true)
+        : keyWhole
+      : [[]];
   const keyWrapped = keyRows.length;
   // Each line after the first starts at its first item (the page breaks there, never earlier).
   const keyStarts = new Set(keyRows.slice(1).map((line) => line[0]));
   const keyShown = keyItems.map((item) =>
     keyStarts.has(item.id) ? { ...item, breakBefore: true } : item
   );
-  const keyLines = keyFolds ? (keyOpen ? 1 + keyWrapped : 1) : keyWrapped;
+  const keyFirst = keyRows[0]?.length ?? 0;
+  const keyLines = keyFolds && !keyOpen ? 1 : keyWrapped;
   // A cut tree read (the branch too large to read whole) says so first; then a cut neighbourhood.
   const truncation =
     [
@@ -672,7 +682,11 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
           key: topic.id,
           text: topic.title && topic.title.trim() !== "" ? topic.title : untitled,
           ...(index === model.crumb.length - 1
-            ? { count: countPhrase(t, "notes", topic.notes) }
+            ? {
+                count: countPhrase(t, "notes", topic.notes),
+                // Before a note is picked the drawn root is where the person stands (round 3).
+                ...(model.selected ? {} : { here: t("map.ramo.crumb.here") })
+              }
             : {}),
           ...(index < model.crumb.length - 1 && changeScope
             ? { onClick: () => changeScope({ kind: "topic", id: topic.id }) }
@@ -851,11 +865,19 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
                   switchLink={false}
                   howToRead={
                     keyItems.length === 0 ? undefined : keyFolds ? (
-                      <KeyDisclosure
+                      <KeyFirstLine
                         label={t("viz.howToRead.label")}
                         items={keyShown}
+                        shown={keyFirst}
                         open={keyOpen}
                         onOpenChange={setKeyOpen}
+                        moreText={t("map.ramo.key.more", {
+                          values: { count: formatCount(t.locale, keyItems.length - keyFirst) }
+                        })}
+                        moreLabel={t("map.ramo.key.moreLabel", {
+                          values: { count: formatCount(t.locale, keyItems.length - keyFirst) }
+                        })}
+                        lessText={t("map.ramo.key.less")}
                       />
                     ) : (
                       <HowToRead label={t("viz.howToRead.label")} items={keyShown} />
@@ -881,6 +903,8 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
                     where={where}
                     untitled={untitled}
                     onOpenNote={openNote}
+                    onPick={pick}
+                    onOpenRow={toggle}
                     onCenter={centre}
                     onShow={(key) => chartRef.current?.scrollTo(key)}
                     showsChart={display === "chart"}
@@ -933,6 +957,9 @@ const readoutGroupTitle = {
   unlisted: "map.ramo.readout.unlisted"
 } as const;
 
+/** How many of the branch's listed notes the readout offers to start with, before a pick. */
+const ramoStartNotes = 3;
+
 /** The readout beside the chart: the selected note, the connections in the branch and outside. */
 function RamoReadout({
   t,
@@ -941,6 +968,8 @@ function RamoReadout({
   where,
   untitled,
   onOpenNote,
+  onPick,
+  onOpenRow,
   onCenter,
   onShow,
   showsChart
@@ -951,20 +980,74 @@ function RamoReadout({
   where: ReadonlyMap<string, "in" | "above" | "below">;
   untitled: string;
   onOpenNote: (noteId: string) => void;
+  onPick: (noteId: string) => void;
+  /** Opens a closed topic of the outline, as its chevron does. */
+  onOpenRow: (topicId: string) => void;
   onCenter: ((noteId: string) => void) | undefined;
   onShow: (key: string) => void;
   showsChart: boolean;
 }) {
   const selected = model.selected;
-  if (!selected)
+  if (!selected) {
+    // One obvious next action (T233 V2 round 3): the first notes the branch lists, each a button
+    // that picks it as a click on its row does, then one line for the rest.
+    // A branch whose open topics list no note yet offers its largest closed topics instead, each
+    // opening as a click on its chevron does.
+    const notes = model.flat.filter((row) => row.kind === "note");
+    const byTopic = notes.length === 0;
+    const starts = (
+      byTopic
+        ? model.flat
+            .filter((row) => row.kind === "topic" && row.expandable && !row.open)
+            .sort((a, b) => b.count - a.count)
+        : notes
+    ).slice(0, ramoStartNotes);
     return (
       <Readout
         label={t("map.ramo.readout.label")}
         kicker={t("map.ramo.readout.selected")}
         title={t("map.ramo.readout.pickTitle")}
         lines={[t("map.ramo.readout.pickBody")]}
-      />
+      >
+        {starts.length > 0 ? (
+          <ReadoutSection
+            title={t(byTopic ? "map.ramo.readout.pickStartTopic" : "map.ramo.readout.pickStart")}
+          >
+            <ul
+              className="m-0 grid min-w-0 list-none gap-1 p-0"
+              data-ramo-starts={byTopic ? "topics" : "notes"}
+            >
+              {starts.map((row) => (
+                <li key={row.key} className="min-w-0">
+                  {/* A title wraps whole, so the row is the readout's own button, not the kit's
+                      fixed-height one; its edge says it acts. */}
+                  <button
+                    type="button"
+                    className="flex w-full min-w-0 items-start gap-2 rounded-md border border-border-strong px-3 py-2 text-left text-sm text-foreground hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                    onClick={() => (byTopic ? onOpenRow(row.id) : onPick(row.id))}
+                  >
+                    <span className="min-w-0 flex-1 [overflow-wrap:break-word]">{row.title}</span>
+                    {byTopic ? (
+                      <span className="shrink-0 text-xs leading-5 text-secondary-foreground">
+                        {countPhrase(t, "notes", row.count)}
+                      </span>
+                    ) : null}
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 shrink-0 text-secondary-foreground"
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="m-0 mt-2 text-xs text-secondary-foreground">
+              {t(byTopic ? "map.ramo.readout.pickHintTopic" : "map.ramo.readout.pickHint")}
+            </p>
+          </ReadoutSection>
+        ) : null}
+      </Readout>
     );
+  }
   // The list says the headline's split in its words (T233 V2 round 2: "9 com notas listadas, 2 com
   // notas em tópicos recolhidos e 3 fora deste ramo" stood over one list "Conexões neste ramo · 11").
   const groups = ramoReadoutGroups(model);
@@ -1145,6 +1228,10 @@ function RamoTable({
 }) {
   const head = "px-2 py-1.5 text-left text-xs font-semibold text-secondary-foreground";
   const levelOf = (row: RamoRow) => row.level - 1;
+  // A column with no value in any row is not drawn (T233 V2 round 3): "Notas" on a leaf's branch
+  // (its rows are notes), "Conexão com esta nota" before a note is picked.
+  const hasNotes = model.flat.some((row) => row.kind === "topic");
+  const hasConnection = model.flat.some((row) => row.selected || row.target);
   return (
     <table className="w-full border-collapse text-sm" aria-label={t("map.ramo.table.label")}>
       <thead>
@@ -1152,12 +1239,16 @@ function RamoTable({
           <th scope="col" className={head}>
             {t("map.ramo.table.name")}
           </th>
-          <th scope="col" className={`${head} text-right`}>
-            {t("map.ramo.table.notes")}
-          </th>
-          <th scope="col" className={head}>
-            {t("map.ramo.table.connection")}
-          </th>
+          {hasNotes ? (
+            <th scope="col" className={`${head} text-right`}>
+              {t("map.ramo.table.notes")}
+            </th>
+          ) : null}
+          {hasConnection ? (
+            <th scope="col" className={head}>
+              {t("map.ramo.table.connection")}
+            </th>
+          ) : null}
         </tr>
       </thead>
       <tbody>
@@ -1186,26 +1277,35 @@ function RamoTable({
                   name
                 )}
               </th>
-              <td className="px-2 py-1 text-right tabular-nums text-secondary-foreground">
-                {row.kind === "topic" ? formatCount(t.locale, row.count) : ""}
-              </td>
-              <td className="px-2 py-1 text-xs">
-                {row.selected ? (
-                  <span className="font-semibold text-accent">{t("map.ramo.thisNote")}</span>
-                ) : row.target ? (
-                  // The kind's glyph beside its words, as the readout shows it (round 4 item 9).
-                  <span className="flex min-w-0 items-start gap-1.5" data-ramo-table-kind="">
-                    <KindIcon kind={row.target.kind} />
-                    <span className="min-w-0 flex-1">
-                      <TargetText t={t} target={row.target} />
-                    </span>
-                  </span>
-                ) : null}
-              </td>
+              {hasNotes ? (
+                <td className="px-2 py-1 text-right tabular-nums text-secondary-foreground">
+                  {row.kind === "topic" ? formatCount(t.locale, row.count) : ""}
+                </td>
+              ) : null}
+              {hasConnection ? <RamoTableConnection t={t} row={row} /> : null}
             </tr>
           );
         })}
       </tbody>
     </table>
+  );
+}
+
+/** The table's "Conexão com esta nota" cell: "esta nota", or the kind's glyph and its words. */
+function RamoTableConnection({ t, row }: { t: Translator; row: RamoRow }) {
+  return (
+    <td className="px-2 py-1 text-xs">
+      {row.selected ? (
+        <span className="font-semibold text-accent">{t("map.ramo.thisNote")}</span>
+      ) : row.target ? (
+        // The kind's glyph beside its words, as the readout shows it (round 4 item 9).
+        <span className="flex min-w-0 items-start gap-1.5" data-ramo-table-kind="">
+          <KindIcon kind={row.target.kind} />
+          <span className="min-w-0 flex-1">
+            <TargetText t={t} target={row.target} />
+          </span>
+        </span>
+      ) : null}
+    </td>
   );
 }

@@ -6433,12 +6433,15 @@
       },
       "columns": {
         "connections": "Conexiones",
+        "connectionsPick": "Conexiones: elige una nota",
+        "connectionsPickShort": "Elige una nota",
         "level": "Nivel {level}",
         "notes": "Notas",
         "subtopics": "Subtemas",
         "topics": "Temas"
       },
       "crumb": {
+        "here": "estás aquí",
         "label": "Dónde está esta rama",
         "whole": "↑ Árbol completo"
       },
@@ -6473,8 +6476,11 @@
       "key": {
         "connection": "conexión",
         "direct": "notas directas",
+        "less": "menos",
         "merged": "×N del mismo tipo",
         "mixed": "tipos mixtos",
+        "more": "{count} más",
+        "moreLabel": "Mostrar {count} elementos más de Cómo leer",
         "openCollapsed": "abierto / plegado",
         "path": "camino hasta la raíz",
         "suggested": "sugerida"
@@ -6571,6 +6577,10 @@
         "open": "Abrir al lado",
         "outside": "Fuera de esta rama",
         "pickBody": "Elige una nota en la rama: la Rama muestra su camino hasta la raíz y dónde terminan sus conexiones.",
+        "pickHint": "O haz clic en cualquier nota de la rama.",
+        "pickHintTopic": "O abre cualquier tema de la rama.",
+        "pickStart": "Empieza por una nota",
+        "pickStartTopic": "Empieza por un tema",
         "pickTitle": "Ninguna nota elegida",
         "place": "en {place}",
         "scrollTo": "Mostrar en la rama: {name}",

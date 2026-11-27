@@ -234,6 +234,8 @@ export interface RamoHead {
   text: string;
   x: number;
   anchor: "start" | "end";
+  /** The next action in the place of an empty column ("Conexões: escolha uma nota"), in the accent. */
+  hint?: boolean;
 }
 
 export interface RamoLayout {
@@ -1152,6 +1154,18 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
   // rows (T233 V2 round 2: the head stood over an empty column before a note was chosen).
   if (model.targets.length > 0)
     heads.push({ text: t("map.ramo.columns.connections"), x: width - 10, anchor: "end" });
+  // Before a note is picked the column's place says what fills it and how (T233 V2 round 3: the
+  // first view read as a bare list; the next action is said in the drawing, where it happens).
+  else if (!model.selected) {
+    const headFont = { family: "ui", size: 12, weight: 550 } as const;
+    const last = heads.at(-1)!;
+    const notesEnd = last.x + measure(last.text, headFont) * measureMargin;
+    // The long form when it clears "Notas" by 24 px, else the short one, else none.
+    const hint = [t("map.ramo.columns.connectionsPick"), t("map.ramo.columns.connectionsPickShort")]
+      .map((text) => ({ text, w: measure(text, headFont) * measureMargin }))
+      .find((form) => width - 10 - form.w >= notesEnd + 24);
+    if (hint) heads.push({ text: hint.text, x: width - 10, anchor: "end", hint: true });
+  }
 
   return {
     mode: cols.mode,

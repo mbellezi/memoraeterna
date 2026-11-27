@@ -6433,12 +6433,15 @@
       },
       "columns": {
         "connections": "Connections",
+        "connectionsPick": "Connections: pick a note",
+        "connectionsPickShort": "Pick a note",
         "level": "Level {level}",
         "notes": "Notes",
         "subtopics": "Subtopics",
         "topics": "Topics"
       },
       "crumb": {
+        "here": "you are here",
         "label": "Where this branch is",
         "whole": "↑ Whole tree"
       },
@@ -6473,8 +6476,11 @@
       "key": {
         "connection": "connection",
         "direct": "direct notes",
+        "less": "less",
         "merged": "×N of one kind",
         "mixed": "mixed kinds",
+        "more": "{count} more",
+        "moreLabel": "Show {count} more items of How to read",
         "openCollapsed": "open / collapsed",
         "path": "path to root",
         "suggested": "suggested"
@@ -6571,6 +6577,10 @@
         "open": "Open beside",
         "outside": "Outside this branch",
         "pickBody": "Pick a note in the branch: Branch shows its way to the root and where its connections end.",
+        "pickHint": "Or click any note in the branch.",
+        "pickHintTopic": "Or open any topic in the branch.",
+        "pickStart": "Start with a note",
+        "pickStartTopic": "Start with a topic",
         "pickTitle": "No note picked",
         "place": "in {place}",
         "scrollTo": "Show in the branch: {name}",

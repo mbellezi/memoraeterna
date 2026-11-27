@@ -246,6 +246,17 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // Map › Ramo on a topic whose subtopics are leaves, before a note is picked (T233 V2 round 3):
+  // the largest opens, "você está aqui", the next action in the drawing and the readout.
+  withStanding(
+    entry(
+      "map-ramo-topic",
+      "destination",
+      "workspace/destinations/map/branch/__fixtures__/ramo-topic-fixtures.ts",
+      "workspace/destinations/map/branch/ramo-topic.screen.tsx"
+    ),
+    openLayer
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),

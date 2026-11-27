@@ -3,7 +3,8 @@ import { ramoBandStrip, ramoFadeShort, type RamoLayout, type RamoLayoutRow } fro
 /** What lies under the last whole row when more is below: the strip and the short fade above it. */
 const bottomCover = ramoBandStrip + ramoFadeShort;
 /** The gap a row keeps under its words (the selected row's band reaches a little past them). */
-const rowClear = 4;
+export const snapRowClear = 4;
+const rowClear = snapRowClear;
 
 type SnapRow = Pick<RamoLayoutRow, "y" | "h" | "lines" | "phrase">;
 

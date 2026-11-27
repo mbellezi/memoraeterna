@@ -30,7 +30,8 @@ import { isSingular } from "../../../../lib/plural";
  *   crumb names every topic from the area down to it (`drawnRootOf`).
  * - **Default open** (`defaultOpen`): every topic on the selected note's path, and each topic of
  *   the first level that has subtopics, one level down ("the path plus one level elsewhere"). A
- *   topic of the last level opens only to list its notes.
+ *   topic of the last level opens only to list its notes. With no note picked and nothing opened
+ *   so, the largest first-level topic with notes of its own opens (the first view lists notes).
  * - **Listed notes** (`listedNotes`): an open topic lists the selected note when it is placed
  *   there, every connected note placed there, and, while fewer than `ramoMinListed` are listed,
  *   the first notes of its own page; the rest is one row ("+k notas ›" for a topic without
@@ -65,14 +66,25 @@ export const ramoMinListed = 2;
 export const ramoLeafListed = 12;
 /** A page of a topic's own notes, read to fill an open topic (`topics.notes`). */
 export const ramoFillPage = ramoLeafListed;
+/**
+ * Before a pick, the one leaf topic open under the drawn root lists this many: notes to pick, with
+ * its sibling topics still in view under them at 960 px (T233 V2 round 3).
+ */
+export const ramoFirstViewListed = 6;
 
 /** How many notes a topic lists at least: a branch that is only its notes lists a card's worth. */
 export function ramoListedFloor(
   topic: Pick<RamoTopic, "id" | "children" | "directNotes">,
-  drawnRootId: string
+  drawnRootId: string,
+  firstView: string | null = null
 ): number {
+  const leaf = topic.children.length === 0;
   const floor =
-    topic.id === drawnRootId && topic.children.length === 0 ? ramoLeafListed : ramoMinListed;
+    topic.id === drawnRootId && leaf
+      ? ramoLeafListed
+      : topic.id === firstView && leaf
+        ? ramoFirstViewListed
+        : ramoMinListed;
   return Math.min(floor, topic.directNotes);
 }
 
@@ -197,6 +209,12 @@ export interface RamoModel {
   /** The branch's root (the scope) and the drawn root (the hoist). */
   rootId: string;
   drawnRootId: string;
+  /**
+   * Before a pick, the one leaf topic open under the drawn root (the first view's, `defaultOpen`):
+   * it lists a card's worth of notes, as a leaf drawn as the branch does (T233 V2 round 3). Null
+   * otherwise. `ramoListedFloor` takes it.
+   */
+  firstView: string | null;
   /** From the area (or the branch's root) down to the drawn root: the crumb line. */
   crumb: RamoTopic[];
   /** Topic levels the drawn branch has below its root (1-3): the columns. */
@@ -310,8 +328,20 @@ export function defaultOpen(
   const open = new Set<string>(
     selected ? (placeBelow(topics, drawnRootId, selected.place) ?? []) : []
   );
-  for (const child of topics.get(drawnRootId)?.children ?? [])
-    if ((topics.get(child)?.children.length ?? 0) > 0) open.add(child);
+  const children = topics.get(drawnRootId)?.children ?? [];
+  for (const child of children) if ((topics.get(child)?.children.length ?? 0) > 0) open.add(child);
+  // With no note picked and no topic opened by the rule above (a root whose subtopics are leaves),
+  // the largest of them opens, so the first view lists notes to pick (T233 V2 round 3: four closed
+  // topics read as a bare list with nothing to do).
+  if (!selected && open.size === 0) {
+    let largest: RamoTopic | null = null;
+    for (const child of children) {
+      const topic = topics.get(child);
+      if (topic && topic.directNotes > 0 && (largest === null || topic.notes > largest.notes))
+        largest = topic;
+    }
+    if (largest) open.add(largest.id);
+  }
   return open;
 }
 
@@ -407,6 +437,11 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   const drawnRootId = drawnRootOf(topics, rootId, selected);
   const drawnRoot = topics.get(drawnRootId);
   const open = input.open ?? defaultOpen(topics, drawnRootId, selected);
+  const openKids = (drawnRoot?.children ?? []).filter((id) => open.has(id));
+  const firstView =
+    !selected && openKids.length === 1 && (topics.get(openKids[0]!)?.children.length ?? 1) === 0
+      ? openKids[0]!
+      : null;
   const selectedPath = selected ? placeBelow(topics, drawnRootId, selected.place) : null;
   const onPath = new Set(selectedPath ?? []);
   const name = (topic: RamoTopic) =>
@@ -449,7 +484,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
       page,
       topic.directNotes,
       locale,
-      ramoListedFloor(topic, drawnRootId)
+      ramoListedFloor(topic, drawnRootId, firstView)
     ).filter((note) => !listedIds.has(note.id));
     for (const note of listed) listedIds.add(note.id);
     const rows: RamoRow[] = listed.map((note) => ({
@@ -622,6 +657,7 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   return {
     rootId,
     drawnRootId,
+    firstView,
     crumb,
     levels: Math.max(1, levelsBelow(topics, drawnRootId)),
     rootDepth: drawnRoot?.depth ?? 1,
