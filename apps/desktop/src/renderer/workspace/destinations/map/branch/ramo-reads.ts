@@ -101,7 +101,9 @@ export function useRamoTree(
     shapeOf(null).then(
       (answer) => {
         if (!live) return;
-        if (answer === null) setWhole((previous) => (previous === "loading" ? "error" : previous));
+        // No tree yet (an empty library: `topics.shape` answers null for the whole tree) is a
+        // state of its own, not a failure: no topics (T233 round 3b).
+        if (answer === null) setWhole({ topics: new Map(), truncated: false });
         else {
           if (typeof answer.generation === "number") seen(answer.generation);
           setWhole({ topics: ramoTopicsOf(answer.nodes), truncated: answer.truncated });

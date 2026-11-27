@@ -45,6 +45,7 @@ const marks: Record<string, number> = {
   "components/viz/how-to-read.tsx": 1,
   "components/viz/readout.tsx": 1,
   "components/viz/sparkline.tsx": 1,
+  "workspace/context/topic-shape-block.tsx": 1,
   "workspace/destinations/map/branch/RamoChart.tsx": 1,
   "workspace/destinations/map/relations/branch-key.tsx": 1,
   "workspace/destinations/map/shape/MapChart.tsx": 3

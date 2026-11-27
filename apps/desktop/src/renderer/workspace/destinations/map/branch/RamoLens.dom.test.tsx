@@ -588,3 +588,38 @@ describe("the first view before a pick (T233 V2 round 3)", () => {
     expect(asked).toHaveLength(1);
   });
 });
+
+describe("Ramo on a library with nothing imported yet (T233 round 3b item 3)", () => {
+  const setShape = (shape: () => Promise<unknown>) => {
+    (dom.window as unknown as { app: { topics: { shape: unknown } } }).app.topics.shape = shape;
+  };
+  const state = () => dom.document.querySelector("[data-surface]")?.getAttribute("data-state");
+  for (const [name, shape] of [
+    ["no tree (the read answers null)", () => Promise.resolve(null)],
+    [
+      "a tree with no area",
+      () =>
+        Promise.resolve({
+          ...reads.shape,
+          nodes: reads.shape.nodes.filter((node) => node.depth === 0)
+        })
+    ]
+  ] as const)
+    it(`says what the Ramo is and what to do first, never an error: ${name}`, async () => {
+      setShape(shape);
+      await dom.render(lens({ scope: null }));
+      await settle();
+      const text = dom.document.body.textContent ?? "";
+      expect(state()).toBe("empty");
+      expect(text).toContain(pt("map.ramo.states.noTopics"));
+      expect(text).toContain(pt("map.states.emptyAdd"));
+      expect(text).not.toContain(pt("map.states.error"));
+    });
+
+  it("keeps the error state for a read that fails", async () => {
+    setShape(() => Promise.reject(new Error("down")));
+    await dom.render(lens({ scope: null }));
+    await settle();
+    expect(state()).toBe("error");
+  });
+});

@@ -432,7 +432,9 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         anchorIndex
       )
     : { lanes: 0, merged: false, widest: 0 };
-  const cols = columnsOf(width, model.levels, gutterOf(plan));
+  // Before a note is picked no connection is drawn: the lanes' gutter goes back to the notes
+  // (T233 round 3b item 4), leaving the scroll thumb its clear edge.
+  const cols = columnsOf(width, model.levels, model.selected ? gutterOf(plan) : ramoThumbClear);
   const compact = cols.mode === "compact";
   const tag = t("map.ramo.thisNote");
   const suggestedWord = t("map.ramo.suggested");
@@ -1152,8 +1154,18 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
   heads.push({ text: t("map.ramo.columns.notes"), x: cols.notesX + g.noteText, anchor: "start" });
   // No column is headed while it is empty: "Conexões" only once a picked note's connections end on
   // rows (T233 V2 round 2: the head stood over an empty column before a note was chosen).
-  if (model.targets.length > 0)
-    heads.push({ text: t("map.ramo.columns.connections"), x: width - 10, anchor: "end" });
+  // Its word is ruling 2's (T233 round 3b): decided "Conexões", proposed "Sugestões", or both.
+  if (model.targets.length > 0) {
+    const drawn = model.targets.flatMap((row) => row.target?.members ?? []);
+    const suggested = drawn.filter((member) => member.suggested).length;
+    const head =
+      suggested === 0
+        ? "map.ramo.columns.connections"
+        : suggested === drawn.length
+          ? "map.ramo.columns.suggestions"
+          : "map.ramo.columns.both";
+    heads.push({ text: t(head), x: width - 10, anchor: "end" });
+  }
   // Before a note is picked the column's place says what fills it and how (T233 V2 round 3: the
   // first view read as a bare list; the next action is said in the drawing, where it happens).
   else if (!model.selected) {
@@ -1236,7 +1248,9 @@ function groupEnds(
     side: end.side,
     members: [member(end)]
   }));
-  if (groups.length > g.arcsMax) {
+  // One rail per side and kind at most (T233 round 3b item 1: parallel connectors of one kind
+  // piled into one bundle at 960); `arcsMax` stays the record's ceiling for the rest.
+  if (groups.length > 1) {
     const merged = new Map<string, ArcGroup>();
     for (const end of ends) {
       const id = `${end.side}:${end.kind}`;

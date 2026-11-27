@@ -17,6 +17,7 @@ import {
   mixWords,
   phraseRuns,
   plainPhrase,
+  ramoAmount,
   ramoHeadline,
   ramoKicker,
   ramoLeafListed,
@@ -63,17 +64,30 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
       collapsed: 11,
       outside: 1,
       total: 15,
+      suggested: 1,
       unread: 0
     });
-    // A count, its preposition and its noun are held together (round 3 item 9).
+    // A count, its preposition and its noun are held together (round 3 item 9). Decided relations
+    // are "conexões", proposed ones "sugestões"; the split is the Grafo's (ruling 2, round 3b).
     expect(ramoHeadline(pt, model)).toBe(
-      nb(
-        "Esta nota tem 15 conexões: 3 com notas listadas, 11 com notas em tópicos recolhidos e 1 fora deste ramo"
-      ).replace(/\u00a0com /gu, "\u00a0com\u00a0")
+      "Esta nota tem 14 conexões e 1 sugestão: 14 com notas deste ramo e 1 fora dele"
     );
     expect(ramoHeadline(en, ramoModelOf(toRamoReads(ramoFrame40("en"), "en"), en))).toContain(
-      "15 connections"
+      "14 connections and 1 suggestion"
     );
+  });
+
+  it("never counts a suggestion under the word for a decided connection (ruling 2, round 3b)", () => {
+    const counts = { listed: 7, unlisted: 0, collapsed: 0, outside: 2, total: 9, unread: 0 };
+    const selected = { id: "s", title: "Nota", place: null };
+    const all = ramoHeadline(pt, { selected, counts: { ...counts, suggested: 9 } });
+    expect(all).toBe("Esta nota tem 9 sugestões: 7 com notas deste ramo e 2 fora dele");
+    expect(all).not.toContain("conex");
+    expect(ramoHeadline(pt, { selected, counts: { ...counts, suggested: 0 } })).toContain(
+      "9 conexões:"
+    );
+    expect(ramoAmount(pt, 1, 1)).toBe("1 conexão e 1 sugestão");
+    expect(ramoAmount(en, 0, 3)).toBe("3 suggestions");
   });
 
   it("splits the readout's list as the headline does, in its order and with its numbers (T233 V2 round 2)", () => {
@@ -90,10 +104,10 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
       expect(group.rows.reduce((sum, row) => sum + row.target!.members.length, 0)).toBe(
         group.count
       );
-    // The words of a group's title are the headline's.
+    // The groups add up to the headline's "deste ramo" part (ruling 2, round 3b).
     const said = ramoHeadline(pt, model).replace(/\u00a0/gu, " ");
-    expect(said).toContain(pt("map.ramo.readout.listed").toLowerCase());
-    expect(said).toContain(pt("map.ramo.readout.collapsed").toLowerCase());
+    const inBranch = groups.reduce((sum, group) => sum + group.count, 0);
+    expect(said).toContain(`${inBranch} com notas deste ramo`);
   });
 
   it("ends each connection on the deepest drawn row of its way: notes listed, else the collapsed topic", () => {
@@ -613,7 +627,7 @@ describe("round 3", () => {
     expect(built.outside).toEqual([]);
     expect(built.byKey.get("deep:B2")?.target?.members.map((each) => each.id)).toEqual(["n1"]);
     expect(built.counts).toMatchObject({ unlisted: 1, collapsed: 0, outside: 0, total: 1 });
-    expect(ramoHeadline(pt, built)).toContain(nb("1 com nota não listada"));
+    expect(ramoHeadline(pt, built)).toContain("1\u00a0com\u00a0nota deste ramo");
     expect(layOut(built).byKey.get("deep:B2")!.phrase).not.toBeNull();
   });
 

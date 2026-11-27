@@ -293,8 +293,8 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(wideFits(530, 3)).toBe(false);
     const [c1, c2, c3] = wide.columns;
     // The first column takes what the gutter (lanes, then 14 px + a stroke's half clear of the
-    // thumb) leaves, up to 30: 22 here (round 4b).
-    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch + 20);
+    // thumb, then the merged rails' counts) leaves, up to 30 (round 4b; one rail per kind, 3b).
+    expect(c2! - c1!).toBeGreaterThanOrEqual(ramoGeometry.pitch);
     expect(c2! - c1!).toBeLessThanOrEqual(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
@@ -305,7 +305,7 @@ describe("the accepted 40-topic frame at 1440", () => {
       "Subtópicos",
       "3º nível",
       "Notas",
-      "Conexões"
+      "Conexões e sugestões"
     ]);
   });
 
@@ -359,8 +359,13 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(suggested.phrase!.dashed).toBe(true);
   });
 
-  it("draws 8 arcs from ports 4 px apart, nearest target outermost on each side", () => {
-    expect(wide.arcs).toHaveLength(8);
+  it("draws one rail per side and kind from ports 4 px apart, nearest target outermost on each side", () => {
+    // Eight ends, six side-and-kind groups: parallel rails of one kind are one (T233 round 3b).
+    expect(wide.arcs).toHaveLength(6);
+    const sides = wide.arcs.map(
+      (arc) => `${arc.to > wide.ports!.y ? "below" : "above"}:${arc.kind}`
+    );
+    expect(new Set(sides).size).toBe(sides.length);
     const ports = wide.arcs.map((arc) => arc.port).sort((a, b) => a - b);
     for (let i = 1; i < ports.length; i += 1) expect(ports[i]! - ports[i - 1]!).toBeCloseTo(4, 5);
     const sy = wide.ports!.y;
@@ -369,7 +374,7 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(below[0]!.port).toBe(Math.max(...below.map((arc) => arc.port)));
     // "×N" only on a merged trunk (two rows or more); a lane of one row says its number in its
     // row's phrase (round 4b).
-    expect(wide.arcs.every((arc) => arc.count === null)).toBe(true);
+    for (const arc of wide.arcs) expect(arc.count === null).toBe(arc.rows.length === 1);
   });
 
   it("writes no chart text under 12 px", () => {
@@ -408,10 +413,11 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     expect(arcs.some((arc) => arc.dashed)).toBe(false);
   });
 
-  it("keeps eight or fewer as they are", () => {
+  it("merges one kind's ends on one side into one rail under eight too (T233 round 3b)", () => {
     const eight = layoutArcs(ends.slice(0, 8), 200, 835);
-    expect(eight).toHaveLength(8);
-    expect(eight.every((arc) => arc.rows.length === 1)).toBe(true);
+    const groups = new Set(ends.slice(0, 8).map((end) => `${end.y < 200}:${end.kind}`));
+    expect(eight).toHaveLength(groups.size);
+    expect(eight.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(8);
   });
 
   it("writes a trunk as a rounded lane: out of its port, along its lane, back to its row", () => {
@@ -504,7 +510,11 @@ describe("the compact width (960)", () => {
     const compact = lay(frameModel, figureWidths[960]);
     expect(compact.mode).toBe("compact");
     expect(compact.columns).toHaveLength(1);
-    expect(compact.heads.map((head) => head.text)).toEqual(["Tópicos", "Notas", "Conexões"]);
+    expect(compact.heads.map((head) => head.text)).toEqual([
+      "Tópicos",
+      "Notas",
+      "Conexões e sugestões"
+    ]);
     // Compact phrases: the short subject.
     const depends = compact.rows.find((entry) =>
       entry.row.title.startsWith("Ebbinghaus reaprendeu")

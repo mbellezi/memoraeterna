@@ -47,16 +47,11 @@ export const fixtures: ScreenModule["fixtures"] = {
     "topics.notes": (input: { id: string; limit?: number }) => ramoNotesPage(reads(), input),
     "objects.neighborhood": (input: { objectId: string }) => ramoNeighbourhood(reads(), input)
   },
-  // A tree with no areas: the note's area is not there (the empty state, not "no place").
+  // A library with nothing imported: no tree at all (`topics.shape` answers null, as the live empty
+  // profile does), the first-import empty state, never an error (T233 round 3b item 3). A tree with
+  // no area draws the same state (RamoLens.dom.test.tsx).
   empty: {
-    "topics.shape": () => {
-      const shape = reads().shape;
-      return {
-        ...shape,
-        nodes: shape.nodes.filter((node) => node.depth === 0),
-        summary: { ...shape.summary, items: 0, notes: 0, topics: 0 }
-      };
-    },
+    "topics.shape": () => null,
     "topics.notes": () => ({ items: [], nextCursor: null }),
     "objects.neighborhood": (input: { objectId: string }) => ramoNeighbourhood(reads(), input)
   }

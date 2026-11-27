@@ -6447,7 +6447,9 @@
         "level": "Niveau {level}",
         "notes": "Notes",
         "subtopics": "Sous-sujets",
-        "topics": "Sujets"
+        "topics": "Sujets",
+        "suggestions": "Suggestions",
+        "both": "Connexions et suggestions"
       },
       "crumb": {
         "here": "vous êtes ici",
@@ -6455,32 +6457,22 @@
         "whole": "↑ Arbre entier"
       },
       "edge": {
-        "aboveOne": "↑ {count} connexion au-dessus",
-        "aboveOther": "↑ {count} connexions au-dessus",
-        "belowOne": "↓ {count} connexion en dessous",
-        "belowOther": "↓ {count} connexions en dessous",
         "selectedAbove": "↑ [cette note] au-dessus",
-        "selectedAboveOne": "↑ [cette note] et {count} connexion au-dessus",
-        "selectedAboveOther": "↑ [cette note] et {count} connexions au-dessus",
         "selectedBelow": "↓ [cette note] en dessous",
-        "selectedBelowOne": "↓ [cette note] et {count} connexion en dessous",
-        "selectedBelowOther": "↓ [cette note] et {count} connexions en dessous"
+        "above": "↑ {amount} au-dessus",
+        "below": "↓ {amount} en dessous",
+        "selectedAboveWith": "↑ [cette note] et {amount} au-dessus",
+        "selectedBelowWith": "↓ [cette note] et {amount} en dessous"
       },
       "headline": {
-        "collapsedOne": "{count} avec une note dans un sujet replié",
-        "collapsedOther": "{count} avec des notes dans des sujets repliés",
-        "fullOne": "Cette note a {count} connexion : {parts}",
-        "fullOther": "Cette note a {count} connexions : {parts}",
-        "listedOne": "{count} avec une note listée",
-        "listedOther": "{count} avec des notes listées",
         "noSelection": "Choisissez une note de la branche pour voir son chemin jusqu’à la racine et ses connexions",
         "none": "Cette note n’a pas encore de connexions",
-        "outsideOne": "{count} hors de cette branche",
-        "outsideOther": "{count} hors de cette branche",
-        "shortOne": "{count} connexion : {parts}",
-        "shortOther": "{count} connexions : {parts}",
-        "unlistedOne": "{count} avec une note non listée",
-        "unlistedOther": "{count} avec des notes non listées"
+        "outsideOne": "{count} hors d’elle",
+        "outsideOther": "{count} hors d’elle",
+        "full": "Cette note a {amount} : {parts}",
+        "short": "{amount} : {parts}",
+        "inBranchOne": "{count} avec une note de cette branche",
+        "inBranchOther": "{count} avec des notes de cette branche"
       },
       "key": {
         "connection": "connexion",
@@ -6577,12 +6569,12 @@
         "below": "↓ en dessous",
         "center": "Centrer dans le Graphe",
         "collapsed": "Avec des notes dans des sujets repliés",
-        "inBranch": "Connexions dans cette branche",
+        "inBranch": "Dans cette branche",
         "label": "Lecture de la branche",
         "listed": "Avec des notes listées",
-        "lists": "Connexions de la note dans la branche",
+        "lists": "Connexions et suggestions de la note dans la branche",
         "noPlace": "sans place dans l’arbre",
-        "none": "Aucune connexion ne finit dans cette branche.",
+        "none": "Aucune connexion ni suggestion ne finit dans cette branche.",
         "open": "Ouvrir à côté",
         "outside": "Hors de cette branche",
         "pickBody": "Choisissez une note dans la branche : la Branche montre son chemin jusqu’à la racine et où finissent ses connexions.",
@@ -6606,9 +6598,9 @@
         "moreOther": "+{count} notes ›",
         "deeperSome": "notes dans les sous-sujets ›"
       },
-      "standfirst": "La ligne en évidence relie la note à la racine ; chaque connexion arrive à une rangée qui en dit le type.",
+      "standfirst": "La ligne en évidence relie la note à la racine ; chaque connexion ou suggestion arrive à une rangée qui en dit le type.",
       "standfirstNone": "La ligne en évidence relie la note à la racine. Elles apparaissent quand le Jardinier suggère un lien ou quand vous liez deux notes.",
-      "standfirstShort": "Chaque connexion arrive à une rangée qui en dit le type.",
+      "standfirstShort": "Chaque connexion ou suggestion arrive à une rangée qui en dit le type.",
       "states": {
         "empty": "Cette branche n’a pas encore de sujets",
         "emptyBody": "Quand les notes auront des sujets, la Branche les montrera ici.",
@@ -6618,16 +6610,25 @@
         "pickFailed": "Impossible de lire cette note ; la branche montre la précédente.",
         "treeCut": "Cette branche est trop grande pour être lue en entier : certains sujets n’apparaissent pas.",
         "truncation": "Les {count} connexions les plus fortes sur {total} ; les autres sont dans le Graphe.",
-        "loadFailed": "Les notes de ce sujet n’ont pas pu être chargées."
+        "loadFailed": "Les notes de ce sujet n’ont pas pu être chargées.",
+        "noTopics": "La branche apparaît quand il y a des thèmes",
+        "noTopicsBody": "Quand la première source devient des notes, les thèmes naissent tout seuls et cette vue montre chaque note dans sa branche, avec son chemin jusqu’à la racine et ses connexions."
       },
       "suggested": "suggérée",
       "table": {
-        "connection": "Connexion avec cette note",
+        "connection": "Connexion ou suggestion avec cette note",
         "label": "La branche en tableau",
         "name": "Sujet ou note",
         "notes": "Notes"
       },
-      "thisNote": "cette note"
+      "thisNote": "cette note",
+      "amount": {
+        "connectionsOne": "{count} connexion",
+        "connectionsOther": "{count} connexions",
+        "suggestionsOne": "{count} suggestion",
+        "suggestionsOther": "{count} suggestions",
+        "both": "{connections} et {suggestions}"
+      }
     },
     "selected": {
       "wholeTree": "Arbre entier"

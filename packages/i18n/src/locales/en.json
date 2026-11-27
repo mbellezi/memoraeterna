@@ -6447,7 +6447,9 @@
         "level": "Level {level}",
         "notes": "Notes",
         "subtopics": "Subtopics",
-        "topics": "Topics"
+        "topics": "Topics",
+        "suggestions": "Suggestions",
+        "both": "Connections and suggestions"
       },
       "crumb": {
         "here": "you are here",
@@ -6455,32 +6457,22 @@
         "whole": "↑ Whole tree"
       },
       "edge": {
-        "aboveOne": "↑ {count} connection above",
-        "aboveOther": "↑ {count} connections above",
-        "belowOne": "↓ {count} connection below",
-        "belowOther": "↓ {count} connections below",
         "selectedAbove": "↑ [this note] above",
-        "selectedAboveOne": "↑ [this note] and {count} connection above",
-        "selectedAboveOther": "↑ [this note] and {count} connections above",
         "selectedBelow": "↓ [this note] below",
-        "selectedBelowOne": "↓ [this note] and {count} connection below",
-        "selectedBelowOther": "↓ [this note] and {count} connections below"
+        "above": "↑ {amount} above",
+        "below": "↓ {amount} below",
+        "selectedAboveWith": "↑ [this note] and {amount} above",
+        "selectedBelowWith": "↓ [this note] and {amount} below"
       },
       "headline": {
-        "collapsedOne": "{count} to a note in a collapsed topic",
-        "collapsedOther": "{count} to notes in collapsed topics",
-        "fullOne": "This note has {count} connection: {parts}",
-        "fullOther": "This note has {count} connections: {parts}",
-        "listedOne": "{count} to a listed note",
-        "listedOther": "{count} to listed notes",
         "noSelection": "Pick a note of the branch to see its way to the root and its connections",
         "none": "This note has no connections yet",
-        "outsideOne": "{count} outside this branch",
-        "outsideOther": "{count} outside this branch",
-        "shortOne": "{count} connection: {parts}",
-        "shortOther": "{count} connections: {parts}",
-        "unlistedOne": "{count} to an unlisted note",
-        "unlistedOther": "{count} to unlisted notes"
+        "outsideOne": "{count} outside it",
+        "outsideOther": "{count} outside it",
+        "full": "This note has {amount}: {parts}",
+        "short": "{amount}: {parts}",
+        "inBranchOne": "{count} with a note in this branch",
+        "inBranchOther": "{count} with notes in this branch"
       },
       "key": {
         "connection": "connection",
@@ -6577,12 +6569,12 @@
         "below": "↓ below",
         "center": "Center in Graph",
         "collapsed": "To notes in collapsed topics",
-        "inBranch": "Connections in this branch",
+        "inBranch": "In this branch",
         "label": "Branch readout",
         "listed": "To listed notes",
-        "lists": "The note's connections in the branch",
+        "lists": "The note's connections and suggestions in the branch",
         "noPlace": "no place in the tree",
-        "none": "No connection ends in this branch.",
+        "none": "No connection or suggestion ends in this branch.",
         "open": "Open beside",
         "outside": "Outside this branch",
         "pickBody": "Pick a note in the branch: Branch shows its way to the root and where its connections end.",
@@ -6606,9 +6598,9 @@
         "moreOther": "+{count} notes ›",
         "deeperSome": "notes in subtopics ›"
       },
-      "standfirst": "The highlighted line joins the note to the root; each connection arrives at a row that names its kind.",
+      "standfirst": "The highlighted line joins the note to the root; each connection or suggestion arrives at a row that names its kind.",
       "standfirstNone": "The highlighted line joins the note to the root. They appear when the Gardener suggests a link or when you link two notes.",
-      "standfirstShort": "Each connection arrives at a row that names its kind.",
+      "standfirstShort": "Each connection or suggestion arrives at a row that names its kind.",
       "states": {
         "empty": "This branch has no topics yet",
         "emptyBody": "When notes get topics, Branch shows them here.",
@@ -6618,16 +6610,25 @@
         "pickFailed": "This note could not be read; the branch shows the previous one.",
         "treeCut": "This branch is too large to read whole: some topics are not shown.",
         "truncation": "The {count} strongest connections of {total}; the others are in the Graph.",
-        "loadFailed": "This topic's notes could not be loaded."
+        "loadFailed": "This topic's notes could not be loaded.",
+        "noTopics": "The branch view appears when there are topics",
+        "noTopicsBody": "When the first source becomes notes, topics are born on their own and this view shows each note in its branch, with its way to the root and its connections."
       },
       "suggested": "suggested",
       "table": {
-        "connection": "Connection with this note",
+        "connection": "Connection or suggestion with this note",
         "label": "The branch as a table",
         "name": "Topic or note",
         "notes": "Notes"
       },
-      "thisNote": "this note"
+      "thisNote": "this note",
+      "amount": {
+        "connectionsOne": "{count} connection",
+        "connectionsOther": "{count} connections",
+        "suggestionsOne": "{count} suggestion",
+        "suggestionsOther": "{count} suggestions",
+        "both": "{connections} and {suggestions}"
+      }
     },
     "selected": {
       "wholeTree": "Whole tree"
