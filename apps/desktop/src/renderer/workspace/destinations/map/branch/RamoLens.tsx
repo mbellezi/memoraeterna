@@ -167,6 +167,16 @@ export const ramoTail = (keyLines: number, noteLines = 0) =>
 const windowPad = 16;
 /** The crumb line and the column heads above the scroll area. */
 const headsHeight = 52;
+/** The folded key's order: what the coloured lines mean first. */
+const foldedKeyOrder = [
+  "connection",
+  "suggested",
+  "merged",
+  "mixed",
+  "path",
+  "chevrons",
+  "direct"
+] as const as readonly string[];
 /** The scroll area's least height. */
 const viewportMin = 240;
 
@@ -493,7 +503,15 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   // shorten the drawing's window from below (the chart's top stays), so the card keeps inside its
   // host (round 3b).
   const keyFolds = viewportWidth < 1200;
-  const keyItems = layout ? ramoKeyItems(t, layout) : [];
+  // Folded, the first line says first what the coloured lines are (a connection, a suggested one),
+  // then the way to the root, then the outline's marks (T233 V2 round 3).
+  const keyItems = layout
+    ? keyFolds
+      ? [...ramoKeyItems(t, layout)].sort(
+          (a, b) => foldedKeyOrder.indexOf(a.id) - foldedKeyOrder.indexOf(b.id)
+        )
+      : ramoKeyItems(t, layout)
+    : [];
   const [keyOpen, setKeyOpen] = useState(false);
   // Folded, the key's first line shows whole and "+N" keeps its room at the line's end (T233 V2
   // round 3): the lines are ruled on the width left beside it when one line does not hold them all.
