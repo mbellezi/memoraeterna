@@ -155,7 +155,8 @@
       "tooBigOne": "{count} tópico grande demais",
       "tooBigOther": "{count} tópicos grandes demais",
       "unsorted": "Sem lugar",
-      "unsortedCount": "{count} sem lugar"
+      "unsortedCount": "{count} sem lugar",
+      "unsortedOpen": "abrir a lista dessas notas em Explorar"
     },
     "since": {
       "visit": "desde a sua última visita",
@@ -3719,7 +3720,7 @@
       "recents": "Recentes",
       "topics": "Tópicos",
       "unnamedFold": "Organizando · {count} tópicos",
-      "unnamedFoldHint": "{count} tópicos ainda sem nome, com {items} itens. Cada um sai desta linha quando recebe o nome.",
+      "unnamedFoldHint": "{count} tópicos ainda sem nome, com {notes} notas. Cada um sai desta linha quando recebe o nome.",
       "unsorted": "Sem lugar",
       "unnamed": "Tópico sem nome",
       "untitled": "Sem título",
@@ -4806,8 +4807,8 @@
       "rowLabel": "{title}, {count} notas",
       "title": "Árvore",
       "total": "{count} notas",
-      "unsortedMany": "Sem lugar · {count} itens",
-      "unsortedOne": "Sem lugar · {count} item"
+      "unsortedMany": "Sem lugar · {count} notas",
+      "unsortedOne": "Sem lugar · {count} nota"
     },
     "rail": {
       "explore": "Explorar",
@@ -5227,7 +5228,9 @@
       "keyPeek": "espia sem abrir",
       "keySpace": "Espaço",
       "keysHeading": "Depois, para navegar",
-      "unsortedOpen": "abrir as fontes sem lugar na Biblioteca"
+      "unplacedLead": "Notas que ainda não têm um tópico.",
+      "unplacedMore": "e mais {count} notas",
+      "unplacedMoreOne": "e mais 1 nota"
     },
     "topic": {
       "error": "Não foi possível abrir este tópico.",

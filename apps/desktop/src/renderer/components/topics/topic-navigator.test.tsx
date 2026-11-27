@@ -296,7 +296,7 @@ describe("the topic tree", () => {
     expect(closed).toContain("Open science");
     expect(closed).toContain("Organizando · 2 tópicos");
     expect(closed).toContain(
-      'title="2 tópicos ainda sem nome, com 5 itens. Cada um sai desta linha quando recebe o nome."'
+      'title="2 tópicos ainda sem nome, com 5 notas. Cada um sai desta linha quando recebe o nome."'
     );
     expect(closed).not.toContain("Tópico sem nome");
     expect(items(closed)).toBe(2);

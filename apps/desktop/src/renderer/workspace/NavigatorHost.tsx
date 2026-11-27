@@ -215,13 +215,14 @@ function TreeList({
           );
         })}
       </ul>
-      {value.unsorted > 0 ? (
+      {/* The notes with no place, as Home and the Map count them ("Sem lugar · 3 notas"). */}
+      {value.unsortedNotes > 0 ? (
         <p className="mx-2 mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
           {t(
-            isSingular(t.locale, value.unsorted)
+            isSingular(t.locale, value.unsortedNotes)
               ? "workspace.navigator.unsortedOne"
               : "workspace.navigator.unsortedMany",
-            { values: { count: count(t, value.unsorted) } }
+            { values: { count: count(t, value.unsortedNotes) } }
           )}
         </p>
       ) : null}

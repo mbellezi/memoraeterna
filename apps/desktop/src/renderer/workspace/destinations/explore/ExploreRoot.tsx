@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
@@ -12,7 +12,6 @@ import { cn } from "../../../lib/cn";
 import { destinationRoots } from "../../destinations";
 import { navigatorIsEmpty } from "../../NavigatorHost";
 import type { PanelProps } from "../../PanelStack";
-import { formatView, libraryNoPlace } from "../../route";
 import type { NavigatorTree } from "../../shell-stores";
 import { useNavigatorTree } from "../../use-shell-data";
 import { useAddSource } from "../../workspace-bridge";
@@ -132,10 +131,13 @@ export function leadSentences(text: string): string[] {
 export function Areas({
   t,
   tree,
+  unplaced = null,
   onOpen
 }: {
   t: Translator;
   tree: NavigatorTree;
+  /** The first notes with no place (`useUnplacedNotes`); null while they load. */
+  unplaced?: readonly UnplacedNote[] | null;
   onOpen: PanelProps["onOpen"];
 }) {
   return (
@@ -200,50 +202,121 @@ export function Areas({
           );
         })}
       </ul>
-      {tree.unsorted > 0 ? (
-        <p className="m-0 text-xs">
-          {/* "Sem lugar · N" opens the Library on the sources with no place (`topic=none`, ND4). */}
-          <UnsortedLink t={t} unsorted={tree.unsorted} onOpen={onOpen} />
+      {tree.unsortedNotes > 0 ? (
+        <Unplaced t={t} count={tree.unsortedNotes} notes={unplaced} onOpen={onOpen} />
+      ) : null}
+    </section>
+  );
+}
+
+/** Up to this many notes with no place are listed on Explore's root; the rest are counted. */
+export const unplacedListMax = 8;
+
+/** A note with no place, as Explore's root lists it. */
+export interface UnplacedNote {
+  id: string;
+  title: string;
+}
+
+/**
+ * The notes with no place (T233 round 3): the current notes whose primary placement is the tree's
+ * root, the number Home, the Map's Árvore and the navigator print as "Sem lugar". Listed here, the
+ * first few by name, each opening beside, so every "sem lugar" link of the app lands on the notes it
+ * counts (Home's opens Explore). The sources with no place keep their own list in the Library.
+ */
+function Unplaced({
+  t,
+  count: total,
+  notes,
+  onOpen
+}: {
+  t: Translator;
+  count: number;
+  notes: readonly UnplacedNote[] | null;
+  onOpen: PanelProps["onOpen"];
+}) {
+  const headingId = useId();
+  const words = t(
+    total === 1 ? "workspace.navigator.unsortedOne" : "workspace.navigator.unsortedMany",
+    { values: { count: count(t, total) } }
+  );
+  const shown = notes ?? [];
+  const more = notes === null ? 0 : Math.max(0, total - shown.length);
+  return (
+    <section
+      aria-labelledby={headingId}
+      data-explore-unplaced=""
+      // The rule spans the cards' width, the words keep the reading measure.
+      className="grid gap-2 border-t border-border pt-4 [&>*]:max-w-(--measure)"
+    >
+      <h3 id={headingId} className="m-0 text-sm font-semibold text-foreground">
+        {words}
+      </h3>
+      <p className="m-0 text-xs text-secondary-foreground">{t("explore.root.unplacedLead")}</p>
+      {shown.length > 0 ? (
+        <ul aria-labelledby={headingId} className="m-0 grid list-none gap-0.5 p-0">
+          {shown.map((note) => {
+            const title = note.title === "" ? t("topics.navigator.untitled") : note.title;
+            return (
+              <li key={note.id} className="min-w-0">
+                <button
+                  type="button"
+                  title={title}
+                  onClick={() => onOpen(formatObjectAddress({ kind: "note", id: note.id }))}
+                  className={cn(
+                    "flex w-full min-w-0 items-center gap-2 rounded-sm px-1 py-1 text-left text-sm text-foreground",
+                    "hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  )}
+                >
+                  <ObjectKindGlyph kind="note" className={objectKindTextClass.note} />
+                  <span className="min-w-0 flex-1 truncate">{title}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {more > 0 ? (
+        <p className="m-0 text-xs text-secondary-foreground">
+          {t(more === 1 ? "explore.root.unplacedMoreOne" : "explore.root.unplacedMore", {
+            values: { count: count(t, more) }
+          })}
         </p>
       ) : null}
     </section>
   );
 }
 
-/**
- * "Sem lugar · N itens", a button: its visible words come first in its accessible name (WCAG 2.5.3)
- * and say where it goes ("Sem lugar · 5 itens: abrir as fontes sem lugar na Biblioteca").
- */
-function UnsortedLink({
-  t,
-  unsorted,
-  onOpen
-}: {
-  t: Translator;
-  unsorted: number;
-  onOpen: PanelProps["onOpen"];
-}) {
-  const words = t(
-    unsorted === 1 ? "workspace.navigator.unsortedOne" : "workspace.navigator.unsortedMany",
-    {
-      values: { count: count(t, unsorted) }
-    }
-  );
-  const name = `${words}: ${t("explore.root.unsortedOpen")}`;
-  return (
-    <button
-      type="button"
-      aria-label={name}
-      title={name}
-      onClick={() => onOpen(formatView({ view: "library", query: { topic: libraryNoPlace } }))}
-      className={cn(
-        "rounded-sm text-accent underline-offset-2 hover:text-accent-hover hover:underline",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      )}
-    >
-      {words}
-    </button>
-  );
+/** The first notes with no place, read once per count while the root is shown. */
+function useUnplacedNotes(
+  rootId: string | null,
+  total: number,
+  active: boolean
+): readonly UnplacedNote[] | null {
+  const [notes, setNotes] = useState<readonly UnplacedNote[] | null>(null);
+  useEffect(() => {
+    const app = typeof window === "undefined" ? undefined : window.app;
+    if (!active || rootId === null || total === 0 || !app) return;
+    let live = true;
+    app.topics
+      .notes({ id: rootId, scope: "direct", kind: "note", limit: unplacedListMax })
+      .then((page) => {
+        if (!live) return;
+        setNotes(
+          (page?.items ?? [])
+            .filter((leaf) => leaf.kind === "note")
+            .map((leaf) => ({ id: leaf.id, title: leaf.title }))
+        );
+      })
+      .catch(() => {
+        // The count stays; the names are a convenience the next read may bring.
+        if (live) setNotes([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [rootId, total, active]);
+  return notes;
 }
 
 function Loading({ t }: { t: Translator }) {
@@ -266,6 +339,8 @@ function Loading({ t }: { t: Translator }) {
 
 export function Component({ t, active, onState, onOpen }: PanelProps) {
   const tree = useNavigatorTree(active);
+  const ready = tree.status === "ready" ? tree.value : null;
+  const unplaced = useUnplacedNotes(ready?.rootId ?? null, ready?.unsortedNotes ?? 0, active);
   const state =
     tree.status === "loading"
       ? "loading"
@@ -296,7 +371,7 @@ export function Component({ t, active, onState, onOpen }: PanelProps) {
         ) : null}
         {tree.status === "ready" && state === "empty" ? <Nothing t={t} /> : null}
         {tree.status === "ready" && state === "success" ? (
-          <Areas t={t} tree={tree.value} onOpen={onOpen} />
+          <Areas t={t} tree={tree.value} unplaced={unplaced} onOpen={onOpen} />
         ) : null}
       </div>
     </div>

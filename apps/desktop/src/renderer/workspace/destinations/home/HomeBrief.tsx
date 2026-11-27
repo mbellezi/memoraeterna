@@ -10,7 +10,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { cn } from "../../../lib/cn";
-import { formatView, libraryNoPlace } from "../../route";
+import { formatView } from "../../route";
 import {
   briefingClauses,
   dateLine,
@@ -117,7 +117,12 @@ function clauseText(t: Translator, clause: BriefingClause, actions: BriefActions
       if (clause.unplaced === 0) return [t("home.briefing.placedAll")];
       // The count of notes with no place opens where they are listed (T233 round 3, item 5).
       const unplacedCount = (
-        <InlineLink onClick={actions.openUnsorted}>{n(clause.unplaced)}</InlineLink>
+        <InlineLink
+          onClick={actions.openUnsorted}
+          label={`${t("home.shape.unsortedCount", { values: { count: n(clause.unplaced) } })}: ${t("home.shape.unsortedOpen")}`}
+        >
+          {n(clause.unplaced)}
+        </InlineLink>
       );
       if (clause.placed === 0)
         return slotted(
@@ -426,6 +431,9 @@ export const homeAddresses = {
   library: formatView({ view: "library" }),
   inbox: formatView({ view: "inbox" }),
   map: formatView({ view: "map", lens: "shape" }),
-  /** The "Sem lugar" listing, at the address Explore's own "Sem lugar" line opens (ND4). */
-  unsorted: formatView({ view: "library", query: { topic: libraryNoPlace } })
+  /**
+   * The notes with no place: Explore's root lists them under "Sem lugar" (T233 round 3). The Library's
+   * `topic=none` lists sources, a different count, so a count of notes never opens it.
+   */
+  unsorted: formatView({ view: "explore" })
 } as const;

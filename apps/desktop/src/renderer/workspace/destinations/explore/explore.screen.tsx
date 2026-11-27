@@ -1,6 +1,6 @@
 import { useReducer, type CSSProperties } from "react";
 
-import { historyEntry, id, nodeSummary } from "../../../components/topics/topic-fixtures";
+import { historyEntry, id, nodeSummary, noteLeaf } from "../../../components/topics/topic-fixtures";
 import { NavigatorHost } from "../../NavigatorHost";
 import { screenTranslator } from "../../screen-locale";
 import { layoutCustomProperties } from "../../shell-model";
@@ -27,8 +27,19 @@ const area = (n: number, title: string, items: number, children: number) =>
  */
 const tree = {
   generation: 4,
-  // One source is placed in "Replicação": 86 items, 85 notes; every count Explore prints is notes.
-  parent: nodeSummary({ id: id(1), title: null, items: 86, noteItems: 85, children: 6 }),
+  // One source is placed in "Replicação": the areas hold 86 items, 85 notes. Five items wait on the
+  // root: three current notes (Home's "3 sem lugar"), a source and a note a newer version replaced.
+  // Every count Explore prints is notes: 85 in the areas and 3 with no place make the tree's 88.
+  parent: nodeSummary({
+    id: id(1),
+    title: null,
+    items: 91,
+    noteItems: 88,
+    directItems: 5,
+    directNoteItems: 3,
+    unsorted: 5,
+    children: 6
+  }),
   nodes: [
     area(2, "Modelagem matemática do esquecimento", 11, 3),
     area(3, "Método da economia na memória", 6, 0),
@@ -68,6 +79,19 @@ const treeFor = ({ parentId }: { parentId?: string | null }) => {
   const node = parentId ? nodesById.get(parentId) : undefined;
   return node ? { ...lifeSciences, parent: node, nodes: [] } : tree;
 };
+
+/** `topics.notes`: the root's notes with no place (Explore's root lists them); none elsewhere. */
+const notesFor = ({ id: topicId }: { id: string }) =>
+  topicId === id(1)
+    ? {
+        items: [
+          noteLeaf(1, { title: "O método da economia mede o reaprendizado, não a lembrança" }),
+          noteLeaf(2, { title: "Sílabas sem sentido evitam associações prévias" }),
+          noteLeaf(3, { title: "O intervalo entre sessões muda a retenção medida" })
+        ],
+        nextCursor: null
+      }
+    : { items: [], nextCursor: null };
 
 /** `topics.path`: a topic at the top level or one below the first area. */
 const pathFor = ({ id: topicId }: { id: string }) => {
@@ -110,7 +134,7 @@ const status = {
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "topics.tree": treeFor,
-    "topics.notes": { items: [], nextCursor: null },
+    "topics.notes": notesFor,
     "topics.path": pathFor,
     "topics.status": status,
     "viewHistory.list": history

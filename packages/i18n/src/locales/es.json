@@ -155,7 +155,8 @@
       "tooBigOne": "{count} tema demasiado grande",
       "tooBigOther": "{count} temas demasiado grandes",
       "unsorted": "Sin lugar",
-      "unsortedCount": "{count} sin lugar"
+      "unsortedCount": "{count} sin lugar",
+      "unsortedOpen": "abrir la lista de estas notas en Explorar"
     },
     "since": {
       "visit": "desde tu última visita",
@@ -3719,7 +3720,7 @@
       "recents": "Recientes",
       "topics": "Temas",
       "unnamedFold": "Organizando · {count} temas",
-      "unnamedFoldHint": "{count} temas aún sin nombre, con {items} elementos. Cada uno sale de esta fila cuando recibe su nombre.",
+      "unnamedFoldHint": "{count} temas aún sin nombre, con {notes} notas. Cada uno sale de esta fila cuando recibe su nombre.",
       "unsorted": "Sin lugar",
       "unnamed": "Tema sin nombre",
       "untitled": "Sin título",
@@ -4806,8 +4807,8 @@
       "rowLabel": "{title}, {count} notas",
       "title": "Árbol",
       "total": "{count} notas",
-      "unsortedMany": "Sin lugar · {count} elementos",
-      "unsortedOne": "Sin lugar · {count} elemento"
+      "unsortedMany": "Sin lugar · {count} notas",
+      "unsortedOne": "Sin lugar · {count} nota"
     },
     "rail": {
       "explore": "Explorar",
@@ -5227,7 +5228,9 @@
       "keyPeek": "echa un vistazo sin abrir",
       "keySpace": "Espacio",
       "keysHeading": "Después, para moverte",
-      "unsortedOpen": "abrir las fuentes sin lugar en la Biblioteca"
+      "unplacedLead": "Notas que aún no tienen un tema.",
+      "unplacedMore": "y {count} notas más",
+      "unplacedMoreOne": "y 1 nota más"
     },
     "topic": {
       "error": "No se pudo abrir este tema.",

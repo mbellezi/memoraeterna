@@ -331,7 +331,7 @@ function rowTitle(t: Translator, row: NavRow): { tooltip: string } | null {
     case "unnamed":
       return {
         tooltip: t("topics.navigator.unnamedFoldHint", {
-          values: { count: row.topicIds.length, items: row.items }
+          values: { count: row.topicIds.length, notes: row.items }
         })
       };
     default:
@@ -551,9 +551,10 @@ function RowContent({
         <>
           <ObjectKindGlyph kind="topic" className={objectKindTextClass.topic} />
           <span className="min-w-0 flex-1 truncate">{t("topics.navigator.unsorted")}</span>
+          {/* Notes, as every count of the tree and Home's "sem lugar" (its group lists every item). */}
           <Count
             value={row.count}
-            spoken={t("topics.navigator.itemCount", { values: { count: row.count } })}
+            spoken={t("topics.navigator.noteCount", { values: { count: row.count } })}
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}
@@ -572,7 +573,7 @@ function RowContent({
           </span>
           <Count
             value={row.items}
-            spoken={t("topics.navigator.itemCount", { values: { count: row.items } })}
+            spoken={t("topics.navigator.noteCount", { values: { count: row.items } })}
             format={format}
             onDemand={onDemand}
             menuRoom={menuRoom}

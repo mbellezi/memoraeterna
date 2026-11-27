@@ -139,7 +139,7 @@ describe("the top of the tree", () => {
     await flush();
     expect(store.getSnapshot()).toEqual({
       status: "ready",
-      value: { topics: [], total: 0, unsorted: 0 }
+      value: { topics: [], total: 0, unsorted: 0, unsortedNotes: 0, rootId: null }
     });
     release();
   });

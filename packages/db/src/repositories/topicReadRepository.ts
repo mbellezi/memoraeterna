@@ -31,6 +31,7 @@ import type { StructureEvent } from "@app/domain/topic-tree";
 import type { PgPool } from "../client.js";
 import {
   currentNoteJoinSql,
+  currentNoteSql,
   noteRelationStateSql,
   shownNoteRelationSql
 } from "./note-relation-sql.js";
@@ -311,13 +312,15 @@ export const topicReadSql = {
     ), recent as (${recentPlacementsSql(3, "$4::uuid[]")}),
     flagged as (${flaggedSql}),
     sources as (${sourcePlacementsSql}),
+    notes as (${notePlacementsSql("(select array_agg(distinct sub.id) from sub)")}),
     totals as (
       select sub.top, coalesce(sum(s.direct_items), 0)::int as items, coalesce(sum(r.n), 0)::int as recent,
-             coalesce(sum(x.n), 0)::int as sources
+             coalesce(sum(x.n), 0)::int as sources, coalesce(sum(nn.n), 0)::int as notes
         from sub
         left join topic_stats s on s.topic_id = sub.id
         left join recent r on r.topic_id = sub.id
         left join sources x on x.topic_id = sub.id
+        left join notes nn on nn.topic_id = sub.id
        group by sub.top
     )
     select t.id, t.parent_id as "parentId", t.role, t.title, t.name_state as "nameState",
@@ -325,7 +328,8 @@ export const topicReadSql = {
            t.updated_at as "updatedAt",
            coalesce(s.direct_items, 0) as "directItems", coalesce(s.children, 0) as children,
            coalesce(s.health, 'good') as health, s.coherence,
-           totals.items, totals.sources as "sourceItems", totals.recent as "newThisWeek",
+           totals.items, totals.sources as "sourceItems", totals.notes as "noteItems",
+           coalesce(own.n, 0)::int as "directNoteItems", totals.recent as "newThisWeek",
            case when t.role = 'root'
                 then greatest(coalesce(s.direct_items, 0) - coalesce(f.vectorless, 0), 0)
                 else coalesce(f.waiting, 0) end as unsorted
@@ -333,6 +337,7 @@ export const topicReadSql = {
       join topics t on t.id = tops.id
       left join topic_stats s on s.topic_id = t.id
       left join totals on totals.top = t.id
+      left join notes own on own.topic_id = t.id
       left join flagged f on f.topic_id = t.id
      order by tops.ord`,
   /** $1 tree, $2 topic IDs: those topics and every live descendant, each once. */
@@ -636,6 +641,9 @@ interface NodeRow extends QueryResultRow {
   items: number;
   /** The source placements among `items`; absent from a statement that does not read them. */
   sourceItems?: number | string | null;
+  /** The current notes primarily placed in the subtree (`notePlacementsSql`), and on the topic itself. */
+  noteItems?: number | string | null;
+  directNoteItems?: number | string | null;
   newThisWeek: number;
   unsorted: number;
 }
@@ -695,6 +703,11 @@ function nodeOf(row: NodeRow): TopicNodeSummary {
   // `items` is the engine's exact count and the sources are counted from the placements: the split
   // never exceeds the whole, so a moment between the two reads cannot make a negative count.
   const sourceItems = Math.min(row.items, Math.max(0, Number(row.sourceItems ?? 0)));
+  // The notes are counted as every other screen counts them (current notes, primary placement:
+  // `notePlacementsSql`), so a superseded note that keeps its placement is an item, never a note;
+  // they never exceed the items that are not sources.
+  const noteItems = Math.min(row.items - sourceItems, Math.max(0, Number(row.noteItems ?? 0)));
+  const directNoteItems = Math.min(row.directItems, Math.max(0, Number(row.directNoteItems ?? 0)));
   return {
     id: row.id,
     parentId: row.parentId,
@@ -702,7 +715,8 @@ function nodeOf(row: NodeRow): TopicNodeSummary {
     nameState: row.nameState,
     management: row.management,
     items: row.items,
-    noteItems: row.items - sourceItems,
+    noteItems,
+    directNoteItems,
     sourceItems,
     directItems: row.directItems,
     unsorted: row.unsorted,
@@ -979,8 +993,12 @@ async function readLeaves(
 ): Promise<{ items: TopicItemLeaf[]; next: string | null }> {
   const values: unknown[] = [[...query.topicIds], topicReadLimits.itemTitleMax];
   const where: string[] = ["q.topic_id = s.id"];
-  if (query.scope === "subtree") where.push("q.role = 'primary'");
-  if (query.kind === "note") where.push("q.item_kind = 'note'");
+  // A notes listing is the notes the counts count (`notePlacementsSql`, the Map's `directNotes`):
+  // primary placements of current notes, in either scope, so a list and the number over it agree.
+  // The test runs inside each topic's page, before its limit, by the note's key (`currentNoteSql`).
+  const notesOnly = query.kind === "note";
+  if (query.scope === "subtree" || notesOnly) where.push("q.role = 'primary'");
+  if (notesOnly) where.push("q.item_kind = 'note'", currentNoteSql("q_note"));
   if (query.cursor) {
     const [roleRank, centrality, id] = decodeLeafCursor(query.cursor);
     values.push(roleRank === 0 ? "primary" : "secondary", centrality, id);
@@ -1010,6 +1028,7 @@ async function readLeaves(
                select q.id as pid, q.topic_id, q.item_kind as kind, q.note_id, q.source_item_id, q.role,
                       q.centrality, q.needs_gate, q.needs_split_check, q.needs_vector
                  from topic_placements q
+                 ${notesOnly ? "join atomic_notes q_note on q_note.id = q.note_id" : ""}
                 where ${where.join(" and ")}
                 order by q.role, q.centrality desc nulls last, q.id
                 limit ${limit} offset 0) merged
