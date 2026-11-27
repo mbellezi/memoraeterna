@@ -113,7 +113,7 @@ describe("the Grafo's key", () => {
     for (const entry of model.groups) {
       expect(group).toContain(entry.legendLabel);
       if (entry.colourIndex !== null)
-        expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 12) + 1})`);
+        expect(group).toContain(`var(--graph-topic-${(entry.colourIndex % 6) + 1})`);
     }
     // And the kind key carries no topic colour.
     expect(html.slice(kind, kindEnd)).not.toContain("--graph-topic-");

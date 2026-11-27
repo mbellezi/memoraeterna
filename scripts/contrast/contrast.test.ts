@@ -466,19 +466,19 @@ describe("the F6 contract rules (T197, D21)", () => {
    */
   const kindPalette = {
     light: {
-      supports: "#117950",
-      contradicts: "#9a1f29",
-      extends: "#2b5ac3",
-      "depends-on": "#945e02",
-      "example-of": "#6a3378",
+      supports: "#306b4d",
+      contradicts: "#811b2e",
+      extends: "#1651ac",
+      "depends-on": "#735929",
+      "example-of": "#5a3564",
       related: "#5a6577"
     },
     dark: {
-      supports: "#4fd0a0",
-      contradicts: "#ff8c72",
-      extends: "#6aa3f5",
-      "depends-on": "#ebcd68",
-      "example-of": "#f4b9ee",
+      supports: "#90d8ae",
+      contradicts: "#fd8c74",
+      extends: "#84a4fc",
+      "depends-on": "#eae192",
+      "example-of": "#e8bcef",
       related: "#9daabd"
     }
   } as const;
@@ -635,7 +635,7 @@ describe("the F6 contract rules (T197, D21)", () => {
 
   it("kindCvd leaves the topic tokens out: a topic equal to a kind fails nothing, and is reported", () => {
     const { result, below } = distancesUnder("kindCvd", {
-      "--graph-topic-1: #3d6f9e;": "--graph-topic-1: #2b5ac3;"
+      "--graph-topic-1: #b56c27;": "--graph-topic-1: #1651ac;"
     });
     expect(below).toEqual([]);
     expect(failureCount(result), formatReport(result)).toBe(0);
@@ -648,10 +648,10 @@ describe("the F6 contract rules (T197, D21)", () => {
     );
     expect(collision?.distance).toBe(0);
     expect(formatReport(result)).toContain(
-      "Topic to kind (reported only): closest light normal --graph-topic-1 (#2b5ac3) / --stance-extends (#2b5ac3): CIEDE2000 0.00."
+      "Topic to kind (reported only): closest light normal --graph-topic-1 (#1651ac) / --stance-extends (#1651ac): CIEDE2000 0.00."
     );
-    // Twelve topics against six kinds, four visions, two themes.
-    expect(result.topicKind).toHaveLength(12 * 6 * 4 * 2);
+    // Six topics against six kinds, four visions, two themes.
+    expect(result.topicKind).toHaveLength(6 * 6 * 4 * 2);
   });
 
   it("vizCellSteps: two adjacent cell steps too close under a CVD vision fail", () => {

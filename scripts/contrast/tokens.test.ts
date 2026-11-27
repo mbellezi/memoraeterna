@@ -9,6 +9,7 @@ import {
   checkTokens,
   contrastRatio,
   decorativeTokens,
+  deltaE2000,
   failureCount,
   formatReport,
   formatRuntimeOpacityReport,
@@ -89,24 +90,42 @@ describe("colour tokens", () => {
     expect(tokensCss).toContain("color-scheme: light dark");
   });
 
-  it("give the Map › Grafo twelve topic colours per theme, the design's 1-5 first (D19, S12)", () => {
+  it("give the Map › Grafo six topic colours per theme, option C's values (D19, D84 (1))", () => {
+    // The owner chose option C on 2026-11-27 (D84 (1)): six topic hues in the gaps between the
+    // relation kinds' hue families; a seventh topic wraps to the first (graphTopicColourCount).
     const design = {
-      light: ["#3d6f9e", "#a0522d", "#3f7f4f", "#7d5aa6", "#7f7020"],
-      dark: ["#8db7e0", "#e39b74", "#86c79a", "#c3a5e6", "#d6c27a"]
+      light: ["#b56c27", "#2f9289", "#9164d1", "#7d8748", "#ae6570", "#078ac2"],
+      dark: ["#c5772d", "#03a397", "#9d71ed", "#8b9837", "#f9678a", "#1898cb"]
     };
     for (const theme of ["light", "dark"] as const) {
       const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
-      const values = Array.from({ length: 12 }, (_, index) =>
+      const values = Array.from({ length: 6 }, (_, index) =>
         tokens.get(`--graph-topic-${index + 1}`)
       );
-      expect(
-        values.every((value) => /^#[0-9a-f]{6}$/u.test(value ?? "")),
-        theme
-      ).toBe(true);
-      expect(values.slice(0, 5)).toEqual(design[theme]);
-      expect(new Set(values).size).toBe(12);
+      expect(values).toEqual(design[theme]);
     }
-    expect(sets.light.has("--graph-topic-13")).toBe(false);
+    expect(sets.systemDark.get("--graph-topic-1")).toBe(sets.dark.get("--graph-topic-1"));
+    for (const set of [sets.light, sets.dark, sets.systemDark])
+      expect(set.has("--graph-topic-7")).toBe(false);
+  });
+
+  it("keep every topic colour at least CIEDE2000 15 from every relation kind's colour (D6, D84 (1))", () => {
+    // D6's coexistence: a topic dot must never read as a relation kind on one canvas. Option C
+    // measured 16.7 dark and 17.3 light under normal vision (CVD distances are reported by the check).
+    for (const theme of ["light", "dark"] as const) {
+      const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
+      const topics = [...tokens.keys()].filter((name) => /^--graph-topic-\d+$/u.test(name));
+      const kinds = stances.map((kind) => `--stance-${kind}`);
+      expect(topics).toHaveLength(6);
+      let minimum = Number.POSITIVE_INFINITY;
+      for (const topic of topics)
+        for (const kind of kinds)
+          minimum = Math.min(
+            minimum,
+            deltaE2000(parseHexColour(tokens.get(topic)!)!, parseHexColour(tokens.get(kind)!)!)
+          );
+      expect(minimum, theme).toBeGreaterThanOrEqual(15);
+    }
   });
 
   it("retire the dark-canvas graph tokens: the graph reads the theme (design record 4.1)", () => {
@@ -146,7 +165,7 @@ describe("colour tokens", () => {
       );
     const topicBlock = /topic: \[([\s\S]*?)\]/u.exec(block)?.[1] ?? "";
     expect([...topicBlock.matchAll(/"(#[0-9a-f]{6})"/gu)].map((match) => match[1])).toEqual(
-      Array.from({ length: 12 }, (_, index) => sets.light.get(`--graph-topic-${index + 1}`))
+      Array.from({ length: 6 }, (_, index) => sets.light.get(`--graph-topic-${index + 1}`))
     );
   });
 

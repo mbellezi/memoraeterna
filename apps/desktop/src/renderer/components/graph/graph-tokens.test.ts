@@ -129,19 +129,23 @@ describe("the graph token reader", () => {
     expect(seen).toEqual(["#336699", "#112233"]);
   });
 
-  it("reads the twelve topic colours in order and maps a colour index to its token, wrapping", () => {
+  it("reads the six topic colours in order and maps a colour index to its token, wrapping", () => {
+    expect(graphTopicColourCount).toBe(6);
     expect(graphTopicTokenName(0)).toBe("--graph-topic-1");
-    expect(graphTopicTokenName(11)).toBe("--graph-topic-12");
-    expect(graphTopicTokenName(12)).toBe("--graph-topic-1");
-    expect(graphTopicTokenName(-1)).toBe("--graph-topic-12");
+    expect(graphTopicTokenName(5)).toBe("--graph-topic-6");
+    // The read gives indices up to 11: a seventh topic wraps to the first token.
+    expect(graphTopicTokenName(6)).toBe("--graph-topic-1");
+    expect(graphTopicTokenName(11)).toBe("--graph-topic-6");
+    expect(graphTopicTokenName(-1)).toBe("--graph-topic-6");
     const palette = readGraphPalette(
       element,
-      styleOf({ "--graph-topic-1": "#010101", "--graph-topic-12": "#0C0C0C" })
+      styleOf({ "--graph-topic-1": "#010101", "--graph-topic-6": "#0C0C0C" })
     );
     expect(palette.topic).toHaveLength(graphTopicColourCount);
     expect(topicColour(palette, 0)).toBe("#010101");
+    expect(topicColour(palette, 5)).toBe("#0c0c0c");
     expect(topicColour(palette, 11)).toBe("#0c0c0c");
-    expect(topicColour(palette, 13)).toBe(fallbackGraphPalette.topic[1]);
+    expect(topicColour(palette, 7)).toBe(fallbackGraphPalette.topic[1]);
     // A theme that changes one topic colour is a different palette.
     expect(samePalette(palette, readGraphPalette(element, styleOf({})))).toBe(false);
     // The canvas reads the theme's surface, not a canvas of its own.

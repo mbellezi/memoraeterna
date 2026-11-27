@@ -5,7 +5,7 @@ import { stances, type Stance } from "../../lib/relation-stance";
  * graph reads the theme (design record 4.1): its canvas is the page's own ground, its labels are the
  * primary text, its lines rest in `--border-strong` and take the stance colour only on emphasis
  * (F6 D8) and, on the Map › Grafo's branch scope, a note's dot is the colour of its topic group
- * (`--graph-topic-1..12`). What recedes steps down an ink rank, never an opacity: a receding dot
+ * (`--graph-topic-1..6`). What recedes steps down an ink rank, never an opacity: a receding dot
  * and label take `--text-tertiary`. A canvas cannot use CSS variables, so the
  * reader resolves them through `getComputedStyle` on the graph's container and hands back
  * `#rrggbb` strings only. Anything that is not exactly `#rrggbb` is refused (Sigma's colour parsing
@@ -47,8 +47,11 @@ export function relationKindTokenName(kind: Stance): string {
   return graphStanceTokenNames[kind];
 }
 
-/** How many topic colours there are; a topic group's `colourIndex` i is `--graph-topic-<i + 1>`. */
-export const graphTopicColourCount = 12;
+/**
+ * How many topic colours there are (six, option C, D84 (1)); a topic group's `colourIndex` i is
+ * `--graph-topic-<i mod 6 + 1>`, so a seventh topic shares the first colour.
+ */
+export const graphTopicColourCount = 6;
 
 const wrap = (index: number, count: number) => ((Math.trunc(index) % count) + count) % count;
 
@@ -74,7 +77,7 @@ export interface GraphPalette {
   note: string;
   /** The colour of each relation stance (`--stance-*`). */
   stance: Readonly<Record<Stance, string>>;
-  /** `--graph-topic-1..12`, in order. */
+  /** `--graph-topic-1..6`, in order. */
   topic: readonly string[];
 }
 
@@ -89,27 +92,14 @@ export const fallbackGraphPalette: GraphPalette = {
   accent: "#07707f",
   note: "#527017",
   stance: {
-    supports: "#117950",
-    contradicts: "#9a1f29",
-    extends: "#2b5ac3",
-    depends_on: "#945e02",
-    example_of: "#6a3378",
+    supports: "#306b4d",
+    contradicts: "#811b2e",
+    extends: "#1651ac",
+    depends_on: "#735929",
+    example_of: "#5a3564",
     related: "#5a6577"
   },
-  topic: [
-    "#3d6f9e",
-    "#a0522d",
-    "#3f7f4f",
-    "#7d5aa6",
-    "#7f7020",
-    "#5b6878",
-    "#4e7a28",
-    "#4a5aa8",
-    "#7c5634",
-    "#8a4a92",
-    "#1d7470",
-    "#a83a64"
-  ]
+  topic: ["#b56c27", "#2f9289", "#9164d1", "#7d8748", "#ae6570", "#078ac2"]
 };
 
 /** The topic colour of `colourIndex` in `palette` (the index is taken modulo the count). */

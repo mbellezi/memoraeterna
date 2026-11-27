@@ -85,10 +85,10 @@ candidate passes alone (A clips text and has muddy lands, B fails 3:1 on its own
 **D-V2 Hue = relation kind on lines, kind glyphs and kind words; topic hue only on Grafo's branch-scope note dots and
 legend.** The six `--stance-*` tokens are re-pointed (§3.2) and are the only categorical hues on lines, kind glyphs and
 kind words on every chart; on Grafo's branch scope, note dots and legend swatches also carry the topic hue (owner note
-below). Topics are always named; `--graph-topic-1..12` leave every other canvas. *Reason:* 12 topic pastels fail CVD (deutan ΔE 1.1, map §4.3, verified by the map); topic and stance shared one
+below). Topics are always named; `--graph-topic-1..6` leave every other canvas. *Reason:* 12 topic pastels fail CVD (deutan ΔE 1.1, map §4.3, verified by the map); topic and stance shared one
 hue space (ΔE 3.2). *Rejected:* 8 + "outros" topic palette (V-D4): still collides with stance hues and still needs
 names. **Owner, 2026-11-14 (Q4): "Por enquanto colorir ainda".** Topics stay coloured on Grafo's branch scope, for now:
-its note dots and legend swatches keep `--graph-topic-1..12` and their contrast rule; everywhere else this decision
+its note dots and legend swatches keep `--graph-topic-1..6` and their contrast rule; everywhere else this decision
 holds. The two systems never share a mark: topic hue fills note dots and legend swatches only; relation hue colours
 lines (on emphasis), kind glyphs and words only, never a dot; topic names are ink. Because of Q3's condition, the
 branch scope is accepted only when two independent critics, dark first, score ≥4 on "beautiful" and "colour and
@@ -212,12 +212,31 @@ marks ≥3:1; decorative fills carry nothing alone. Mock aliases in brackets.
 
 | Kind | Glyph | Dark old → new | Ratio / worst | Light old → new | Ratio / worst |
 | --- | --- | --- | --- | --- | --- |
-| supports | ⊕ circle-plus | #5fd08f → #4fd0a0 | 8.67 / 6.42 | #1a7345 → #117950 | 5.42 / 4.60 |
-| contradicts | ⇄ facing arrows | #f58b84 → #ff8c72 | 7.38 / 5.46 | #b3261e → #9a1f29 | 8.07 / 6.86 |
-| extends | ⊢→ branch arrow | #7db4ee → #6aa3f5 | 6.52 / 4.83 | #2a5f9e → #2b5ac3 | 6.26 / 5.32 |
-| dependsOn | ⊂⊃ linked pills | #f0a35a → #ebcd68 | 10.75 / 7.95 | #9a4a00 → #945e02 | 5.44 / 4.62 |
-| exampleOf | ▣ framed dot | #b9a3f0 → #f4b9ee | 10.39 / 7.69 | #7048b8 → #6a3378 (round 3) | 8.91 / 7.57 |
+| supports | ⊕ circle-plus | #4fd0a0 → #90d8ae | 10.07 / 7.45 | #117950 → #306b4d | 6.30 / 5.35 |
+| contradicts | ⇄ facing arrows | #ff8c72 → #fd8c74 | 7.33 / 5.42 | #9a1f29 → #811b2e | 9.86 / 8.38 |
+| extends | ⊢→ branch arrow | #6aa3f5 → #84a4fc | 6.94 / 5.14 | #2b5ac3 → #1651ac | 7.48 / 6.36 |
+| dependsOn | ⊂⊃ linked pills | #ebcd68 → #eae192 | 12.52 / 9.26 | #945e02 → #735929 | 6.58 / 5.59 |
+| exampleOf | ▣ framed dot | #f4b9ee → #e8bcef | 10.27 / 7.60 | #6a3378 → #5a3564 | 9.87 / 8.38 |
 | related | ⟋ two dots | #9daabd (same) | 7.12 / 5.27 | #5a6577 (same) | 5.89 / 5.01 |
+
+**Topic colours (`--graph-topic-1..6`, D19; the Grafo's branch dots and key, the Árvore's first-import bars):**
+
+| Token | Dark | Ratio / worst | Light | Ratio / worst |
+| --- | --- | --- | --- | --- |
+| `--graph-topic-1` (amber) | #c5772d | 4.83 / 3.57 | #b56c27 | 4.09 / 3.47 |
+| `--graph-topic-2` (teal) | #03a397 | 5.34 / 3.95 | #2f9289 | 3.75 / 3.19 |
+| `--graph-topic-3` (violet) | #9d71ed | 4.80 / 3.55 | #9164d1 | 4.24 / 3.61 |
+| `--graph-topic-4` (olive) | #8b9837 | 5.30 / 3.92 | #7d8748 | 3.87 / 3.28 |
+| `--graph-topic-5` (rose) | #f9678a | 5.86 / 4.33 | #ae6570 | 4.29 / 3.64 |
+| `--graph-topic-6` (cerulean) | #1898cb | 5.10 / 3.78 | #078ac2 | 3.87 / 3.29 |
+
+**Owner, 2026-11-27 (after D84 (1)): option C ("Prefiro a C").** Six topic hues in the gaps between the kinds' hue
+families (a seventh topic wraps to the first; the key names every topic and says when colours repeat, and from 7 to 12
+topics two topics of one colour are never next to each other in the key), with the five kind colours moved (lighter in
+dark, deeper in light) away from them. Why: the closest topic to any kind, CIEDE2000 by `scripts/contrast`, was 4.7 dark
+and 1.9 light with the twelve F5/T151 topic colours (the coexistence both critic pairs misread); it is now 16.7 dark
+(topic 6 / extends) and 17.3 light (topic 2 / supports) in normal vision, 8.5 / 11.8 deutan and 8.5 / 11.1 protan (dark /
+light), and `tokens.test.ts` keeps it at 15 or more. Neighbouring topics are 40.1 dark and 37.0 light apart.
 
 Glyph paths are today's (`glyphs.tsx:43-101`, verified); the mock symbols copy them. Why re-point: F5 stances equal
 the state colours (supports = success, contradicts = danger, extends = info) and collapse under CVD (dark extends vs
@@ -229,10 +248,10 @@ critics' violets #7d2f9a and #8a3a9e were measured at 5.1 and 5.6 there, under t
 
 | Set | Normal | Deutan | Protan | Tritan |
 | --- | --- | --- | --- | --- |
-| kinds, dark | 13.6 ext/rel | 9.2 con/dep | 10.1 exa/rel | 8.5 dep/exa |
-| kinds, light | 14.0 ext/rel | 10.8 con/dep | 12.2 sup/dep | 11.3 ext/rel |
-| kinds + accent, dark | 13.6 | 4.6 exa/accent | 5.0 exa/accent | 4.8 sup/accent |
-| kinds + accent, light | 14.0 | 3.8 rel/accent | 2.4 rel/accent | 3.9 sup/accent |
+| kinds, dark | 12.1 ext/rel | 10.4 exa/rel | 10.2 exa/rel | 10.8 dep/exa |
+| kinds, light | 14.5 ext/rel | 9.0 con/dep | 9.0 sup/dep | 9.9 sup/ext |
+| kinds + accent, dark | 12.1 | 3.7 exa/accent | 5.2 exa/accent | 7.4 sup/accent |
+| kinds + accent, light | 14.5 | 3.8 rel/accent | 2.4 rel/accent | 5.1 sup/accent |
 | object kinds (F5, unchanged), dark | 15.2 | 0.9 source/question | 2.8 | 8.1 |
 | object kinds (F5, unchanged), light | 15.7 | 0.9 source/question | 2.6 note/topic | 15.0 |
 
@@ -489,7 +508,7 @@ note page's "Conexões" chips use the short forms ("4 apoiam", "2 estendem", "1 
 "1 relacionada", "1 contradiz") (mock frame 3).
 
 **Scope "Ramo: …" (today's sigma graph, restyled, not mocked).** Note dots keep their topic colour
-(`--graph-topic-1..12`; owner, Q4, for now), and a receding dot steps down to `--text-secondary`; relation lines in
+(`--graph-topic-1..6`; owner, Q4, for now), and a receding dot steps down to `--text-secondary`; relation lines in
 `--border-strong` and in the kind hue only on emphasis (V-D1 b); topic names in ink at their cluster centres via the
 LabelBoard; the legend keeps the topic swatches in a group apart from the kind key; no opacity. d3-force stays seeded
 (map §1.1).
@@ -857,7 +876,7 @@ reserves its width on the first line); "Nada muda até você aplicar…" beside 
 | Change | Where it shows |
 | --- | --- |
 | `--stance-*` (5 of 6 values) | every stance line, glyph, word (map §4.1): Grafo, connection rows, Inbox; token tests |
-| `--graph-topic-1..12` stay on Grafo's branch scope only (owner, Q4, for now) | Map › Grafo branch dots and legend, no other canvas; the tokens and their contrast rule stay |
+| `--graph-topic-1..6` stay on Grafo's branch scope only (owner, Q4, for now) | Map › Grafo branch dots and legend, no other canvas; the tokens and their contrast rule stay |
 | icicle tint → `--viz-cell-*` (round 4: dark cell-1 #193233) | Map › Árvore, Home strip, IcicleDiff, `map-blocks` (was `shape-blocks`, deleted by F5 in `b6f1e0b4`) |
 | opacity constants removed | `branch-sigma.ts:28-33`, `ego-graph-sigma.ts:17,21` and their contrast tests |
 | new `--viz-seq/loss/land/cell/band-*`, `--viz-flow-stay`, `--viz-leader` (round 4) | additive, both themes |
