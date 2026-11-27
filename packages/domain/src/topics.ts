@@ -269,11 +269,15 @@ export const TopicNodeSummarySchema = z
     management: TopicManagementSchema,
     items: count,
     /**
-     * `items` told apart (FU-09): the notes and the sources placed in the subtree, `noteItems` +
-     * `sourceItems` = `items`, so a row can read "N notas · M fontes". Absent in an answer that
-     * predates the split; a reader then says "N itens".
+     * `items` told apart (FU-09): the notes and the sources placed in the subtree, so a row can
+     * read "N notas · M fontes". `noteItems` counts notes as every screen does (current notes, primary
+     * placement, as `topics.shape`'s `notes`): `noteItems` + `sourceItems` <= `items`, the rest being
+     * notes that are no longer current but keep a placement. `directNoteItems` is the topic's own
+     * (the root's: the notes with no place, Home's "sem lugar"). Absent in an answer that predates
+     * the split; a reader then says "N itens".
      */
     noteItems: count.optional(),
+    directNoteItems: count.optional(),
     sourceItems: count.optional(),
     directItems: count,
     unsorted: count,
