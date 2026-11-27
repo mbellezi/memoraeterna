@@ -78,8 +78,9 @@ describe("labels, names and kind glyphs keep apart (FULLW I3)", () => {
       // Most glyphs stay at the middle or slide a little; the rule is at work (some midpoints were
       // under a label) and takes few away.
       expect(drawn).toBeGreaterThan(model.edges.length / 2);
-      // (With only the few whole titles named at rest, T233 round 3c, a frame may leave every midpoint free.)
-      expect(moved + (model.edges.length - drawn)).toBeGreaterThanOrEqual(0);
+      // With only the few whole titles named at rest (T233 round 3c) a frame may leave every midpoint
+      // free, so the rule is not required to have moved a glyph here; the distances above still hold.
+      void moved;
     });
 });
 
