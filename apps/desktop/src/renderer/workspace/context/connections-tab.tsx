@@ -324,13 +324,9 @@ function SuggestionBox({
       onKeyDown={onKeyDown}
       className="mb-4 rounded-lg border border-dashed border-border-strong px-3 pt-2 pb-3"
     >
-      <h3
-        className={cn(
-          "m-0 mb-1 flex items-start gap-2 text-sm font-semibold",
-          stanceTextClass[row.stance]
-        )}
-      >
-        <span className="mt-[3px] flex-none">
+      {/* The kind's colour is on its glyph only; the question reads in the text colour (T233 round 3c). */}
+      <h3 className="m-0 mb-1 flex items-start gap-2 text-sm font-semibold text-foreground">
+        <span className={cn("mt-[3px] flex-none", stanceTextClass[row.stance])}>
           <StanceGlyph stance={row.stance} size={16} />
         </span>
         <span className="min-w-0 [text-wrap:pretty]">{suggestionQuestion(t, row)}</span>

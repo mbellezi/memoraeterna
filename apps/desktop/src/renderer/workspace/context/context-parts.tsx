@@ -310,12 +310,12 @@ export function ContextLink({ className, ...props }: ComponentPropsWithoutRef<"b
 
 /**
  * The heading of a group of rows, with its glyph in the group's colour and its count. `tone` is the
- * colour class of the whole heading (a stance's); without one the heading reads in the text colour,
- * so no two colour utilities meet on the element.
+ * colour class of the GLYPH only (a stance's): the words stay in the text colour, so a kind reads by
+ * its glyph and word and never as a coloured block beside a topic's hue (T233 round 3c).
  */
 export function GroupHeading({
   glyph,
-  tone = "text-foreground",
+  tone,
   children,
   count
 }: {
@@ -325,8 +325,8 @@ export function GroupHeading({
   count?: number | undefined;
 }) {
   return (
-    <h3 className={cn("m-0 mb-1 flex min-w-0 items-start gap-2 text-sm font-semibold", tone)}>
-      {glyph ? <span className="mt-[3px] flex-none">{glyph}</span> : null}
+    <h3 className="m-0 mb-1 flex min-w-0 items-start gap-2 text-sm font-semibold text-foreground">
+      {glyph ? <span className={cn("mt-[3px] flex-none", tone)}>{glyph}</span> : null}
       <span className="min-w-0 [text-wrap:pretty]">
         {children}
         {count === undefined ? null : (
