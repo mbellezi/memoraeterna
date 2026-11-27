@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
+import { relationTypeView } from "../../../../lib/relation-stance";
 
 import { branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import { branchUnplacedId, buildBranchModel } from "./branch-model";
@@ -109,7 +110,7 @@ describe("the Grafo's key", () => {
     const kindEnd = html.indexOf("</p>", kind);
     expect(topics).toBeGreaterThan(kindEnd);
     const group = html.slice(topics);
-    expect(group).toContain(en("mapRelations.legend.topics"));
+    expect(group).toContain(en("mapRelations.key.topicsTitle"));
     for (const entry of model.groups) {
       expect(group).toContain(entry.legendLabel);
       if (entry.colourIndex !== null)
@@ -119,6 +120,34 @@ describe("the Grafo's key", () => {
     expect(html.slice(kind, kindEnd)).not.toContain("--graph-topic-");
     // Relation hues stay out of the topic group.
     expect(group).not.toContain("--stance-");
+  });
+
+  it("says the kinds in a titled group of their own, by glyph and word, never as a filled dot", () => {
+    const model = built(en, largeBranch());
+    const html = renderToStaticMarkup(
+      <BranchKey t={en} model={model} folds={false} view="notes" />
+    );
+    const topics = html.indexOf("data-branch-topic-key");
+    const kinds = html.indexOf("data-branch-kind-key");
+    expect(topics).toBeGreaterThan(-1);
+    // Two groups, the topics first, the kinds under them behind a rule.
+    expect(kinds).toBeGreaterThan(topics);
+    const group = html.slice(kinds);
+    expect(group).toContain(en("mapRelations.key.kinds"));
+    expect(group).toContain("border-t");
+    for (const stance of model.stances) {
+      expect(group).toContain(`data-branch-kind-key-item="${stance}"`);
+      expect(group).toContain(en(relationTypeView(stance).wordKey));
+    }
+    if (model.hasSuggestions) expect(group).toContain(en("mapRelations.key.dashed"));
+    // A kind is a glyph on the neutral ground: no topic colour, no round swatch.
+    expect(group).not.toContain("--graph-topic-");
+    expect(group).not.toContain("rounded-full");
+    // The topic view draws no kind on its lines: no kind group there.
+    const topicsView = renderToStaticMarkup(
+      <BranchKey t={en} model={model} folds={false} view="topics" />
+    );
+    expect(topicsView).not.toContain("data-branch-kind-key");
   });
 
   it("names the notes the tree has not placed with the ink, never with a hue", () => {

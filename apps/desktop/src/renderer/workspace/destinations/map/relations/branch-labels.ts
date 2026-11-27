@@ -286,6 +286,13 @@ const visibleTextOf = (spec: TextSpec, frame: BranchLabelFrame): string | null =
     : null;
 };
 
+/** The whole title fits a resting label's lines: nothing of it is cut. */
+const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+function fitsWhole(text: string, frame: BranchLabelFrame): boolean {
+  const shown = visibleTextOf(noteSpec(text, false), frame);
+  return shown !== null && squash(shown) === squash(text);
+}
+
 /**
  * What each note is written as, so that no two different notes show the same text (B2): a title
  * that would read as another's (the same words up to the cut) keeps words until they differ, or
@@ -539,9 +546,19 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     });
     if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);
   }
+  // At rest (nothing emphasised) the canvas names the clusters and only the few most connected notes,
+  // each whole or not at all (T233 round 3c: a dozen titles cut with "…" read as noise); a hover or a
+  // choice names the rest, as before.
+  const atRest = !onScreen.some((mark) => mark.focus === true || mark.near === true);
+  let resting = 0;
   asked.forEach((mark, index) => {
     const text = texts.get(mark.id);
     if (text === null || text === undefined) return;
+    if (atRest) {
+      // The most connected notes in rank order, skipping a title that would be cut, up to the few.
+      if (resting >= branchConfig.restLabels || !fitsWhole(text, frame)) return;
+      resting += 1;
+    }
     const focus = mark.focus === true;
     notes += 1;
     const dot = { x: mark.x, y: mark.y, r: mark.r };

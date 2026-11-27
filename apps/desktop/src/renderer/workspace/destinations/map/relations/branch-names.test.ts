@@ -325,7 +325,8 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
                 ).toBeGreaterThanOrEqual(disc.r);
           }
         }
-        if (variant !== "density-1000") expect(labels.length).toBeGreaterThan(0);
+        // At rest only the few most connected notes whose titles fit whole are named (T233 round 3c).
+        expect(labels.length).toBeLessThanOrEqual(branchConfig.restLabels);
       }, 60_000);
 });
 
