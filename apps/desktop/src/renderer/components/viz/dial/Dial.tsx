@@ -38,14 +38,7 @@ import {
   type VizFont
 } from "../font-metrics";
 import { countPhrase, formatCount } from "../headline";
-import {
-  HowToRead,
-  SwatchArc,
-  SwatchKindMark,
-  SwatchSpoke,
-  otherBranchPath,
-  type HowToReadItem
-} from "../how-to-read";
+import { HowToRead, SwatchArc, otherBranchPath, type HowToReadItem } from "../how-to-read";
 import { round1, sweepStyles, type SweepLabel, type SweepMark } from "../label-board";
 import { Readout, ReadoutList, type ReadoutRow } from "../readout";
 import { bandFills, bandWord, bandWords, kind as kindScale, leaderToken } from "../scales";
@@ -1078,44 +1071,98 @@ export function sectorJump(
 }
 
 /**
- * The confidence key (round 3): "mais perto do centro, mais confiança:", then the three-step strip
- * (a 1 px outline, so it holds on the light sheet), then "alta · média · baixa" in the strip's order.
+ * The confidence key (round 3; T233 round 3): "mais perto do centro, mais confiança:", then a slice of
+ * the dial itself, then "alta · média · baixa" in its order. The slice is the real ground (the two band
+ * fills, then the sheet), the three ring lines in the dial's own `--thread`, the centre as an accent dot
+ * at the left and one neutral mark on each ring, so the three steps read as distances from the centre
+ * (the marks carry the steps; the rings place them): the bands alone are 1.10-1.17:1 apart and the old
+ * strip of their fills read as one dark box on dark (T233 V2).
+ * Circles only (a ring is a circle about the centre dot, clipped by the box), tagged a key swatch: its
+ * words beside it carry the bands (the item's `markText`).
  */
+const bandSample = { width: 60, height: 20, cx: 4, rings: [16, 33, 51], bands: [24, 42] } as const;
+
 function BandSteps({ t }: { t: Translator }) {
+  const s = bandSample;
+  const cy = s.height / 2;
   return (
     <span className="inline-flex items-center gap-1.5" data-dial-band-steps="">
       <span>{t("map.grafo.center.key.ring")}</span>
-      {/* A key strip: its fills are 1.10-1.17:1 apart and its words carry the bands (the item's
-          `markText`), so it is tagged a key swatch, not a glyph (T233 V2: the live
-          scan read its first cell as a 1.23:1 icon). */}
       <svg
-        width={32}
-        height={12}
-        viewBox="0 0 32 12"
+        width={s.width}
+        height={s.height}
+        viewBox={`0 0 ${s.width} ${s.height}`}
         aria-hidden="true"
         className="block"
         data-contrast-key=""
       >
-        {(["high", "medium", "low"] as const).map((value, index) => (
-          <rect
-            key={value}
-            x={1 + index * 10}
-            y={1}
-            width={10}
-            height={10}
-            style={{ fill: ink(bandFills[value]) }}
+        <circle cx={s.cx} cy={cy} r={s.bands[1]} style={{ fill: ink(bandFills.medium) }} />
+        <circle cx={s.cx} cy={cy} r={s.bands[0]} style={{ fill: ink(bandFills.high) }} />
+        {s.rings.map((r) => (
+          <circle
+            key={r}
+            cx={s.cx}
+            cy={cy}
+            r={r}
+            style={{ fill: "none", stroke: ink("--thread"), strokeWidth: 1 }}
           />
         ))}
-        <rect
-          x={0.5}
-          y={0.5}
-          width={31}
-          height={11}
-          style={{ fill: "none", stroke: ink("--border-strong"), strokeWidth: 1 }}
-        />
+        <circle cx={s.cx} cy={cy} r={3} style={{ fill: ink("--accent") }} />
+        {s.rings.map((r) => (
+          <circle
+            key={`m${r}`}
+            cx={s.cx + r}
+            cy={cy}
+            r={3.5}
+            style={{ fill: ink("--text-secondary") }}
+          />
+        ))}
       </svg>
       <span>{bandWords(t).join(" · ")}</span>
     </span>
+  );
+}
+
+/**
+ * A state sample in the key (T233 round 3): the spoke and the mark of a decided or a suggested neighbour in
+ * neutral ink, so the key says the state by stroke (solid and filled, or dashed and hollow) and leaves hue
+ * to the kinds (a state drawn in "apoio"'s green read as a kind). The spoke is the dial's own (`--border-strong`,
+ * dashed "6 4" for a suggestion); the mark is `--text-secondary`, filled or a 1.5 px ring. At 13-40 there are
+ * no spokes: the mark alone.
+ */
+function StateSample({ suggested, dense }: { suggested: boolean; dense: boolean }) {
+  const mark = ink("--text-secondary");
+  const r = dense ? 4 : 4.5;
+  const width = dense ? 10 : 26;
+  const x = width - r - 1;
+  return (
+    <svg
+      width={width}
+      height={10}
+      viewBox={`0 0 ${width} 10`}
+      className="block"
+      data-dial-key-state={suggested ? "suggested" : "decided"}
+    >
+      {dense ? null : (
+        <line
+          x1={0}
+          y1={5}
+          x2={x - r - 1}
+          y2={5}
+          style={{
+            stroke: ink("--border-strong"),
+            strokeWidth: 2,
+            strokeDasharray: suggested ? "6 4" : "none"
+          }}
+        />
+      )}
+      <circle
+        cx={x}
+        cy={5}
+        r={suggested ? r - 0.75 : r}
+        style={suggested ? { fill: "none", stroke: mark, strokeWidth: 1.5 } : { fill: mark }}
+      />
+    </svg>
   );
 }
 
@@ -1128,20 +1175,12 @@ function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: 
   const items: HowToReadItem[] = [
     {
       id: "decided",
-      mark: dense ? (
-        <SwatchKindMark kind="supports" size={10} glyph={false} />
-      ) : (
-        <SwatchSpoke token={kindScale("supports").token} />
-      ),
+      mark: <StateSample suggested={false} dense={dense} />,
       text: t("map.grafo.center.key.decided")
     },
     {
       id: "suggested",
-      mark: dense ? (
-        <SwatchKindMark kind="supports" size={10} hollow glyph={false} />
-      ) : (
-        <SwatchSpoke token={kindScale("supports").token} dashed />
-      ),
+      mark: <StateSample suggested dense={dense} />,
       text: t("map.grafo.center.key.suggested")
     },
     {
@@ -1171,7 +1210,7 @@ function DialKey({ t, model, dense }: { t: Translator; model: DialModel; dense: 
             width={10}
             height={10}
             rx={1.5}
-            style={{ fill: kindScale("supports").color }}
+            style={{ fill: ink("--text-secondary") }}
           />
         </svg>
       ),

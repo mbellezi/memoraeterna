@@ -6301,9 +6301,9 @@
           "suggested": "suggested",
           "unknown": "confidence unknown"
         },
-        "kicker": "Graph · topic {topic} · {connections}",
+        "kicker": "Graph · note in topic {topic} · {connections}",
         "kickerNoPlace": "Graph · note with no place · {connections}",
-        "kickerPlain": "Graph · topic {topic}",
+        "kickerPlain": "Graph · note in topic {topic}",
         "meta": {
           "inPlace": "in {place}",
           "noDirection": "no direction given",
@@ -6401,7 +6401,9 @@
         "connectionsOf": "{shown} of {total} connections",
         "untitled": "Untitled note",
         "small": {
-          "drawn": "{count} in the drawing"
+          "cut": "{shown} of {total} in the drawing",
+          "more": "+{count}",
+          "seeAll": "see all"
         }
       }
     },

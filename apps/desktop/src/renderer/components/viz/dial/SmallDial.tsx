@@ -5,7 +5,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../../lib/cn";
 import { StanceGlyph } from "../../ui/glyphs";
 import { Skeleton } from "../../ui/skeleton";
-import { baselineOf, vizTextStyle, type VizFont } from "../font-metrics";
+import { baselineOf, tableMeasure, vizTextStyle, type VizFont } from "../font-metrics";
 import { countPhrase, formatCount } from "../headline";
 import { round1 } from "../label-board";
 import { kind as kindScale } from "../scales";
@@ -31,8 +31,9 @@ const numberFont: VizFont = { family: "ui", size: 12, weight: 650 };
 /** Two digits (10-12) keep 12 px with tighter tracking in the 20 px disc (round 4: no text under 12 px). */
 const twoDigitFont: VizFont = { family: "ui", size: 12, weight: 650, tracking: -0.08 };
 const pillFont: VizFont = { family: "ui", size: 12, weight: 550 };
+const moreFont: VizFont = { family: "ui", size: 12, weight: 650 };
 /** Every face the small dial draws, for the "no chart text under 12 px" test. */
-export const smallDialFonts: readonly VizFont[] = [numberFont, twoDigitFont, pillFont];
+export const smallDialFonts: readonly VizFont[] = [numberFont, twoDigitFont, pillFont, moreFont];
 const ink = (token: string) => `var(${token})`;
 
 function bandFillAt(r: number): string {
@@ -137,6 +138,15 @@ export function SmallDial({
   const [hover, setHover] = useState<string | null>(null);
   const { size, cx, cy, marks } = layout;
   const s = smallDial;
+  // Above 12 the cut is said where the eye is (T233 round 3): a "+2" tag in the corridor at 12 o'clock,
+  // where the clockwise run of numbers ends, and "12 de 14 no desenho" under the figure, which opens the
+  // list twin when the host has one. The total is the note's whole count when the read was truncated.
+  const total = Math.max(model.total ?? 0, model.neighbours.length);
+  const rest = total - marks.length;
+  const moreText = t("map.grafo.center.small.more", {
+    values: { count: formatCount(t.locale, rest) }
+  });
+  const moreWidth = Math.max(28, Math.ceil(tableMeasure(moreText, moreFont)) + 14);
   return (
     <div className={cn("min-w-0", side && "@container")} data-small-dial="">
       <div
@@ -257,7 +267,35 @@ export function SmallDial({
             >
               {t("map.grafo.center.card.thisNote")}
             </text>
+            {rest > 0 ? (
+              <g data-small-dial-more={rest}>
+                <rect
+                  x={round1(cx - moreWidth / 2)}
+                  y={round1(cy - s.rings.low - 10)}
+                  width={moreWidth}
+                  height={20}
+                  rx={10}
+                  style={{
+                    fill: ink("--surface-raised"),
+                    stroke: ink("--border-strong"),
+                    strokeWidth: 1,
+                    strokeDasharray: "3 2"
+                  }}
+                />
+                <text
+                  x={cx}
+                  y={round1(baselineOf(cy - s.rings.low - 10, 20, moreFont))}
+                  textAnchor="middle"
+                  style={{ ...vizTextStyle(moreFont), fill: ink("--text-secondary") }}
+                >
+                  {moreText}
+                </text>
+              </g>
+            ) : null}
           </svg>
+          {rest > 0 ? (
+            <SmallDialCut t={t} shown={marks.length} total={total} onShowList={onShowList} />
+          ) : null}
         </div>
         <ol aria-label={t("context.graph.listLabel")} className="m-0 grid list-none gap-0.5 p-0">
           {marks.map((mark) => {
@@ -305,6 +343,43 @@ export function SmallDial({
   );
 }
 
+/**
+ * "12 de 14 no desenho · ver todas" centred under the figure: the cut, readable at the dial (not only in
+ * the grey heading), and the way to the list twin that holds every connection.
+ */
+function SmallDialCut({
+  t,
+  shown,
+  total,
+  onShowList
+}: {
+  t: Translator;
+  shown: number;
+  total: number;
+  onShowList: (() => void) | undefined;
+}) {
+  const cut = t("map.grafo.center.small.cut", {
+    values: { shown: formatCount(t.locale, shown), total: formatCount(t.locale, total) }
+  });
+  return (
+    <p className="m-0 mt-1 text-center text-xs text-secondary-foreground" data-small-dial-cut="">
+      <span>{cut}</span>
+      {onShowList ? (
+        <>
+          <span aria-hidden="true"> · </span>
+          <button
+            type="button"
+            className="text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+            onClick={onShowList}
+          >
+            {t("map.grafo.center.small.seeAll")}
+          </button>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
 /** The small dial's heading: the counts ("11 conexões, 3 delas sugeridas") and the bands' rule. */
 export function SmallDialCounts({
   t,
@@ -315,22 +390,17 @@ export function SmallDialCounts({
   model: Pick<DialModel, "neighbours"> & Partial<Pick<DialModel, "total">>;
   className?: string;
 }) {
-  // When not everything is drawn: "20 conexões, 1 delas sugerida · 12 no desenho" (round 3).
-  const drawn = Math.min(model.neighbours.length, smallDial.numbered);
   const total = Math.max(model.total ?? 0, model.neighbours.length);
   // The note's whole count when the read was truncated (57 related, 40 read): its suggestions are
-  // known for the read ones only, so the line says the total alone (round 4).
+  // known for the read ones only, so the line says the total alone (round 4). How many are drawn is
+  // said at the figure ("12 de 14 no desenho", `SmallDialCut`, T233 round 3), not again here.
   const line =
     total > model.neighbours.length
       ? countPhrase(t, "connections", total)
       : connectionsLine(t, model.neighbours);
   return (
     <p className={cn("m-0 grid text-xs text-muted-foreground", className)}>
-      <span>
-        {drawn < total
-          ? `${line} · ${t("map.grafo.center.small.drawn", { values: { count: formatCount(t.locale, drawn) } })}`
-          : line}
-      </span>
+      <span>{line}</span>
       <span>{t("context.graph.hint")}</span>
     </p>
   );
