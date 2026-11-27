@@ -941,7 +941,18 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
     if (layout.parts.some((part) => part.strip))
       keyMarks.push({
         id: "strip",
-        mark: <StripSwatch />,
+        mark: (
+          <StripSwatch
+            hue={
+              hues
+                ? (layout.parts
+                    .filter((part) => part.strip)
+                    .map((part) => arvPartHue(part, hues))
+                    .find((hue) => hue !== null) ?? null)
+                : null
+            }
+          />
+        ),
         text: t(hues ? "map.shape.key.stripHue" : "map.shape.key.strip")
       });
     if (
@@ -1199,13 +1210,35 @@ function DashedSwatch() {
 }
 
 /** The subtopic strip in the key: its track and three segments by size, one per fill. */
-function StripSwatch() {
+function StripSwatch({ hue = null }: { hue?: string | null }) {
   return (
-    // As drawn (round 5, §1): filled segments 2 px apart on a row's fill, widths by notes.
+    // As drawn (round 5, §1): filled segments 2 px apart on a row's fill, widths by notes; in the
+    // one-step state (T233 round 3) on the neutral fill, in a group's colour.
     <svg width={22} height={12} viewBox="0 0 22 12" className="block" data-contrast-key="">
-      <rect x={0} y={0} width={22} height={12} rx={2} style={{ fill: "var(--viz-cell-1)" }} />
-      <rect x={2} y={4} width={10} height={6} rx={1} style={{ fill: "var(--viz-cell-2)" }} />
-      <rect x={14} y={4} width={6} height={6} rx={1} style={{ fill: "var(--viz-cell-0)" }} />
+      <rect
+        x={0}
+        y={0}
+        width={22}
+        height={12}
+        rx={2}
+        style={{ fill: hue ? "var(--viz-cell-0)" : "var(--viz-cell-1)" }}
+      />
+      <rect
+        x={2}
+        y={4}
+        width={10}
+        height={6}
+        rx={1}
+        style={{ fill: `var(${hue ?? "--viz-cell-2"})` }}
+      />
+      <rect
+        x={14}
+        y={4}
+        width={6}
+        height={6}
+        rx={1}
+        style={{ fill: `var(${hue ?? "--viz-cell-0"})` }}
+      />
     </svg>
   );
 }
@@ -1316,11 +1349,12 @@ function ArvReadout({
                   <tr key={bar.key}>
                     <th scope="row" className="py-0.5 text-left font-normal text-foreground">
                       <span className="flex min-w-0 items-center gap-2">
-                        {hues?.get(bar.key) ? (
-                          <SwatchBox token={hues.get(bar.key)!} />
-                        ) : (
-                          <SwatchBox token={`--viz-cell-${bar.step}`} outlined />
-                        )}
+                        {/* The group's colour when the chart draws it (one fill step), else the step's. */}
+                        <SwatchBox
+                          token={hues?.get(bar.key) ?? `--viz-cell-${bar.step}`}
+                          outlined={!hues?.has(bar.key)}
+                        />
+
                         <span className="min-w-0 [overflow-wrap:break-word]">
                           {bar.name}
                           {bar.key === originKey ? <HerePill t={t} /> : null}
