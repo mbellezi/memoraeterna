@@ -5087,7 +5087,7 @@
           "title": "Connections of this source"
         },
         "topic": {
-          "description": "Topics linked to this one through the connections between notes.",
+          "description": "Connections and suggestions between this topic’s notes and those of other topics, by linked topic.",
           "title": "Connections of this topic"
         }
       },
@@ -6238,7 +6238,7 @@
     "chart": {
       "columns": {
         "areas": "Areas",
-        "areasAndTopics": "Areas and topics",
+        "areasAndTopics": "First level",
         "subtopics": "Subtopics",
         "topics": "Topics"
       },
@@ -6664,12 +6664,12 @@
       },
       "key": {
         "direct": "direct notes",
-        "height": "height = notes",
+        "height": "height = notes · +N = new in 7 days",
         "here": "where you were, and the way there",
         "hueArea": "colour = area",
         "hueMixed": "colour = first-level area or topic",
         "hueTopic": "colour = topic",
-        "lead": "height = notes · colour = % new in 7 days:",
+        "lead": "height = notes · +N = new in 7 days · colour = % new:",
         "loud": "{share} or more",
         "none": "none (no +N)",
         "openOnly": "subtopics only in {name} (↵ another area)",
@@ -6788,8 +6788,8 @@
   },
   "mapRelations": {
     "canvas": {
-      "bundled": "Between topics, connections are drawn bundled; choose a note or a kind to see them one by one.",
-      "caption": "band = connections between two topics · choose a note or a kind to see each one",
+      "bundled": "Between topics, links are drawn bundled; choose a note or a kind to see them one by one.",
+      "caption": "thick line between two topics = how many links there are between them · choose a note or a kind to see each one",
       "hint": "Arrows move through the notes, then the connections; Enter opens a note; Esc clears.",
       "hintTopics": "The arrows walk the topics; Enter chooses a topic and, again, shows its notes; Esc clears.",
       "label": "Graph of {scope}: {notes}, {connections}.",
@@ -6858,9 +6858,9 @@
     },
     "key": {
       "arrow": "the arrowhead points to the target note",
-      "bandsCountedOne": "{count} of {total} bands has a number",
-      "bandsCountedOther": "{count} of {total} bands have a number",
-      "bandsUncounted": "band thickness = number of connections; the numbers are in Topics",
+      "bandsCountedOne": "{count} of {total} lines between topics has a number",
+      "bandsCountedOther": "{count} of {total} lines between topics have a number",
+      "bandsUncounted": "the thickness of a line between two topics is its number of links; the numbers are in Topics",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",
@@ -6922,7 +6922,7 @@
       "showTopic": "See this topic’s notes",
       "suggestionsMeta": "no decision yet",
       "suggestionsRow": "Suggestions",
-      "topNotes": "Most connected notes",
+      "topNotes": "Most connected notes in this branch",
       "topicLinks": "Links with other topics"
     },
     "scope": {

@@ -5087,7 +5087,7 @@
           "title": "Connexions de cette source"
         },
         "topic": {
-          "description": "Sujets liés à celui-ci par les connexions entre les notes.",
+          "description": "Connexions et suggestions entre les notes de ce sujet et celles d’autres sujets, par sujet lié.",
           "title": "Connexions de ce sujet"
         }
       },
@@ -6238,7 +6238,7 @@
     "chart": {
       "columns": {
         "areas": "Domaines",
-        "areasAndTopics": "Domaines et sujets",
+        "areasAndTopics": "Premier niveau",
         "subtopics": "Sous-sujets",
         "topics": "Sujets"
       },
@@ -6664,12 +6664,12 @@
       },
       "key": {
         "direct": "notes directes",
-        "height": "hauteur = notes",
+        "height": "hauteur = notes · +N = nouvelles en 7 jours",
         "here": "où vous étiez, et le chemin jusque-là",
         "hueArea": "couleur = domaine",
         "hueMixed": "couleur = domaine ou sujet du premier niveau",
         "hueTopic": "couleur = sujet",
-        "lead": "hauteur = notes · couleur = % nouvelle en 7 jours :",
+        "lead": "hauteur = notes · +N = nouvelles en 7 jours · couleur = % nouvelle :",
         "loud": "{share} ou plus",
         "none": "aucune (pas de +N)",
         "openOnly": "sous-sujets seulement dans {name} (↵ autre domaine)",
@@ -6788,8 +6788,8 @@
   },
   "mapRelations": {
     "canvas": {
-      "bundled": "Entre les thèmes, les connexions sont regroupées ; choisissez une note ou un type pour les voir une à une.",
-      "caption": "bande = connexions entre deux thèmes · choisissez une note ou un type pour voir chacune",
+      "bundled": "Entre les thèmes, les liens sont regroupés ; choisissez une note ou un type pour les voir un à un.",
+      "caption": "trait épais entre deux thèmes = combien de liens il y a entre eux · choisissez une note ou un type pour voir chacun",
       "hint": "Les flèches parcourent les notes puis les connexions ; Entrée ouvre la note ; Échap efface.",
       "hintTopics": "Les flèches parcourent les thèmes ; Entrée choisit un thème et, de nouveau, montre ses notes ; Échap efface.",
       "label": "Graphe de {scope} : {notes}, {connections}.",
@@ -6858,9 +6858,9 @@
     },
     "key": {
       "arrow": "la pointe indique la note visée",
-      "bandsCountedOne": "{count} bande sur {total} porte un nombre",
-      "bandsCountedOther": "{count} bandes sur {total} portent un nombre",
-      "bandsUncounted": "épaisseur de la bande = nombre de connexions ; les nombres sont dans Thèmes",
+      "bandsCountedOne": "{count} trait sur {total} entre thèmes porte un nombre",
+      "bandsCountedOther": "{count} traits sur {total} entre thèmes portent un nombre",
+      "bandsUncounted": "l’épaisseur du trait entre deux thèmes est son nombre de liens ; les nombres sont dans Thèmes",
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "disc": "disque = thème, aire = nombre de notes",
       "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",
@@ -6922,7 +6922,7 @@
       "showTopic": "Voir les notes de ce thème",
       "suggestionsMeta": "pas encore décidées",
       "suggestionsRow": "Suggestions",
-      "topNotes": "Notes les plus connectées",
+      "topNotes": "Notes les plus connectées dans cette branche",
       "topicLinks": "Liens avec d’autres thèmes"
     },
     "scope": {

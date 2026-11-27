@@ -5087,7 +5087,7 @@
           "title": "Conexões desta fonte"
         },
         "topic": {
-          "description": "Tópicos ligados a este pelas conexões entre as notas.",
+          "description": "Conexões e sugestões entre as notas deste tópico e as de outros tópicos, por tópico ligado.",
           "title": "Conexões deste tópico"
         }
       },
@@ -6238,7 +6238,7 @@
     "chart": {
       "columns": {
         "areas": "Áreas",
-        "areasAndTopics": "Áreas e tópicos",
+        "areasAndTopics": "Primeiro nível",
         "subtopics": "Subtópicos",
         "topics": "Tópicos"
       },
@@ -6664,12 +6664,12 @@
       },
       "key": {
         "direct": "notas diretas",
-        "height": "altura = notas",
+        "height": "altura = notas · +N = novas em 7 dias",
         "here": "onde você estava, e o caminho até lá",
         "hueArea": "cor = área",
         "hueMixed": "cor = área ou tópico do primeiro nível",
         "hueTopic": "cor = tópico",
-        "lead": "altura = notas · cor = % nova em 7 dias:",
+        "lead": "altura = notas · +N = novas em 7 dias · cor = % nova:",
         "loud": "{share} ou mais",
         "none": "nenhuma (sem +N)",
         "openOnly": "subtópicos só em {name} (↵ outra área)",
@@ -6788,8 +6788,8 @@
   },
   "mapRelations": {
     "canvas": {
-      "bundled": "Entre tópicos, as conexões aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma.",
-      "caption": "faixa = conexões entre dois tópicos · escolha uma nota ou um tipo para ver cada uma",
+      "bundled": "Entre tópicos, as ligações aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma.",
+      "caption": "linha grossa entre dois tópicos = quantas ligações há entre eles · escolha uma nota ou um tipo para ver cada uma",
       "hint": "As setas percorrem as notas e depois as conexões; Enter abre a nota; Esc limpa.",
       "hintTopics": "As setas percorrem os tópicos; Enter escolhe um tópico e, de novo, mostra as notas dele; Esc limpa.",
       "label": "Grafo de {scope}: {notes}, {connections}.",
@@ -6858,9 +6858,9 @@
     },
     "key": {
       "arrow": "a ponta indica a nota de destino",
-      "bandsCountedOne": "{count} de {total} faixas tem número",
-      "bandsCountedOther": "{count} de {total} faixas têm número",
-      "bandsUncounted": "espessura da faixa = número de conexões; os números estão em Tópicos",
+      "bandsCountedOne": "{count} de {total} linhas entre tópicos tem número",
+      "bandsCountedOther": "{count} de {total} linhas entre tópicos têm número",
+      "bandsUncounted": "a espessura da linha entre dois tópicos é o número de ligações; os números estão em Tópicos",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "disc": "disco = tópico, área = número de notas",
       "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
@@ -6922,7 +6922,7 @@
       "showTopic": "Ver as notas deste tópico",
       "suggestionsMeta": "ainda sem decisão",
       "suggestionsRow": "Sugestões",
-      "topNotes": "Notas mais ligadas",
+      "topNotes": "Notas mais ligadas neste ramo",
       "topicLinks": "Ligações com outros tópicos"
     },
     "scope": {

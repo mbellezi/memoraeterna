@@ -256,24 +256,29 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
       t(count === 1 ? "mapRelations.key.bandsCountedOne" : "mapRelations.key.bandsCountedOther", {
         values: { count, total }
       });
-    expect(fact(en, 10, 28)).toBe("10 of 28 bands have a number");
-    expect(fact(en, 1, 28)).toBe("1 of 28 bands has a number");
-    expect(fact(pt, 1, 28)).toBe("1 de 28 faixas tem número");
-    expect(fact(pt, 8, 10)).toBe("8 de 10 faixas têm número");
+    expect(fact(en, 10, 28)).toBe("10 of 28 lines between topics have a number");
+    expect(fact(en, 1, 28)).toBe("1 of 28 lines between topics has a number");
+    expect(fact(pt, 1, 28)).toBe("1 de 28 linhas entre tópicos tem número");
+    expect(fact(pt, 8, 10)).toBe("8 de 10 linhas entre tópicos têm número");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(
-      "10 of 28 bands have a number"
+      "10 of 28 lines between topics have a number"
     );
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 1 })).toContain(
-      "1 of 28 bands has a number"
+      "1 of 28 lines between topics has a number"
     );
     // Every band has a number, or none could: nothing to say.
-    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain("bands");
-    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("of 28 bands");
+    expect(html({ bundled: true, bandPairs: 10, bandsPrinted: 10 })).not.toContain(
+      "lines between topics"
+    );
+    expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain(
+      "of 28 lines between topics"
+    );
     // Bands drawn and none with a number: one line says where the numbers are, instead of the clause (N2).
-    const where = "band thickness = number of connections; the numbers are in Topics";
+    const where =
+      "the thickness of a line between two topics is its number of links; the numbers are in Topics";
     expect(en("mapRelations.key.bandsUncounted")).toBe(where);
     expect(pt("mapRelations.key.bandsUncounted")).toBe(
-      "espessura da faixa = número de conexões; os números estão em Tópicos"
+      "a espessura da linha entre dois tópicos é o número de ligações; os números estão em Tópicos"
     );
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).toContain(where);
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("have a number");
@@ -288,9 +293,9 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
     // Not under a pressed kind, the suggestions or a chosen note (emphasis: the bands are not drawn).
     expect(
       html({ bundled: true, bandPairs: 28, bandsPrinted: 10, emphasised: true })
-    ).not.toContain("of 28 bands");
+    ).not.toContain("of 28 lines between topics");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10, view: "topics" })).not.toContain(
-      "of 28 bands"
+      "of 28 lines between topics"
     );
     expect(
       html({
@@ -300,12 +305,12 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
         drilled: true,
         drillTopic: model.groups[0]!.id
       })
-    ).not.toContain("of 28 bands");
+    ).not.toContain("of 28 lines between topics");
   });
 
   it("says what a band is in the key while bands are drawn, out of the plot's way (T233 V2 round 2)", () => {
     expect(en("mapRelations.canvas.caption")).toBe(
-      "band = connections between two topics · choose a note or a kind to see each one"
+      "thick line between two topics = how many links there are between them · choose a note or a kind to see each one"
     );
     const said = "choose a note or a kind";
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).toContain(said);
