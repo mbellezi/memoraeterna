@@ -1187,6 +1187,8 @@ export interface ArvBar {
   grow: number;
   step: CellStep;
   share: string;
+  /** Every note of the part arrived in the last seven days (a first import): its share is 100 %. */
+  allNew: boolean;
 }
 
 export interface ArvWholeReadout {
@@ -1297,7 +1299,8 @@ export function arvWholeReadout(
       name: node.name,
       grow: node.grow,
       step: cellStepOf(node.grow, node.notes),
-      share: percentText(t, node.notes > 0 ? node.grow / node.notes : 0)
+      share: percentText(t, node.notes > 0 ? node.grow / node.notes : 0),
+      allNew: node.notes > 0 && node.grow >= node.notes
     }))
     .sort((a, b) => b.grow - a.grow);
   return {

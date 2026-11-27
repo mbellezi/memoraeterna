@@ -6742,6 +6742,7 @@
         },
         "proposals": "See the proposals in the Inbox",
         "share": "% new",
+        "shareAll": "Every note arrived in the last 7 days.",
         "shareNote": "({share})",
         "sparkLabel": "Notes in the last 90 days: from {from} to {to}",
         "sparkRange": "90 days ago: {from} · today: {to} ({growth} in 7 days)",
