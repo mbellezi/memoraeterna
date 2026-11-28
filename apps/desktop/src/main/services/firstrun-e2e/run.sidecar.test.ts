@@ -294,9 +294,12 @@ describe.skipIf(!sidecarAvailable)(
           linkRuntime: "drain",
           divisions: { first: 36, second: 15 }
         });
-        // The division release ran inside the first source's heavy work, before it settled.
+        // The division release ran inside the first source's heavy work, before it settled. Its
+        // lower bound is the import's start: the synthetic seeding queues the jobs before the
+        // harness returns to mark `import.first.queued`, and under a full check's load the 12th
+        // note's boundary was reached 14 ms before that mark (the exit proof's rehearsal, 2026-11-28).
         const division = topicRelease.releases[0]!;
-        expect(division.releasedAtMs).toBeGreaterThan(clock.marks["import.first.queued"]!);
+        expect(division.releasedAtMs).toBeGreaterThan(clock.marks["import.first.started"]!);
         expect(division.drainedAtMs).toBeLessThan(clock.marks["heavy.first"]!);
         expect(clock.marks).toMatchObject({
           "topics.release.1": division.releasedAtMs,
