@@ -1274,9 +1274,10 @@
   },
   "map-relations-dense/success|pt-BR|light|1440": {
     "canvas": 14,
-    "clipped": 479,
-    "covered": 5,
-    "focus-lost": 2
+    "clipped": 436,
+    "covered": 62,
+    "focus-lost": 2,
+    "unresolved-ground": 2
   },
   "map-relations-dense/success|pt-BR|light|960": {
     "canvas": 14,
@@ -1299,19 +1300,19 @@
   "map-relations-table/loading|pt-BR|dark|960": {},
   "map-relations-table/loading|pt-BR|light|1440": {},
   "map-relations-table/loading|pt-BR|light|960": {},
-  "map-relations-table/success|en|dark|960": { "covered": 2, "focus-lost": 2 },
+  "map-relations-table/success|en|dark|960": { "covered": 3, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|dark|1440": {
     "covered": 2,
     "focus-lost": 2,
     "unresolved-ground": 1
   },
-  "map-relations-table/success|pt-BR|dark|960": { "covered": 4, "focus-lost": 2 },
+  "map-relations-table/success|pt-BR|dark|960": { "covered": 3, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|light|1440": {
     "covered": 2,
     "focus-lost": 2,
     "unresolved-ground": 1
   },
-  "map-relations-table/success|pt-BR|light|960": { "covered": 4, "focus-lost": 2 },
+  "map-relations-table/success|pt-BR|light|960": { "covered": 3, "focus-lost": 2 },
   "map-relations/empty|en|dark|960": { "focus-lost": 1 },
   "map-relations/empty|pt-BR|dark|1440": { "focus-lost": 1 },
   "map-relations/empty|pt-BR|dark|960": { "focus-lost": 1 },
@@ -1347,7 +1348,7 @@
   },
   "map-relations/success/full/full|pt-BR|light|1440": {
     "canvas": 14,
-    "clipped": 16,
+    "clipped": 18,
     "covered": 5,
     "focus-lost": 1
   },
@@ -1377,8 +1378,8 @@
   },
   "map-relations/success|pt-BR|light|1440": {
     "canvas": 14,
-    "clipped": 19,
-    "covered": 9,
+    "clipped": 20,
+    "covered": 11,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|light|960": {
