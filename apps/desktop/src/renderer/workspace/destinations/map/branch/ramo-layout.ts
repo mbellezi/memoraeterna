@@ -713,9 +713,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       const font = row.selected ? ramoFonts.noteSelected : ramoFonts.note;
       const full = cols.wordRight - tx;
       const reserve = row.selected ? tagW + 18 : phraseReserve(row);
-      const maxLines = row.selected
-        ? undefined
-        : 2 + (row.target?.suggested ? 1 : 0);
+      const maxLines = row.selected ? undefined : 2 + (row.target?.suggested ? 1 : 0);
       const wrapped = wrapTextBalanced(breakLong(row.title, full, measure, font), full, {
         measure: (text, f) => measure(text, f) * measureMargin,
         font,
