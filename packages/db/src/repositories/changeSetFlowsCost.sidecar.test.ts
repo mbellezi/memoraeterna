@@ -23,6 +23,12 @@ import { createTopicTreeRepository } from "./topicTreeRepository.js";
 // events, the per-event counts and the ancestors it always read), and the bar is how many floors
 // the new parts add. `CHANGE_SET_FLOWS_REPORT=<file>` collects the lines; the plans' indexes are
 // asserted for the rebuild-sized change-set and listed for the build.
+//
+// This file runs alone, after the parallel suite (`npm test` leaves it out and ends with
+// `npm run test:timed`): beside a sidecar per worker the long statement slows more than its short
+// floor, and the build read 40.7, then 60, 42 and 47 floors in three tries, against 20 alone (the
+// exit proof's rehearsals, 2026-11-28). A ratio of two times is only a bound on a machine that is
+// not running fifteen other databases.
 const workspace = resolve(import.meta.dirname, "../../../..");
 const sidecar = resolvePostgresSidecarPaths({ cwd: workspace, env: process.env });
 const sidecarInstalled = existsSync(join(sidecar.binDir, "postgres"));
@@ -284,23 +290,15 @@ describe.skipIf(!sidecarInstalled)("the topic diff's cost on a library of 30,000
     );
   }, 300_000);
 
-  // Measured again, up to twice, before it fails: the bound is a ratio of two times, and in a full
-  // `npm run check` (a sidecar per worker) the long statement slows more than its short floor (20
-  // floors alone and in one full run, 40.7 in the next: the exit proof's rehearsal, 2026-11-28). A
-  // statement that lost its bound reads over it every time.
-  it(
-    "answers the build, a change-set of every placement, in bounded time",
-    { timeout: 300_000, retry: 2 },
-    async () => {
-      const build = await measure(
-        "build of 30,000 placements, applied, with siblings",
-        buildId,
-        true,
-        3
-      );
-      expect(build.ratio).toBeLessThan(40);
-    }
-  );
+  it("answers the build, a change-set of every placement, in bounded time", async () => {
+    const build = await measure(
+      "build of 30,000 placements, applied, with siblings",
+      buildId,
+      true,
+      3
+    );
+    expect(build.ratio).toBeLessThan(40);
+  }, 300_000);
 
   it("splits the time by statement, and names the plans' indexes", async () => {
     const touched = leaves.slice(0, 150);
