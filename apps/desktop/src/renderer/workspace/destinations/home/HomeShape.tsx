@@ -272,7 +272,11 @@ const pieceClass =
 const wordsClass = "block min-w-0 pr-3 group-hover:[&_[data-piece-name]]:underline";
 
 const rootFill: CSSProperties = { background: "var(--viz-seq-3)" };
-const moreFill: CSSProperties = { background: "var(--border-strong)" };
+// Option B: the folded piece is a neutral area like the topics' tinted ones, never louder than them.
+const moreFill: CSSProperties = {
+  background: "var(--surface-hover)",
+  boxShadow: "inset 0 0 0 1px var(--border-strong)"
+};
 
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
