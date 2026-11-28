@@ -160,7 +160,16 @@ describe("colour tokens", () => {
       new RegExp(`\\b${field}: "(#[0-9a-f]{6})"`, "u").exec(block)?.[1];
     const tokenOf = (field: string) =>
       new RegExp(`\\b${field}: "(--[a-z-]+)"`, "u").exec(reader)?.[1] ?? "";
-    for (const field of ["canvas", "label", "labelMuted", "edge", "quiet", "accent", "note"])
+    for (const field of [
+      "canvas",
+      "label",
+      "labelMuted",
+      "edge",
+      "quiet",
+      "accent",
+      "note",
+      "areaEdge"
+    ])
       expect(fallback(field), field).toBe(sets.light.get(tokenOf(field)));
     const stanceBlock = /stance: \{([\s\S]*?)\}/u.exec(block)?.[1] ?? "";
     for (const name of [
@@ -179,8 +188,13 @@ describe("colour tokens", () => {
       ["topicInk", "-ink"]
     ] as const) {
       const list = new RegExp(`\\b${field}: \\[([\\s\\S]*?)\\]`, "u").exec(block)?.[1] ?? "";
-      expect([...list.matchAll(/"(#[0-9a-f]{6})"/gu)].map((match) => match[1]), field).toEqual(
-        Array.from({ length: 6 }, (_, index) => sets.light.get(`--graph-topic-${index + 1}${suffix}`))
+      expect(
+        [...list.matchAll(/"(#[0-9a-f]{6})"/gu)].map((match) => match[1]),
+        field
+      ).toEqual(
+        Array.from({ length: 6 }, (_, index) =>
+          sets.light.get(`--graph-topic-${index + 1}${suffix}`)
+        )
       );
     }
     // The neutral note dot is an alias of --text-secondary, so its fallback is that value.

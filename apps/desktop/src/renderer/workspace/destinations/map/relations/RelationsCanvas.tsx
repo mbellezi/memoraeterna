@@ -13,6 +13,7 @@ import { boxesOverlap, countPhrase, tableMeasure, type Segment } from "../../../
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
   readGraphPalette,
+  topicColour,
   watchGraphPalette,
   type GraphPalette
 } from "../../../../components/graph/graph-tokens";
@@ -86,6 +87,7 @@ import {
 } from "./branch-bands";
 import { useFrameRefit } from "./frame-refit";
 import { inkOn } from "./ink-on";
+import { drawTopicHulls, topicHulls, type TopicHull } from "./branch-hulls";
 import {
   grown,
   planTopicDiscs,
@@ -722,6 +724,9 @@ export function RelationsCanvas({
         if (settleTimer !== null) clearTimeout(settleTimer);
       });
       const moving = () => performance.now() - cameraMovedAt < branchConfig.settleMs;
+      /** A topic disc's area: its tint; a group with no colour is the soft ground. */
+      const discFill = (colourIndex: number | null) =>
+        colourIndex === null ? palette.canvas : topicColour(palette, colourIndex);
       const drawTopicsView = (context: CanvasRenderingContext2D) => {
         const { width, height } = renderer.getDimensions();
         const discs = topicDiscs();
@@ -750,16 +755,18 @@ export function RelationsCanvas({
           context.stroke();
           context.setLineDash([]);
         }
-        // The discs: the topic's hue, its notes' area; what does not take part steps down to the ink.
+        // The discs: the topic's area in its tint with a thin edge (option B); what does not take part
+        // steps down to the plain ground with a boundary edge.
         for (const disc of discs) {
           const group = groupById.get(disc.id);
           const receding = emphasisId !== null && disc.id !== emphasisId;
           context.beginPath();
           context.arc(disc.x, disc.y, disc.r, 0, Math.PI * 2);
-          context.fillStyle = receding
-            ? palette.edge
-            : noteColour(group?.colourIndex ?? null, palette);
+          context.fillStyle = receding ? palette.canvas : discFill(group?.colourIndex ?? null);
           context.fill();
+          context.lineWidth = 1;
+          context.strokeStyle = receding ? palette.edge : palette.areaEdge;
+          context.stroke();
           if (topicId === disc.id) {
             context.lineWidth = ringWidth;
             context.strokeStyle = palette.accent;
@@ -826,8 +833,8 @@ export function RelationsCanvas({
             const disc = byId.get(label.id);
             const receding = emphasisId !== null && label.id !== emphasisId;
             const fill = receding
-              ? palette.edge
-              : noteColour(groupById.get(label.id)?.colourIndex ?? null, palette);
+              ? palette.canvas
+              : discFill(groupById.get(label.id)?.colourIndex ?? null);
             context.font = graphLabelCss(graphClusterFont);
             context.textAlign = "center";
             context.textBaseline = "middle";
@@ -923,8 +930,11 @@ export function RelationsCanvas({
           frame: { width, height }
         });
       };
-      /** Draws the bands on their own canvas, under everything Sigma draws (an empty list clears it). */
-      const drawBands = (bands: readonly Band[]) => {
+      /**
+       * Draws the topics' tinted hulls (option B: a topic is an AREA) and the bands on their own
+       * canvas, under everything Sigma draws (empty lists clear it).
+       */
+      const drawBands = (bands: readonly Band[], hulls: readonly TopicHull[] = []) => {
         const context = bandCanvas.getContext("2d");
         if (!context) return;
         const { width, height } = renderer.getDimensions();
@@ -940,6 +950,12 @@ export function RelationsCanvas({
         }
         context.setTransform(ratioPx, 0, 0, ratioPx, 0, 0);
         context.clearRect(0, 0, width, height);
+        drawTopicHulls(
+          context,
+          hulls,
+          (colourIndex) => topicColour(palette, colourIndex),
+          palette.areaEdge
+        );
         context.lineCap = "butt";
         context.strokeStyle = palette.edgeBetween;
         for (const band of bands)
@@ -1076,7 +1092,11 @@ export function RelationsCanvas({
             }, branchConfig.settleMs + 20);
           }
         }
-        drawBands(bands);
+        // Each topic's area: a tinted hull around its dots, redrawn with the camera (option B).
+        const hulls = gathers
+          ? topicHulls(marks, (group) => groupById.get(group)?.colourIndex)
+          : [];
+        drawBands(bands, hulls);
         if (bands.length > 0) {
           const printed = bands.filter((band) => band.countLabel).length;
           const countsKey = `${printed}/${bands.length}`;

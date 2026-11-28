@@ -15,7 +15,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../lib/cn";
 import { isSingular } from "../../lib/plural";
 import { FittedLabel, WrappedLabel } from "../../workspace/destinations/explore/FittedLabel";
-import { graphTopicTokenName } from "../graph/graph-tokens";
+import { TopicSwatch } from "../graph/topic-swatch";
 import { ObjectKindGlyph, objectKindTextClass } from "../ui/glyphs";
 import { InlineTitleEditor } from "./ops/InlineTitleEditor";
 import { actionRowOf, actionsLabelKey, itemIdentity, type NavRowOps } from "./ops/nav-ops";
@@ -464,14 +464,9 @@ function RowContent({
           {hue === undefined ? (
             <ObjectKindGlyph kind="topic" className={glyphClass("topic")} />
           ) : (
-            // The topic's own hue on its mark (ruling 1), never on its name.
-            <span
-              data-topic-hue={hue + 1}
-              className={cn("inline-flex shrink-0", tall && "mt-[3px]")}
-              style={{ color: `var(${graphTopicTokenName(hue)})` }}
-            >
-              <ObjectKindGlyph kind="topic" />
-            </span>
+            // The topic's own hue on its mark (ruling 1), never on its name: option B's tinted
+            // swatch with its ink dot, in the glyph's place.
+            <TopicSwatch hue={hue} className={cn(tall && "mt-[3px]")} />
           )}
           <span className="sr-only">{t("topics.navigator.kinds.topic")}: </span>
           {ops?.renamingKey === row.key ? (

@@ -48,6 +48,7 @@ import {
 } from "../../../../components/viz";
 import { useViewportWidth } from "../../../use-workspace";
 import { useAddSource } from "../../../workspace-bridge";
+import { TopicSwatch } from "../../../../components/graph/topic-swatch";
 import { useTopicHues } from "../../../../components/graph/topic-hue-store";
 import { layoutConfig } from "../../../layout-config";
 import { columnWidth } from "../../columns";
@@ -894,9 +895,9 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         {
           id: "hue",
           mark: (
-            <span className="inline-flex gap-px" data-key-hue="">
+            <span className="inline-flex gap-0.5" data-key-hue="">
               {shown.map((hue) => (
-                <SwatchBox key={hue} token={hue} width={4} />
+                <TopicSwatch key={hue} hue={topicHueOfToken(hue)} size="sm" />
               ))}
             </span>
           ),
@@ -1208,15 +1209,19 @@ function DashedSwatch() {
 function StripSwatch({ hue = null }: { hue?: string | null }) {
   return (
     // As drawn (round 5, §1): filled segments 2 px apart on a row's fill, widths by notes; in the
-    // one-step state (T233 round 3) on the neutral fill, in a group's colour.
+    // one-step state (option B) on the topic's tint, in the neutral boundary ink.
     <svg width={22} height={12} viewBox="0 0 22 12" className="block" data-contrast-key="">
       <rect
-        x={0}
-        y={0}
-        width={22}
-        height={12}
+        x={0.5}
+        y={0.5}
+        width={21}
+        height={11}
         rx={2}
-        style={{ fill: hue ? "var(--viz-cell-0)" : "var(--viz-cell-1)" }}
+        style={
+          hue
+            ? { fill: `var(${hue})`, stroke: "var(--thread)", strokeWidth: 1 }
+            : { fill: "var(--viz-cell-1)" }
+        }
       />
       <rect
         x={2}
@@ -1224,7 +1229,7 @@ function StripSwatch({ hue = null }: { hue?: string | null }) {
         width={10}
         height={6}
         rx={1}
-        style={{ fill: `var(${hue ?? "--viz-cell-2"})` }}
+        style={{ fill: hue ? "var(--border-strong)" : "var(--viz-cell-2)" }}
       />
       <rect
         x={14}
@@ -1232,7 +1237,7 @@ function StripSwatch({ hue = null }: { hue?: string | null }) {
         width={6}
         height={6}
         rx={1}
-        style={{ fill: `var(${hue ?? "--viz-cell-0"})` }}
+        style={{ fill: hue ? "var(--border-strong)" : "var(--viz-cell-0)" }}
       />
     </svg>
   );
@@ -1354,10 +1359,12 @@ function ArvReadout({
                     <th scope="row" className="py-0.5 text-left font-normal text-foreground">
                       <span className="flex min-w-0 items-center gap-2">
                         {/* The group's colour when the chart draws it (one fill step), else the step's. */}
-                        <SwatchBox
-                          token={hues?.get(bar.key) ?? `--viz-cell-${bar.step}`}
-                          outlined={!hues?.has(bar.key)}
-                        />
+                        {hues?.has(bar.key) ? (
+                          // Option B: the topic's tinted swatch with its ink dot, as everywhere.
+                          <TopicSwatch hue={topicHueOfToken(hues.get(bar.key)!)} />
+                        ) : (
+                          <SwatchBox token={`--viz-cell-${bar.step}`} outlined />
+                        )}
 
                         <span className="min-w-0 [overflow-wrap:break-word]">
                           {bar.name}
@@ -1548,4 +1555,10 @@ function AddSourceButton({ t }: { t: Translator }) {
       {t("map.states.emptyAdd")}
     </Button>
   );
+}
+
+/** The colour index of a `--graph-topic-N` token (the one hue map's tokens), null for any other. */
+function topicHueOfToken(token: string): number | null {
+  const match = /^--graph-topic-(\d+)$/u.exec(token);
+  return match ? Number(match[1]) - 1 : null;
 }

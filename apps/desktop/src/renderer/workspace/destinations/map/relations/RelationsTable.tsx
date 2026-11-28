@@ -12,7 +12,7 @@ import type { Translator } from "@app/i18n";
 import { cn } from "../../../../lib/cn";
 import { connectionCountWords } from "../../../../lib/connection-words";
 import { RelationStanceLabel } from "../../../../components/relations/RelationStanceLabel";
-import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
+import { TopicSwatch } from "../../../../components/graph/topic-swatch";
 import { Button } from "../../../../components/ui/button";
 import { Kbd } from "../../../../components/ui/kbd";
 import type { BranchCursorItem, BranchModel } from "./branch-model";
@@ -258,18 +258,7 @@ export function RelationsTable({
 function TopicTag({ note }: { note: RowNote }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1.5 text-xs text-secondary-foreground">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-2 shrink-0 translate-y-px rounded-full",
-          note.colourIndex === null && "bg-secondary-foreground"
-        )}
-        style={
-          note.colourIndex === null
-            ? undefined
-            : { background: `var(${graphTopicTokenName(note.colourIndex)})` }
-        }
-      />
+      <TopicSwatch hue={note.colourIndex} size="sm" className="translate-y-px" />
       <span className="min-w-0 [overflow-wrap:break-word]">{note.topic}</span>
     </span>
   );

@@ -164,7 +164,8 @@ describe("the Grafo's key", () => {
     expect(group.colourIndex).toBeNull();
     const html = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
     expect(html).toContain(en("mapRelations.group.unplaced"));
-    expect(html).toContain("bg-secondary-foreground");
+    // Option B: the neutral tile with the neutral note dot, never a topic's tint or ink.
+    expect(html).toContain("background:var(--graph-note-dot)");
   });
 
   it("is the Ramo's disclosure under 1200 px, closed at first, with the topic swatches outside it", () => {

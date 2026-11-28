@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useState } from "react";
 import { formatObjectAddress } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
-import { graphTopicTokenName } from "../../../components/graph/graph-tokens";
+import { TopicSwatch } from "../../../components/graph/topic-swatch";
 import { topicHueIndices } from "../../../components/graph/topic-hue";
 import { useTopicHues } from "../../../components/graph/topic-hue-store";
 import { ObjectKindGlyph, objectKindTextClass } from "../../../components/ui/glyphs";
@@ -188,19 +188,15 @@ export function Areas({
                 )}
               >
                 <span className="flex items-start gap-2">
-                  {/* The topic's own hue on its mark (ruling 1), never on its words. */}
-                  <span
-                    data-topic-hue={hue === undefined ? undefined : hue + 1}
-                    className={cn(
-                      "mt-1 inline-flex",
-                      hue === undefined && objectKindTextClass.topic
-                    )}
-                    style={
-                      hue === undefined ? undefined : { color: `var(${graphTopicTokenName(hue)})` }
-                    }
-                  >
-                    <ObjectKindGlyph kind="topic" size={16} />
-                  </span>
+                  {/* The topic's own hue on its mark (ruling 1), never on its words: option B's
+                      tinted swatch with its ink dot (a topic is an AREA). */}
+                  {hue === undefined ? (
+                    <span className={cn("mt-1 inline-flex", objectKindTextClass.topic)}>
+                      <ObjectKindGlyph kind="topic" size={16} />
+                    </span>
+                  ) : (
+                    <TopicSwatch hue={hue} className="mt-[3px] size-4" />
+                  )}
                   {/* Whole words on up to three lines: a long name never ends inside a word. */}
                   <WrappedLabel
                     text={name}

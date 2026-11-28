@@ -3,7 +3,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
 import { relationTypeView } from "../../../../lib/relation-stance";
-import { graphTopicTokenName } from "../../../../components/graph/graph-tokens";
+import { TopicSwatch } from "../../../../components/graph/topic-swatch";
 import { LineSample } from "../../../../components/graph/LineSamples";
 import { StanceGlyph } from "../../../../components/ui/glyphs";
 import {
@@ -258,8 +258,8 @@ export function branchKeyItems(
 interface TopicEntry {
   id: string;
   text: string;
-  /** The `--graph-topic-N` token of its dots; null for notes the tree has not placed. */
-  token: string | null;
+  /** The topic's colour index (its tint and ink); null for notes the tree has not placed. */
+  hue: number | null;
 }
 
 function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
@@ -271,7 +271,7 @@ function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
     text: t("mapRelations.phrase.pair", {
       values: { first: group.legendLabel, second: countPhrase(t, "notes", group.notes) }
     }),
-    token: group.colourIndex === null ? null : graphTopicTokenName(group.colourIndex)
+    hue: group.colourIndex
   }));
 }
 
@@ -299,7 +299,7 @@ export function TopicKey({
   const leadWidth = groupLeadWidth(t);
   const widths: KeyItemWidth[] = topics.map((topic) => ({
     id: topic.id,
-    mark: 10,
+    mark: 14,
     text: tableMeasure(topic.text, keyFont)
   }));
   const lines =
@@ -320,7 +320,11 @@ export function TopicKey({
         <p className="m-0" data-branch-key-emphasis="">
           {t("mapRelations.key.emphasis")}
         </p>
-      ) : null}
+      ) : (
+        <p className="m-0" data-branch-key-area="">
+          {t("mapRelations.key.topicsArea")}
+        </p>
+      )}
       {lines.map((line, index) => (
         <p key={index} className="m-0 flex min-w-0 items-center gap-x-4">
           <span
@@ -337,21 +341,9 @@ export function TopicKey({
             const topic = byId.get(id)!;
             return (
               <span key={id} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                <span
-                  aria-hidden="true"
-                  // A topic swatch is a mark with a bar of its own (3:1 on the surface): tagged so the
-                  // contrast reading judges it (`--contrast`).
-                  data-contrast-mark="topic-swatch"
-                  className={cn(
-                    "size-2.5 shrink-0 rounded-full",
-                    (topic.token === null || emphasised) && "bg-secondary-foreground"
-                  )}
-                  style={
-                    topic.token === null || emphasised
-                      ? undefined
-                      : { background: `var(${topic.token})` }
-                  }
-                />
+                {/* Option B: the topic's area tint with one dot of its ink ("área e pontos =
+                    tópico"); the ink dot is the mark the contrast reading judges on the tint. */}
+                <TopicSwatch hue={emphasised ? null : topic.hue} />
                 {topic.text}
               </span>
             );

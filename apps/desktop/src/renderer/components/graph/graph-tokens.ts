@@ -28,7 +28,9 @@ export const graphTokenNames = {
   accent: "--accent",
   note: "--object-note",
   /** The dot of a note outside any drawn topic (option B): neutral, 3:1 on the grounds. */
-  noteDot: "--graph-note-dot"
+  noteDot: "--graph-note-dot",
+  /** The edge of a topic's area (its hull or disc, option B): decorative, the tint is the area. */
+  areaEdge: "--border-subtle"
 } as const;
 
 /**
@@ -92,6 +94,8 @@ export interface GraphPalette {
   topicInk: readonly string[];
   /** `--graph-note-dot`: the neutral dot of a note outside any drawn topic. */
   noteDot: string;
+  /** `--border-subtle`: the edge of a topic's area (hull or disc). */
+  areaEdge: string;
 }
 
 /** The light values `tokens.css` declares, used only for a token the element cannot resolve. */
@@ -114,7 +118,8 @@ export const fallbackGraphPalette: GraphPalette = {
   },
   topic: ["#ffdcca", "#d9eecb", "#eddeff", "#efe7c0", "#ffd9e5", "#bff2ee"],
   topicInk: ["#652c03", "#608d39", "#9076ac", "#8e8142", "#a67284", "#488c88"],
-  noteDot: "#4a5668"
+  noteDot: "#4a5668",
+  areaEdge: "#e3e8ee"
 };
 
 /** The topic's area tint of `colourIndex` in `palette` (the index is taken modulo the count). */
@@ -174,7 +179,8 @@ export function readGraphPalette(
     topicInk: fallbackGraphPalette.topicInk.map((fallback, index) =>
       color(graphTopicInkTokenName(index), fallback)
     ),
-    noteDot: color(graphTokenNames.noteDot, fallbackGraphPalette.noteDot)
+    noteDot: color(graphTokenNames.noteDot, fallbackGraphPalette.noteDot),
+    areaEdge: color(graphTokenNames.areaEdge, fallbackGraphPalette.areaEdge)
   };
 }
 
@@ -189,6 +195,7 @@ export function samePalette(left: GraphPalette, right: GraphPalette): boolean {
     left.note === right.note &&
     stances.every((stance) => left.stance[stance] === right.stance[stance]) &&
     left.noteDot === right.noteDot &&
+    left.areaEdge === right.areaEdge &&
     left.topic.length === right.topic.length &&
     left.topic.every((colour, index) => colour === right.topic[index]) &&
     left.topicInk.length === right.topicInk.length &&

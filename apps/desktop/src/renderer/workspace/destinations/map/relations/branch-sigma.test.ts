@@ -35,8 +35,8 @@ describe("the Grafo's Sigma graph", () => {
   it("colours each note by its topic group's token and each line at rest in the boundary token, a suggestion dashed", () => {
     const graph = buildBranchSigmaGraph(model, palette);
     // Lática is colour index 1: --graph-topic-2.
-    expect(graph.getNodeAttribute(branchNotes.acid.id, "color")).toBe(palette.topic[1]);
-    expect(graph.getNodeAttribute(branchNotes.kombucha.id, "color")).toBe(palette.topic[0]);
+    expect(graph.getNodeAttribute(branchNotes.acid.id, "color")).toBe(palette.topicInk[1]);
+    expect(graph.getNodeAttribute(branchNotes.kombucha.id, "color")).toBe(palette.topicInk[0]);
     const supports = model.edges.find((edge) => edge.stance === "supports")!;
     // The kind's hue is not on the line until it is emphasised (F6 D8).
     expect(graph.getEdgeAttribute(supports.id, "color")).toBe(palette.edge);
@@ -69,7 +69,7 @@ describe("the Grafo's Sigma graph", () => {
     const far = branchNodeDisplay(graph, branchNotes.yeast.id, target, false, palette);
     // A receding dot is the boundary ink: no topic hue, and no alpha form of any colour.
     expect(far.color).toBe(palette.edge);
-    expect(palette.topic).not.toContain(far.color);
+    expect(palette.topicInk).not.toContain(far.color);
     const touching = model.edges.find(
       (edge) => edge.a === branchNotes.acid.id || edge.b === branchNotes.acid.id
     )!;
@@ -98,7 +98,7 @@ describe("the Grafo's Sigma graph", () => {
     // Every state the reducers can be asked for: nothing emphasised, each note, each relation, and
     // each kind, the suggestions and each topic; the colours they hand Sigma are read back.
     const graph = buildBranchSigmaGraph(model, palette);
-    const topics = new Set(palette.topic);
+    const topics = new Set(palette.topicInk);
     // "Related" is a neutral ink (the same grey as `--text-tertiary`): it is no hue, so a receding
     // dot may share its value; the five kinds with a hue may not be on any dot.
     const ink = new Set([
@@ -333,7 +333,8 @@ describe("what the readout's kinds and a topic emphasise (C1, A2)", () => {
     for (const note of model.nodes) {
       const display = branchNodeDisplay(g, note.id, target, false, palette);
       // A topic's notes view draws that topic's notes only (round 4): the rest are not on the canvas.
-      if (note.groupId === topic.id) expect(display.color).toBe(palette.topic[note.colourIndex!]);
+      if (note.groupId === topic.id)
+        expect(display.color).toBe(palette.topicInk[note.colourIndex!]);
       else expect(display.hidden).toBe(true);
     }
     for (const key of lines(g)) {
@@ -460,7 +461,7 @@ describe("the arrowhead's geometry (B3)", () => {
 describe("one colour system at a time (D6 amended, round 3)", () => {
   it("never puts a topic hue and a kind hue on the same canvas, in any emphasis state", () => {
     const graph = buildBranchSigmaGraph(model, palette);
-    const topics = new Set(palette.topic);
+    const topics = new Set(palette.topicInk);
     const ink = new Set([
       palette.quiet,
       palette.labelMuted,

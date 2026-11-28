@@ -41,13 +41,14 @@ const marks: Record<string, number> = {
   "components/viz/alluvial/AlluvialChart.tsx": 2,
   "components/viz/dial/Dial.tsx": 4,
   "components/ui/glyphs.tsx": 5,
+  // Option B (trial branch): every topic swatch's ink dot, judged at 3:1 on its tint.
+  "components/graph/topic-swatch.tsx": 1,
   "components/viz/dial/SmallDial.tsx": 1,
   "components/viz/how-to-read.tsx": 1,
   "components/viz/readout.tsx": 1,
   "components/viz/sparkline.tsx": 1,
-  "workspace/context/topic-shape-block.tsx": 1,
-  "workspace/destinations/map/branch/RamoChart.tsx": 1,
-  "workspace/destinations/map/relations/branch-key.tsx": 1,
+  "workspace/destinations/home/HomeShape.tsx": 1,
+  "workspace/destinations/map/branch/RamoChart.tsx": 2,
   "workspace/destinations/map/shape/MapChart.tsx": 3
 };
 /**
@@ -80,7 +81,7 @@ const tagUses: Record<string, Record<string, number>> = {
 const swatchBoxCallers: Record<string, number> = {
   "components/viz/alluvial/alluvial-parts.tsx": 2,
   "components/viz/viz-primitives-sheet.tsx": 1,
-  "workspace/destinations/map/shape/ShapeView.tsx": 5
+  "workspace/destinations/map/shape/ShapeView.tsx": 4
 };
 const keySwatches: Record<string, number> = {
   // The dial key's confidence strip (`BandSteps`): three plain rects whose words are its item's
