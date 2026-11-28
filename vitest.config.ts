@@ -27,6 +27,10 @@ export default defineConfig({
       "scripts/topics/**/*.test.ts",
       "e2e/support/**/*.test.ts"
     ],
+    // A hook that stops a real PostgreSQL sidecar gives it `shutdownTimeoutMs` (10 s) to end: vitest's
+    // default hook limit, also 10 s, leaves it no margin when every worker runs one (the exit proof's
+    // rehearsal, 2026-11-28: one `afterAll` of 115 such files timed out in a full `npm run check`).
+    hookTimeout: 30_000,
     coverage: {
       reporter: ["text", "lcov"]
     }
