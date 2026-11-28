@@ -135,12 +135,13 @@ Add exact versions here when the owning phase adopts them (see `docs/plan.md`).
 - bge-reranker-v2-m3 Q8_0 GGUF (gpustack), pinned by SHA-256 (F0 spike): Spike A
   rejected it for matching and F3 retired it as decision 3's second fallback
   (Q18; a bake-off control only), so it is not in the catalog.
-- No Atlas lens in F6 (F6 D12): F5's UMAP spike was a no-go, and F6 prototypes a
-  deterministic tree-order layout, record only, against the gate in
-  `docs/spikes/atlas-f6.md`. A lens comes only after F7, on a go and the owner's
-  call. `umap-js` `1.4.0` stays a dev dependency of the F5 spike until after F7
-  (removing it changes `package-lock.json`).
-  Stay on `sigma` `3.0.3` until a sigma 4 spike decides otherwise.
+- No Atlas lens in F6 (F6 D12): F5's UMAP spike was a no-go, and so were F6's
+  record-only spikes, a deterministic tree-order layout (`docs/spikes/atlas-f6.md`)
+  and the 3D map's stage 1 (`docs/spikes/map3d-f6.md`). A lens comes only after F7,
+  on a go and the owner's call. `umap-js` `1.4.0` stays a dev dependency of the F5
+  spike until after F7 (removing it changes `package-lock.json`).
+  Stay on `sigma` `3.0.3`: the sigma 4 spike (`docs/spikes/sigma4-f6.md`) passed its
+  rule with named costs, and adopting `sigma` 4 is the owner's call after F7.
 
 Avoid `@cosmograph/*` while it is licensed CC-BY-NC-4.0; use `@cosmos.gl/graph`
 (MIT) instead if a GPU force layout is ever needed.

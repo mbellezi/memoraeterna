@@ -856,4 +856,4 @@ eighth readings routed to T199, T202, T205b, T213, T214, T222 and T223 (spec sec
   `scripts/verify-desktop-artifacts.mjs`, the F0 `sidecar:spike`): no npm script, doc or importer reaches them; listed
   for F7's exit clean-up.
 
-State (T232 and T234 fill it): rule-line net +N; E2 result or re-base; Atlas, 3D map spike and sigma 4 results; the exit runs' verdicts.
+State (T232 and T234 fill it): rule-line net +45 (T232, 2026-11-27, on `9363533e`: `ruleLines` 847 against D40's 802, budget 900; F7 exit: cut 2 + 45 = 47 lines, back to 800); E2 result or re-base; Atlas, 3D map spike and sigma 4 results; the exit runs' verdicts.
