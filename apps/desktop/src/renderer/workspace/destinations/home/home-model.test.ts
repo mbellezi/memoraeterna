@@ -11,8 +11,6 @@ import {
   dateLine,
   dayDistance,
   foldCrumbs,
-  foldShape,
-  labelFits,
   pieceWidths,
   shapeLabelMetrics,
   greetingPart,
@@ -292,35 +290,28 @@ describe("the Shape strip", () => {
     expect(tooBigTopics({ ...deep, outOfBounds: 0 })).toBe(0);
   });
 
-  describe("every first-level topic is a piece of the bar (T233 round 4)", () => {
-    const segments = shapeSegments(liveShape);
-    const seg = (count: number) =>
-      Array.from({ length: count }, (_, index) => ({
-        id: uuid(200 + index),
+  describe("every first-level topic is a piece of the bar, largest first (T233 round 4b)", () => {
+    it("orders the pieces by notes, the tree's order among equals, and folds nothing", () => {
+      const roots = [5, 17, 8, 17, 11].map((notes, index) => ({
+        ...liveShape.roots[0]!,
+        id: uuid(300 + index),
         title: `Tópico ${index + 1}`,
-        notes: 40 - index,
-        tooBig: false,
-        share: 0
+        notes
       }));
-
-    it("keeps all six roots of the live tree as pieces: nothing folds into a grey block", () => {
-      expect(foldShape(segments)).toEqual({ segments, more: null });
-      expect(foldShape(seg(8)).more).toBeNull();
-    });
-
-    it("folds only above eight roots, keeps seven named, the tree's order and the hidden names", () => {
-      const nine = seg(9);
-      const folded = foldShape(nine);
-      expect(folded.segments).toHaveLength(7);
-      expect(folded.more).toEqual({
-        count: 2,
-        notes: 33 + 32,
-        titles: ["Tópico 8", "Tópico 9"]
-      });
-      expect(folded.segments.map((segment) => segment.title)).toEqual(
-        nine.slice(0, 7).map((segment) => segment.title)
-      );
-      expect(foldShape(seg(12)).more?.count).toBe(5);
+      const segments = shapeSegments({ ...liveShape, roots });
+      expect(segments.map((segment) => segment.title)).toEqual([
+        "Tópico 2",
+        "Tópico 4",
+        "Tópico 5",
+        "Tópico 3",
+        "Tópico 1"
+      ]);
+      const many = Array.from({ length: 12 }, (_, index) => ({
+        ...liveShape.roots[0]!,
+        id: uuid(400 + index),
+        notes: 12 - index
+      }));
+      expect(shapeSegments({ ...liveShape, roots: many })).toHaveLength(12);
     });
 
     it("draws the pieces in proportion to their notes, none under the narrowest drawn piece", () => {
@@ -330,27 +321,6 @@ describe("the Shape strip", () => {
       expect(widths[2]).toBeGreaterThanOrEqual(shapeLabelMetrics.pieceMinPx);
       // 17 notes of 72 on the flat live tree's 960 bar: a few hundred pixels, never a sliver.
       expect(pieceWidths([17, 16, 15, 11, 8, 5], 780).every((width) => width > 30)).toBe(true);
-    });
-
-    it("gives a label to the pieces whose name fits, and the others go to the compact list", () => {
-      // 960 px: the live tree's 23-note root holds its name cut after a whole word, the 6-note
-      // root has no room and is listed after the bar with its whole name.
-      const room = 780;
-      const widths = pieceWidths(
-        segments.map((segment) => segment.notes),
-        room
-      );
-      const fits = segments.map((segment, at) => labelFits(segment.title ?? "", widths[at]!));
-      expect(fits[0]).toBe(true);
-      expect(fits[5]).toBe(false);
-      // A one-word stub is never a label: half of the name's characters at the least.
-      expect(labelFits("Posição serial e esquecimento", 62)).toBe(false);
-      expect(labelFits("Posição serial", 120)).toBe(true);
-      // The triangle of a root that is too big takes its room from the name's.
-      expect(labelFits("x".repeat(20), 156, false)).toBe(true);
-      expect(labelFits("x".repeat(20), 156, true)).toBe(false);
-      // Two lines of whole words, the count after the last: "Desenho experimental" in 130 px.
-      expect(labelFits("Desenho experimental", 130, false)).toBe(true);
     });
   });
 

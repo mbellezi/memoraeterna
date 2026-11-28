@@ -8,58 +8,58 @@ import type { HomeData } from "./home-model";
 import type { HomeSnapshot } from "./home-store";
 import { HomeView, homeActions, homeState } from "./HomeRoot";
 import { countText } from "./home-text";
-import { pieceLabelLines } from "./HomeShape";
+import { ShapeStrip } from "./HomeShape";
 
-describe("a piece's label on Home's strip (T233 round 4)", () => {
-  const measure = (text: string) => text.length * 7;
+describe("Home's strip: one bar and ONE legend in its order (T233 round 4b)", () => {
+  const ptT = createTranslator("pt-BR");
+  const strip = (shape: typeof unsortedShape) =>
+    renderToString(
+      <ShapeStrip t={ptT} shape={shape} onOpenRoot={() => {}} onOpenUnsorted={() => {}} />
+    );
+  const legendNames = (html: string) =>
+    [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/gu)]
+      .map((match) => match[1]!.replace(/&#x27;/gu, "'"))
+      .filter((label) => label !== "");
 
-  it("keeps a name that fits whole on its one line, the count directly under it", () => {
-    expect(pieceLabelLines("Desenho experimental", "14", measure, 24 * 7)).toEqual({
-      lines: ["Desenho experimental"],
-      countInline: false
-    });
+  it("lists every topic once, largest first, with its whole name and count, and 'Sem lugar' last", () => {
+    const html = strip(unsortedShape);
+    const byNotes = [...unsortedShape.roots]
+      .map((root, index) => ({ root, index }))
+      .sort((a, b) => b.root.notes - a.root.notes || a.index - b.index)
+      .map(({ root }) => root);
+    const legend = html.slice(html.indexOf("data-shape-legend="));
+    const labels = legendNames(legend);
+    // The topics' buttons, then "Sem lugar"; the "Ver no Mapa" button is above the bar.
+    expect(labels).toHaveLength(byNotes.length + 1);
+    byNotes.forEach((root, at) => expect(labels[at]).toContain(`${root.title} · `));
+    expect(labels.at(-1)).toMatch(/^Sem lugar · 3\snotas/u);
+    // Whole names: no ellipsis anywhere on the strip.
+    expect(legend).not.toContain("…");
+    for (const root of byNotes) expect(legend).toContain(`>${root.title}</span>`);
   });
 
-  it("puts a long name on two lines with the count after its end, never on a third line", () => {
-    // 23 letters a line: the name wraps whole and the count follows its last line.
-    expect(pieceLabelLines("Desenho experimental da retenção", "14", measure, 23 * 7)).toEqual({
-      lines: ["Desenho experimental da", "retenção"],
-      countInline: true
-    });
+  it("draws one piece per topic in the same order, hidden from screen readers and from the tab order", () => {
+    const html = strip(unsortedShape);
+    const bar = html.slice(html.indexOf("data-shape-bar="), html.indexOf("data-shape-legend="));
+    expect(html).toMatch(/<ul[^>]*aria-hidden="true"[^>]*data-shape-bar=""/u);
+    expect(bar.match(/data-shape-segment=""/gu)).toHaveLength(unsortedShape.roots.length);
+    expect(bar).toContain('data-shape-unsorted=""');
+    expect(bar).not.toContain("<button");
+    // No captions under individual pieces: the names live in the legend only.
+    expect(bar).not.toContain("data-piece-name");
   });
 
-  it("cuts a name that does not fit two lines after a whole word, the count under it", () => {
-    // Two lines hold no count: one line, an ellipsis inside, and no small word before it.
-    const label = pieceLabelLines(
-      "Desenho experimental da retenção do esquecimento",
-      "14",
-      measure,
-      24 * 7
-    )!;
-    expect(label.countInline).toBe(false);
-    expect(label.lines).toHaveLength(1);
-    const line = label.lines[0]!;
-    expect(line).toContain("…");
-    expect(line.length).toBeLessThanOrEqual(24);
-    // Never on a small word before the ellipsis.
-    expect(line).not.toMatch(/ (e|de|do|da)…/u);
-  });
-
-  it("keeps the head and the last words when a plain cut would keep under half of the name", () => {
-    const label = pieceLabelLines(
-      "Dinâmica temporal e serial do esquecimento",
-      "14",
-      measure,
-      22 * 7
-    )!;
-    expect(label.countInline).toBe(false);
-    expect(label.lines).toHaveLength(1);
-    expect(label.lines[0]).toMatch(/^Dinâmica.*…esquecimento$/u);
-    expect(label.lines[0]!.length).toBeLessThanOrEqual(22);
-  });
-
-  it("has nothing to fit in no width", () => {
-    expect(pieceLabelLines("Any", "1", measure, 0)).toBeNull();
+  it("still lists every topic above eight first-level topics (the legend wraps; nothing folds)", () => {
+    const roots = Array.from({ length: 11 }, (_, index) => ({
+      ...unsortedShape.roots[0]!,
+      id: uuid(900 + index),
+      title: `Tópico ${index + 1}`,
+      notes: 30 - index
+    }));
+    const html = strip({ ...unsortedShape, roots, unsorted: 0 });
+    expect(html.match(/data-shape-legend-item=""/gu)).toHaveLength(11);
+    expect(html.match(/data-shape-segment=""/gu)).toHaveLength(11);
+    expect(html).not.toContain("mais ");
   });
 });
 
