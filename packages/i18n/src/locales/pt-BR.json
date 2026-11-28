@@ -6665,6 +6665,7 @@
       "key": {
         "direct": "notas diretas",
         "height": "altura = notas · +N = novas em 7 dias",
+        "heightOnly": "altura = notas",
         "here": "onde você estava, e o caminho até lá",
         "hueArea": "cor = área",
         "hueMixed": "cor = área ou tópico do primeiro nível",

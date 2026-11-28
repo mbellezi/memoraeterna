@@ -6665,6 +6665,7 @@
       "key": {
         "direct": "note dirette",
         "height": "altezza = note · +N = nuove in 7 giorni",
+        "heightOnly": "altezza = note",
         "here": "dove eri, e la strada fin lì",
         "hueArea": "colore = area",
         "hueMixed": "colore = area o argomento del primo livello",

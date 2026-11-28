@@ -2137,7 +2137,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|dark|960": {
-    "clipped": 4,
+    "clipped": 3,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
@@ -2151,7 +2151,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|light|960": {
-    "clipped": 4,
+    "clipped": 3,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,

@@ -6665,6 +6665,7 @@
       "key": {
         "direct": "direct notes",
         "height": "height = notes · +N = new in 7 days",
+        "heightOnly": "height = notes",
         "here": "where you were, and the way there",
         "hueArea": "colour = area",
         "hueMixed": "colour = first-level area or topic",

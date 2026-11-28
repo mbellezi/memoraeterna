@@ -892,7 +892,14 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       ].slice(0, 3);
       const allNew = uniform === 2 && viewRoot.notes > 0 && viewRoot.grow >= viewRoot.notes;
       keyItems.push(
-        { id: "height", text: t("map.shape.key.height") },
+        // No block draws a "+N" when every note is new (it would repeat the count) or none is: the
+        // key does not explain one (T233 round 4).
+        {
+          id: "height",
+          text: t(
+            allNew || viewRoot.grow === 0 ? "map.shape.key.heightOnly" : "map.shape.key.height"
+          )
+        },
         {
           id: "hue",
           mark: (
