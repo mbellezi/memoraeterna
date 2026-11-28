@@ -1627,7 +1627,7 @@ export function RelationsCanvas({
         renderer.resize();
         fittedFor = "";
         // A new size is a new fit (A3), unless the person has moved the camera.
-        if (currentView === "notes") scheduleFit();
+        if (currentView === "notes") respace();
         renderer.scheduleRefresh();
       });
       disposer.add(() => resizeObserver.disconnect());
@@ -1677,6 +1677,20 @@ export function RelationsCanvas({
         reshape();
         cameraMovedAt = performance.now();
         scheduleFit();
+      };
+      /**
+       * A new frame is a new fit and a new spacing (Q4 item 2): the distance between the dots is set
+       * again from nothing for this frame, so a picture is a function of its frame and not of the
+       * frames before it (the full window opened and closed gives back the same picture).
+       */
+      const respace = () => {
+        if (interacted || settledPositions === null || apart === 0) {
+          scheduleFit();
+          return;
+        }
+        apart = 0;
+        apartPasses = 0;
+        place(settledPositions);
       };
       capture = () => ({
         key: branchCarryKey(model),
@@ -1730,7 +1744,7 @@ export function RelationsCanvas({
           // After the frame's new size is read (the resize observer's), not before.
           requestAnimationFrame(() => {
             renderer.resize();
-            scheduleFit();
+            respace();
           });
         },
         save: () => ({ camera: camera.getState(), interacted }),
