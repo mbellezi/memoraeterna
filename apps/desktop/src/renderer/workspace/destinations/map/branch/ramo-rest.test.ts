@@ -134,4 +134,27 @@ describe("the rows at rest after a pick (T233 round 4 item 2)", () => {
     }
     expect(plates).toBeGreaterThan(0);
   });
+
+  it("names an open topic on two lines at the most, then an ellipsis after a whole word", () => {
+    for (const width of figure960) {
+      const { layout } = pickedLayout(8, width);
+      let open = 0;
+      for (const entry of layout.rows) {
+        const row = entry.row;
+        if (row.kind !== "topic" || !row.open || row.children.length === 0) continue;
+        // The name's lines: the count line (meta) left out.
+        const names = entry.lines.filter((line) => line.runs[0]!.text !== "" && line.lh !== 16);
+        if (names.length === 0) continue;
+        open += 1;
+        expect(names.length).toBeLessThanOrEqual(2);
+        const name = names.map((line) => line.runs[0]!.text).join(" ");
+        if (name !== row.title) {
+          expect(name.endsWith("…")).toBe(true);
+          const words = new Set(row.title.split(" "));
+          for (const word of name.replace(/…$/u, "").split(" ")) expect(words.has(word)).toBe(true);
+        }
+      }
+      expect(open).toBeGreaterThan(0);
+    }
+  });
 });

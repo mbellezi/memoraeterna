@@ -891,7 +891,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         measure: (text, f) => measure(text, f) * measureMargin,
         font,
         locale,
-        maxLines: 3
+        maxLines: 2
       });
       const texts = wrapped.lines.length > 0 ? wrapped.lines : [" "];
       const lines: RamoLine[] = texts.map((text, i) => ({
