@@ -983,7 +983,7 @@ T179 records this gate from the F6 spec (§7.1) and `docs/f6-decisions.md` (gate
 ## As built (2026-11-27)
 
 T233's third round (D84's whole list, run by single agents on 2026-11-27, merged on the `refactoring` trunk up to
-`9363533e`) changed the built surfaces away from this record in the ways below. Where a line here differs from a
+`9363533e`) and the passes on palette B of 2026-11-28 (up to `e215abf1`; D88) changed the built surfaces away from this record in the ways below. Where a line here differs from a
 section above, this line binds. Each item gives the commit that carries it: the card's own commit, then the merge
 that brought it onto the trunk. The captures behind them are the live captures of that day (flat and deep BASE-J,
 dark and light, 960 and 1440).
@@ -997,9 +997,11 @@ dark and light, 960 and 1440).
   to an area rule, an ink rule and the neutral dot's. A test pins the smallest distance from any topic tint or ink
   to any kind at 15 or more (measured: tints 47.4 dark, 39.2 light; inks 19.1 dark, 15.7 light).
 - **One source of a topic's hue.** `topics.hues` (`43a28ba2`, merged `512315c8`): the main process reads every live
-  topic's hue in one statement (`topicHueRepository.readHues`, area `app:topics:hues`): its rank among its siblings by
-  creation, modulo 6. Retired siblings keep their place in the rank, so retiring a topic (a merge, a split)
-  recolours none of its siblings. A renderer store reads it once and again on `tree.changed`, with no timer
+  topic's hue in one statement (`topicHueRepository.readHues`, area `app:topics:hues`). A first-level topic takes its
+  rank among its siblings by creation, modulo 6; a deeper topic takes `(parent's hue + 1 + rank % 5) % 6`, so a child
+  never has its parent's hue and siblings share one only past five (`619c3c43`, merged `21851188`; the first form,
+  rank modulo 6 at every level, let a child match its parent). Retired siblings keep their place in the rank, so
+  retiring a topic (a merge, a split) recolours none of its siblings. A renderer store reads it once and again on `tree.changed`, with no timer
   (`components/graph/topic-hue.ts`). Every lens asks it by topic id: the Árvore (each topic its own hue, not its
   area's), the Ramo, the Grafo, the dial, Home, Explore, the navigator and the side panel's topic block. Earlier passes
   ranked by each lens's own read (`03a57298`, `41057e9f`), which could not agree, because no two lenses hold the same
@@ -1026,21 +1028,37 @@ dark and light, 960 and 1440).
   listed them before.
 - **Home's strip as a chart.** One bar that sums to the total, with a dashed "Sem lugar" piece never narrower than
   its words; the readout of a first import says "all new" once (`4643c7e9`, merged `3224f99c`; `93d68f03`, merged
-  `41057e9f`; `9a031640`).
+  `41057e9f`; `9a031640`). Since 2026-11-28 every first-level topic is a piece of the bar, largest first, and one
+  legend under the bar lists them all in the bar's order: tinted tile, ink dot, the whole name (it wraps, it is never
+  cut) and the count, "Sem lugar" last with its dashed tile. The legend's items are the buttons; pointing at an item
+  or a piece highlights the other. There are no captions under pieces and no folding (`15104c66`, merged `e215abf1`;
+  the form between, labels under the wide pieces and tiles for the rest, read as two keys and is gone).
 - **The Árvore.** A single-class Árvore (a first import with one level) colours each first-level topic with its
   own hue as a 6 px bar and says "cor = tópico" (`57af2ad2`, merged `e8eed9be`). At narrow widths the whole tree comes
   first, two levels deep, and hoists a branch only above 300 topics, so the first view is the tree and not one
-  branch.
+  branch. Every column below the first level is headed "Subtópicos · N"; when every note shown is new, or none is, no
+  block draws a "+N" and the key says "altura = notas" alone (`619c3c43`, `114f7754`, merged `21851188`).
 - **The Grafo.** In the notes view a dense cluster spreads its smaller dots inside the topic's disc, and the
   topic's name carries its count (`8e060af2`, merged `e8eed9be`). At rest the canvas names clusters and at most
-  three notes whose titles fit whole, never cut with "…" (`9947e414`, merged `029b3ca3`).
+  three notes whose titles fit whole, never cut with "…" (`9947e414`, merged `029b3ca3`). Under palette B each
+  cluster stands on a hull in its topic's tint with its dots in the topic's ink, and every cluster keeps its name at
+  rest (merged `e852d589`). The branch scope fits its frame; no two dots stand closer than the larger one's diameter
+  plus 2 px (a topic's disc grows instead); a note with no relation in the scope stands inside its topic's disc; in
+  the Tópicos view every line carries its count and the discs have a visible edge (`0051d418`, merged `5999a603`).
+  A relation's wide hit area is drawn only in the picking pass (painted in the canvas colour it read as a dark
+  stroke over a hull), and the Tópicos/Notas switch sits in the card's header (`88962c4c`, merged `e215abf1`).
 - **The Ramo.** First view: "você está aqui", "Conexões: escolha uma nota", the largest leaf opened with its notes
   (6 on the reference base), "Comece por uma nota" buttons, no half-drawn row at the cut, empty columns dropped and a
   one-line key under 1200 px (`ddad42fa`, `4cddbf7a`, merged `416d472e`). Strips sit outside the rows' scroll area, so
   nothing is drawn under them; the merged rails are listed above the crumb, each as a glyph and a count in words, and
   one rail is drawn per side and kind with "×N"; notes are 13 px on at most two lines; each topic's hue is on its
   chevron plate or dot; a mixed row says "2 conexões e 1 sugestão" (`c216e4de`, `2de4d51a`, `c49b676f`, `184d6b0e`,
-  merged `c9496028`; earlier `f789aa79`, `62fe2244`, merged `32852834`). An empty library has its own state: the
+  merged `c9496028`; earlier `f789aa79`, `62fe2244`, merged `32852834`). Since 2026-11-28 the merged rails with "×N"
+  are gone: a picked note's rows hang on one neutral spine per side, each row's kind is a glyph and its noun in a
+  fixed right column with "sugerida" under it, the kinds are summed once in words under the headline, and the kicker
+  says "em N subtópicos" (`3f579d7a`, merged `22a9ef26`). After a pick the list rests where no row crosses the top
+  strip, the fade or the bottom cover and the picked note is whole (`5a0fd1ee`, merged `e215abf1`). An empty library
+  has its own state: the
   `topics.shape` read answers null when there is no tree, and the lens used to show it as an error ("Não foi possível
   carregar o mapa").
 - **The dial.** The key draws state by stroke in neutral ink and kind in colour, the confidence steps are visible as a
@@ -1050,24 +1068,22 @@ dark and light, 960 and 1440).
 
 ### Not at the bar at F6's exit
 
-The last two fresh critics (2026-11-27, after the owner's ruling that the loop ends with that pass) both read "V2 at
-the bar: no". Home's strip (4 / 4) and the dial (4 / 4, with 5 on four axes from one of them) are at the bar; the other
-lenses scored 3 on at least one axis from at least one critic; coexistence of topic and relation colours 3 / 2. The
-numbers agreed across screens. Five things are left, as facts (D84; the round's record is D86):
+The last fresh pair of critics read palette B after its round 4 (2026-11-28, live captures of both bases, the same
+instruction file as every pair before) and both said "V2 at the bar: no". The dial (4 / 4) and Explore (4 / 4) are at the bar; the
+Árvore, the Ramo, the Grafo's branch scope, the side panel and the coexistence of topic and relation colours scored
+3 / 3 (lowest axis, craft critic / first-time reader). Home's strip read 3 / 3 in that pass and was rebuilt after it
+(one bar, one legend); no critic has scored the rebuilt strip, by the owner's ruling that the rounds end there. Every
+count agreed across screens. Left, as facts (the record is D86 to D88):
 
-1. Topic colours still read as the kinds' families to the critics, under option C (the three passes) and under
-   option B with coloured dots (one pair: coexistence 2 and 2 of 5). Under deuteranopia the inks sit 13.0 (dark) and
-   8.2 (light) from the nearest kind.
-2. Six hues repeat among topics on one screen, so a parent and its child, or two cousins, can share a hue side by
-   side in the Árvore.
-3. The Ramo's merged rails with "×N" at 960 px.
-4. The Grafo branch scope: a 20-note cluster still overlaps, the drawing is not fitted to the canvas, cross-cluster
-   lines are not bundled, and an empty canvas shows stray dots.
-5. Scope words on the Grafo's per-note counts and on the topic block (a note's 9 suggestions in the Ramo against 7 in
-   the Grafo's branch list; a topic block's 23 against the branch's 93). Five patches from the words builder were not
-   applied (a per-row scope in the Grafo's list, "Subtópicos · 4" for the Árvore's second column, the Ramo's kicker "em
-   4 subtópicos", a visible "+17 em 7 dias" on tall blocks, a lighter topic tile in light mode); a pick fixture for
-   the `map-ramo-topic` screen is missing; Explore's empty canvas is plain.
+1. A topic's ink can still read near a kind's family (inks 19.1 dark and 15.7 light from the nearest kind; 13.0 and
+   8.2 under deuteranopia). The tints are far (47.4 and 39.2).
+2. Six hues repeat among unrelated topics on one screen (cousins in the Árvore). A child no longer matches its
+   parent.
+3. The Ramo: scrolling by the arrow keys rests on an arbitrary pixel (the whole-row rest is applied after a pick
+   only).
+4. The Grafo's branch scope: notes without a drawn topic stand together without a named group; cross-cluster lines
+   are not bundled.
+5. Explore's empty canvas is plain; the dial's footer sits under its frame's fade at 960 px.
 
 ## Annex A. The orchestrator's choices (from `decisions-for-orchestrator.md`)
 
