@@ -1153,6 +1153,49 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     };
     return { h: 24, cy: entry.y + 10, lines: [line] };
   };
+  /**
+   * The compact plate (T233 round 4 item 2): the name on up to two lines, cut after a whole word
+   * with "…" (never inside a word, never to a lone "Replicação…"), its count after the last line
+   * while it fits there; a name that holds one line keeps the one-line plate.
+   */
+  const twoLinePlate = (entry: RamoLayoutRow, x1: number) => {
+    const one = oneLinePlate(entry, x1);
+    const row = entry.row;
+    const tx = textX(row);
+    const font = nameFont(row);
+    const count = `\u2002${countPhrase(t, "notes", row.count)}`;
+    const countW = measured(measure, count, ramoFonts.meta);
+    const room = Math.max(24, x1 - tx);
+    const wrap = (text: string) =>
+      wrapText(text, room, {
+        measure: (each, f) => measure(each, f) * measureMargin,
+        font,
+        locale,
+        maxLines: 2
+      }).lines;
+    // Whole words first; a token wider than the column (a URL) is the only one ever broken.
+    let names = wrap(row.title);
+    if (names.some((name) => measured(measure, name, font) * measureMargin > room + 0.5))
+      names = wrap(breakLong(row.title, room, measure, font));
+    if (names.length <= 1) return one;
+    // The whole name before its count: the count follows the last line only where it fits.
+    const withCount = measured(measure, names.at(-1)!, font) + countW * measureMargin <= room;
+    const lines: RamoLine[] = names.map((name, index) => {
+      const last = index === names.length - 1 && withCount;
+      return {
+        x: tx,
+        top: entry.y + index * 20,
+        lh: 20,
+        anchor: "start",
+        runs: [
+          { text: name, font, tone: "primary" },
+          ...(last ? [{ text: count, font: ramoFonts.meta, tone: "tertiary" as const }] : [])
+        ],
+        width: measured(measure, name, font) + (last ? countW : 0)
+      };
+    });
+    return { h: 4 + 20 * lines.length, cy: entry.y + 10, lines };
+  };
   for (const entry of out) {
     const row = entry.row;
     if (row.kind !== "topic" || !row.open || row.children.length === 0) continue;
@@ -1173,10 +1216,10 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       };
       continue;
     }
-    // Compact: the outline column only, one line.
+    // Compact: the outline column only, the name on two lines at the most (one when the rest of
+    // its subtree in view is shorter, `short`).
     const x1 = cols.notesX - 12;
-    const one = oneLinePlate(entry, x1);
-    entry.plate = { x0, x1, ...one, short: one };
+    entry.plate = { x0, x1, ...twoLinePlate(entry, x1), short: oneLinePlate(entry, x1) };
   }
 
   // ---- elbows ----
