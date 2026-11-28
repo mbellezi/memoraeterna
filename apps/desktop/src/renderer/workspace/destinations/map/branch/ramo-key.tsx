@@ -309,7 +309,7 @@ export function RamoRailLegend({ t, layout }: { t: Translator; layout: RamoLayou
   if (kinds.length === 0) return null;
   return (
     <p
-      className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary-foreground"
+      className="mb-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-secondary-foreground"
       data-ramo-rail-legend=""
     >
       {kinds.map(({ kind, count }) => (

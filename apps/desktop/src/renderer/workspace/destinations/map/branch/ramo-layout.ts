@@ -773,6 +773,10 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         const target = row.target;
         const noun = nounOf(row.target.kind);
         const nounW = measured(measure, noun, ramoFonts.phrase);
+        const glyphX = round1(cols.wordRight - nounW * measureMargin - 16);
+        // A dotted leader from the title's first line to its tag when they stand far apart (1440).
+        const leaderX1 = lines[0]!.x + lines[0]!.width * measureMargin + 8;
+        const leaderX2 = glyphX - 6;
         phrase = {
           kind: target.kind,
           line: {
@@ -785,7 +789,7 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
           },
           lead: [],
           mix: null,
-          glyph: { x: round1(cols.wordRight - nounW * measureMargin - 16), y: 2 },
+          glyph: { x: glyphX, y: 2 },
           suggested: target.suggested
             ? {
                 x: cols.wordRight,
@@ -796,7 +800,10 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
                 width: measured(measure, suggestedWord, ramoFonts.meta)
               }
             : null,
-          leader: null,
+          leader:
+            leaderX2 - leaderX1 >= g.leaderMin * 2
+              ? { x1: round1(leaderX1), x2: round1(leaderX2), y: 8 }
+              : null,
           y: 8,
           dashed: target.suggested
         };
