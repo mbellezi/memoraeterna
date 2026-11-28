@@ -71,7 +71,10 @@ describe("the app's one way to count connections", () => {
         };
         const context = topicConnections(t, [neighbour]);
         expect(context.rows[0]?.meta.join(" · ")).toBe(words);
-        expect(context.detail).toBe(words);
+        // The heading says the sums with their scope: the neighbours are other topics.
+        expect(context.detail).toBe(
+          t("contextPanel.connections.withOtherTopics", { values: { counts: words } })
+        );
         // The note body's and the context panel's heading, from the read's totals.
         expect(
           connectionsDetail(t, [], {

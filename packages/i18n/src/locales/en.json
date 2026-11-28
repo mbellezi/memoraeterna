@@ -5009,7 +5009,8 @@
         "thisSubject": "{sentence}?"
       },
       "suggestionTag": "suggestion",
-      "suggestionsLabel": "Suggestions"
+      "suggestionsLabel": "Suggestions",
+      "withOtherTopics": "{counts} with other topics"
     },
     "count": {
       "changesOne": "{count} change",
@@ -6860,7 +6861,7 @@
       "arrow": "the arrowhead points to the target note",
       "bandsCountedOne": "{count} of {total} lines between topics has a number",
       "bandsCountedOther": "{count} of {total} lines between topics have a number",
-      "bandsUncounted": "the thickness of a line between two topics is its number of links; the numbers are in Topics",
+      "bandsUncounted": "the numbers are in Topics",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "dashed": "dashed line = suggestion",
       "disc": "disc = topic, area = number of notes",
@@ -6913,6 +6914,8 @@
         "suggestions": "Suggestions",
         "suggestionsNote": "await your decision"
       },
+      "inBranch": "{counts} in this branch",
+      "inSource": "{counts} in this source",
       "kicker": {
         "note": "Note",
         "overview": "Reading",
@@ -6927,6 +6930,7 @@
       "suggestionsMeta": "no decision yet",
       "suggestionsRow": "Suggestions",
       "topNotes": "Most connected notes in this branch",
+      "topNotesSource": "Most connected notes in this source",
       "topicLinks": "Links with other topics"
     },
     "scope": {

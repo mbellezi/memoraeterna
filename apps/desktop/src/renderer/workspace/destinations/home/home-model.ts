@@ -284,135 +284,107 @@ export function shapeSegments(shape: HomeShape): ShapeSegment[] {
 
 /**
  * The strip's label metrics at its 14 px text: an average character of Inter with a margin, the
- * cell's side padding and border, the narrowest cell, the gap between cells, the too-big triangle
- * with its gap (size-3.5 and gap-1.5) and the gap before a root's count. Measured on gate U2's
- * captures: "Desenho experimental" (20 characters) holds one line in a 139 px text box,
- * "Procedimentos de" plus "aprendizagem e reprodução 17" (28) did not hold two in 173 px.
+ * words' right inset under a piece (`pr-3`), the narrowest a tinted piece is drawn, the gap between
+ * pieces and the too-big triangle with its gap (size-3.5 and gap-1.5). Measured on gate U2's
+ * captures: "Desenho experimental" (20 characters) holds one line in a 139 px text box.
  */
 export const shapeLabelMetrics = {
   charPx: 7.1,
-  insetPx: 31,
-  minPx: 112,
+  /** The average character the label estimate uses: closer to Inter's than `charPx`; the view then cuts with the real measure. */
+  fitCharPx: 7,
+  insetPx: 12,
+  pieceMinPx: 3,
   gapPx: 2,
-  glyphPx: 20,
-  countGapPx: 6
+  glyphPx: 20
 } as const;
 
-/**
- * The narrowest the "more" cell may be with its words ("mais 2 tópicos · 17 notas") on at most two
- * lines, broken at word boundaries only (design record §7.1, "two-line labels"): the longer line of
- * the best break into two, never narrower than the longest word, plus the cell's padding. They are
- * the app's own words, so they are never cut.
- */
-export function segmentMinWidth(label: string): number {
-  const { charPx, insetPx, minPx } = shapeLabelMetrics;
-  return Math.max(minPx, Math.ceil(twoLineChars(label) * charPx + insetPx));
-}
+/** More first-level topics than this fold the smallest into one "mais N tópicos" piece (T233 round 4). */
+export const maxNamedRoots = 8;
 
-/**
- * The characters of the longer line of a label's best break into two lines at word boundaries
- * (never fewer than its longest word). Greedy wrapping at that width also takes two lines. A
- * no-break space binds its words, as it does on screen.
- */
-export function twoLineChars(label: string): number {
-  const words = label.split(/[^\S\u00a0]+/u).filter((word) => word !== "");
-  let line = words.join(" ").length;
-  for (let split = 1; split < words.length; split += 1)
-    line = Math.min(
-      line,
-      Math.max(words.slice(0, split).join(" ").length, words.slice(split).join(" ").length)
-    );
-  return line;
-}
-
-/**
- * The narrowest a root's cell may be: its whole name on two lines of whole words (gate U2, fifth
- * reading: a floor of the longest word let names fold to "Procedimentos… / reprodução"), the
- * triangle of a root that is too big, the padding. The count follows the name or takes a line of
- * its own (the strip decides for all its chips), so it adds no width. A root whose share of the
- * room is under its floor folds into the "more" cell; the full name stays the cell's hover text.
- */
-export function segmentFloor(title: string, tooBig: boolean): number {
-  const { charPx, insetPx, minPx, glyphPx } = shapeLabelMetrics;
-  return Math.max(
-    minPx,
-    Math.ceil(twoLineChars(title) * charPx + insetPx + (tooBig ? glyphPx : 0))
-  );
-}
-
-/** The segments the strip draws: the roots that fit, and the smallest folded into one "more" cell. */
+/** The segments the strip draws: every root, or the largest seven and one "more" piece above eight. */
 export interface FoldedShape {
   segments: ShapeSegment[];
-  /** The roots folded into "mais N tópicos · X notas", smallest last; null when every root fits. */
-  more: { count: number; notes: number; titles: (string | null)[]; width: number } | null;
+  /** The roots folded into "mais N tópicos · X notas", smallest last; null with eight or fewer roots. */
+  more: { count: number; notes: number; titles: (string | null)[] } | null;
 }
 
 /**
- * The icicle's rule on Home's strip (design record §7.5: cells too small for their size merge into
- * one "mais N · X notas" cell). A root's width is its share of the notes (§7.1 binds it for the
- * root segments); a root stays only when that share of the room is at least its floor
- * (`segmentFloor`: its name whole on two lines), else the smallest roots fold, two at the least (a
- * single small root keeps its own name), until every kept root holds. The kept roots share what the
- * "more" cell leaves in proportion to their notes, as flex lays them out, so no floor ever decides a
- * root's width (T233 V2: a floor made a 17-note root wider than a 23-note one at 960). The "more"
- * cell is no topic: it takes its notes' share of the strip (T213 round 2) where the kept roots still
- * hold their names, less where they need the room, and never less than its own words on two lines
- * (gate U2, fifth reading); `more.width` is the width it is drawn at. `room` is the strip's width in
- * pixels; null (not measured yet, or no layout) folds nothing. `labels` gives a root's title and the
- * "more" cell's words. The order of the roots is kept.
+ * Every first-level topic is a piece of the bar, in its own tint, as wide as its share of the notes
+ * (design record §7.1; T233 round 4: no root hides behind a grey "mais N" block while there are at
+ * most eight). Above eight roots the smallest fold, so that seven stay named and one "more" piece
+ * holds the rest (two at the least); the tree's order is kept and the hidden names go to the
+ * piece's accessible name.
  */
-export function foldShape(
-  segments: readonly ShapeSegment[],
-  room: number | null,
-  labels: {
-    title: (segment: ShapeSegment) => string;
-    more: (count: number, notes: number) => string;
-  }
-): FoldedShape {
+export function foldShape(segments: readonly ShapeSegment[]): FoldedShape {
   const all = [...segments];
-  if (room === null || all.length < 3) return { segments: all, more: null };
-  const { gapPx } = shapeLabelMetrics;
-  // The room the kept roots need so that, sharing it by their notes, each holds its floor.
-  const needed = (kept: readonly ShapeSegment[]) => {
-    const weight = kept.reduce((sum, segment) => sum + stripWeight(segment.notes), 0);
-    return kept.reduce(
-      (most, segment) =>
-        Math.max(
-          most,
-          (segmentFloor(labels.title(segment), segment.tooBig) * weight) /
-            stripWeight(segment.notes)
-        ),
-      0
-    );
-  };
-  if (needed(all) <= room - gapPx * (all.length - 1)) return { segments: all, more: null };
+  if (all.length <= maxNamedRoots) return { segments: all, more: null };
   // Smallest first; among equals the later root folds first, so the strip keeps its order.
   const bySize = all
     .map((segment, index) => ({ segment, index }))
     .sort((a, b) => a.segment.notes - b.segment.notes || b.index - a.index);
-  for (let folded = 2; folded < all.length; folded += 1) {
-    const out = new Set(bySize.slice(0, folded).map((entry) => entry.segment.id));
-    const kept = all.filter((segment) => !out.has(segment.id));
-    const gone = all.filter((segment) => out.has(segment.id));
-    const notes = gone.reduce((sum, segment) => sum + segment.notes, 0);
-    const floor = segmentMinWidth(labels.more(folded, notes));
-    const available = room - gapPx * kept.length;
-    const free = available - needed(kept);
-    if (free >= floor || kept.length === 1) {
-      const keptWeight = kept.reduce((sum, segment) => sum + stripWeight(segment.notes), 0);
-      const share = (stripWeight(notes) / (stripWeight(notes) + keptWeight)) * available;
-      return {
-        segments: kept,
-        more: {
-          count: folded,
-          notes,
-          titles: gone.map((segment) => segment.title),
-          width: Math.max(floor, Math.floor(Math.min(share, free)))
-        }
-      };
+  const folded = all.length - (maxNamedRoots - 1);
+  const out = new Set(bySize.slice(0, folded).map((entry) => entry.segment.id));
+  const gone = all.filter((segment) => out.has(segment.id));
+  return {
+    segments: all.filter((segment) => !out.has(segment.id)),
+    more: {
+      count: folded,
+      notes: gone.reduce((sum, segment) => sum + segment.notes, 0),
+      titles: gone.map((segment) => segment.title)
     }
+  };
+}
+
+/**
+ * Whether a piece `width` px wide can carry its words under it, in at most two lines: the name on
+ * one line with the count under it; the name on two lines with the count after its end; or the
+ * name's first whole words and an ellipsis on one line when those keep at least half of its
+ * characters (a name cut to a stub tells nothing: the compact list after the bar says it whole).
+ * An estimate on the strip's average character; the view cuts with the real measure.
+ */
+export function labelFits(title: string, width: number, tooBig = false, countChars = 3): boolean {
+  const { fitCharPx, insetPx, glyphPx } = shapeLabelMetrics;
+  const chars = (width - insetPx - (tooBig ? glyphPx : 0)) / fitCharPx;
+  const whole = [...title].length;
+  if (chars >= whole) return true;
+  const words = title.split(/\s+/u).filter((word) => word !== "");
+  // Greedy: the first line, then the second.
+  const lines: string[][] = [[]];
+  for (const word of words) {
+    const line = lines[lines.length - 1]!;
+    const next = [...line, word].join(" ").length;
+    if (line.length === 0 || next <= chars) line.push(word);
+    else lines.push([word]);
   }
-  return { segments: all, more: null };
+  const last = lines[lines.length - 1]!.join(" ").length;
+  if (
+    lines.length <= 2 &&
+    lines.every((line) => line.join(" ").length <= chars) &&
+    last + 1 + countChars <= chars
+  )
+    return true;
+  let kept = 0;
+  let taken = 0;
+  for (const word of words) {
+    const next = taken === 0 ? [...word].length : taken + 1 + [...word].length;
+    if (next + 1 > chars) break;
+    taken = next;
+    kept += 1;
+  }
+  return kept > 0 && taken >= whole / 2;
+}
+
+/**
+ * The pieces' widths on the bar: each one's share of `room` after the gaps, never under the
+ * narrowest drawn piece. `weights` are the notes (at least 1, as flex gives them).
+ */
+export function pieceWidths(weights: readonly number[], room: number): number[] {
+  const { gapPx, pieceMinPx } = shapeLabelMetrics;
+  const total = weights.reduce((sum, weight) => sum + stripWeight(weight), 0);
+  const available = room - gapPx * Math.max(0, weights.length - 1);
+  return weights.map((weight) =>
+    Math.max(pieceMinPx, Math.floor((stripWeight(weight) / total) * available))
+  );
 }
 
 /** A cell's flex weight on the strip: its notes, at least 1 (`HomeShape.tsx`). */

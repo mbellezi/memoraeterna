@@ -51,6 +51,21 @@ export function kindCountWords(t: Translator, decided: number, suggested: number
     : connectionCountWords(t, decided, suggested);
 }
 
+/**
+ * A count phrase with the scope the Grafo's picture is drawn in ("7 sugestões neste ramo", "…
+ * nesta fonte"): the same note says another number elsewhere, when that one counts more notes.
+ */
+export function inScope(t: Translator, model: BranchModel, counts: string): string {
+  return t(
+    model.scope.kind === "source"
+      ? "mapRelations.readout.inSource"
+      : "mapRelations.readout.inBranch",
+    {
+      values: { counts }
+    }
+  );
+}
+
 /** The notes the overview ranks: the most connected five, by connections drawn then by title (B5). */
 export const topNotesCount = 5;
 export function topNotes(
@@ -159,15 +174,23 @@ function Overview({
   const ranked: ReadoutRow[] = topNotes(model).map(({ node, decided, suggested }) => ({
     id: `note:${node.id}`,
     title: node.title,
-    // The number is the connections; the suggestions are said in the meta line, never in the same sum (D1).
-    trailing: decided > 0 ? formatCount(t.locale, decided) : suggestionWords(t, suggested),
+    // The number is the connections; the suggestions are said in the meta line, with their scope,
+    // never in the same sum (D1): a row with none decided has no number here, so "7 sugestões"
+    // is not said twice, once without its scope.
+    ...(decided > 0 ? { trailing: formatCount(t.locale, decided) } : {}),
     meta: t("mapRelations.phrase.pair", {
       values: {
-        first: kindCountWords(t, decided, suggested),
+        // Said with its scope: the Ramo counts the whole library, this list only the branch's notes.
+        first: inScope(t, model, kindCountWords(t, decided, suggested)),
         second: nodeGroupLabel(model, node, t)
       }
     })
   }));
+  const topNotesTitle = t(
+    model.scope.kind === "source"
+      ? "mapRelations.readout.topNotesSource"
+      : "mapRelations.readout.topNotes"
+  );
   const selectedId =
     filter === null ? null : filter.type === "suggested" ? "suggested" : `kind:${filter.key}`;
   return (
@@ -222,9 +245,9 @@ function Overview({
         }
       />
       {ranked.length > 0 ? (
-        <ReadoutSection title={t("mapRelations.readout.topNotes")}>
+        <ReadoutSection title={topNotesTitle}>
           <ReadoutList
-            label={t("mapRelations.readout.topNotes")}
+            label={topNotesTitle}
             rows={ranked}
             selectedId={null}
             onSelect={(id) => onSelect({ type: "node", id: id.slice(5) })}

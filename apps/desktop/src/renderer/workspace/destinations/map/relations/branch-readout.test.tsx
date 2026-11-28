@@ -4,7 +4,7 @@ import { createTranslator } from "@app/i18n";
 
 import { branchNotes, branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import { buildBranchModel } from "./branch-model";
-import { BranchReadout, kindCountWords, topNotes } from "./BranchReadout";
+import { BranchReadout, inScope, kindCountWords, topNotes } from "./BranchReadout";
 import {
   branchHeadline,
   branchKicker,
@@ -218,6 +218,17 @@ describe("the overview's most connected notes and its singular rows (B5, C5)", (
     );
     expect(html).toContain(first.node.title);
     expect(picked).toEqual([]);
+  });
+
+  it("says the scope on each row's count: the Ramo counts the library, this list only the branch (T233 round 4)", () => {
+    expect(inScope(pt, built(pt), "7 sugestões")).toBe("7 sugestões neste ramo");
+    expect(inScope(en, built(), "7 suggestions")).toBe("7 suggestions in this branch");
+    const source = { ...built(pt), scope: { kind: "source", id: "s" } as const };
+    expect(inScope(pt, source, "7 sugestões")).toBe("7 sugestões nesta fonte");
+    // Every ranked row carries it, and a source's list is titled for the source.
+    expect(readout(null, pt)).toContain("neste ramo");
+    expect(readout(null, pt, source)).toContain("nesta fonte");
+    expect(readout(null, pt, source)).toContain(pt("mapRelations.readout.topNotesSource"));
   });
 
   it("says a kind with only suggestions as the suggestions alone", () => {

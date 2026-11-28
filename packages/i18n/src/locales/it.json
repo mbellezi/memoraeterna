@@ -5009,7 +5009,8 @@
         "thisSubject": "{sentence}?"
       },
       "suggestionTag": "suggerimento",
-      "suggestionsLabel": "Suggerimenti"
+      "suggestionsLabel": "Suggerimenti",
+      "withOtherTopics": "{counts} con altri argomenti"
     },
     "count": {
       "changesOne": "{count} modifica",
@@ -6860,7 +6861,7 @@
       "arrow": "la punta indica la nota di destinazione",
       "bandsCountedOne": "{count} linea su {total} tra argomenti ha un numero",
       "bandsCountedOther": "{count} linee su {total} tra argomenti hanno un numero",
-      "bandsUncounted": "lo spessore della linea tra due argomenti è il suo numero di collegamenti; i numeri sono in Argomenti",
+      "bandsUncounted": "i numeri sono in Argomenti",
       "colours": "scegliendo una nota o un tipo, i colori indicano il tipo di connessione",
       "dashed": "linea tratteggiata = suggerimento",
       "disc": "disco = argomento, area = numero di note",
@@ -6913,6 +6914,8 @@
         "suggestions": "Suggerimenti",
         "suggestionsNote": "attendono la tua decisione"
       },
+      "inBranch": "{counts} in questo ramo",
+      "inSource": "{counts} in questa fonte",
       "kicker": {
         "note": "Nota",
         "overview": "Lettura",
@@ -6927,6 +6930,7 @@
       "suggestionsMeta": "ancora senza decisione",
       "suggestionsRow": "Suggerimenti",
       "topNotes": "Note più connesse in questo ramo",
+      "topNotesSource": "Note più connesse in questa fonte",
       "topicLinks": "Collegamenti con altri argomenti"
     },
     "scope": {

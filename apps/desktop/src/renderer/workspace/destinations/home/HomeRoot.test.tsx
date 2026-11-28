@@ -8,31 +8,58 @@ import type { HomeData } from "./home-model";
 import type { HomeSnapshot } from "./home-store";
 import { HomeView, homeActions, homeState } from "./HomeRoot";
 import { countText } from "./home-text";
-import { segmentLabel, stripCountsBelow } from "./HomeShape";
+import { pieceLabelLines } from "./HomeShape";
 
-describe("a root's chip on Home's strip (gate U2, fifth reading)", () => {
+describe("a piece's label on Home's strip (T233 round 4)", () => {
   const measure = (text: string) => text.length * 7;
 
-  it("puts the count after the name's last line, never in a column that squeezes the name", () => {
-    // 23 letters a line: the name wraps whole and the count follows its last line.
-    expect(segmentLabel("Desenho experimental da retenção", "14", measure, 23 * 7)).toEqual({
-      lines: ["Desenho experimental da", "retenção"],
-      countBelow: false
+  it("keeps a name that fits whole on its one line, the count directly under it", () => {
+    expect(pieceLabelLines("Desenho experimental", "14", measure, 24 * 7)).toEqual({
+      lines: ["Desenho experimental"],
+      countInline: false
     });
   });
 
-  it("places the counts by one rule for the whole strip", () => {
-    // One chip without room after its name puts every shown chip's count under its name.
-    expect(stripCountsBelow(["a", "b", "c"], new Set(["b"]))).toBe(true);
-    expect(stripCountsBelow(["a", "b", "c"], new Set())).toBe(false);
-    // A chip folded away no longer decides.
-    expect(stripCountsBelow(["a", "c"], new Set(["b"]))).toBe(false);
+  it("puts a long name on two lines with the count after its end, never on a third line", () => {
+    // 23 letters a line: the name wraps whole and the count follows its last line.
+    expect(pieceLabelLines("Desenho experimental da retenção", "14", measure, 23 * 7)).toEqual({
+      lines: ["Desenho experimental da", "retenção"],
+      countInline: true
+    });
   });
 
-  it("puts the count under the name when the name's last line leaves it no room", () => {
-    const label = segmentLabel("Dinâmica temporal e serial do esquecimento", "14", measure, 22 * 7);
-    expect(label?.countBelow).toBe(true);
-    expect(label?.lines).toEqual(["Dinâmica temporal e", "serial do esquecimento"]);
+  it("cuts a name that does not fit two lines after a whole word, the count under it", () => {
+    // Two lines hold no count: one line, an ellipsis inside, and no small word before it.
+    const label = pieceLabelLines(
+      "Desenho experimental da retenção do esquecimento",
+      "14",
+      measure,
+      24 * 7
+    )!;
+    expect(label.countInline).toBe(false);
+    expect(label.lines).toHaveLength(1);
+    const line = label.lines[0]!;
+    expect(line).toContain("…");
+    expect(line.length).toBeLessThanOrEqual(24);
+    // Never on a small word before the ellipsis.
+    expect(line).not.toMatch(/ (e|de|do|da)…/u);
+  });
+
+  it("keeps the head and the last words when a plain cut would keep under half of the name", () => {
+    const label = pieceLabelLines(
+      "Dinâmica temporal e serial do esquecimento",
+      "14",
+      measure,
+      22 * 7
+    )!;
+    expect(label.countInline).toBe(false);
+    expect(label.lines).toHaveLength(1);
+    expect(label.lines[0]).toMatch(/^Dinâmica.*…esquecimento$/u);
+    expect(label.lines[0]!.length).toBeLessThanOrEqual(22);
+  });
+
+  it("has nothing to fit in no width", () => {
+    expect(pieceLabelLines("Any", "1", measure, 0)).toBeNull();
   });
 });
 
