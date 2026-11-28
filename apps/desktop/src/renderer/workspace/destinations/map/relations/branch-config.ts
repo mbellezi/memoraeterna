@@ -95,7 +95,14 @@ export const branchConfig = {
    * `spreadPasses` deterministic passes (T233 round 3).
    */
   spacing: 1.55,
-  spreadPasses: 48
+  spreadPasses: 48,
+  /**
+   * The room a topic's disc grows to when its notes must stand a dot's diameter and 2 px apart on the
+   * screen (T233 round 4): `perRoot` times the square root of their count, plus `base`, in units of
+   * that distance; the least on-screen gap between two dots of one topic is `dotGapPx`.
+   */
+  spreadRoom: { perRoot: 0.7, base: 0.5 },
+  dotGapPx: 2
 } as const;
 
 /** The radius of a note's dot in the notes view, from its connections (`branchConfig.dot`). */

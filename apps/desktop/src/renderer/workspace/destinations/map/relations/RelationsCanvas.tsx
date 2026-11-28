@@ -61,12 +61,10 @@ import {
   carryBranchLayout,
   drawGlyphAt,
   fitReserve,
-  landscapeTurn,
   nodeEmphasis,
   noteColour,
   relationOf,
   superEdgeThickness,
-  turnPositions,
   type BranchCarry,
   shapeToFrame,
   type BranchGraph,
@@ -109,7 +107,13 @@ import {
   type BranchLabelMark,
   type TopicDiscMark
 } from "./branch-labels";
-import { gatherNotes, layoutTopics, type FittedTopicDisc, type TopicDisc } from "./topic-layout";
+import {
+  gatherNotes,
+  layoutTopics,
+  unitDisc,
+  type FittedTopicDisc,
+  type TopicDisc
+} from "./topic-layout";
 
 /**
  * What lays the notes out: the renderer Web Worker (`KnowledgeGraphLayout`) in the app. It hands
@@ -596,6 +600,11 @@ export function RelationsCanvas({
         }
         return currentLines;
       };
+      // A line's number and weight: its connections, or, on a dashed line of suggestions only, its
+      // suggestions (T233 round 4, Q4 item 4: a branch of suggestions only had lines with no number
+      // although the key promised "os números estão em Tópicos").
+      const lineWeight = (line: { count: number; suggested: number }) =>
+        line.count > 0 ? line.count : line.suggested;
       let fittedFor = "";
       // The topic view's counts and names as last placed, with what they were placed for.
       let topicFrame: {
@@ -614,8 +623,8 @@ export function RelationsCanvas({
             unit: unitDiscs,
             size: { width, height },
             links: restLines
-              .filter((line) => line.count > 0)
-              .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
+              .filter((line) => lineWeight(line) > 0)
+              .map((line) => ({ a: line.a, b: line.b, weight: lineWeight(line) })),
             measure: tableMeasure,
             locale: t.locale,
             text: topicName,
@@ -725,6 +734,8 @@ export function RelationsCanvas({
       });
       const moving = () => performance.now() - cameraMovedAt < branchConfig.settleMs;
       /** A topic disc's area: its tint; a group with no colour is the soft ground. */
+      /** The topic view's disc edge, in px: wide enough to read as the disc's boundary. */
+      const topicDiscEdge = 1.5;
       const discFill = (colourIndex: number | null) =>
         colourIndex === null ? palette.canvas : topicColour(palette, colourIndex);
       const drawTopicsView = (context: CanvasRenderingContext2D) => {
@@ -734,7 +745,7 @@ export function RelationsCanvas({
         const byId = new Map(discs.map((disc) => [disc.id, disc]));
         // The lines: as thick as the connections between the two topics (the key says it).
         const drawn = lines();
-        const heaviestLink = Math.max(1, ...drawn.map((line) => line.count));
+        const heaviestLink = Math.max(1, ...drawn.map(lineWeight));
         for (const link of drawn) {
           const a = byId.get(link.a);
           const b = byId.get(link.b);
@@ -742,7 +753,7 @@ export function RelationsCanvas({
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const length = Math.hypot(dx, dy) || 1;
-          const thickness = superEdgeThickness(link.count, heaviestLink);
+          const thickness = superEdgeThickness(lineWeight(link), heaviestLink);
           const touches = emphasisId !== null && (link.a === emphasisId || link.b === emphasisId);
           context.beginPath();
           context.moveTo(a.x + (dx / length) * a.r, a.y + (dy / length) * a.r);
@@ -755,8 +766,9 @@ export function RelationsCanvas({
           context.stroke();
           context.setLineDash([]);
         }
-        // The discs: the topic's area in its tint with a thin edge (option B); what does not take part
-        // steps down to the plain ground with a boundary edge.
+        // The discs: the topic's area in its tint, edged in the boundary ink (`--border-strong`, 3:1 on
+        // the canvas in both themes; T233 round 4, Q4 item 4: a dark tint alone did not show where a
+        // disc ends); what does not take part steps down to the plain ground with the same edge.
         for (const disc of discs) {
           const group = groupById.get(disc.id);
           const receding = emphasisId !== null && disc.id !== emphasisId;
@@ -764,8 +776,8 @@ export function RelationsCanvas({
           context.arc(disc.x, disc.y, disc.r, 0, Math.PI * 2);
           context.fillStyle = receding ? palette.canvas : discFill(group?.colourIndex ?? null);
           context.fill();
-          context.lineWidth = 1;
-          context.strokeStyle = receding ? palette.edge : palette.areaEdge;
+          context.lineWidth = topicDiscEdge;
+          context.strokeStyle = palette.edge;
           context.stroke();
           if (topicId === disc.id) {
             context.lineWidth = ringWidth;
@@ -785,8 +797,8 @@ export function RelationsCanvas({
           const candidates = topicCountCandidates(
             discs,
             drawn
-              .filter((line) => line.count > 0)
-              .map((line) => ({ a: line.a, b: line.b, weight: line.count })),
+              .filter((line) => lineWeight(line) > 0)
+              .map((line) => ({ a: line.a, b: line.b, weight: lineWeight(line) })),
             tableMeasure,
             t.locale
           );
@@ -1442,6 +1454,25 @@ export function RelationsCanvas({
       const fit = () => {
         fitTo(allNotes, 96, false, hasTopics);
         fitRatio = camera.ratio;
+        // Q4 item 2: at this scale two dots of one topic stand at least the larger's diameter and
+        // 2 px apart; where the spread was too tight, the notes are gathered again at the distance
+        // the scale needs (the hulls grow) and fitted again: a fixed point of at most three passes.
+        if (settledPositions === null || !atRest || apartPasses >= 3) return;
+        const state = camera.getState();
+        const origin = renderer.graphToViewport({ x: 0, y: 0 }, { cameraState: state });
+        const step = renderer.graphToViewport({ x: 1, y: 0 }, { cameraState: state });
+        const perUnit = Math.hypot(step.x - origin.x, step.y - origin.y);
+        let widest = 0;
+        for (const id of allNotes) {
+          const display = renderer.getNodeDisplayData(id);
+          if (display) widest = Math.max(widest, renderer.scaleSize(display.size));
+        }
+        if (!(perUnit > 0) || widest === 0) return;
+        const need = (2 * (widest + branchConfig.dotDrawnExtra) + branchConfig.dotGapPx) / perUnit;
+        if (need <= apart * 1.0001) return;
+        apart = need * 1.03;
+        apartPasses += 1;
+        place(settledPositions);
       };
       const scheduleFit = () => {
         if (!interacted && fitFrame === null)
@@ -1596,7 +1627,7 @@ export function RelationsCanvas({
         renderer.resize();
         fittedFor = "";
         // A new size is a new fit (A3), unless the person has moved the camera.
-        if (currentView === "notes") scheduleFit();
+        if (currentView === "notes") respace();
         renderer.scheduleRefresh();
       });
       disposer.add(() => resizeObserver.disconnect());
@@ -1616,23 +1647,29 @@ export function RelationsCanvas({
       let settledPositions: ArrayLike<number> | null = null;
       // Where the notes stand: gathered into their topics' discs when the branch has topics (the
       // same map as the topic view), else turned along the frame's long side.
+      // A branch of one topic (or none) is one disc: its notes, lone ones too, stand together in the
+      // middle of the frame and not as a knot with stray dots flung to its corners (T233 round 4, Q4).
+      const oneDisc: TopicDisc[] = [{ id: "", x: 0, y: 0, r: unitDisc.max }];
+      const lone = new Set(model.nodes.filter((node) => node.degree === 0).map((node) => node.id));
+      // The least distance between two notes of one topic, in graph space: set from the fit's scale
+      // so that no two dots overlap on the screen at rest (Q4 item 2), and the passes it took.
+      let apart = 0;
+      let apartPasses = 0;
+      // Only the settled layout sets the distance: the frames of the settling never do, so the picture
+      // at rest does not depend on how the settling's frames fell.
+      let atRest = carried !== null;
       const place = (settled: ArrayLike<number>) => {
         settledPositions = settled;
-        let positions: ArrayLike<number>;
-        if (gathers) {
-          positions = gatherNotes({
-            ids: notes,
-            groupOf: (id) => graph.getNodeAttribute(id, "group"),
-            positions: settled,
-            discs: unitDiscs,
-            unit
-          });
-          turn = null;
-        } else {
-          const { width, height } = renderer.getDimensions();
-          turn = landscapeTurn(settled, width >= height, turn);
-          positions = turnPositions(settled, turn);
-        }
+        const positions: ArrayLike<number> = gatherNotes({
+          ids: notes,
+          groupOf: gathers ? (id) => graph.getNodeAttribute(id, "group") : () => "",
+          positions: settled,
+          discs: gathers ? unitDiscs : oneDisc,
+          unit,
+          apart,
+          isolated: (id) => lone.has(id)
+        });
+        turn = null;
         // The layout takes the frame's shape (B1), at the frame's size when the camera is fitted.
         gathered = positions;
         shapedFor = "";
@@ -1640,6 +1677,20 @@ export function RelationsCanvas({
         reshape();
         cameraMovedAt = performance.now();
         scheduleFit();
+      };
+      /**
+       * A new frame is a new fit and a new spacing (Q4 item 2): the distance between the dots is set
+       * again from nothing for this frame, so a picture is a function of its frame and not of the
+       * frames before it (the full window opened and closed gives back the same picture).
+       */
+      const respace = () => {
+        if (interacted || settledPositions === null || apart === 0) {
+          scheduleFit();
+          return;
+        }
+        apart = 0;
+        apartPasses = 0;
+        place(settledPositions);
       };
       capture = () => ({
         key: branchCarryKey(model),
@@ -1656,7 +1707,7 @@ export function RelationsCanvas({
         camera: camera.getState(),
         interacted
       });
-      if (carried && gathers) {
+      if (carried) {
         const flat = new Float32Array(seeds.length * 2);
         seeds.forEach((seed, position) => {
           flat[position * 2] = seed.x;
@@ -1673,6 +1724,7 @@ export function RelationsCanvas({
         (settled, running) => {
           // Someone who prefers less motion sees the settled graph, never the settling.
           if (reducedMotion && running) return;
+          atRest = !running;
           place(settled);
         },
         () => {
@@ -1692,7 +1744,7 @@ export function RelationsCanvas({
           // After the frame's new size is read (the resize observer's), not before.
           requestAnimationFrame(() => {
             renderer.resize();
-            scheduleFit();
+            respace();
           });
         },
         save: () => ({ camera: camera.getState(), interacted }),

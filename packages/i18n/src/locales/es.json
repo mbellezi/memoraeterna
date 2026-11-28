@@ -6880,7 +6880,7 @@
       "rim": "punto diminuto = nota sin conexión en esta rama",
       "shown": "los discos cuentan las notas mostradas",
       "size": "tamaño del punto = número de conexiones",
-      "topicLine": "línea entre discos: grosor y número en la línea = conexiones decididas entre los dos temas; las de dentro de cada tema están en el panel",
+      "topicLine": "línea entre discos: grosor y número en la línea = conexiones decididas entre los dos temas (discontinua: solo sugerencias, y el número las cuenta); las de dentro de cada tema están en el panel",
       "topicsArea": "área y puntos de color = tema",
       "topicsTitle": "Temas",
       "twin": "un número entre paréntesis = notas con el mismo título",

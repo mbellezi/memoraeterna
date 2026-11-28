@@ -23,6 +23,6 @@ export const skippedCeilings: Record<string, SkippedCeiling> = {
   explore: { drawing: 0, swatch: 0, mark: 0 },
   library: { drawing: 0, swatch: 0, mark: 0 },
   inbox: { drawing: 0, swatch: 0, mark: 0 },
-  map: { drawing: 1, swatch: 6, mark: 0 },
+  map: { drawing: 1, swatch: 0, mark: 0 },
   settings: { drawing: 0, swatch: 0, mark: 0 }
 };
