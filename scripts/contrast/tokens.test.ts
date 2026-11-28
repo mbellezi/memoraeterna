@@ -90,33 +90,44 @@ describe("colour tokens", () => {
     expect(tokensCss).toContain("color-scheme: light dark");
   });
 
-  it("give the Map › Grafo six topic colours per theme, option C's values (D19, D84 (1))", () => {
-    // The owner chose option C on 2026-11-27 (D84 (1)): six topic hues in the gaps between the
-    // relation kinds' hue families; a seventh topic wraps to the first (graphTopicColourCount).
+  it("give every topic an area tint and an ink of the same hue per theme, option B's values (D19, D84 (1))", () => {
+    // Trial branch t233-palette-b (option B, not chosen yet): a topic is an AREA (a pale tint: hull,
+    // ground, swatch), a relation is a LINE. Six of option B's twelve tints (B's 2, 7, 4, 5, 12, 11,
+    // the six whose inks sit furthest from the relation kinds); each has an ink at mark strength for
+    // the Grafo's dots inside its hull (the owner's amendment). A seventh topic wraps to the first.
     const design = {
-      light: ["#b56c27", "#2f9289", "#9164d1", "#7d8748", "#ae6570", "#078ac2"],
-      dark: ["#c5772d", "#03a397", "#9d71ed", "#8b9837", "#f9678a", "#1898cb"]
+      light: {
+        tint: ["#ffdcca", "#d9eecb", "#eddeff", "#efe7c0", "#ffd9e5", "#bff2ee"],
+        ink: ["#652c03", "#608d39", "#9076ac", "#8e8142", "#a67284", "#488c88"]
+      },
+      dark: {
+        tint: ["#4f2d19", "#2e3c19", "#3e2e4f", "#41360c", "#4f2938", "#00403d"],
+        ink: ["#d16306", "#688f16", "#9078ab", "#9a8012", "#b06f87", "#478e89"]
+      }
     };
     for (const theme of ["light", "dark"] as const) {
       const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
-      const values = Array.from({ length: 6 }, (_, index) =>
-        tokens.get(`--graph-topic-${index + 1}`)
-      );
-      expect(values).toEqual(design[theme]);
+      const of = (suffix: string) =>
+        Array.from({ length: 6 }, (_, index) => tokens.get(`--graph-topic-${index + 1}${suffix}`));
+      expect(of("")).toEqual(design[theme].tint);
+      expect(of("-ink")).toEqual(design[theme].ink);
+      expect(tokens.get("--graph-note-dot")).toBe("var(--text-secondary)");
     }
     expect(sets.systemDark.get("--graph-topic-1")).toBe(sets.dark.get("--graph-topic-1"));
+    expect(sets.systemDark.get("--graph-topic-1-ink")).toBe(sets.dark.get("--graph-topic-1-ink"));
     for (const set of [sets.light, sets.dark, sets.systemDark])
       expect(set.has("--graph-topic-7")).toBe(false);
   });
 
-  it("keep every topic colour at least CIEDE2000 15 from every relation kind's colour (D6, D84 (1))", () => {
-    // D6's coexistence: a topic dot must never read as a relation kind on one canvas. Option C
-    // measured 16.7 dark and 17.3 light under normal vision (CVD distances are reported by the check).
+  it("keep every topic tint and ink at least CIEDE2000 15 from every relation kind's colour (D6, D84 (1))", () => {
+    // D6's coexistence: a topic's area or dot must never read as a relation kind on one canvas.
+    // Option B measured, normal vision: tints 39.2 light / 47.3 dark, inks 15.6 light / 19.0 dark
+    // (CVD distances are reported by the check).
     for (const theme of ["light", "dark"] as const) {
       const tokens = new Map([...sets.light, ...(theme === "dark" ? sets.dark : [])]);
-      const topics = [...tokens.keys()].filter((name) => /^--graph-topic-\d+$/u.test(name));
+      const topics = [...tokens.keys()].filter((name) => /^--graph-topic-\d+(-ink)?$/u.test(name));
       const kinds = stances.map((kind) => `--stance-${kind}`);
-      expect(topics).toHaveLength(6);
+      expect(topics).toHaveLength(12);
       let minimum = Number.POSITIVE_INFINITY;
       for (const topic of topics)
         for (const kind of kinds)
@@ -163,10 +174,17 @@ describe("colour tokens", () => {
       expect(new RegExp(`\\b${name}: "(#[0-9a-f]{6})"`, "u").exec(stanceBlock)?.[1], name).toBe(
         sets.light.get(`--stance-${name.replace("_", "-")}`)
       );
-    const topicBlock = /topic: \[([\s\S]*?)\]/u.exec(block)?.[1] ?? "";
-    expect([...topicBlock.matchAll(/"(#[0-9a-f]{6})"/gu)].map((match) => match[1])).toEqual(
-      Array.from({ length: 6 }, (_, index) => sets.light.get(`--graph-topic-${index + 1}`))
-    );
+    for (const [field, suffix] of [
+      ["topic", ""],
+      ["topicInk", "-ink"]
+    ] as const) {
+      const list = new RegExp(`\\b${field}: \\[([\\s\\S]*?)\\]`, "u").exec(block)?.[1] ?? "";
+      expect([...list.matchAll(/"(#[0-9a-f]{6})"/gu)].map((match) => match[1]), field).toEqual(
+        Array.from({ length: 6 }, (_, index) => sets.light.get(`--graph-topic-${index + 1}${suffix}`))
+      );
+    }
+    // The neutral note dot is an alias of --text-secondary, so its fallback is that value.
+    expect(fallback("noteDot")).toBe(sets.light.get("--text-secondary"));
   });
 
   it("rest the branch graph's lines and its receding marks on tokens that keep their bars, with no opacity left", () => {

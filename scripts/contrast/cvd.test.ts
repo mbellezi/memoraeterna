@@ -27,19 +27,19 @@ function closestPair(set: Record<string, string>, vision: Vision) {
  * RGB"), on the table's own hex values: each row's distance and, where the table names it, the pair.
  */
 const kindsDark = {
-  sup: "#90d8ae",
-  con: "#fd8c74",
-  ext: "#84a4fc",
-  dep: "#eae192",
-  exa: "#e8bcef",
+  sup: "#4fd0a0",
+  con: "#ff8c72",
+  ext: "#6aa3f5",
+  dep: "#ebcd68",
+  exa: "#f4b9ee",
   rel: "#9daabd"
 };
 const kindsLight = {
-  sup: "#306b4d",
-  con: "#811b2e",
-  ext: "#1651ac",
-  dep: "#735929",
-  exa: "#5a3564",
+  sup: "#117950",
+  con: "#9a1f29",
+  ext: "#2b5ac3",
+  dep: "#945e02",
+  exa: "#6a3378",
   rel: "#5a6577"
 };
 const objectsDark = {
@@ -65,40 +65,40 @@ const table: readonly {
     set: "kinds, dark",
     colours: kindsDark,
     rows: {
-      normal: [12.1, "ext/rel"],
-      deutan: [10.4, "exa/rel"],
-      protan: [10.2, "exa/rel"],
-      tritan: [10.8, "dep/exa"]
+      normal: [13.6, "ext/rel"],
+      deutan: [9.2, "con/dep"],
+      protan: [10.1, "exa/rel"],
+      tritan: [8.5, "dep/exa"]
     }
   },
   {
     set: "kinds, light",
     colours: kindsLight,
     rows: {
-      normal: [14.5, "ext/rel"],
-      deutan: [9.0, "con/dep"],
-      protan: [9.0, "sup/dep"],
-      tritan: [9.9, "sup/ext"]
+      normal: [14.0, "ext/rel"],
+      deutan: [10.8, "con/dep"],
+      protan: [12.2, "sup/dep"],
+      tritan: [11.3, "ext/rel"]
     }
   },
   {
     set: "kinds + accent, dark",
     colours: { ...kindsDark, accent: "#65d6e8" },
     rows: {
-      normal: [12.1, null],
-      deutan: [3.7, "exa/accent"],
-      protan: [5.2, "exa/accent"],
-      tritan: [7.4, "sup/accent"]
+      normal: [13.6, null],
+      deutan: [4.6, "exa/accent"],
+      protan: [5.0, "exa/accent"],
+      tritan: [4.8, "sup/accent"]
     }
   },
   {
     set: "kinds + accent, light",
     colours: { ...kindsLight, accent: "#07707f" },
     rows: {
-      normal: [14.5, null],
+      normal: [14.0, null],
       deutan: [3.8, "rel/accent"],
       protan: [2.4, "rel/accent"],
-      tritan: [5.1, "sup/accent"]
+      tritan: [3.9, "sup/accent"]
     }
   },
   {
