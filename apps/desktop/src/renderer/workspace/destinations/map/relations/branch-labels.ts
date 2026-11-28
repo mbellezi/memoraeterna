@@ -612,7 +612,9 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       id: mark.id,
       priority: index,
       ...(focus ? { required: true } : {}),
-      text: noteSpec(text, focus, mark.end === true),
+      // At rest a title is whole or not drawn: no narrower form may cut it (the dense fixture at 960
+      // drew "Nota 1 sobre variações…" at rest, though the rule above had passed its whole title).
+      text: { ...noteSpec(text, focus, mark.end === true), ...(atRest ? { noCut: true } : {}) },
       // The first of the ranked notes are named wherever a place exists under the rules (H5): beyond
       // the cells beside the dot, a few rings further out, led back to the dot by a leader.
       ...(index < branchConfig.rankedFirst && !focus
