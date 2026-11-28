@@ -6874,7 +6874,7 @@
       "rim": "tiny dot = a note with no connection in this branch",
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
-      "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics; those inside each topic are in the panel",
+      "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics (dashed: suggestions only, and the number counts them); those inside each topic are in the panel",
       "topicsArea": "coloured area and dots = topic",
       "topicsTitle": "Topics",
       "twin": "a number in brackets = notes with the same title",

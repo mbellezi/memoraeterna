@@ -6874,7 +6874,7 @@
       "rim": "tout petit point = note sans connexion dans cette branche",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
-      "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes ; celles à l’intérieur de chaque thème sont dans le panneau",
+      "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes (en pointillés : suggestions seulement, et le nombre les compte) ; celles à l’intérieur de chaque thème sont dans le panneau",
       "topicsArea": "zone et points colorés = sujet",
       "topicsTitle": "Sujets",
       "twin": "un nombre entre parenthèses = notes du même titre",
