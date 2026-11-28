@@ -12,6 +12,7 @@ import {
   type WorkCounter
 } from "../../../../components/viz/label-board";
 import { branchConfig } from "./branch-config";
+import { boxToHull, topicHulls, type TopicHull } from "./branch-hulls";
 
 /**
  * Where a topic's name stands in the notes view (T214 round 6, G2, G3): on the OUTER side of its
@@ -103,6 +104,8 @@ interface Level {
   notInward: boolean;
   nearestOwn: boolean;
   apart: number;
+  /** The name keeps off every other topic's area (its hull and pad, option B). */
+  offHulls: boolean;
 }
 
 const levels: readonly Level[] = [
@@ -118,19 +121,30 @@ const levels: readonly Level[] = [
     ],
     notInward: true,
     nearestOwn: true,
-    apart: branchConfig.nameApart
+    apart: branchConfig.nameApart,
+    offHulls: true
   },
   {
     modes: [{ lo: 12, hi: 48, values: [14, 22, 32, 44], leader: true }],
     notInward: false,
     nearestOwn: true,
-    apart: branchConfig.nameApart
+    apart: branchConfig.nameApart,
+    offHulls: true
   },
   {
     modes: [{ lo: 12, hi: 48, values: [14, 22, 32, 44], leader: true }],
     notInward: false,
     nearestOwn: false,
-    apart: 4
+    apart: 4,
+    offHulls: true
+  },
+  // The last resort before a name is left out: it may lie on the edge of another topic's area.
+  {
+    modes: [{ lo: 12, hi: 48, values: [14, 22, 32, 44], leader: true }],
+    notInward: false,
+    nearestOwn: false,
+    apart: 4,
+    offHulls: false
   }
 ];
 
@@ -234,18 +248,78 @@ function boxAt(
   };
 }
 
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * Every topic's name, placed one after the other. The names are placed in the order of the topics'
+ * ids; a name placed first may take the one place a later topic had (the live 960 capture of a
+ * four-topic branch, Sat 2026-11-28: "MODELAGEM…" took the room under its hull that "MÉTODOS…" needed,
+ * and "MÉTODOS…" was not drawn at all). So when a pass leaves a name out, the names are placed again
+ * with the ones left out first (in the order of their ids, then the rest in theirs), and the pass that
+ * leaves the fewest names out (then the fewest relaxed; the earliest on a tie) is the plan. Still pure
+ * and deterministic, and still bounded: each name's budget of `branchConfig.nameCandidates` boxes is
+ * shared by every pass, so no name weighs more boxes than before.
+ */
 export function placeClusterNames(frame: NameFrame): NamesPlaced {
+  const clusters = [...frame.clusters].sort(byId);
+  const budgets = new Map(clusters.map((cluster) => [cluster.id, branchConfig.nameCandidates]));
+  let order = clusters;
+  let best: (NamesPlaced & { missing: string[] }) | null = null;
+  const tried = new Set<string>();
+  // Each topic's area as the canvas draws it (option B): a name keeps off another topic's tint.
+  const hulls = topicHulls(frame.dots, () => 0).map((hull) => {
+    const xs = hull.points.map((point) => point.x);
+    const ys = hull.points.map((point) => point.y);
+    return {
+      ...hull,
+      reach: {
+        x0: Math.min(...xs) - hull.pad,
+        y0: Math.min(...ys) - hull.pad,
+        x1: Math.max(...xs) + hull.pad,
+        y1: Math.max(...ys) + hull.pad
+      }
+    };
+  });
+  for (let pass = 0; pass < Math.max(1, clusters.length); pass += 1) {
+    const key = order.map((cluster) => cluster.id).join("\n");
+    if (tried.has(key)) break;
+    tried.add(key);
+    const result = placeInOrder(frame, order, budgets, hulls);
+    if (
+      best === null ||
+      result.missing.length < best.missing.length ||
+      (result.missing.length === best.missing.length && result.relaxed.length < best.relaxed.length)
+    )
+      best = result;
+    if (best.missing.length === 0) break;
+    const missing = new Set(result.missing);
+    order = [
+      ...clusters.filter((cluster) => missing.has(cluster.id)),
+      ...clusters.filter((cluster) => !missing.has(cluster.id))
+    ];
+  }
+  const { placed, strict, relaxed, exempt } = best!;
+  return { placed, strict, relaxed, exempt };
+}
+
+/** One pass: the names placed in the order given, each within what is left of its budget. */
+function placeInOrder(
+  frame: NameFrame,
+  clusters: readonly NameCluster[],
+  budgets: Map<string, number>,
+  hulls: readonly (TopicHull & { reach: Box })[]
+): NamesPlaced & { missing: string[] } {
   const placed: PlacedLabel[] = [];
   const relaxed: string[] = [];
   const exempt: string[] = [];
+  const missing: string[] = [];
   const { width, height } = frame;
-  const clusters = [...frame.clusters].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const cluster of clusters) {
     const forms = nameForms(frame, cluster);
     if (forms.length === 0) continue;
     const turns = cluster.central ? aroundTurns : outerTurns;
     const base = Math.atan2(cluster.away.y, cluster.away.x);
-    let budget = branchConfig.nameCandidates;
+    let budget = budgets.get(cluster.id) ?? branchConfig.nameCandidates;
     let found: PlacedLabel | null = null;
 
     // One candidate box, judged by every rule of the level; null when any is broken.
@@ -279,6 +353,14 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
       }
       if (ownDot === null) return null;
       if (level.nearestOwn && !(foreign > own + 1e-9)) return null;
+      if (level.offHulls)
+        for (const hull of hulls)
+          if (
+            hull.id !== cluster.id &&
+            boxesOverlap(box, hull.reach, 0) &&
+            boxToHull(box, hull.points) < hull.pad
+          )
+            return null;
       if (own < mode.lo - 1e-9 || own > mode.hi + 1e-9) return null;
       if (mode.leader) {
         // The leader ends on a dot of the cluster's rim and crosses no dot of another topic.
@@ -423,14 +505,17 @@ export function placeClusterNames(frame: NameFrame): NamesPlaced {
         }
       }
     }
+    budgets.set(cluster.id, Math.max(0, budget));
     if (found === null) {
       // No place holds even the last level, and an enclosed cluster's own plate found no room either:
       // the name is NOT drawn (the legend carries it) rather than drawn over another topic's dot. It
-      // is `relaxed`, so the fit tries a larger reserve before it gives up (round 9, M4).
+      // is `relaxed`, so the fit tries a larger reserve before it gives up (round 9, M4); the next
+      // pass places it first.
       relaxed.push(cluster.id);
+      missing.push(cluster.id);
       continue;
     }
     placed.push(found);
   }
-  return { placed, strict: relaxed.length === 0, relaxed, exempt };
+  return { placed, strict: relaxed.length === 0, relaxed, exempt, missing };
 }

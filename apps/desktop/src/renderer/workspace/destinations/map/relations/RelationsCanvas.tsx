@@ -101,7 +101,7 @@ import {
   kickerTracking,
   layoutBranchLabels,
   layoutTopicLabels,
-  namesOf,
+  restNamesOf,
   clusterMarks,
   rememberPlaces,
   translateLabels,
@@ -1135,23 +1135,13 @@ export function RelationsCanvas({
               // A name keeps off the connections at rest where it can (T233 V2).
               softLines
             };
-            let named = namesOf(nameFrame, shown, clusters);
             // A name that found no place with its count is placed again without it (T233 round 3):
             // in a crowded frame the name comes first; the key still says the count.
-            const missing = new Set(
-              clusters
-                .filter((cluster) => !named.some((label) => label.id === `cluster:${cluster.id}`))
-                .map((cluster) => cluster.id)
+            const rest = restNamesOf(nameFrame, shown, clusters, (id) =>
+              bareName(id).toLocaleUpperCase(t.locale)
             );
-            if (missing.size > 0) {
-              clusters = clusters.map((cluster) =>
-                missing.has(cluster.id)
-                  ? { ...cluster, text: bareName(cluster.id).toLocaleUpperCase(t.locale) }
-                  : cluster
-              );
-              named = namesOf(nameFrame, shown, clusters);
-            }
-            namesPlan = { key: namesKey, placed: named, clusters };
+            clusters = rest.clusters;
+            namesPlan = { key: namesKey, placed: rest.placed, clusters };
           } else clusters = namesPlan.clusters;
           const result = layoutBranchLabels({
             width,

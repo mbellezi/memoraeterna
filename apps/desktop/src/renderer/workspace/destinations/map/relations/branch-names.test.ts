@@ -7,6 +7,7 @@ import {
   segmentLengthInBox,
   type PlacedLabel
 } from "../../../../components/viz/label-board";
+import { boxToHull, topicHulls } from "./branch-hulls";
 import { tableMeasure } from "../../../../components/viz/font-metrics";
 import { newWorkCounter } from "../../../../components/viz/label-board";
 import { canvasMarks, nameFrames } from "./__fixtures__/canvas-marks";
@@ -20,6 +21,7 @@ import {
   clusterDiscs,
   layoutBranchLabels,
   namesPlanOf,
+  restNamesOf,
   type BranchClusterMark,
   type BranchLabelMark
 } from "./branch-labels";
@@ -396,4 +398,124 @@ describe("a name keeps off a connection drawn at rest where its level has a free
     expect(after.exempt).toEqual(before.exempt);
     expect(nameBreaks(after.placed[0]!, clusters[0]!, marks, after.placed, size)).toEqual([]);
   });
+});
+
+describe("every drawn cluster carries its name at rest (the live 960 capture, Sat 2026-11-28)", () => {
+  // The deep library's branch "Curva do esquecimento" at 960: four topics of 20, 9, 7 and 4 notes, the
+  // olive one ("MÉTODOS E GENERALIZAÇÃO DE EBBINGHAUS", 9 notes) below the middle between the others.
+  // Its name was not drawn: "MODELAGEM…" was placed before it (by id) under its own hull, on the one
+  // room "MÉTODOS…" had. Every order of the ids must name all four, in both languages.
+  const topics = {
+    "pt-BR": {
+      rep: ["Replicação da curva do esquecimento", "20 notas"],
+      met: ["Métodos e generalização de Ebbinghaus", "9 notas"],
+      mod: ["Modelagem matemática do esquecimento", "7 notas"],
+      var: ["Variações temporais da retenção", "4 notas"]
+    },
+    en: {
+      rep: ["Replication of the forgetting curve", "20 notes"],
+      met: ["Methods and generalisation of Ebbinghaus", "9 notes"],
+      mod: ["Mathematical modelling of forgetting", "7 notes"],
+      var: ["Temporal variations in retention", "4 notes"]
+    }
+  } as const;
+  type Topic = keyof (typeof topics)["en"];
+  const spread = (
+    group: string,
+    count: number,
+    centre: { x: number; y: number },
+    reach: { x: number; y: number },
+    r: number
+  ): BranchLabelMark[] =>
+    Array.from({ length: count }, (_, index) => {
+      const turn = (index / count) * Math.PI * 6;
+      const share = Math.sqrt(((index % 4) + 1) / 4);
+      return {
+        id: `${group}:${index}`,
+        text: "",
+        weight: 0,
+        r: r - (index % 3),
+        group,
+        x: centre.x + Math.cos(turn) * reach.x * share,
+        y: centre.y + Math.sin(turn) * reach.y * share
+      };
+    });
+  const orders = (list: readonly Topic[]): Topic[][] =>
+    list.length <= 1
+      ? [[...list]]
+      : list.flatMap((first, index) =>
+          orders([...list.slice(0, index), ...list.slice(index + 1)]).map((rest) => [
+            first,
+            ...rest
+          ])
+        );
+  // The capture's chart frame (508 x 274), and the 520 x 380 a taller window gives.
+  for (const size of [
+    { width: 508, height: 274 },
+    { width: 520, height: 380 }
+  ])
+    for (const locale of ["pt-BR", "en"] as const)
+      it(`names all four topics at ${size.width}x${size.height} in ${locale}, whatever the order of their ids`, () => {
+        const zones = [
+          { x0: size.width - 48, y0: 0, x1: size.width, y1: 12 + 4 * 36 },
+          { x0: 0, y0: 0, x1: 200, y1: 48 }
+        ];
+        const sy = size.height / 274;
+        for (const order of orders(["rep", "met", "mod", "var"])) {
+          const id = (topic: Topic) => `${order.indexOf(topic)}-${topic}`;
+          const topicOf = (group: string) => group.slice(2) as Topic;
+          const marks = [
+            ...spread(id("rep"), 20, { x: 205, y: 90 * sy }, { x: 70, y: 28 }, 8),
+            ...spread(id("met"), 9, { x: 250, y: 195 * sy }, { x: 25, y: 20 }, 7),
+            ...spread(id("mod"), 7, { x: 395, y: 150 * sy }, { x: 32, y: 18 }, 7),
+            ...spread(id("var"), 4, { x: 105, y: 167 * sy }, { x: 30, y: 9 }, 6)
+          ];
+          const words = (group: string) => topics[locale][topicOf(group)];
+          const bare = (group: string) => words(group)[0].toLocaleUpperCase(locale);
+          const clusters = clusterMarks(marks, size, (group) =>
+            `${words(group)[0]} · ${words(group)[1]}`.toLocaleUpperCase(locale)
+          );
+          const frame = { ...size, locale, measure: tableMeasure, zones };
+          const rest = restNamesOf(frame, marks, clusters, bare);
+          const label = order.join(",");
+          expect(
+            rest.placed.map((entry) => entry.id).sort(),
+            `${label}: a cluster has no name`
+          ).toEqual(clusters.map((cluster) => `cluster:${cluster.id}`).sort());
+          // Deterministic: the same frame gives the same names.
+          expect(restNamesOf(frame, marks, clusters, bare).placed).toEqual(rest.placed);
+          const hulls = topicHulls(marks, () => 0);
+          for (const entry of rest.placed) {
+            const box = entry.box;
+            expect(
+              box.x0 >= 0 && box.y0 >= 0 && box.x1 <= size.width && box.y1 <= size.height,
+              `${label}: ${entry.id} leaves the frame`
+            ).toBe(true);
+            for (const other of rest.placed)
+              if (other.id !== entry.id)
+                expect(
+                  boxesOverlap(box, other.box, 0),
+                  `${label}: ${entry.id} on ${other.id}`
+                ).toBe(false);
+            for (const mark of marks.filter((mark) => `cluster:${mark.group}` !== entry.id))
+              expect(
+                distanceToBox(mark, box) - mark.r,
+                `${label}: ${entry.id} on a dot`
+              ).toBeGreaterThan(0);
+            // Whole, on three lines at most.
+            expect(
+              entry.text.lines.some((line) => line.runs.some((run) => run.text.includes("…")))
+            ).toBe(false);
+            expect(entry.text.lines.length).toBeLessThanOrEqual(3);
+            // Off every other topic's area, unless the frame had no such place (the plan says so; the
+            // fit then reserves more room).
+            if (rest.relaxed.includes(entry.id.slice("cluster:".length))) continue;
+            for (const hull of hulls.filter((hull) => `cluster:${hull.id}` !== entry.id))
+              expect(
+                boxToHull(box, hull.points),
+                `${label}: ${entry.id} sits on the hull of ${hull.id}`
+              ).toBeGreaterThanOrEqual(hull.pad - 0.01);
+          }
+        }
+      });
 });

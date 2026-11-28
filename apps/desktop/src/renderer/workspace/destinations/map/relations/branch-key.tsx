@@ -320,11 +320,13 @@ export function TopicKey({
         <p className="m-0" data-branch-key-emphasis="">
           {t("mapRelations.key.emphasis")}
         </p>
-      ) : (
+      ) : model.groups.length >= 2 ? (
+        // The canvas draws the topics' areas only where there are two topics or more (its
+        // `hasTopics`): a branch of one topic has no area, so the key does not speak of one.
         <p className="m-0" data-branch-key-area="">
           {t("mapRelations.key.topicsArea")}
         </p>
-      )}
+      ) : null}
       {lines.map((line, index) => (
         <p key={index} className="m-0 flex min-w-0 items-center gap-x-4">
           <span

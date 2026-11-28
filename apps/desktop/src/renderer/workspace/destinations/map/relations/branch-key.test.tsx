@@ -210,6 +210,26 @@ describe("the key follows the state (round 4, item 3)", () => {
     for (const group of model.groups) expect(on).toContain(group.legendLabel);
   });
 
+  it("speaks of a topic's area only where the canvas draws one: two topics or more (live flat 960, Sat 2026-11-28)", () => {
+    const many = built(en, largeBranch());
+    expect(many.groups.length).toBeGreaterThanOrEqual(2);
+    expect(renderToStaticMarkup(<TopicKey t={en} model={many} width={null} />)).toContain(
+      "data-branch-key-area"
+    );
+    // A branch of one topic: the canvas draws no hull (its `hasTopics` is false), so no "area" line.
+    const base = sampleBranch();
+    const only = base.nodes.find((node) => node.topicId !== null)!.topicId;
+    const one = built(en, {
+      ...base,
+      nodes: base.nodes.map((node) => ({ ...node, topicId: only }))
+    });
+    expect(one.groups).toHaveLength(1);
+    const html = renderToStaticMarkup(<TopicKey t={en} model={one} width={null} />);
+    expect(html).not.toContain("data-branch-key-area");
+    expect(html).not.toContain(en("mapRelations.key.topicsArea"));
+    expect(html).toContain(one.groups[0]!.legendLabel);
+  });
+
   it("says what a number in brackets is, only while a label with one is on screen (R7)", () => {
     const model = built(en, largeBranch());
     const words = (twins: boolean) =>
