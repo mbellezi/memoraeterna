@@ -75,7 +75,8 @@ describe("the relations table", () => {
   it("marks the rows of a note selected on the canvas, apart from a selected row", () => {
     const html = table({ selected: { type: "node", id: branchNotes.acid.id } });
     expect(html).not.toContain('aria-selected="true"');
-    expect(html.match(/var\(--border-strong\)/g)).toHaveLength(4);
+    // The topic swatches' own outline (option B) is not a selection mark.
+    expect(html.match(/(?<!1px )var\(--border-strong\)/g)).toHaveLength(4);
   });
 
   it("splits the width as FU-13 says: the connection column about 104 px, De and Para sharing the rest", () => {
@@ -111,8 +112,8 @@ describe("the relations table", () => {
     expect(wide).toContain(">Tópico</th>");
     expect(wide).toContain("Fermentação lática");
     // The wide table does not repeat the topic under each title.
-    expect(wide.match(/size-2 shrink-0/g)!.length).toBeLessThan(
-      narrow.match(/size-2 shrink-0/g)!.length
+    expect(wide.match(/data-topic-swatch/g)!.length).toBeLessThan(
+      narrow.match(/data-topic-swatch/g)!.length
     );
   });
 

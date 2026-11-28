@@ -439,31 +439,31 @@
     "clipped": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 5
+    "swatch": 2
   },
   "destination-map-first-import/success|pt-BR|dark|1440": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 4
+    "swatch": 1
   },
   "destination-map-first-import/success|pt-BR|dark|960": {
     "clipped": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 5
+    "swatch": 2
   },
   "destination-map-first-import/success|pt-BR|light|1440": {
     "clipped": 2,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 4
+    "swatch": 1
   },
   "destination-map-first-import/success|pt-BR|light|960": {
     "clipped": 3,
     "drawing": 1,
     "focus-lost": 1,
-    "swatch": 5
+    "swatch": 2
   },
   "destination-map-one-level/empty|en|dark|960": {},
   "destination-map-one-level/empty|pt-BR|dark|1440": {},
@@ -480,35 +480,26 @@
   "destination-map-one-level/loading|pt-BR|dark|960": {},
   "destination-map-one-level/loading|pt-BR|light|1440": {},
   "destination-map-one-level/loading|pt-BR|light|960": {},
-  "destination-map-one-level/success|en|dark|960": {
-    "clipped": 2,
-    "drawing": 1,
-    "focus-lost": 1,
-    "swatch": 6
-  },
+  "destination-map-one-level/success|en|dark|960": { "clipped": 2, "drawing": 1, "focus-lost": 1 },
   "destination-map-one-level/success|pt-BR|dark|1440": {
     "clipped": 1,
     "drawing": 1,
-    "focus-lost": 1,
-    "swatch": 6
+    "focus-lost": 1
   },
   "destination-map-one-level/success|pt-BR|dark|960": {
     "clipped": 2,
     "drawing": 1,
-    "focus-lost": 1,
-    "swatch": 6
+    "focus-lost": 1
   },
   "destination-map-one-level/success|pt-BR|light|1440": {
     "clipped": 1,
     "drawing": 1,
-    "focus-lost": 1,
-    "swatch": 6
+    "focus-lost": 1
   },
   "destination-map-one-level/success|pt-BR|light|960": {
     "clipped": 2,
     "drawing": 1,
-    "focus-lost": 1,
-    "swatch": 6
+    "focus-lost": 1
   },
   "destination-map/empty|en|dark|960": {},
   "destination-map/empty|pt-BR|dark|1440": {},
@@ -1265,32 +1256,32 @@
   "map-relations-dense/success|en|dark|960": {
     "canvas": 14,
     "clipped": 487,
-    "covered": 2,
+    "covered": 3,
     "focus-lost": 2,
     "unresolved-ground": 1
   },
   "map-relations-dense/success|pt-BR|dark|1440": {
     "canvas": 14,
     "clipped": 479,
-    "covered": 4,
+    "covered": 5,
     "focus-lost": 2
   },
   "map-relations-dense/success|pt-BR|dark|960": {
     "canvas": 14,
     "clipped": 487,
-    "covered": 3,
+    "covered": 4,
     "focus-lost": 2
   },
   "map-relations-dense/success|pt-BR|light|1440": {
     "canvas": 14,
     "clipped": 479,
-    "covered": 4,
+    "covered": 5,
     "focus-lost": 2
   },
   "map-relations-dense/success|pt-BR|light|960": {
     "canvas": 14,
     "clipped": 487,
-    "covered": 3,
+    "covered": 4,
     "focus-lost": 2
   },
   "map-relations-table/empty|en|dark|960": { "focus-lost": 1 },
@@ -1309,9 +1300,17 @@
   "map-relations-table/loading|pt-BR|light|1440": {},
   "map-relations-table/loading|pt-BR|light|960": {},
   "map-relations-table/success|en|dark|960": { "covered": 2, "focus-lost": 2 },
-  "map-relations-table/success|pt-BR|dark|1440": { "covered": 2, "focus-lost": 2 },
+  "map-relations-table/success|pt-BR|dark|1440": {
+    "covered": 2,
+    "focus-lost": 2,
+    "unresolved-ground": 1
+  },
   "map-relations-table/success|pt-BR|dark|960": { "covered": 4, "focus-lost": 2 },
-  "map-relations-table/success|pt-BR|light|1440": { "covered": 2, "focus-lost": 2 },
+  "map-relations-table/success|pt-BR|light|1440": {
+    "covered": 2,
+    "focus-lost": 2,
+    "unresolved-ground": 1
+  },
   "map-relations-table/success|pt-BR|light|960": { "covered": 4, "focus-lost": 2 },
   "map-relations/empty|en|dark|960": { "focus-lost": 1 },
   "map-relations/empty|pt-BR|dark|1440": { "focus-lost": 1 },
@@ -1367,7 +1366,7 @@
   "map-relations/success|pt-BR|dark|1440": {
     "canvas": 14,
     "clipped": 19,
-    "covered": 8,
+    "covered": 9,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|dark|960": {
@@ -1379,7 +1378,7 @@
   "map-relations/success|pt-BR|light|1440": {
     "canvas": 14,
     "clipped": 19,
-    "covered": 8,
+    "covered": 9,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|light|960": {
@@ -2138,7 +2137,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|dark|960": {
-    "clipped": 3,
+    "clipped": 4,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
@@ -2152,7 +2151,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|light|960": {
-    "clipped": 3,
+    "clipped": 4,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,

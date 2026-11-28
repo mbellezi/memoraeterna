@@ -2,6 +2,7 @@ import type { TopicShape } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import { graphTopicTokenName } from "../../components/graph/graph-tokens";
+import { TopicSwatch } from "../../components/graph/topic-swatch";
 import { topicHueIndices } from "../../components/graph/topic-hue";
 import { useTopicHues } from "../../components/graph/topic-hue-store";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -215,9 +216,9 @@ function ShapeRows({
     );
   const room = blockRows - (direct ? 1 : 0);
   const shown = topics.length > room ? topics.slice(0, room - 1) : topics;
-  // One step on every row (a first import: all new): the fill says nothing, so the rows take the
-  // neutral step and each subtopic's own hue is the bar on its left edge, as the Árvore's blocks
-  // do (finding 1): the dot and the bar come from the same lookup, never a step's colour.
+  // One step on every row (a first import: all new): the fill says nothing, so each row's ground is
+  // its subtopic's own area tint (option B: a topic is an AREA) with a thin edge, as the Árvore's
+  // blocks are (finding 1): the swatch and the ground come from the same lookup, never a step's colour.
   const uniform =
     hues !== null && new Set(topics.map((child) => cellStepOf(child.grow, child.notes))).size === 1;
   const rest = topics.slice(shown.length);
@@ -239,9 +240,12 @@ function ShapeRows({
         className="grid min-w-0 gap-1 rounded-sm px-2 py-1.5"
         data-step={step}
         style={{
-          background: `var(${cell(step)})`,
+          background:
+            uniform && options.hue !== undefined
+              ? `var(${graphTopicTokenName(options.hue)})`
+              : `var(${cell(step)})`,
           ...(uniform && options.hue !== undefined
-            ? { boxShadow: `inset 3px 0 0 var(${graphTopicTokenName(options.hue)})` }
+            ? { boxShadow: "inset 0 0 0 1px var(--border-subtle)" }
             : {}),
           ...(options.dashed
             ? { outline: "1px dashed var(--text-secondary)", outlineOffset: -1 }
@@ -257,20 +261,9 @@ function ShapeRows({
             }
           >
             {options.hue === undefined ? null : (
-              // The subtopic's own hue (ruling 1), a dot on the mark side, never on its words; on a
-              // plate of the canvas so it holds 3:1 on every step of the row's fill.
-              <span
-                aria-hidden="true"
-                className="mr-1.5 inline-flex rounded-full p-[2px] align-[0px]"
-                style={{ background: "var(--surface-canvas)" }}
-              >
-                <span
-                  data-contrast-mark="topic-swatch"
-                  data-topic-hue={options.hue + 1}
-                  className="block size-2 rounded-full"
-                  style={{ background: `var(${graphTopicTokenName(options.hue)})` }}
-                />
-              </span>
+              // The subtopic's own hue (ruling 1), a tinted swatch with its ink dot before the name,
+              // never on its words (option B); its outline keeps it visible on every row ground.
+              <TopicSwatch hue={options.hue} size="sm" className="mr-1.5" />
             )}
             {name}
             {options.health && options.health !== "good" ? (

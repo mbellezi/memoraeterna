@@ -272,7 +272,11 @@ const pieceClass =
 const wordsClass = "block min-w-0 pr-3 group-hover:[&_[data-piece-name]]:underline";
 
 const rootFill: CSSProperties = { background: "var(--viz-seq-3)" };
-const moreFill: CSSProperties = { background: "var(--border-strong)" };
+// Option B: the folded piece is a neutral area like the topics' tinted ones, never louder than them.
+const moreFill: CSSProperties = {
+  background: "var(--surface-hover)",
+  boxShadow: "inset 0 0 0 1px var(--border-strong)"
+};
 
 /** A root's name in its cell: the topics' two lines of whole words (`nameLines`). */
 export const segmentLines = nameLines;
@@ -408,12 +412,30 @@ function Segment({
         disabled={!onOpen}
         className={columnClass}
       >
+        {/* Option B: a root's piece is its topic's area tint with a thin outline (a tint alone is
+            about 1.2 to 1.45:1 on the page) and one dot of the topic's ink at its start. */}
         <span
           aria-hidden="true"
           data-shape-piece=""
-          className={cn(pieceClass, segment.tooBig ? "border-2 border-warning" : null)}
-          style={hue === null ? rootFill : { background: `var(${hue})` }}
-        />
+          className={cn(
+            pieceClass,
+            hue !== null && "flex items-center pl-[3px]",
+            segment.tooBig ? "border-2 border-warning" : null
+          )}
+          style={
+            hue === null
+              ? rootFill
+              : { background: `var(${hue})`, boxShadow: "inset 0 0 0 1px var(--border-strong)" }
+          }
+        >
+          {hue === null ? null : (
+            <span
+              data-contrast-mark="topic-ink"
+              className="block size-2 shrink-0 rounded-full"
+              style={{ background: `var(${hue}-ink)` }}
+            />
+          )}
+        </span>
         {/* The person's title on at most two lines, cut only between words; the count whole
             after its last line or under it. The button's label says both to a screen reader. */}
         <span className={cn(wordsClass, "flex items-start gap-1.5")}>

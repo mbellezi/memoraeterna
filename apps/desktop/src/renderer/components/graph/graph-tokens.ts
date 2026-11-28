@@ -4,8 +4,9 @@ import { stances, type Stance } from "../../lib/relation-stance";
  * The colours of a graph, read from the design tokens (`tokens.css`) and never written here. A
  * graph reads the theme (design record 4.1): its canvas is the page's own ground, its labels are the
  * primary text, its lines rest in `--border-strong` and take the stance colour only on emphasis
- * (F6 D8) and, on the Map › Grafo's branch scope, a note's dot is the colour of its topic group
- * (`--graph-topic-1..6`). What recedes steps down an ink rank, never an opacity: a receding dot
+ * (F6 D8) and, on the Map › Grafo's branch scope, a topic is a tinted hull (`--graph-topic-1..6`,
+ * option B: an AREA) whose notes' dots take the topic's ink (`--graph-topic-1..6-ink`); a note
+ * outside any drawn topic is the neutral `--graph-note-dot`. What recedes steps down an ink rank, never an opacity: a receding dot
  * and label take `--text-tertiary`. A canvas cannot use CSS variables, so the
  * reader resolves them through `getComputedStyle` on the graph's container and hands back
  * `#rrggbb` strings only. Anything that is not exactly `#rrggbb` is refused (Sigma's colour parsing
@@ -25,7 +26,11 @@ export const graphTokenNames = {
   quiet: "--text-tertiary",
   /** The mark of the chosen note: the focus ring every chart draws (design §4.3). */
   accent: "--accent",
-  note: "--object-note"
+  note: "--object-note",
+  /** The dot of a note outside any drawn topic (option B): neutral, 3:1 on the grounds. */
+  noteDot: "--graph-note-dot",
+  /** The edge of a topic's area (its hull or disc, option B): decorative, the tint is the area. */
+  areaEdge: "--border-subtle"
 } as const;
 
 /**
@@ -48,16 +53,22 @@ export function relationKindTokenName(kind: Stance): string {
 }
 
 /**
- * How many topic colours there are (six, option C, D84 (1)); a topic group's `colourIndex` i is
- * `--graph-topic-<i mod 6 + 1>`, so a seventh topic shares the first colour.
+ * How many topic colours there are (six, D84 (1)); a topic group's `colourIndex` i is
+ * `--graph-topic-<i mod 6 + 1>` (its area tint) and `--graph-topic-<i mod 6 + 1>-ink` (its dot),
+ * so a seventh topic shares the first colour.
  */
 export const graphTopicColourCount = 6;
 
 const wrap = (index: number, count: number) => ((Math.trunc(index) % count) + count) % count;
 
-/** `--graph-topic-<index + 1>`, the token of colour index `index` (taken modulo the count). */
+/** `--graph-topic-<index + 1>`, the area tint of colour index `index` (taken modulo the count). */
 export function graphTopicTokenName(index: number): string {
   return `--graph-topic-${wrap(index, graphTopicColourCount) + 1}`;
+}
+
+/** `--graph-topic-<index + 1>-ink`, the mark-strength ink of the same hue (option B, a dot only). */
+export function graphTopicInkTokenName(index: number): string {
+  return `${graphTopicTokenName(index)}-ink`;
 }
 
 export interface GraphPalette {
@@ -77,8 +88,14 @@ export interface GraphPalette {
   note: string;
   /** The colour of each relation stance (`--stance-*`). */
   stance: Readonly<Record<Stance, string>>;
-  /** `--graph-topic-1..6`, in order. */
+  /** `--graph-topic-1..6`, in order: each topic's area tint (its hull on the Grafo). */
   topic: readonly string[];
+  /** `--graph-topic-1..6-ink`, in order: the dot of a note inside that topic's hull. */
+  topicInk: readonly string[];
+  /** `--graph-note-dot`: the neutral dot of a note outside any drawn topic. */
+  noteDot: string;
+  /** `--border-subtle`: the edge of a topic's area (hull or disc). */
+  areaEdge: string;
 }
 
 /** The light values `tokens.css` declares, used only for a token the element cannot resolve. */
@@ -92,20 +109,29 @@ export const fallbackGraphPalette: GraphPalette = {
   accent: "#07707f",
   note: "#527017",
   stance: {
-    supports: "#306b4d",
-    contradicts: "#811b2e",
-    extends: "#1651ac",
-    depends_on: "#735929",
-    example_of: "#5a3564",
+    supports: "#117950",
+    contradicts: "#9a1f29",
+    extends: "#2b5ac3",
+    depends_on: "#945e02",
+    example_of: "#6a3378",
     related: "#5a6577"
   },
-  topic: ["#b56c27", "#2f9289", "#9164d1", "#7d8748", "#ae6570", "#078ac2"]
+  topic: ["#ffdcca", "#d9eecb", "#eddeff", "#efe7c0", "#ffd9e5", "#bff2ee"],
+  topicInk: ["#652c03", "#608d39", "#9076ac", "#8e8142", "#a67284", "#488c88"],
+  noteDot: "#4a5668",
+  areaEdge: "#e3e8ee"
 };
 
-/** The topic colour of `colourIndex` in `palette` (the index is taken modulo the count). */
+/** The topic's area tint of `colourIndex` in `palette` (the index is taken modulo the count). */
 export function topicColour(palette: GraphPalette, colourIndex: number): string {
   if (palette.topic.length === 0) return palette.note;
   return palette.topic[wrap(colourIndex, palette.topic.length)]!;
+}
+
+/** The topic's ink of `colourIndex` (a note dot inside its hull); the neutral dot when none. */
+export function topicInkColour(palette: GraphPalette, colourIndex: number): string {
+  if (palette.topicInk.length === 0) return palette.noteDot;
+  return palette.topicInk[wrap(colourIndex, palette.topicInk.length)]!;
 }
 
 const hexColor = /^#[0-9a-fA-F]{6}$/u;
@@ -149,7 +175,12 @@ export function readGraphPalette(
     ) as Record<Stance, string>,
     topic: fallbackGraphPalette.topic.map((fallback, index) =>
       color(graphTopicTokenName(index), fallback)
-    )
+    ),
+    topicInk: fallbackGraphPalette.topicInk.map((fallback, index) =>
+      color(graphTopicInkTokenName(index), fallback)
+    ),
+    noteDot: color(graphTokenNames.noteDot, fallbackGraphPalette.noteDot),
+    areaEdge: color(graphTokenNames.areaEdge, fallbackGraphPalette.areaEdge)
   };
 }
 
@@ -163,8 +194,12 @@ export function samePalette(left: GraphPalette, right: GraphPalette): boolean {
     left.accent === right.accent &&
     left.note === right.note &&
     stances.every((stance) => left.stance[stance] === right.stance[stance]) &&
+    left.noteDot === right.noteDot &&
+    left.areaEdge === right.areaEdge &&
     left.topic.length === right.topic.length &&
-    left.topic.every((colour, index) => colour === right.topic[index])
+    left.topic.every((colour, index) => colour === right.topic[index]) &&
+    left.topicInk.length === right.topicInk.length &&
+    left.topicInk.every((colour, index) => colour === right.topicInk[index])
   );
 }
 

@@ -2,7 +2,7 @@ import Graph from "graphology";
 
 import type { RelationBranchStance } from "../../../../../shared/ipc-relations-branch";
 import { branchConfig } from "./branch-config";
-import { topicColour, type GraphPalette } from "../../../../components/graph/graph-tokens";
+import { topicInkColour, type GraphPalette } from "../../../../components/graph/graph-tokens";
 import {
   graphLayoutRadius,
   graphSeedFraction,
@@ -19,8 +19,9 @@ import type { BranchModel } from "./branch-model";
  * discs and lines in pixel space: `topic-layout.ts`.) Two hue systems share the canvas and each
  * owns its marks (pinned by `branch-sigma.test.ts`):
  *
- *   - topic hue (`--graph-topic-*`) fills a dot and nothing else; a note with no place has no hue
- *     (the ink);
+ *   - a topic is an AREA (option B): its tint (`--graph-topic-*`) is the soft hull drawn under the
+ *     cluster, and its notes' dots take the same hue at mark strength (`--graph-topic-*-ink`); a
+ *     note with no place has no hue (`--graph-note-dot`, neutral);
  *   - relation hue (`--stance-*`) colours a line only while it is emphasised, and its glyph and its
  *     words always; at rest a line is the boundary token, so the hue never decides the picture
  *     before the person points at something;
@@ -98,9 +99,9 @@ const hitKey = (edgeId: string) => `hit:${edgeId}`;
 /** Under every visible mark (their z-index is 0 to 3). */
 const hitZIndex = -1;
 
-/** A note's resting colour: its group's topic colour, or the plain ink when it has none. */
+/** A note's resting colour: its group's topic ink, or the neutral note dot when it has none. */
 export function noteColour(colourIndex: number | null, palette: GraphPalette): string {
-  return colourIndex === null ? palette.labelMuted : topicColour(palette, colourIndex);
+  return colourIndex === null ? palette.noteDot : topicInkColour(palette, colourIndex);
 }
 
 /** The hue of a relation's line while it is emphasised: its kind's, a suggestion's included. */

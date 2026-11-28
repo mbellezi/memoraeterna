@@ -24,11 +24,15 @@
  *   --viz-seq-3..5, --viz-loss-*         3:1 on --surface-raised (chart marks)
  *   --viz-cell-*                         --text-primary 7:1 on each, adjacent steps CIEDE2000 >= 5
  *   --viz-leader                         2:1 on raised, selected and both --viz-band-*
- *   --graph-topic-1..6                   3:1 on every --surface-*, and CIEDE2000 >= 20 between
- *                                        neighbouring indices (6 wraps to 1); a test keeps each
- *                                        CIEDE2000 >= 15 from every --stance-* (D6, D84 (1))
- * Graphs read the theme: the canvas is --surface-raised, labels --text-primary, edges --stance-*,
- * and a note's dot is the colour of its topic group (--graph-topic-*, Map › Grafo only).
+ *   --graph-topic-1..6                   areas (option B): --text-primary 4.5:1 on each tint, never
+ *                                        judged as a mark; CIEDE2000 >= 20 between neighbouring
+ *                                        indices (6 wraps to 1)
+ *   --graph-topic-1..6-ink               marks: 3:1 on every topic tint, --surface-raised and
+ *                                        --surface-canvas; a test keeps tints and inks CIEDE2000
+ *                                        >= 15 from every --stance-* (D6, D84 (1))
+ *   --graph-note-dot                     3:1 on every --surface-* (a note outside any topic)
+ * Graphs read the theme: the canvas is --surface-raised, labels --text-primary, edges --stance-*;
+ * on the Map › Grafo a topic is a tinted hull (--graph-topic-*) holding its notes' ink dots.
  * Hue means the relation kind (--stance-*) on lines, glyphs and words; ordered values use
  * --viz-seq-*, --viz-cell-* and --viz-loss-*; receding marks step down the ink ranks, never a
  * runtime opacity (design record F6 3.6).
@@ -74,11 +78,11 @@
    * Relation kinds (F6 D6, design record F6 3.2): the hue of a relation's lines, glyphs and words.
    * depends_on and example_of use kebab-case in CSS. Apart from the state colours on purpose.
    */
-  --stance-supports: #306b4d;
-  --stance-contradicts: #811b2e;
-  --stance-extends: #1651ac;
-  --stance-depends-on: #735929;
-  --stance-example-of: #5a3564;
+  --stance-supports: #117950;
+  --stance-contradicts: #9a1f29;
+  --stance-extends: #2b5ac3;
+  --stance-depends-on: #945e02;
+  --stance-example-of: #6a3378;
   --stance-related: #5a6577;
 
   /*
@@ -113,16 +117,26 @@
   --state-danger-soft: #fbe6e4;
 
   /*
-   * Map › Grafo topic colours (D19): node dots and their legend only, never text. Index i of a
-   * topic group (`relations.branch`) is drawn with --graph-topic-<i mod 6 + 1>. Option C (owner,
-   * 2026-11-27, D84 (1)): six hues set in the gaps between the relation kinds' hue families.
+   * Topic colours (D19), option B (trial branch t233-palette-b, not chosen yet): a topic is an
+   * AREA, a relation is a LINE. --graph-topic-<i mod 6 + 1> is a pale tint (a hull, a ground, a
+   * swatch; text on it is --text-primary); --graph-topic-N-ink is the same hue at mark strength,
+   * only for a note dot inside its topic's hull on the Grafo and one dot inside a swatch. Six of
+   * option B's twelve tints, the six whose inks sit furthest from the relation kinds.
+   * --graph-note-dot is the neutral dot of a note outside any drawn topic.
    */
-  --graph-topic-1: #b56c27;
-  --graph-topic-2: #2f9289;
-  --graph-topic-3: #9164d1;
-  --graph-topic-4: #7d8748;
-  --graph-topic-5: #ae6570;
-  --graph-topic-6: #078ac2;
+  --graph-topic-1: #ffdcca;
+  --graph-topic-2: #d9eecb;
+  --graph-topic-3: #eddeff;
+  --graph-topic-4: #efe7c0;
+  --graph-topic-5: #ffd9e5;
+  --graph-topic-6: #bff2ee;
+  --graph-note-dot: var(--text-secondary);
+  --graph-topic-1-ink: #652c03;
+  --graph-topic-2-ink: #608d39;
+  --graph-topic-3-ink: #9076ac;
+  --graph-topic-4-ink: #8e8142;
+  --graph-topic-5-ink: #a67284;
+  --graph-topic-6-ink: #488c88;
 
   /* Typography: Inter for the interface, Source Serif 4 for reading, both bundled offline. */
   --font-family-ui:
@@ -226,11 +240,11 @@
   --object-question: #b9a3f0;
   --object-entity: #ee93bd;
 
-  --stance-supports: #90d8ae;
-  --stance-contradicts: #fd8c74;
-  --stance-extends: #84a4fc;
-  --stance-depends-on: #eae192;
-  --stance-example-of: #e8bcef;
+  --stance-supports: #4fd0a0;
+  --stance-contradicts: #ff8c72;
+  --stance-extends: #6aa3f5;
+  --stance-depends-on: #ebcd68;
+  --stance-example-of: #f4b9ee;
   --stance-related: #9daabd;
 
   --viz-seq-1: #1c3f47;
@@ -248,12 +262,19 @@
   --viz-flow-stay: var(--surface-hover);
   --viz-leader: #56647a;
 
-  --graph-topic-1: #c5772d;
-  --graph-topic-2: #03a397;
-  --graph-topic-3: #9d71ed;
-  --graph-topic-4: #8b9837;
-  --graph-topic-5: #f9678a;
-  --graph-topic-6: #1898cb;
+  --graph-topic-1: #4f2d19;
+  --graph-topic-2: #2e3c19;
+  --graph-topic-3: #3e2e4f;
+  --graph-topic-4: #41360c;
+  --graph-topic-5: #4f2938;
+  --graph-topic-6: #00403d;
+  --graph-note-dot: var(--text-secondary);
+  --graph-topic-1-ink: #d16306;
+  --graph-topic-2-ink: #688f16;
+  --graph-topic-3-ink: #9078ab;
+  --graph-topic-4-ink: #9a8012;
+  --graph-topic-5-ink: #b06f87;
+  --graph-topic-6-ink: #478e89;
 
   --state-info: #7db4ee;
   --state-info-soft: #172a40;
@@ -301,11 +322,11 @@
     --object-question: #b9a3f0;
     --object-entity: #ee93bd;
 
-    --stance-supports: #90d8ae;
-    --stance-contradicts: #fd8c74;
-    --stance-extends: #84a4fc;
-    --stance-depends-on: #eae192;
-    --stance-example-of: #e8bcef;
+    --stance-supports: #4fd0a0;
+    --stance-contradicts: #ff8c72;
+    --stance-extends: #6aa3f5;
+    --stance-depends-on: #ebcd68;
+    --stance-example-of: #f4b9ee;
     --stance-related: #9daabd;
 
     --viz-seq-1: #1c3f47;
@@ -323,12 +344,19 @@
     --viz-flow-stay: var(--surface-hover);
     --viz-leader: #56647a;
 
-    --graph-topic-1: #c5772d;
-    --graph-topic-2: #03a397;
-    --graph-topic-3: #9d71ed;
-    --graph-topic-4: #8b9837;
-    --graph-topic-5: #f9678a;
-    --graph-topic-6: #1898cb;
+    --graph-topic-1: #4f2d19;
+    --graph-topic-2: #2e3c19;
+    --graph-topic-3: #3e2e4f;
+    --graph-topic-4: #41360c;
+    --graph-topic-5: #4f2938;
+    --graph-topic-6: #00403d;
+    --graph-note-dot: var(--text-secondary);
+    --graph-topic-1-ink: #d16306;
+    --graph-topic-2-ink: #688f16;
+    --graph-topic-3-ink: #9078ab;
+    --graph-topic-4-ink: #9a8012;
+    --graph-topic-5-ink: #b06f87;
+    --graph-topic-6-ink: #478e89;
 
     --state-info: #7db4ee;
     --state-info-soft: #172a40;

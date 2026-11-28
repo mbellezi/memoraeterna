@@ -6875,6 +6875,7 @@
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
       "topicLine": "linha entre discos: espessura e número na linha = conexões decididas entre os dois tópicos; as de dentro de cada tópico estão no painel",
+      "topicsArea": "área e pontos coloridos = tópico",
       "topicsTitle": "Tópicos",
       "twin": "um número entre parênteses = notas com o mesmo título",
       "views": "Tópicos: um disco por tópico · Notas: um ponto por nota"

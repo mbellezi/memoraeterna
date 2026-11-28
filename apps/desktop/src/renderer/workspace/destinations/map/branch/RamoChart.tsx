@@ -188,7 +188,7 @@ function Chevron({
   x: number;
   cy: number;
   open: boolean;
-  /** The topic's hue token (T233 round 3c): on the plate's edge only, never on the words. */
+  /** The topic's hue token: the plate's ground is its area tint (option B), never the words. */
   hue?: string | null;
 }) {
   return (
@@ -201,9 +201,8 @@ function Chevron({
         rx={4}
         className="[stroke:var(--border-strong)] group-hover:[stroke:var(--text-secondary)]"
         style={{
-          fill: "var(--surface-canvas)",
-          strokeWidth: hue ? 1.5 : 1,
-          ...(hue ? { stroke: `var(${hue})` } : {})
+          fill: hue ? `var(${hue})` : "var(--surface-canvas)",
+          strokeWidth: 1
         }}
         {...(hue ? { "data-topic-hue": hue } : {})}
       />
@@ -293,14 +292,32 @@ function RowMarks({
       {entry.chevron ? (
         row.expandable || row.open ? (
           <Chevron x={entry.chevron.x} cy={entry.chevron.cy} open={entry.chevron.open} hue={hue} />
+        ) : hue ? (
+          // Option B: the leaf topic's tinted tile with its ink dot (a topic is an AREA).
+          <g aria-hidden="true" data-topic-hue={hue}>
+            <rect
+              x={entry.chevron.x + 3.5}
+              y={round1(entry.chevron.cy - 5.5)}
+              width={11}
+              height={11}
+              rx={2.5}
+              style={{ fill: `var(${hue})`, stroke: "var(--border-strong)", strokeWidth: 1 }}
+            />
+            <circle
+              data-contrast-mark="topic-ink"
+              cx={entry.chevron.x + 9}
+              cy={round1(entry.chevron.cy)}
+              r={2.5}
+              style={{ fill: `var(${hue}-ink)` }}
+            />
+          </g>
         ) : (
           <circle
             aria-hidden="true"
             cx={entry.chevron.x + 9}
             cy={round1(entry.chevron.cy)}
-            r={hue ? 3.5 : 2.5}
-            style={{ fill: hue ? `var(${hue})` : "var(--border-strong)" }}
-            {...(hue ? { "data-topic-hue": hue } : {})}
+            r={2.5}
+            style={{ fill: "var(--border-strong)" }}
           />
         )
       ) : null}

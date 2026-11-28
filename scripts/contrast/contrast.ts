@@ -200,10 +200,34 @@ export const contract: readonly ContrastRule[] = [
     background: /^--viz-flow-stay$/u,
     minimum: greyscaleStepMinimum
   },
+  /*
+   * Option B (trial branch t233-palette-b, D84 (1)): a topic is an AREA, a relation is a LINE. The
+   * registered rule "graph-topic" (every --graph-topic-* at 3:1 on every --surface-*, as a mark)
+   * cannot hold for a pale tint (1.0-1.45:1 on the grounds by design), so it is replaced by an
+   * area rule (text on each tint), a mark rule for each topic's ink (the owner's amendment: the
+   * Grafo's dots inside a topic keep its hue) and the neutral dot of a note outside any topic.
+   * A tint is never judged as a mark: its edge is drawn in --border-subtle or --border-strong.
+   */
   {
-    id: "graph-topic",
-    description: "Map › Grafo topic dots on app surfaces (WCAG 1.4.11)",
-    foreground: /^--graph-topic-\d+$/u,
+    id: "graphTopicAreaText",
+    description:
+      "names and counts in --text-primary on a topic's area tint (hulls, grounds, swatches; option B)",
+    foreground: /^--text-primary$/u,
+    background: /^--graph-topic-\d+$/u,
+    minimum: textMinimum
+  },
+  {
+    id: "graphTopicInk",
+    description:
+      "a topic's ink (the Grafo's note dots inside its hull, the dot in a swatch) on every topic tint and on the graph's grounds (WCAG 1.4.11)",
+    foreground: /^--graph-topic-\d+-ink$/u,
+    background: /^--(graph-topic-\d+|surface-(raised|canvas))$/u,
+    minimum: glyphMinimum
+  },
+  {
+    id: "graphNoteDot",
+    description: "the neutral dot of a note outside any drawn topic, on app surfaces (WCAG 1.4.11)",
+    foreground: /^--graph-note-dot$/u,
     background: /^--surface-[a-z]+$/u,
     minimum: glyphMinimum
   }
@@ -751,14 +775,14 @@ function distanceBetween(
 }
 
 /**
- * The topic-to-kind distances (F6 D6, Q4): every `--graph-topic-*` against every `--stance-*`,
- * under each vision, in both themes. Reported, never enforced: topics colour only the branch
- * graph's note dots and legend swatches, kinds only lines, glyphs and words, and both are named.
+ * The topic-to-kind distances (F6 D6, Q4): every `--graph-topic-*` (option B: each area tint and
+ * each topic ink) against every `--stance-*`, under each vision, in both themes. Reported here;
+ * `tokens.test.ts` pins the normal-vision minimum at 15 (D84 (1)).
  */
 export const topicKindReport: DistanceRule = {
   id: "topicKindReport",
-  description: "topic dots against relation kinds (reported only)",
-  tokens: /^--graph-topic-\d+$/u,
+  description: "topic tints and inks against relation kinds (reported only)",
+  tokens: /^--graph-topic-\d+(-ink)?$/u,
   pairs: "all",
   minimum: { normal: 0, deutan: 0, protan: 0, tritan: 0 },
   enforced: false
@@ -767,7 +791,7 @@ export const topicKindReport: DistanceRule = {
 function topicKindDistances(themes: Map<ThemeName, Map<string, string>>): DistanceResult[] {
   const results: DistanceResult[] = [];
   for (const [theme, tokens] of themes) {
-    const topics = orderedTokens(tokens, /^--graph-topic-\d+$/u);
+    const topics = orderedTokens(tokens, topicKindReport.tokens);
     const kinds = orderedTokens(tokens, /^--stance-[a-z-]+$/u);
     for (const topic of topics)
       for (const kind of kinds)

@@ -6875,6 +6875,7 @@
       "shown": "i dischi contano le note mostrate",
       "size": "dimensione del punto = numero di connessioni",
       "topicLine": "linea tra i dischi: spessore e numero sulla linea = connessioni decise tra i due argomenti; quelle dentro ogni argomento sono nel pannello",
+      "topicsArea": "area e punti colorati = argomento",
       "topicsTitle": "Argomenti",
       "twin": "un numero tra parentesi = note con lo stesso titolo",
       "views": "Argomenti: un disco per argomento · Note: un punto per nota"

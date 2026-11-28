@@ -86,9 +86,6 @@ const inkToken: Readonly<Record<ArvInk, string>> = {
   tertiary: "--text-tertiary"
 };
 
-/** The group-colour bar of the one-step state: 6 px, inside the 10 px the words keep from the edge. */
-const arvoreHueBar = 6;
-
 const headFont: VizFont = { family: "ui", size: 12, weight: 500 };
 const tickFont: VizFont = { family: "ui", size: 11, weight: 400 };
 
@@ -243,7 +240,8 @@ function SubtopicStrip({
               fill: segment.origin
                 ? "var(--accent)"
                 : hue
-                  ? `var(${hue})`
+                  ? // On a topic's tinted block (option B) the sizes are a neutral boundary ink.
+                    "var(--border-strong)"
                   : segment.step === 0
                     ? "var(--thread)"
                     : `var(${cell(segment.step)})`
@@ -288,9 +286,9 @@ function Part({
   hue: string | null | undefined;
 }) {
   const direct = part.kind === "direct";
-  // One step everywhere: the fill says nothing, so every block takes the neutral step and its
-  // group's colour is the bar on its left edge (T233 round 3).
-  const fill = hue === undefined ? cell(part.step) : cell(0);
+  // One step everywhere: the fill says nothing, so every block's ground is its topic's area tint
+  // (option B: a topic is an AREA; T233 round 3), with its 1 px edge.
+  const fill = hue === undefined ? cell(part.step) : (hue ?? cell(0));
   const block = (
     <g
       data-part={part.id}
@@ -330,17 +328,6 @@ function Part({
         }
         style={{ fill: `var(${fill})`, strokeWidth: direct ? 0 : 1 }}
       />
-      {hue ? (
-        <rect
-          x={part.x}
-          y={part.y}
-          width={arvoreHueBar}
-          height={part.h}
-          data-mark="hue"
-          data-hue={hue}
-          style={{ fill: `var(${hue})` }}
-        />
-      ) : null}
       <SubtopicStrip part={part} originKey={originKey} hue={hue ?? null} />
       {direct ? (
         <rect

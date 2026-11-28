@@ -212,31 +212,43 @@ marks ≥3:1; decorative fills carry nothing alone. Mock aliases in brackets.
 
 | Kind | Glyph | Dark old → new | Ratio / worst | Light old → new | Ratio / worst |
 | --- | --- | --- | --- | --- | --- |
-| supports | ⊕ circle-plus | #4fd0a0 → #90d8ae | 10.07 / 7.45 | #117950 → #306b4d | 6.30 / 5.35 |
-| contradicts | ⇄ facing arrows | #ff8c72 → #fd8c74 | 7.33 / 5.42 | #9a1f29 → #811b2e | 9.86 / 8.38 |
-| extends | ⊢→ branch arrow | #6aa3f5 → #84a4fc | 6.94 / 5.14 | #2b5ac3 → #1651ac | 7.48 / 6.36 |
-| dependsOn | ⊂⊃ linked pills | #ebcd68 → #eae192 | 12.52 / 9.26 | #945e02 → #735929 | 6.58 / 5.59 |
-| exampleOf | ▣ framed dot | #f4b9ee → #e8bcef | 10.27 / 7.60 | #6a3378 → #5a3564 | 9.87 / 8.38 |
+| supports | ⊕ circle-plus | #5fd08f → #4fd0a0 | 8.67 / 6.42 | #1a7345 → #117950 | 5.42 / 4.60 |
+| contradicts | ⇄ facing arrows | #f58b84 → #ff8c72 | 7.38 / 5.46 | #b3261e → #9a1f29 | 8.07 / 6.86 |
+| extends | ⊢→ branch arrow | #7db4ee → #6aa3f5 | 6.52 / 4.83 | #2a5f9e → #2b5ac3 | 6.26 / 5.32 |
+| dependsOn | ⊂⊃ linked pills | #f0a35a → #ebcd68 | 10.75 / 7.95 | #9a4a00 → #945e02 | 5.44 / 4.62 |
+| exampleOf | ▣ framed dot | #b9a3f0 → #f4b9ee | 10.39 / 7.69 | #7048b8 → #6a3378 (round 3) | 8.91 / 7.57 |
 | related | ⟋ two dots | #9daabd (same) | 7.12 / 5.27 | #5a6577 (same) | 5.89 / 5.01 |
 
-**Topic colours (`--graph-topic-1..6`, D19; the Grafo's branch dots and key, the Árvore's first-import bars):**
+**Option B (the owner's final choice, 2026-11-28).** Built as a trial on the branch `t233-palette-b` beside option C
+(his first choice, 2026-11-27, "Prefiro a C") and merged after he compared the two on live captures ("Visualmente,
+gostei mais da B mesmo, inclusive com os meus ajustes"; D88). It replaces option C's kind and topic values. "A topic is an AREA,
+a relation is a LINE": the relation kinds above are their values before option C, unchanged; a topic's colour is a pale
+tint (`--graph-topic-1..6`: the Grafo's hulls and discs, the Árvore's and the side panel's grounds, every swatch) and,
+by the owner's amendment, an ink of the same hue angle at mark strength (`--graph-topic-1..6-ink`: the Grafo's dots
+inside a hull and the one dot inside each swatch). A note outside any drawn topic is `--graph-note-dot`
+(`var(--text-secondary)`). Ratios: text = `--text-primary` on the tint; tint = the tint on `--surface-raised` (an area,
+never judged as a mark); ink = on its own tint / worst of every tint, `--surface-raised` and `--surface-canvas`.
 
-| Token | Dark | Ratio / worst | Light | Ratio / worst |
+| Token (B's tint) | Dark tint · text · tint | Dark ink · own / worst | Light tint · text · tint | Light ink · own / worst |
 | --- | --- | --- | --- | --- |
-| `--graph-topic-1` (amber) | #c5772d | 4.83 / 3.57 | #b56c27 | 4.09 / 3.47 |
-| `--graph-topic-2` (teal) | #03a397 | 5.34 / 3.95 | #2f9289 | 3.75 / 3.19 |
-| `--graph-topic-3` (violet) | #9d71ed | 4.80 / 3.55 | #9164d1 | 4.24 / 3.61 |
-| `--graph-topic-4` (olive) | #8b9837 | 5.30 / 3.92 | #7d8748 | 3.87 / 3.28 |
-| `--graph-topic-5` (rose) | #f9678a | 5.86 / 4.33 | #ae6570 | 4.29 / 3.64 |
-| `--graph-topic-6` (cerulean) | #1898cb | 5.10 / 3.78 | #078ac2 | 3.87 / 3.29 |
+| `--graph-topic-1` (B2, orange) | #4f2d19 · 10.08 · 1.37 | #d16306 · 3.19 / 3.05 | #ffdcca · 10.24 · 1.29 | #652c03 · 8.53 / 8.52 |
+| `--graph-topic-2` (B7, leaf) | #2e3c19 · 9.77 · 1.42 | #688f16 · 3.11 / 3.07 | #d9eecb · 10.68 · 1.23 | #608d39 · 3.18 / 3.04 |
+| `--graph-topic-3` (B4, violet) | #3e2e4f · 10.15 · 1.36 | #9078ab · 3.20 / 3.03 | #eddeff · 10.34 · 1.27 | #9076ac · 3.07 / 3.04 |
+| `--graph-topic-4` (B5, olive) | #41360c · 9.87 · 1.40 | #9a8012 · 3.11 / 3.04 | #efe7c0 · 10.57 · 1.25 | #8e8142 · 3.14 / 3.04 |
+| `--graph-topic-5` (B12, rose) | #4f2938 · 10.17 · 1.36 | #b06f87 · 3.20 / 3.04 | #ffd9e5 · 10.22 · 1.29 | #a67284 · 3.04 / 3.04 |
+| `--graph-topic-6` (B11, teal) | #00403d · 9.63 · 1.44 | #478e89 · 3.05 / 3.05 | #bff2ee · 10.75 · 1.22 | #488c88 · 3.19 / 3.03 |
 
-**Owner, 2026-11-27 (after D84 (1)): option C ("Prefiro a C").** Six topic hues in the gaps between the kinds' hue
-families (a seventh topic wraps to the first; the key names every topic and says when colours repeat, and from 7 to 12
-topics two topics of one colour are never next to each other in the key), with the five kind colours moved (lighter in
-dark, deeper in light) away from them. Why: the closest topic to any kind, CIEDE2000 by `scripts/contrast`, was 4.7 dark
-and 1.9 light with the twelve F5/T151 topic colours (the coexistence both critic pairs misread); it is now 16.7 dark
-(topic 6 / extends) and 17.3 light (topic 2 / supports) in normal vision, 8.5 / 11.8 deutan and 8.5 / 11.1 protan (dark /
-light), and `tokens.test.ts` keeps it at 15 or more. Neighbouring topics are 40.1 dark and 37.0 light apart.
+Which six: an ink was sought on each of option B's twelve hue angles (OKLCH, the tint's own hue) that holds 3:1 on all
+six tints and both graph grounds and sits as far as it can from every kind (CIEDE2000, `scripts/contrast`). B's two
+blues (1, 6) cannot leave "extensão" in dark (best 13.0 and 11.9), green 3 and amber 9 cannot in light (13.4, 11.0),
+indigo 8 only as a near-black ultramarine: the six kept are the ones whose inks pass 15 in both themes, and of those
+the set whose tints and inks stay furthest apart (tints mutually 11.1 dark / 9.9 light, neighbours 25.3 / 25.2; inks
+mutually 14.6 / 14.2, closest pair violet 3 / rose 5). Measured minimum distances to any kind, normal / deutan /
+protan: tints 47.4 / 40.9 / 38.5 dark and 39.2 / 37.3 / 33.8 light; inks 19.1 / 13.0 / 13.8 dark (orange 1 /
+contradicts, violet 3 / extends, teal 6 / related) and 15.7 / 8.2 / 8.4 light (leaf 2 / supports, leaf 2 / dependsOn,
+orange 1 / contradicts). `tokens.test.ts` keeps every tint and ink at 15 or more in normal vision. The registered
+"graph-topic" rule (3:1 for topic marks) is replaced on this branch by `graphTopicAreaText` (text on a tint, 4.5:1),
+`graphTopicInk` (3:1) and `graphNoteDot` (3:1).
 
 Glyph paths are today's (`glyphs.tsx:43-101`, verified); the mock symbols copy them. Why re-point: F5 stances equal
 the state colours (supports = success, contradicts = danger, extends = info) and collapse under CVD (dark extends vs
@@ -248,10 +260,10 @@ critics' violets #7d2f9a and #8a3a9e were measured at 5.1 and 5.6 there, under t
 
 | Set | Normal | Deutan | Protan | Tritan |
 | --- | --- | --- | --- | --- |
-| kinds, dark | 12.1 ext/rel | 10.4 exa/rel | 10.2 exa/rel | 10.8 dep/exa |
-| kinds, light | 14.5 ext/rel | 9.0 con/dep | 9.0 sup/dep | 9.9 sup/ext |
-| kinds + accent, dark | 12.1 | 3.7 exa/accent | 5.2 exa/accent | 7.4 sup/accent |
-| kinds + accent, light | 14.5 | 3.8 rel/accent | 2.4 rel/accent | 5.1 sup/accent |
+| kinds, dark | 13.6 ext/rel | 9.2 con/dep | 10.1 exa/rel | 8.5 dep/exa |
+| kinds, light | 14.0 ext/rel | 10.8 con/dep | 12.2 sup/dep | 11.3 ext/rel |
+| kinds + accent, dark | 13.6 | 4.6 exa/accent | 5.0 exa/accent | 4.8 sup/accent |
+| kinds + accent, light | 14.0 | 3.8 rel/accent | 2.4 rel/accent | 3.9 sup/accent |
 | object kinds (F5, unchanged), dark | 15.2 | 0.9 source/question | 2.8 | 8.1 |
 | object kinds (F5, unchanged), light | 15.7 | 0.9 source/question | 2.6 note/topic | 15.0 |
 
@@ -976,10 +988,14 @@ section above, this line binds. Each item gives the commit that carries it: the 
 that brought it onto the trunk. The captures behind them are the live captures of that day (flat and deep BASE-J,
 dark and light, 960 and 1440).
 
-- **Palette (option C, the owner's choice: "Prefiro a C").** Six topic hues re-spaced between the relation kinds'
-  hue families and the five kind colours adjusted app-wide (`b56bab37`, merged `27884b60`). The colour table is
-  §3.2 and is already updated; it is not repeated here. Topic tokens 7 to 12 are gone: every index wraps at 6. A test
-  pins the smallest topic-to-kind CIEDE2000 distance at 15 or more (measured 16.7 dark, 17.3 light).
+- **Palette (option B with the owner's amendment; D88).** Option C came first (`b56bab37`, merged `27884b60`: six
+  vivid topic hues between the kinds' families, the kind colours adjusted) and was replaced the next day by option
+  B (`t233-palette-b`, head `04995f0f`): the relation kinds keep their values from before C; a topic's colour is an
+  AREA tint (`--graph-topic-1..6`: the Grafo's hulls, grounds, tinted tiles) plus an INK of the same hue for the
+  dots inside its hull (`--graph-topic-1..6-ink`; the owner's amendment: dots inside a group have colour). The colour
+  table is §3.2; it is not repeated here. Every index wraps at 6. The registered `graph-topic` mark rule gave way
+  to an area rule, an ink rule and the neutral dot's. A test pins the smallest distance from any topic tint or ink
+  to any kind at 15 or more (measured: tints 47.4 dark, 39.2 light; inks 19.1 dark, 15.7 light).
 - **One source of a topic's hue.** `topics.hues` (`43a28ba2`, merged `512315c8`): the main process reads every live
   topic's hue in one statement (`topicHueRepository.readHues`, area `app:topics:hues`): its rank among its siblings by
   creation, modulo 6. Retired siblings keep their place in the rank, so retiring a topic (a merge, a split)
@@ -1039,8 +1055,9 @@ the bar: no". Home's strip (4 / 4) and the dial (4 / 4, with 5 on four axes from
 lenses scored 3 on at least one axis from at least one critic; coexistence of topic and relation colours 3 / 2. The
 numbers agreed across screens. Five things are left, as facts (D84; the round's record is D86):
 
-1. Palette C's topic hues still read as the kinds' families to both critics. Under deuteranopia in dark, two topic
-   hues (amber and olive) are 2.3 apart and teal reads close to the neutral grey.
+1. Topic colours still read as the kinds' families to the critics, under option C (the three passes) and under
+   option B with coloured dots (one pair: coexistence 2 and 2 of 5). Under deuteranopia the inks sit 13.0 (dark) and
+   8.2 (light) from the nearest kind.
 2. Six hues repeat among topics on one screen, so a parent and its child, or two cousins, can share a hue side by
    side in the Árvore.
 3. The Ramo's merged rails with "×N" at 960 px.
