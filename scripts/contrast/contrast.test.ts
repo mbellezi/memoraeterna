@@ -527,7 +527,9 @@ describe("the F6 contract rules (T197, D21)", () => {
       vizCellMarks: 3,
       vizLeaderOnBands: 2,
       vizMovedOverStay: 2,
-      "graph-topic": 3
+      graphTopicAreaText: 4.5,
+      graphTopicInk: 3,
+      graphNoteDot: 3
     });
     expect(
       distanceContract.map(({ id, pairs, minimum, enforced }) => ({ id, pairs, minimum, enforced }))
@@ -635,7 +637,7 @@ describe("the F6 contract rules (T197, D21)", () => {
 
   it("kindCvd leaves the topic tokens out: a topic equal to a kind fails nothing, and is reported", () => {
     const { result, below } = distancesUnder("kindCvd", {
-      "--graph-topic-1: #b56c27;": "--graph-topic-1: #1651ac;"
+      "--graph-topic-1-ink: #652c03;": "--graph-topic-1-ink: #2b5ac3;"
     });
     expect(below).toEqual([]);
     expect(failureCount(result), formatReport(result)).toBe(0);
@@ -643,15 +645,15 @@ describe("the F6 contract rules (T197, D21)", () => {
       (distance) =>
         distance.theme === "light" &&
         distance.vision === "normal" &&
-        distance.first === "--graph-topic-1" &&
+        distance.first === "--graph-topic-1-ink" &&
         distance.second === "--stance-extends"
     );
     expect(collision?.distance).toBe(0);
     expect(formatReport(result)).toContain(
-      "Topic to kind (reported only): closest light normal --graph-topic-1 (#1651ac) / --stance-extends (#1651ac): CIEDE2000 0.00."
+      "Topic to kind (reported only): closest light normal --graph-topic-1-ink (#2b5ac3) / --stance-extends (#2b5ac3): CIEDE2000 0.00."
     );
-    // Six topics against six kinds, four visions, two themes.
-    expect(result.topicKind).toHaveLength(6 * 6 * 4 * 2);
+    // Six topic tints and six topic inks (option B) against six kinds, four visions, two themes.
+    expect(result.topicKind).toHaveLength(12 * 6 * 4 * 2);
   });
 
   it("vizCellSteps: two adjacent cell steps too close under a CVD vision fail", () => {
