@@ -511,6 +511,27 @@ describe("the Grafo's labels over generated frames", () => {
     }
   }, 60_000);
 
+  it("draws no note's title cut at rest: whole or not at all (T233 round 3c; the dense fixture at 960)", () => {
+    for (const seed of seeds) {
+      for (const language of ["pt-BR", "en"] as const) {
+        // At rest: nothing in focus, nothing near it.
+        const marks = generatedMarks(seed, language).map((mark) => ({
+          ...mark,
+          focus: false,
+          near: false
+        }));
+        const result = layoutBranchLabels(frame(marks, language));
+        for (const label of result.placed) {
+          if (label.id.startsWith("cluster:")) continue;
+          const shown = label.text.lines
+            .map((line) => line.runs.map((run) => run.text).join(""))
+            .join(" ");
+          expect(shown.includes("…"), `seed ${seed} ${language}: "${shown}"`).toBe(false);
+        }
+      }
+    }
+  }, 60_000);
+
   it("is deterministic and independent of the order the marks come in", () => {
     for (const seed of seeds.slice(0, 15)) {
       const marks = generatedMarks(seed, "pt-BR");

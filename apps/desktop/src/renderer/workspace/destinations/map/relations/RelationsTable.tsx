@@ -38,6 +38,13 @@ export const tableSurfaceId = "map-relations-table";
  */
 export const connectionColumnPx = 104;
 
+/**
+ * The least width at which the table keeps De, Conexão, Para and Tópico side by side: under it the
+ * two title columns fall below a long word's width and a title breaks inside a word ("reaprendizag /
+ * em", the live 1440 capture with the side panel open, Sat 2026-11-28), so the table stacks.
+ */
+export const tableColumnsMinPx = 640;
+
 const head = "px-3 py-2 text-left text-xs font-semibold text-secondary-foreground";
 
 /** Idle, connected to the selected note, or the selected relation: one class each, never stacked. */

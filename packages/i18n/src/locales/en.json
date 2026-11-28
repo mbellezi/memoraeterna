@@ -6866,7 +6866,7 @@
       "disc": "disc = topic, area = number of notes",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",
       "emphasis": "light dots = notes linked to the choice; the colour of the lines is the kind of connection · Esc clears",
-      "hueShared": "There are more topics than colours: some repeat a colour, and the names tell them apart.",
+      "hueShared": "Some topics share a colour: the names tell them apart.",
       "kinds": "Connection kinds",
       "line": "line = connection, in its kind’s colour on hover",
       "linesKind": "the numbers on the lines count only the {kind} connections",

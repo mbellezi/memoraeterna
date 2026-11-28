@@ -6866,7 +6866,7 @@
       "disc": "disque = thème, aire = nombre de notes",
       "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",
       "emphasis": "points clairs = notes liées au choix ; la couleur des lignes est le type de connexion · Échap efface",
-      "hueShared": "Il y a plus de thèmes que de couleurs : certains répètent une couleur, et les noms les distinguent.",
+      "hueShared": "Certains thèmes partagent une couleur : les noms les distinguent.",
       "kinds": "Types de connexion",
       "line": "ligne = connexion, de la couleur du type au survol",
       "linesKind": "les nombres sur les lignes ne comptent que les connexions de {kind}",

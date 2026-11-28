@@ -5,6 +5,13 @@
  * lines and the dots, in the topic's tint (`--graph-topic-*`) with a thin `--border-subtle` edge.
  * Pure and deterministic: the same dots give the same hull, in the same order, every frame.
  */
+import {
+  distanceToBox,
+  distanceToSegment,
+  segmentLengthInBox,
+  type Box,
+  type Segment
+} from "../../../../components/viz/label-board";
 
 export interface HullDot {
   readonly x: number;
@@ -86,6 +93,48 @@ export function topicHulls(
     });
   }
   return hulls;
+}
+
+/**
+ * How far a box stands from a hull's polygon (its corners, before the pad), 0 when they meet: a box
+ * clear of a topic's area keeps at least the hull's `pad` (a topic's name never sits on another
+ * topic's tint).
+ */
+export function boxToHull(box: Box, points: readonly { x: number; y: number }[]): number {
+  if (points.length === 0) return Infinity;
+  const corners = [
+    { x: box.x0, y: box.y0 },
+    { x: box.x1, y: box.y0 },
+    { x: box.x1, y: box.y1 },
+    { x: box.x0, y: box.y1 }
+  ];
+  const edges: Segment[] = points.map((point, index) => {
+    const next = points[(index + 1) % points.length]!;
+    return { x1: point.x, y1: point.y, x2: next.x, y2: next.y };
+  });
+  // A corner of the box inside the polygon (counter-clockwise in screen space: every cross >= 0, or
+  // every cross <= 0 for the other winding).
+  if (points.length >= 3) {
+    const sides = (p: { x: number; y: number }) =>
+      edges.map(
+        (edge) => (edge.x2 - edge.x1) * (p.y - edge.y1) - (edge.y2 - edge.y1) * (p.x - edge.x1)
+      );
+    for (const corner of corners) {
+      const crosses = sides(corner);
+      if (crosses.every((value) => value >= 0) || crosses.every((value) => value <= 0)) return 0;
+    }
+  }
+  let least = Infinity;
+  for (const edge of edges) {
+    if (segmentLengthInBox(edge, box, 0) > 0) return 0;
+    least = Math.min(
+      least,
+      distanceToBox({ x: edge.x1, y: edge.y1 }, box),
+      distanceToBox({ x: edge.x2, y: edge.y2 }, box),
+      ...corners.map((corner) => distanceToSegment(corner, edge))
+    );
+  }
+  return least;
 }
 
 /** Traces a hull's polygon (a point or a segment for one or two dots) on `context`. */

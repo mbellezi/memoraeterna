@@ -464,6 +464,47 @@ export function namesOf(
   return namesPlanOf(frame, marks, clusters).placed;
 }
 
+/**
+ * The topics' names at rest, as the canvas places them: each name with its count first; a name that
+ * finds no place with its count, or only one that breaks a rule (on another topic's area, say), is
+ * placed again bare (T233 round 3: in a crowded frame the name comes first, the key still says the
+ * count). The bare plan is taken when it leaves fewer names out, or as many and fewer breaking a rule.
+ * Returns the names and the clusters with the text each carries.
+ */
+export function restNamesOf(
+  frame: Parameters<typeof namesPlanOf>[0],
+  marks: readonly BranchLabelMark[],
+  clusters: readonly BranchClusterMark[],
+  bareText: (group: string) => string
+): { placed: PlacedLabel[]; clusters: BranchClusterMark[]; relaxed: string[] } {
+  const counted = namesPlanOf(frame, marks, clusters);
+  const short = (plan: NamesPlaced) => clusters.length - plan.placed.length;
+  const crowded = new Set(crowdedIn(counted));
+  if (crowded.size === 0)
+    return { placed: counted.placed, clusters: [...clusters], relaxed: counted.relaxed };
+  const bare = clusters.map((cluster) =>
+    crowded.has(cluster.id) ? { ...cluster, text: bareText(cluster.id) } : cluster
+  );
+  const named = namesPlanOf(frame, marks, bare);
+  const better =
+    short(named) < short(counted) ||
+    (short(named) === short(counted) && named.relaxed.length < counted.relaxed.length);
+  return better
+    ? { placed: named.placed, clusters: bare, relaxed: named.relaxed }
+    : { placed: counted.placed, clusters: [...clusters], relaxed: counted.relaxed };
+
+  /** The names left out or placed against a rule. */
+  function crowdedIn(result: NamesPlaced): string[] {
+    return clusters
+      .filter(
+        (cluster) =>
+          result.relaxed.includes(cluster.id) ||
+          !result.placed.some((label) => label.id === `cluster:${cluster.id}`)
+      )
+      .map((cluster) => cluster.id);
+  }
+}
+
 export function layoutBranchLabels(frame: BranchLabelFrame): BranchLabelResult {
   let result = layoutPass(frame);
   // Keeping off the connections must not leave a small branch's notes unnamed: when it names fewer
@@ -571,7 +612,9 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
       id: mark.id,
       priority: index,
       ...(focus ? { required: true } : {}),
-      text: noteSpec(text, focus, mark.end === true),
+      // At rest a title is whole or not drawn: no narrower form may cut it (the dense fixture at 960
+      // drew "Nota 1 sobre variações…" at rest, though the rule above had passed its whole title).
+      text: { ...noteSpec(text, focus, mark.end === true), ...(atRest ? { noCut: true } : {}) },
       // The first of the ranked notes are named wherever a place exists under the rules (H5): beyond
       // the cells beside the dot, a few rings further out, led back to the dot by a leader.
       ...(index < branchConfig.rankedFirst && !focus

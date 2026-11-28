@@ -76,7 +76,7 @@ import {
   type ColourDepth,
   type RelationsDisplay
 } from "./lens-controls";
-import { RelationsTable, TableKeys } from "./RelationsTable";
+import { RelationsTable, TableKeys, tableColumnsMinPx } from "./RelationsTable";
 import { ReadoutScroll } from "../../../../components/viz/readout-scroll";
 import { DialView, type DialState } from "../../../../components/viz/dial/Dial";
 import {
@@ -614,6 +614,10 @@ function BranchLens({
   const onOpenNote = full.leave(openNoteBeyond);
   const onCenter = centerBeyond ? full.leave(centerBeyond) : undefined;
   const [frameRef, frameWidth] = useElementWidth<HTMLDivElement>();
+  // The table stacks by the room it has, not only by the window's width: a side panel open at 1440
+  // leaves it too narrow for four columns (the window alone said 1440 and kept them).
+  const [tableRef, tableWidth] = useElementWidth<HTMLDivElement>();
+  const tableStacked = viewportWidth < 1180 || (tableWidth > 0 && tableWidth < tableColumnsMinPx);
   // In the full window the layout answers to the layer's size: the readout stays beside the card from
   // the lens's two-column width (48 rem), under a disclosure, closed at first, below it.
   const readoutFolds = full.open && frameWidth > 0 && frameWidth < 768;
@@ -666,7 +670,7 @@ function BranchLens({
   };
   const table =
     model && tableModel ? (
-      <div className="grid min-w-0 gap-3">
+      <div ref={tableRef} className="grid min-w-0 gap-3">
         {webgl && !unavailable ? null : (
           // Not a failure of the person's data: a quiet note, and the table that carries the same.
           <div className="grid max-w-4xl gap-1 rounded-lg border border-border bg-surface p-4 text-sm">
@@ -686,7 +690,7 @@ function BranchLens({
           onSelect={chooseItem}
           onOpenNote={onOpenNote}
           wide
-          stacked={viewportWidth < 1180}
+          stacked={tableStacked}
         />
         <TableKeys t={t} />
       </div>

@@ -6866,7 +6866,7 @@
       "disc": "disco = tópico, área = número de notas",
       "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
       "emphasis": "pontos claros = notas ligadas à escolha; a cor das linhas é o tipo de conexão · Esc limpa",
-      "hueShared": "Há mais tópicos do que cores: alguns repetem uma cor, e os nomes dizem quem é quem.",
+      "hueShared": "Alguns tópicos repetem uma cor: os nomes dizem quem é quem.",
       "kinds": "Tipos de conexão",
       "line": "linha = conexão, na cor do tipo ao apontar",
       "linesKind": "os números das linhas contam só as conexões de {kind}",
