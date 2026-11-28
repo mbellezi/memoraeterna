@@ -268,111 +268,32 @@ export function shapeTotals(shape: HomeShape): { total: number; placed: number; 
   return { total: shape.notes, placed: shape.notes - unsorted, unsorted };
 }
 
+/**
+ * The bar's pieces, one per first-level topic, largest first (T233 round 4b): the bar and its one
+ * legend read left to right in the same order; among equals the tree's order is kept.
+ */
 export function shapeSegments(shape: HomeShape): ShapeSegment[] {
   const total = shape.roots.reduce((sum, root) => sum + root.notes, 0);
-  return shape.roots.map((root) => {
-    const share = total > 0 ? root.notes / total : 1 / Math.max(1, shape.roots.length);
-    return {
-      id: root.id,
-      title: root.title,
-      notes: root.notes,
-      tooBig: root.health === "violation",
-      share
-    };
-  });
+  return shape.roots
+    .map((root, index) => ({ root, index }))
+    .sort((a, b) => b.root.notes - a.root.notes || a.index - b.index)
+    .map(({ root }) => {
+      const share = total > 0 ? root.notes / total : 1 / Math.max(1, shape.roots.length);
+      return {
+        id: root.id,
+        title: root.title,
+        notes: root.notes,
+        tooBig: root.health === "violation",
+        share
+      };
+    });
 }
 
-/**
- * The strip's label metrics at its 14 px text: an average character of Inter with a margin, the
- * words' right inset under a piece (`pr-3`), the narrowest a tinted piece is drawn, the gap between
- * pieces and the too-big triangle with its gap (size-3.5 and gap-1.5). Measured on gate U2's
- * captures: "Desenho experimental" (20 characters) holds one line in a 139 px text box.
- */
+/** The strip's metrics: the narrowest a tinted piece is drawn and the gap between pieces, in px. */
 export const shapeLabelMetrics = {
-  charPx: 7.1,
-  /** The average character the label estimate uses: closer to Inter's than `charPx`; the view then cuts with the real measure. */
-  fitCharPx: 7,
-  insetPx: 12,
   pieceMinPx: 3,
-  gapPx: 2,
-  glyphPx: 20
+  gapPx: 2
 } as const;
-
-/** More first-level topics than this fold the smallest into one "mais N tópicos" piece (T233 round 4). */
-export const maxNamedRoots = 8;
-
-/** The segments the strip draws: every root, or the largest seven and one "more" piece above eight. */
-export interface FoldedShape {
-  segments: ShapeSegment[];
-  /** The roots folded into "mais N tópicos · X notas", smallest last; null with eight or fewer roots. */
-  more: { count: number; notes: number; titles: (string | null)[] } | null;
-}
-
-/**
- * Every first-level topic is a piece of the bar, in its own tint, as wide as its share of the notes
- * (design record §7.1; T233 round 4: no root hides behind a grey "mais N" block while there are at
- * most eight). Above eight roots the smallest fold, so that seven stay named and one "more" piece
- * holds the rest (two at the least); the tree's order is kept and the hidden names go to the
- * piece's accessible name.
- */
-export function foldShape(segments: readonly ShapeSegment[]): FoldedShape {
-  const all = [...segments];
-  if (all.length <= maxNamedRoots) return { segments: all, more: null };
-  // Smallest first; among equals the later root folds first, so the strip keeps its order.
-  const bySize = all
-    .map((segment, index) => ({ segment, index }))
-    .sort((a, b) => a.segment.notes - b.segment.notes || b.index - a.index);
-  const folded = all.length - (maxNamedRoots - 1);
-  const out = new Set(bySize.slice(0, folded).map((entry) => entry.segment.id));
-  const gone = all.filter((segment) => out.has(segment.id));
-  return {
-    segments: all.filter((segment) => !out.has(segment.id)),
-    more: {
-      count: folded,
-      notes: gone.reduce((sum, segment) => sum + segment.notes, 0),
-      titles: gone.map((segment) => segment.title)
-    }
-  };
-}
-
-/**
- * Whether a piece `width` px wide can carry its words under it, in at most two lines: the name on
- * one line with the count under it; the name on two lines with the count after its end; or the
- * name's first whole words and an ellipsis on one line when those keep at least half of its
- * characters (a name cut to a stub tells nothing: the compact list after the bar says it whole).
- * An estimate on the strip's average character; the view cuts with the real measure.
- */
-export function labelFits(title: string, width: number, tooBig = false, countChars = 3): boolean {
-  const { fitCharPx, insetPx, glyphPx } = shapeLabelMetrics;
-  const chars = (width - insetPx - (tooBig ? glyphPx : 0)) / fitCharPx;
-  const whole = [...title].length;
-  if (chars >= whole) return true;
-  const words = title.split(/\s+/u).filter((word) => word !== "");
-  // Greedy: the first line, then the second.
-  const lines: string[][] = [[]];
-  for (const word of words) {
-    const line = lines[lines.length - 1]!;
-    const next = [...line, word].join(" ").length;
-    if (line.length === 0 || next <= chars) line.push(word);
-    else lines.push([word]);
-  }
-  const last = lines[lines.length - 1]!.join(" ").length;
-  if (
-    lines.length <= 2 &&
-    lines.every((line) => line.join(" ").length <= chars) &&
-    last + 1 + countChars <= chars
-  )
-    return true;
-  let kept = 0;
-  let taken = 0;
-  for (const word of words) {
-    const next = taken === 0 ? [...word].length : taken + 1 + [...word].length;
-    if (next + 1 > chars) break;
-    taken = next;
-    kept += 1;
-  }
-  return kept > 0 && taken >= whole / 2;
-}
 
 /**
  * The pieces' widths on the bar: each one's share of `room` after the gaps, never under the

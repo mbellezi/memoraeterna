@@ -156,7 +156,14 @@ describe("the Grafo's Sigma graph", () => {
     const edge = model.edges[0]!;
     const hit = `hit:${edge.id}`;
     expect(graph.getEdgeAttribute(hit, "color")).toBe(palette.canvas);
+    // Drawn by the pick-only program (T233 round 5): a band painted in the canvas colour read as a
+    // heavy dark stroke across a topic's tinted hull. The visible line keeps its own program.
+    expect(graph.getEdgeAttribute(hit, "type")).toBe("hit");
+    expect(graph.getEdgeAttribute(edge.id, "type")).not.toBe("hit");
+    for (const key of graph.edges())
+      expect(graph.getEdgeAttribute(key, "type") === "hit", key).toBe(key.startsWith("hit:"));
     const display = branchEdgeDisplay(graph, hit, null, false, palette);
+    expect(display.type ?? "hit").toBe("hit");
     expect(display.hidden).toBe(false);
     expect(display.zIndex).toBeLessThan(0);
     for (const target of [null, { type: "edge" as const, key: edge.id }]) {

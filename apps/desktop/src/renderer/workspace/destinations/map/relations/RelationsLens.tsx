@@ -65,6 +65,7 @@ import {
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { BranchReadout } from "./BranchReadout";
 import { BranchKey } from "./branch-key";
+import { BranchViewBar } from "./branch-view-bar";
 import { escapeStep, survivingPicture } from "./branch-state";
 import { branchCutNotice, branchHeadline, branchKicker, branchStandfirst } from "./branch-words";
 import {
@@ -713,7 +714,6 @@ function BranchLens({
       onSelectTopic={setTopic}
       onInspectTopic={setHoveredTopic}
       onShowTopic={showTopicNotes}
-      onBackToTopics={backToTopics}
       returnFocus={returnFocus}
       onTwinsShown={setTwinsShown}
       onBandCounts={setBandCounts}
@@ -843,6 +843,21 @@ function BranchLens({
           t={t}
           label={t("map.lens.relations")}
           kicker={model ? branchKicker(t, model) : t("map.lens.relations")}
+          // The Tópicos/Notas switch on the card's header row, out of the plot (T233 round 5).
+          {...(model && canvasShown && hasTopics
+            ? {
+                kickerAside: (
+                  <BranchViewBar
+                    t={t}
+                    model={model}
+                    view={view}
+                    onViewChange={setView}
+                    topic={topic}
+                    onBackToTopics={backToTopics}
+                  />
+                )
+              }
+            : {})}
           headline={headline}
           {...(standfirst ? { standfirst } : {})}
           state={frameState}

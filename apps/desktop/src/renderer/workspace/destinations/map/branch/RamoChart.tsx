@@ -20,14 +20,13 @@ import {
   type RelationKind
 } from "../../../../components/viz";
 import type { RamoTargetKind } from "./ramo-model";
-import { snapRowClear } from "./ramo-snap";
+import { restScroll, rowBottom, snapRowClear, topFadeHeight } from "./ramo-snap";
 import {
   arcMarksInView,
   ramoBandStrip,
   ramoFade,
   ramoFadeShort,
   ramoView,
-  scrollToRow,
   type RamoLayout,
   type RamoLayoutRow,
   type RamoLine,
@@ -496,26 +495,37 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [viewKey, onView]);
 
-    const scrollToKey = (key: string) => {
+    // The rows rest on whole rows (T233 round 4 item 2): a jump or a pick lands where no row is cut
+    // under the "acima" strip's fade or by the bottom cover, the row itself whole in view.
+    const scrollToKey = (key: string, target?: number) => {
       const node = scroller.current;
       if (!node) return;
-      const next = scrollToRow(layout, key, height);
+      const next = restScroll(layout, key, height, target);
       node.scrollTop = next;
       setScrollTop(next);
     };
-    useImperativeHandle(ref, () => ({ scrollTo: scrollToKey }));
+    useImperativeHandle(ref, () => ({ scrollTo: (key: string) => scrollToKey(key) }));
 
-    // A selected note below the fold is brought into view when the drawing first shows it.
-    const shownFor = useRef<string | null>(null);
+    // A picked note is brought into view when the drawing first shows it, and the rows settle on
+    // whole rows again when the drawing changes under it (its neighbourhood arrives, the viewport
+    // is measured) while it is in view.
+    const shownFor = useRef<{ key: string; stamp: string } | null>(null);
     useLayoutEffect(() => {
-      if (!selectedKey || shownFor.current === selectedKey) return;
-      shownFor.current = selectedKey;
+      if (!selectedKey) return;
+      const stamp = `${layout.height}|${height}`;
+      const last = shownFor.current;
+      if (last?.key === selectedKey && last.stamp === stamp) return;
+      shownFor.current = { key: selectedKey, stamp };
       const entry = layout.byKey.get(selectedKey);
       if (!entry) return;
-      if (entry.y + entry.h > (scroller.current?.scrollTop ?? 0) + height - ramoFade)
-        scrollToKey(selectedKey);
+      const now = scroller.current?.scrollTop ?? 0;
+      const inView = entry.y >= now && rowBottom(entry) <= now + height - ramoFade;
+      // Scrolled away from it on purpose: a later change of the drawing leaves the scroll alone.
+      if (last?.key === selectedKey && !inView) return;
+      if (inView && now === 0) return;
+      scrollToKey(selectedKey, inView ? now : undefined);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedKey, layout]);
+    }, [selectedKey, layout, height]);
 
     // The drift between each measured line and its drawn width (the screens tool reads it).
     useLayoutEffect(() => {
@@ -988,14 +998,15 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
               ) : null}
             </svg>
           </div>
-          {/* The fades: under a strip a short one, else 24 px (round 3 item 5). */}
+          {/* The fades: under a strip a short one, else 24 px (round 3 item 5); at rest on whole
+              rows, only over the gap above the first one (T233 round 4 item 2: never over its words). */}
           {view.fadeTop ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_bottom,var(--surface-canvas),transparent)]"
               style={{
                 top: 0,
-                height: view.strip.top ? ramoFadeShort : ramoFade
+                height: topFadeHeight(layout, top, view.strip.top ? ramoFadeShort : ramoFade)
               }}
               data-fade="top"
             />
@@ -1003,12 +1014,13 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
           {/* At the bottom the fade lies over padding, never over letters (T233 V2 round 3: the leaf
               Ramo's last row was cut in half): the viewport ends on a whole row (`snapToRows`) and
               what lies under it, the strip's room and the short fade's, is covered whole in the
-              card's own ground (it reads as the card's padding, not a band), its top 6 px easing
-              into the rows. */}
+              card's own ground (it reads as the card's padding, not a band). Opaque to its top edge
+              (T233 round 4 item 2): the last whole row ends at that edge, and an easing top let the
+              next row's first pixels show through under it. */}
           {view.fadeBottom ? (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-raised)_calc(100%-6px),transparent)]"
+              className="pointer-events-none absolute inset-x-0 bg-[linear-gradient(to_top,var(--surface-raised),var(--surface-raised))]"
               style={{
                 bottom: 0,
                 height: ramoFadeShort + snapRowClear

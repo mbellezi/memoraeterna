@@ -67,8 +67,11 @@ export interface BranchNodeAttributes {
 }
 
 export interface BranchEdgeAttributes {
-  /** Sigma's program: a line or a dashed one (a hit area is a line in the canvas's own colour). */
-  type: "line" | "dashed";
+  /**
+   * Sigma's program: a line or a dashed one; a hit area is `hit`, a line drawn only in the picking
+   * pass (`hit-program.ts`), so it never paints over the canvas or a topic's hull.
+   */
+  type: "line" | "dashed" | "hit";
   size: number;
   color: string;
   stance: RelationBranchStance | null;
@@ -183,10 +186,12 @@ export function buildBranchSigmaGraph(model: BranchModel, palette: GraphPalette)
       forceLabel: true
     });
     // A dashed or thin line has gaps a pointer would fall through: each relation has a wider line
-    // of its own that answers hover and click, and stands for the relation. It is the canvas
-    // colour and drawn under every visible line (`hitZIndex`), so it never shows: no transparency.
+    // of its own that answers hover and click, and stands for the relation. Its program draws it
+    // in the picking pass only (T233 round 5: a band in the canvas colour showed as a heavy dark
+    // stroke across a topic's tinted hull); it keeps the canvas colour and lies under every
+    // visible line (`hitZIndex`), so even a program that drew it would hide it: no transparency.
     graph.addUndirectedEdgeWithKey(hitKey(edge.id), edge.a, edge.b, {
-      type: "line",
+      type: "hit",
       size: relationHitAreaScreenThickness,
       color: palette.canvas,
       zIndex: hitZIndex,

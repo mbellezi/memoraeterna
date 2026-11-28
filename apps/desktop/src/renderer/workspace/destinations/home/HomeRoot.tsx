@@ -114,7 +114,9 @@ export function HomeView({
       className="h-full min-h-0 min-w-0 bg-background text-foreground"
     >
       {/* The frame is bounded by the window; the briefing scrolls inside it (page-overflow rule). */}
-      <div className="h-full min-h-0 overflow-y-auto">
+      {/* `relative`: a visually hidden (absolute) label further down stays inside the scroll area,
+          not past the window (the strip's legend made the briefing taller, T233 round 4b). */}
+      <div className="relative h-full min-h-0 overflow-y-auto">
         <div className={contentWrap(compact)}>
           {snapshot.read.status === "loading" ? (
             <HomeLoading t={t} compact={compact} />
