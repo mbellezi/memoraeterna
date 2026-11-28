@@ -137,39 +137,44 @@ const shrinks = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.44, 0.38, 0.32, 0.27] a
 
 export function planTopicDiscs(input: TopicPlanInput): TopicPlan {
   let last: TopicPlan | null = null;
-  for (const shrink of shrinks) {
-    const discs = fitTopicDiscs(input.unit, input.size, {
-      ...input.fit,
-      maxShare: input.fit.maxShare * shrink
-    });
-    const counts = shownCounts(
-      topicCountCandidates(discs, input.links, input.measure, input.locale),
-      null
-    );
-    const marks: TopicDiscMark[] = discs.map((disc) => ({
-      id: disc.id,
-      text: input.text(disc.id),
-      x: disc.x,
-      y: disc.y,
-      r: disc.r
-    }));
-    // The names clear of the counts first; where the frame holds the names only without them, the
-    // counts are dropped at this size rather than the discs shrunk further.
-    for (const withCounts of [true, false]) {
-      const result = layoutTopicLabels({
-        ...input.size,
-        locale: input.locale,
-        measure: input.measure,
-        discs: marks,
-        probe: true,
-        zones: [
-          ...input.zones,
-          ...(withCounts ? counts.map((count) => grown(count.box, topicNameGap)) : [])
-        ]
-      });
-      last = { discs, shrink, clean: result.harmed.length === 0, counts: withCounts };
-      if (last.clean) return last;
+  // The counts are the view's promise (the notes view's key sends the reader here for them; T233
+  // round 4, Q4 item 4): the discs shrink with the counts kept first, and only a frame that holds the
+  // names at no size with them drops them.
+  for (const withCounts of [true, false])
+    for (const shrink of shrinks) {
+      const plan = planAt(input, shrink, withCounts);
+      last = plan;
+      if (plan.clean) return plan;
     }
-  }
   return last!;
+}
+
+function planAt(input: TopicPlanInput, shrink: number, withCounts: boolean): TopicPlan {
+  const discs = fitTopicDiscs(input.unit, input.size, {
+    ...input.fit,
+    maxShare: input.fit.maxShare * shrink
+  });
+  const counts = shownCounts(
+    topicCountCandidates(discs, input.links, input.measure, input.locale),
+    null
+  );
+  const marks: TopicDiscMark[] = discs.map((disc) => ({
+    id: disc.id,
+    text: input.text(disc.id),
+    x: disc.x,
+    y: disc.y,
+    r: disc.r
+  }));
+  const result = layoutTopicLabels({
+    ...input.size,
+    locale: input.locale,
+    measure: input.measure,
+    discs: marks,
+    probe: true,
+    zones: [
+      ...input.zones,
+      ...(withCounts ? counts.map((count) => grown(count.box, topicNameGap)) : [])
+    ]
+  });
+  return { discs, shrink, clean: result.harmed.length === 0, counts: withCounts };
 }

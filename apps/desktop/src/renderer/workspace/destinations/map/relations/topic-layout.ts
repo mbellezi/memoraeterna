@@ -239,6 +239,15 @@ export function fitTopicDiscs(
 }
 
 /**
+ * The radius `n` notes need to stand `apart` from one another, loosely packed (well under the
+ * hexagonal packing's density, so the deterministic passes below reach it).
+ */
+export function spreadRoom(n: number, apart: number): number {
+  if (!(apart > 0) || n < 2) return 0;
+  return apart * (branchConfig.spreadRoom.perRoot * Math.sqrt(n) + branchConfig.spreadRoom.base);
+}
+
+/**
  * Spreads one topic's notes inside its disc (T233 round 3: a dense topic overplotted into one blob):
  * any two nearer than an even share of the disc (`branchConfig.spacing` · R / √n) are pushed apart
  * along the line between them, half each, and every note is kept within `limit` of the centre; a
@@ -251,11 +260,15 @@ export function spreadInDisc(
   indices: readonly number[],
   cx: number,
   cy: number,
-  limit: number
+  limit: number,
+  apart = 0
 ): void {
   const n = indices.length;
   if (n < 2 || !(limit > 0)) return;
-  const want = (branchConfig.spacing * limit) / Math.sqrt(n);
+  // `apart` is the least distance the screen needs (a dot's diameter and a gap, in these units): the
+  // disc grows to the room that many notes need at that distance (T233 round 4, Q4 item 2).
+  limit = Math.max(limit, spreadRoom(n, apart));
+  const want = Math.max((branchConfig.spacing * limit) / Math.sqrt(n), apart * 1.04);
   for (let pass = 0; pass < branchConfig.spreadPasses; pass += 1) {
     let moved = false;
     for (let a = 0; a < n; a += 1) {
@@ -298,8 +311,8 @@ export function spreadInDisc(
 
 /**
  * The notes of a topic inside its disc (B1): each topic's notes keep the arrangement the physics
- * gave them, moved to the topic's centre and scaled to fill its disc; a note with no topic keeps
- * the place the physics gave it, pushed outside the discs. `positions` are `[x0, y0, x1, y1, …]`
+ * gave them, moved to the topic's centre and scaled to fill its disc; the notes with no topic stand
+ * together in one small group beside the discs. `positions` are `[x0, y0, x1, y1, …]`
  * for `ids`; `unit` is the graph-space size of one unit of the layout.
  */
 export function gatherNotes(input: {
@@ -308,8 +321,13 @@ export function gatherNotes(input: {
   positions: ArrayLike<number>;
   discs: readonly TopicDisc[];
   unit: number;
+  /** The least distance between two notes of one topic, in graph space (the screen's dot and gap over the fit's scale). */
+  apart?: number;
+  /** A note with no relation drawn in the scope: it joins its topic near the middle, not where the physics flung it. */
+  isolated?: (id: string) => boolean;
 }): Float32Array {
   const { ids, positions, discs, unit } = input;
+  const apart = input.apart ?? 0;
   const out = new Float32Array(ids.length * 2);
   const disc = new Map(discs.map((entry) => [entry.id, entry]));
   const members = new Map<string, number[]>();
@@ -323,24 +341,50 @@ export function gatherNotes(input: {
       else members.set(group, [index]);
     }
   });
+  // A topic whose notes need more room than its disc at `apart` grows; the discs' centres then move
+  // apart by the one factor that keeps every two grown discs clear of each other (Q4 item 2), so a
+  // grown hull pushes its neighbours away instead of covering them.
+  const grown = new Map<string, number>();
+  for (const [group, indices] of members)
+    grown.set(
+      group,
+      Math.max(disc.get(group)!.r * unit * 0.88 * 1.08, spreadRoom(indices.length, apart))
+    );
+  let spread = 1;
+  const placed = discs.filter((entry) => grown.has(entry.id));
+  for (let i = 0; i < placed.length; i += 1)
+    for (let j = i + 1; j < placed.length; j += 1) {
+      const a = placed[i]!;
+      const b = placed[j]!;
+      const between = Math.hypot(a.x - b.x, a.y - b.y) * unit;
+      const need = grown.get(a.id)! + grown.get(b.id)! + unitDisc.gap * unit * 0.5;
+      if (between > 0) spread = Math.max(spread, need / between);
+    }
+  const centre = (entry: TopicDisc) => ({ x: entry.x * unit * spread, y: entry.y * unit * spread });
   for (const [group, indices] of members) {
     const target = disc.get(group)!;
+    const at = centre(target);
+    // A note with no relation drawn here was flung out by the physics: it neither sets the group's
+    // middle and reach nor stands apart; it joins the topic near its middle (T233 round 4, Q4 item 3).
+    const linked = indices.filter((index) => !input.isolated?.(ids[index]!));
+    const alone = indices.filter((index) => input.isolated?.(ids[index]!));
+    const basis = linked.length > 0 ? linked : indices;
     let mx = 0;
     let my = 0;
-    for (const index of indices) {
+    for (const index of basis) {
       mx += positions[index * 2]!;
       my += positions[index * 2 + 1]!;
     }
-    mx /= indices.length;
-    my /= indices.length;
-    const reach = indices
+    mx /= basis.length;
+    my /= basis.length;
+    const reach = basis
       .map((index) => Math.hypot(positions[index * 2]! - mx, positions[index * 2 + 1]! - my))
       .sort((a, b) => a - b);
     // The 90th percentile: one far note does not shrink the rest into the middle.
     const far = reach[Math.min(reach.length - 1, Math.floor(reach.length * 0.9))] || 1;
     const room = target.r * unit * 0.88;
     const factor = Math.min(3, Math.max(0.2, room / far));
-    for (const index of indices) {
+    for (const index of linked.length > 0 ? linked : []) {
       let dx = (positions[index * 2]! - mx) * factor;
       let dy = (positions[index * 2 + 1]! - my) * factor;
       const length = Math.hypot(dx, dy);
@@ -348,22 +392,35 @@ export function gatherNotes(input: {
         dx = (dx / length) * room * 1.08;
         dy = (dy / length) * room * 1.08;
       }
-      out[index * 2] = target.x * unit + dx;
-      out[index * 2 + 1] = target.y * unit + dy;
+      out[index * 2] = at.x + dx;
+      out[index * 2 + 1] = at.y + dy;
     }
-    spreadInDisc(out, indices, target.x * unit, target.y * unit, room * 1.08);
+    // The lone notes on a golden spiral round the middle, in id order; the spread below parts them.
+    const lone = linked.length > 0 ? alone : indices;
+    lone.forEach((index, k) => {
+      const angle = (k + 0.5) * goldenAngle;
+      const r = room * 0.9 * Math.sqrt((k + 0.5) / lone.length);
+      out[index * 2] = at.x + Math.cos(angle) * r;
+      out[index * 2 + 1] = at.y + Math.sin(angle) * r;
+    });
+    spreadInDisc(out, indices, at.x, at.y, room * 1.08, apart);
   }
   if (loose.length > 0) {
-    // Outside the discs, on a ring just beyond the farthest one, in the direction the physics put them.
-    const ring =
-      Math.max(0.1, ...discs.map((entry) => Math.hypot(entry.x, entry.y) + entry.r)) * unit * 1.12;
-    for (const index of loose) {
-      const x = positions[index * 2]!;
-      const y = positions[index * 2 + 1]!;
-      const angle = Math.atan2(y, x);
-      out[index * 2] = Math.cos(angle) * ring;
-      out[index * 2 + 1] = Math.sin(angle) * ring;
-    }
+    // Together, never scattered (T233 round 4, Q4 item 3): one small group just right of the
+    // rightmost disc, on a golden spiral in id order, parted like a topic's notes.
+    const right = Math.max(
+      0,
+      ...discs.map((entry) => centre(entry).x + (grown.get(entry.id) ?? entry.r * unit))
+    );
+    const room = Math.max(unitDisc.min * unit, unitDisc.max * unit * Math.sqrt(loose.length / 40));
+    const cx = right + unitDisc.gap * unit + room;
+    loose.forEach((index, k) => {
+      const angle = (k + 0.5) * goldenAngle;
+      const r = room * 0.9 * Math.sqrt((k + 0.5) / loose.length);
+      out[index * 2] = cx + Math.cos(angle) * r;
+      out[index * 2 + 1] = Math.sin(angle) * r;
+    });
+    spreadInDisc(out, loose, cx, 0, room, apart);
   }
   return out;
 }
