@@ -72,15 +72,27 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
   11-16 to 11-18 (gate J, LIVE-R1, the removal chain, gate U2's readings), the SOAK24B repairs R0-R7 and the exit
   batch of 11-20 (gate U2 passed, BRANCHNULL, BGWIN, the official exit run on 81283b1c).
 - [kpi-f5.md](kpi-f5.md) — F5 measurements: gate X (X1-X12), gates D/M/J/U, the non-regression list, R1, Atlas and the close.
-- [f6-decisions.md](f6-decisions.md) — the binding F6 decisions (D1-D49), the owner answers of 2026-11-14,
-  2026-11-15 (two exit runs replace the seven nights) and 2026-11-20 (the 3D map spike), the gates, the exit bars
-  E1-E9, the slot plan and the budget.
+- [f6-decisions.md](f6-decisions.md) — the binding F6 decisions (D1-D87), the owner answers of 2026-11-14,
+  2026-11-15 (two exit runs replace the seven nights) and 2026-11-20 (the 3D map spike), the
+  gates, the exit bars E1-E9, the slot plan, the budget and the dated records of T233's rounds and the nightly
+  runner's first real runs.
 - [design/f6-visualizations.md](design/f6-visualizations.md) — the binding F6 visualization design record (gate V0):
-  decisions D-V1..D-V12, colour system, shared chart system and the five visualizations. Its annexes hold the
-  orchestrator's choices, the notes of rounds 2-4 and the two round-4 critic reports, and one points to the accepted
-  Ramo frame at 40 topics. Mockups, renders and generators are in `design/f6-mockups/`.
+  decisions D-V1..D-V12, colour system, shared chart system and the five visualizations, then "As built (2026-11-27)"
+  (what T233's third round changed and what is not at the bar). Its annexes hold the orchestrator's choices, the notes
+  of rounds 2-4 and the two round-4 critic reports, and one points to the accepted Ramo frame at 40 topics. Mockups,
+  renders and generators are in `design/f6-mockups/`.
+- [design/f6-mockups/manual-entry/](design/f6-mockups/manual-entry/notes.md) — T237's accepted design of the book
+  workbench, the part composer and editing in place (D47): 28 pages (pt-BR and en, dark and light, 1440 and 960)
+  with their generator, the frame-by-frame notes, the orchestrator's evaluation and the last critic round; the
+  pt-BR 1440 renders are kept beside the pages.
 - [kpi-f6.md](kpi-f6.md) — F6 measurements: the pre-registration (profiles, counted paths, the run procedure and
   "Exit runs", the ingestion A/B, the visual bars, E1-E9) and, at exit, the exit runs.
+- [spikes/atlas-f6.md](spikes/atlas-f6.md) — F6 T228, record only: whether a Gosper-curve map of the topic tree is
+  the same on every draw, stays put as the library grows and names its areas; no-go on the frozen gate (D12).
+- [spikes/map3d-f6.md](spikes/map3d-f6.md) — F6 T249, record only: the 3D map spike's frozen gate and its stage 1
+  (a weighted Voronoi Atlas of the topic tree: repeatable and fast, no-go on stability; stage 2 not run).
+- [spikes/sigma4-f6.md](spikes/sigma4-f6.md) — F6 T229, record only: whether sigma 4 draws the branch graph as sigma 3
+  does and drops its two workarounds; go by the registered rule with named costs, adoption after F7.
 - [spikes/atlas-f5.md](spikes/atlas-f5.md) — F5 T153, record only: whether a 2-D UMAP map of the topic tree keeps its
   branches together and stable across seeds; no-go on the frozen criterion (contiguity met, seed disparity not).
 - [design/f5-workspace.md](design/f5-workspace.md) — the binding F5 workspace design (gate D): layout, tokens,
@@ -88,6 +100,8 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
   `design/f5-workspace/mockup.html`.
 - [settings-inventory.md](settings-inventory.md) — F4 T68: every persisted setting with its reader, default, screen,
   fate and E7 category; the 35/43 counts and the 17 matching controls verified; the dead settings; the pair-key fields.
+- [f7-guia-do-teste.pt-BR.md](f7-guia-do-teste.pt-BR.md) — the owner's trial guide for F7, in Portuguese (pt-BR): the
+  start command, what to try and how to report a finding.
 
 ## Archive
 

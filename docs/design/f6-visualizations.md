@@ -968,6 +968,90 @@ T179 records this gate from the F6 spec (§7.1) and `docs/f6-decisions.md` (gate
 - **Not V1.** V0 does not stand in for V1. Every built surface needs two critics ≥4 on its own captures (spec §4.4 and
   §7.1).
 
+## As built (2026-11-27)
+
+T233's third round (D84's whole list, run by single agents on 2026-11-27, merged on the `refactoring` trunk up to
+`9363533e`) changed the built surfaces away from this record in the ways below. Where a line here differs from a
+section above, this line binds. Each item gives the commit that carries it: the card's own commit, then the merge
+that brought it onto the trunk. The captures behind them are the live captures of that day (flat and deep BASE-J,
+dark and light, 960 and 1440).
+
+- **Palette (option C, the owner's choice: "Prefiro a C").** Six topic hues re-spaced between the relation kinds'
+  hue families and the five kind colours adjusted app-wide (`b56bab37`, merged `27884b60`). The colour table is
+  §3.2 and is already updated; it is not repeated here. Topic tokens 7 to 12 are gone: every index wraps at 6. A test
+  pins the smallest topic-to-kind CIEDE2000 distance at 15 or more (measured 16.7 dark, 17.3 light).
+- **One source of a topic's hue.** `topics.hues` (`43a28ba2`, merged `512315c8`): the main process reads every live
+  topic's hue in one statement (`topicHueRepository.readHues`, area `app:topics:hues`): its rank among its siblings by
+  creation, modulo 6. Retired siblings keep their place in the rank, so retiring a topic (a merge, a split)
+  recolours none of its siblings. A renderer store reads it once and again on `tree.changed`, with no timer
+  (`components/graph/topic-hue.ts`). Every lens asks it by topic id: the Árvore (each topic its own hue, not its
+  area's), the Ramo, the Grafo, the dial, Home, Explore, the navigator and the side panel's topic block. Earlier passes
+  ranked by each lens's own read (`03a57298`, `41057e9f`), which could not agree, because no two lenses hold the same
+  tree. Only before the read answers (first paint, a fixture without it) does a lens use a local rank by title.
+- **The form grammar.** A topic is a dot or an area; a relation kind is a glyph plus its word with the kind's colour
+  on the glyph and the word in neutral ink (`9947e414`, `e69d7a9f`, merged `029b3ca3`). The Grafo's key has two titled
+  groups, "Tópicos" (dots) and "Tipos de conexão" (glyph and word), and says "linha tracejada = sugestão". The side
+  panel's Conexões headings are in text colour with the colour on the glyph only. This is how a topic hue is told
+  apart from a kind colour where the two sit in the same family (see "Not at the bar").
+- **The vocabulary.** "Conexão" is a decided relation; "sugestão" is a proposed one and is never counted under
+  "conexões"; "ligação" is either, or unknown, and is the word a truncated read uses (`49387d3c`, merged `76452145`;
+  `connectionCountWords` rules every surface: "N conexões", "M sugestões", "N conexões e M sugestões"). The Grafo's
+  readout says "Conexões decididas 0 / Sugestões 93 / aguardam sua decisão". A subtopic card says "20 notas e 1 fonte".
+  Scope has words ("neste ramo", "neste tópico"; "Notas mais ligadas neste ramo"; the Árvore's first column "Primeiro
+  nível"; "+N = novas em 7 dias"; "linha grossa entre dois tópicos = quantas ligações há entre eles") (`9a031640`,
+  merged `cfcdeb5d`).
+- **The counts' one predicate.** A note is a source of kind note, with its primary placement, and current. The tree
+  read counts `noteItems` and `directNoteItems` by that predicate in the same statement as the topics
+  (`notePlacementsSql` in `topicReadRepository.ts`); `readLeaves` lists the same notes when it lists notes
+  (`9571adfc`, `2e4a30aa`, merged `d0df0822`). A note placed on the root is "sem lugar" on every screen, and every
+  "Sem lugar" counts notes and opens the list of those notes. The navigator says "Sem lugar · N notas".
+- **Explore's list of notes without a place.** Explore's root lists them ("Sem lugar · 3 notas", the first 8, each
+  opening beside); Home's link and strip piece go there (`2e4a30aa`, `a0963dae`, merged `d0df0822`). No address
+  listed them before.
+- **Home's strip as a chart.** One bar that sums to the total, with a dashed "Sem lugar" piece never narrower than
+  its words; the readout of a first import says "all new" once (`4643c7e9`, merged `3224f99c`; `93d68f03`, merged
+  `41057e9f`; `9a031640`).
+- **The Árvore.** A single-class Árvore (a first import with one level) colours each first-level topic with its
+  own hue as a 6 px bar and says "cor = tópico" (`57af2ad2`, merged `e8eed9be`). At narrow widths the whole tree comes
+  first, two levels deep, and hoists a branch only above 300 topics, so the first view is the tree and not one
+  branch.
+- **The Grafo.** In the notes view a dense cluster spreads its smaller dots inside the topic's disc, and the
+  topic's name carries its count (`8e060af2`, merged `e8eed9be`). At rest the canvas names clusters and at most
+  three notes whose titles fit whole, never cut with "…" (`9947e414`, merged `029b3ca3`).
+- **The Ramo.** First view: "você está aqui", "Conexões: escolha uma nota", the largest leaf opened with its notes
+  (6 on the reference base), "Comece por uma nota" buttons, no half-drawn row at the cut, empty columns dropped and a
+  one-line key under 1200 px (`ddad42fa`, `4cddbf7a`, merged `416d472e`). Strips sit outside the rows' scroll area, so
+  nothing is drawn under them; the merged rails are listed above the crumb, each as a glyph and a count in words, and
+  one rail is drawn per side and kind with "×N"; notes are 13 px on at most two lines; each topic's hue is on its
+  chevron plate or dot; a mixed row says "2 conexões e 1 sugestão" (`c216e4de`, `2de4d51a`, `c49b676f`, `184d6b0e`,
+  merged `c9496028`; earlier `f789aa79`, `62fe2244`, merged `32852834`). An empty library has its own state: the
+  `topics.shape` read answers null when there is no tree, and the lens used to show it as an error ("Não foi possível
+  carregar o mapa").
+- **The dial.** The key draws state by stroke in neutral ink and kind in colour, the confidence steps are visible as a
+  slice, the kicker names the note's topic ("nota do tópico X"), and the small dial shows its cut: a "+N" tag on the
+  ring (moved 6 px lower so it clears the ring, `49387d3c`) and "12 de 14 no desenho · ver todas" (`c032debf`, merged
+  `6e3bc853`).
+
+### Not at the bar at F6's exit
+
+The last two fresh critics (2026-11-27, after the owner's ruling that the loop ends with that pass) both read "V2 at
+the bar: no". Home's strip (4 / 4) and the dial (4 / 4, with 5 on four axes from one of them) are at the bar; the other
+lenses scored 3 on at least one axis from at least one critic; coexistence of topic and relation colours 3 / 2. The
+numbers agreed across screens. Five things are left, as facts (D84; the round's record is D86):
+
+1. Palette C's topic hues still read as the kinds' families to both critics. Under deuteranopia in dark, two topic
+   hues (amber and olive) are 2.3 apart and teal reads close to the neutral grey.
+2. Six hues repeat among topics on one screen, so a parent and its child, or two cousins, can share a hue side by
+   side in the Árvore.
+3. The Ramo's merged rails with "×N" at 960 px.
+4. The Grafo branch scope: a 20-note cluster still overlaps, the drawing is not fitted to the canvas, cross-cluster
+   lines are not bundled, and an empty canvas shows stray dots.
+5. Scope words on the Grafo's per-note counts and on the topic block (a note's 9 suggestions in the Ramo against 7 in
+   the Grafo's branch list; a topic block's 23 against the branch's 93). Five patches from the words builder were not
+   applied (a per-row scope in the Grafo's list, "Subtópicos · 4" for the Árvore's second column, the Ramo's kicker "em
+   4 subtópicos", a visible "+17 em 7 dias" on tall blocks, a lighter topic tile in light mode); a pick fixture for
+   the `map-ramo-topic` screen is missing; Explore's empty canvas is plain.
+
 ## Annex A. The orchestrator's choices (from `decisions-for-orchestrator.md`)
 
 The design lead's choices for the orchestrator from round 1: items 1-10 and the notes after them. The text is

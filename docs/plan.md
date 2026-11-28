@@ -1013,14 +1013,14 @@ Close.
 
 F6 started 2026-11-20 (`docs/f6-decisions.md`).
 
-- [ ] Atlas prototype on a deterministic tree-order layout, judged against the gate pre-registered in
+- [x] Atlas prototype on a deterministic tree-order layout, judged against the gate pre-registered in
       `docs/spikes/atlas-f6.md` (record only; F5's UMAP spike was a no-go on D21's criterion; an Atlas lens only
       after F7, on a go and the owner's call); a time-boxed 3D map spike of the Atlas and Cidade views behind a
       DEV-only knob, outside the product code, judged against the criteria frozen in `docs/spikes/map3d-f6.md`
       before its first run (record only, no delivery promise; owner, 2026-11-20); Ramo, the branch mind map lens (the scoped Relations lens and
       Shape moved to F5, owner 2026-10-19).
-- [ ] Windowed ingestion under A/B on a golden-small clone.
-- [ ] Finish the design system (primitives, raw-class codemod, pt-BR accents); sigma 4 migration spike with
+- [x] Windowed ingestion under A/B on a golden-small clone.
+- [x] Finish the design system (primitives, raw-class codemod, pt-BR accents); sigma 4 migration spike with
       go/no-go (record only; adoption after F7, since it changes the lockfile).
 - [ ] Nightly KPI runner (today only `scripts/kpi/kpi.ts` exists) on scratch profiles only, never the owner's
       profiles: the reference profiles are ENV-G (the golden-small clone), ENV-F (the matching fixture), the
@@ -1033,12 +1033,12 @@ F6 started 2026-11-20 (`docs/f6-decisions.md`).
       night beside the owner's use. The paths whose changes can alter an AI request or a measured number (the main,
       preload and shared code, `native/`, `packages/` except locale files and tests, the main build inputs and the
       lockfile) are listed in `docs/kpi-f6.md`; a change to them after the re-records needs the request snapshots.
-- [ ] Keep/Remove label export from the D29 stores and `relation_decisions`, with a read-back spec that runs
+- [x] Keep/Remove label export from the D29 stores and `relation_decisions`, with a read-back spec that runs
       after F5's Inbox triage journey on the same clone and reads its stored verdicts back through the export
       (the journey itself is unchanged); a dry-run recalibration of bands, thresholds and the typer on the
       decision-21 panel labels plus synthetic labels on scratch data (reported, not gating; decision 29), so
       real labels meet tested code in F7.
-- [ ] Remove remaining legacy code; move remaining numeric defaults into typed config with tests. No stability
+- [x] Remove remaining legacy code; move remaining numeric defaults into typed config with tests. No stability
       window, since the legacy code was never used (owner, 2026-11-11; until then "after 2 weeks of stable
       KPIs"). `docs/kpi-f6.md` lists the removal scope before removal, checked statically (no imports of the
       listed legacy modules; any legacy table dropped with the row verification of `rules/data.md`). The
@@ -1052,7 +1052,7 @@ F6 started 2026-11-20 (`docs/f6-decisions.md`).
 - [ ] Optional final Hybrid soak on the F6 build (about 1.4M Codex tokens for 72 h): not run in F6 (owner,
       2026-11-14: "Por enquanto não"); it would run only on a later owner yes and gates F7 only if it runs; green means
       F4's soak bars (the X6 stop lines and E1-E5, with D3's no-second-run rule).
-- [ ] A one-page trial guide in Portuguese (pt-BR): the exact start command (below, F7), what to try, and how to
+- [x] A one-page trial guide in Portuguese (pt-BR): the exact start command (below, F7), what to try, and how to
       report a finding with its severity. The owner never runs a bare `npm run dev` on the default profile.
 
 Exit: ≤15 generative calls per reference chapter (R30: one 30-chunk source, D14) with note quality within 5%
