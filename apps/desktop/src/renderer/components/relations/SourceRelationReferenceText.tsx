@@ -12,7 +12,7 @@ export function SourceReferenceBadge({ number, title }: { number: 1 | 2; title: 
       : "border-border-strong text-secondary-foreground";
   return (
     <span
-      className={`mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-0.5 align-baseline text-[10px] font-semibold leading-none ${color}`}
+      className={`mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full border px-0.5 align-baseline text-xs font-semibold leading-none ${color}`}
       title={title}
       aria-label={`${number}: ${title}`}
     >

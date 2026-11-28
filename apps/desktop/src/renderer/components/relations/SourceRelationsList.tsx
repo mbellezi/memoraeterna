@@ -259,7 +259,7 @@ export function SourceRelationsList({
                       })
                     : formatEdgeLabel(relation.relationType, t)}
                 </strong>
-                <span className="ml-auto text-[11px] opacity-70">
+                <span className="ml-auto text-xs opacity-70">
                   {t(`sourceRelations.${statusKey}`)}
                 </span>
               </div>
@@ -292,7 +292,7 @@ export function SourceRelationsList({
                   {excerpt.target}
                 </p>
               ) : null}
-              <p className="text-[11px] opacity-70">
+              <p className="text-xs opacity-70">
                 {t(
                   origins.size === 2
                     ? "sourceRelations.both"
@@ -352,7 +352,7 @@ export function SourceRelationsList({
                       ) : null}
                       {relation.evidence.map((evidence) => (
                         <div key={evidence.id} className="grid gap-2 rounded-lg bg-current/5 p-3">
-                          <p className="text-[11px] opacity-70">
+                          <p className="text-xs opacity-70">
                             {t(
                               evidence.origin === "atomic_notes"
                                 ? "sourceRelations.atomicNotes"
