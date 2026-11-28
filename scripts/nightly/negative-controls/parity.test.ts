@@ -22,6 +22,10 @@ beforeEach(async () => {
   for (const name of ["index.ts", "parity.test.ts", "parity-allowlist.json", "locales"])
     await cp(join(source, name), join(dir, name), { recursive: true });
   await symlink(nodeModulesWith("vitest"), join(dir, "node_modules"));
+  // The scratch copy's own config: without one vitest climbs from `--root` to the nearest config, and
+  // with a TMPDIR under the checkout that is the repository's, whose `include` matches nothing here
+  // ("No test files found", exit 1: a red for the wrong reason; the exit proof's rehearsal, 2026-11-28).
+  await writeFile(join(dir, "vitest.config.mjs"), "export default {};\n");
 });
 
 afterEach(async () => {
