@@ -255,7 +255,8 @@ describe("Ramo's layout properties over generated branches", () => {
     expect(tally.layouts).toBe(320);
     expect(tally.compact).toBeGreaterThan(40);
     expect(tally.layouts - tally.compact).toBeGreaterThan(40);
-    expect(tally.merged).toBeGreaterThan(10);
+    // One neutral spine per side, never a count (T233 round 4 item 1).
+    expect(tally.merged).toBe(0);
     expect(tally.hoisted).toBeGreaterThan(20);
     // Round 2's widened generator: closed ways (a topic anchors), heavy branches, secondary
     // placements and merged trunks ticking into their members.
@@ -298,8 +299,8 @@ describe("the accepted 40-topic frame at 1440", () => {
     expect(c2! - c1!).toBeLessThanOrEqual(ramoGeometry.pitch + ramoGeometry.firstExtra);
     expect(c3! - c2!).toBe(ramoGeometry.pitch);
     expect(wide.notesX - c3!).toBe(ramoGeometry.pitch);
-    // The gutter holds the lanes (never squeezed): at least the 58 px minimum.
-    expect(893 - wide.arcX).toBeGreaterThanOrEqual(ramoGeometry.arcRight);
+    // The gutter holds the spine and the thumb's clear edge (never squeezed): at least 32 px.
+    expect(893 - wide.arcX).toBeGreaterThanOrEqual(32);
     expect(wide.heads.map((head) => head.text)).toEqual([
       "Tópicos",
       "Subtópicos",
@@ -349,32 +350,39 @@ describe("the accepted 40-topic frame at 1440", () => {
       expect(segment.x1 === segment.x2 || segment.y1 === segment.y2).toBe(true);
   });
 
-  it('puts "sugerida" on the line above its phrase, right-aligned with it', () => {
+  it("puts a note's tag in its own column: the kind's glyph and noun, \"sugerida\" under it", () => {
     const suggested = wide.rows.find((entry) => entry.phrase?.suggested)!;
     expect(suggested.row.title).toBe("Savings superestima a retenção em listas curtas");
-    const { line, suggested: above } = suggested.phrase!;
-    expect(above!.top + above!.lh).toBeLessThanOrEqual(line.top);
-    expect(above!.x).toBe(line.x);
-    expect(above!.anchor).toBe("end");
+    const { line, suggested: under, glyph } = suggested.phrase!;
+    expect(line.runs.map((run) => run.text).join("")).toBe("contradição");
+    expect(under!.top).toBe(line.top + line.lh);
+    expect(under!.x).toBe(line.x);
+    expect(under!.anchor).toBe("end");
+    expect(glyph!.x).toBeLessThan(line.x - line.width);
     expect(suggested.phrase!.dashed).toBe(true);
+    // Every note title ends left of the tag column (T233 round 4 item 3).
+    const notes = wide.rows.filter((entry) => entry.row.kind === "note");
+    const column = Math.min(
+      ...notes.flatMap((entry) =>
+        entry.phrase ? [entry.phrase.glyph!.x] : entry.tag ? [entry.tag.x - entry.tag.width] : []
+      )
+    );
+    for (const entry of notes)
+      for (const each of entry.lines) expect(each.x + each.width).toBeLessThan(column);
   });
 
-  it("draws one rail per side and kind from ports 4 px apart, nearest target outermost on each side", () => {
-    // Eight ends, six side-and-kind groups: parallel rails of one kind are one (T233 round 3b).
-    expect(wide.arcs).toHaveLength(6);
-    const sides = wide.arcs.map(
-      (arc) => `${arc.to > wide.ports!.y ? "below" : "above"}:${arc.kind}`
+  it("ties the rows with one neutral spine per side from ports 4 px apart, no count", () => {
+    // Eight ends on both sides: one spine above, one below (T233 round 4 item 1).
+    expect(wide.arcs.length).toBeLessThanOrEqual(2);
+    for (const arc of wide.arcs) {
+      expect(arc.kind).toBe("mixed");
+      expect(arc.count).toBeNull();
+    }
+    expect(wide.arcs.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(
+      wide.rows.filter((entry) => entry.phrase).length
     );
-    expect(new Set(sides).size).toBe(sides.length);
     const ports = wide.arcs.map((arc) => arc.port).sort((a, b) => a - b);
     for (let i = 1; i < ports.length; i += 1) expect(ports[i]! - ports[i - 1]!).toBeCloseTo(4, 5);
-    const sy = wide.ports!.y;
-    const below = wide.arcs.filter((arc) => arc.to > sy).sort((a, b) => a.to - b.to);
-    // The nearest below takes the lowest port… of those below, the outermost (largest y).
-    expect(below[0]!.port).toBe(Math.max(...below.map((arc) => arc.port)));
-    // "×N" only on a merged trunk (two rows or more); a lane of one row says its number in its
-    // row's phrase (round 4b).
-    for (const arc of wide.arcs) expect(arc.count === null).toBe(arc.rows.length === 1);
   });
 
   it("writes no chart text under 12 px", () => {
@@ -390,14 +398,15 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     dashed: index === 4,
     y: index < 4 ? 40 + index * 30 : 300 + index * 40
   }));
-  const arcs = layoutArcs(ends, 200, 835, "pt-BR");
+  const arcs = layoutArcs(ends, 200, 835);
 
-  it("draws one arc per kind and side for 12 ends, the count on it", () => {
-    expect(arcs.length).toBeLessThanOrEqual(6);
+  it("draws one neutral spine per side for 12 ends, with no count (T233 round 4 item 1)", () => {
+    expect(arcs).toHaveLength(2);
     expect(arcs.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(12);
-    for (const arc of arcs)
-      if (arc.rows.length > 1) expect(arc.count?.text).toBe(`×${arc.count!.connections}`);
-      else expect(arc.count).toBeNull();
+    for (const arc of arcs) {
+      expect(arc.kind).toBe("mixed");
+      expect(arc.count).toBeNull();
+    }
     // A merged trunk runs to its group's farthest row and ticks into every other one.
     for (const arc of arcs) {
       const ys = arc.rows.map((key) => ends.find((end) => end.key === key)!.y);
@@ -413,9 +422,9 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     expect(arcs.some((arc) => arc.dashed)).toBe(false);
   });
 
-  it("merges one kind's ends on one side into one rail under eight too (T233 round 3b)", () => {
+  it("merges a side's ends into one spine under eight too, whatever their kinds", () => {
     const eight = layoutArcs(ends.slice(0, 8), 200, 835);
-    const groups = new Set(ends.slice(0, 8).map((end) => `${end.y < 200}:${end.kind}`));
+    const groups = new Set(ends.slice(0, 8).map((end) => `${end.y < 200}`));
     expect(eight).toHaveLength(groups.size);
     expect(eight.reduce((sum, arc) => sum + arc.rows.length, 0)).toBe(8);
   });
@@ -426,20 +435,15 @@ describe("arcs past eight merge per kind and side, with a count", () => {
     expect(one!.d).toBe("M835 100H839A4 4 0 0 1 843 104V296A4 4 0 0 1 839 300H835");
   });
 
-  it("counts connections, not rows, on a merged trunk; the gutter widens for the counts", () => {
+  it("keeps the gutter to the spine and the thumb's clear edge (no count column)", () => {
     const heavy = ends.map((end, index) => ({ ...end, weight: index + 1 }));
-    const arcs = layoutArcs(heavy, 200, 835, "pt-BR");
-    for (const arc of arcs)
-      if (arc.count)
-        expect(arc.count.connections).toBe(
-          arc.rows.reduce((sum, key) => sum + heavy.find((end) => end.key === key)!.weight, 0)
-        );
-    // The lanes, the count's lead and box, its words 14 px clear of the edge (round 4 item 2).
+    const arcs = layoutArcs(heavy, 200, 835);
+    for (const arc of arcs) expect(arc.count).toBeNull();
+    expect(gutterOf({ lanes: 8, merged: false, widest: 0 })).toBe(8 + 7 * 7 + ramoThumbClear);
+    expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(32);
     expect(gutterOf({ lanes: 6, merged: true, widest: 60 })).toBe(
       8 + 7 * 5 + 6 + 60 + ramoCountClear
     );
-    expect(gutterOf({ lanes: 8, merged: false, widest: 0 })).toBe(8 + 7 * 7 + ramoThumbClear);
-    expect(gutterOf({ lanes: 1, merged: false, widest: 0 })).toBe(ramoGeometry.arcRight);
   });
 
   it("(f) keeps every port between the anchor and its target with 14 groups and more", () => {
@@ -515,11 +519,11 @@ describe("the compact width (960)", () => {
       "Notas",
       "Conexões e sugestões"
     ]);
-    // Compact phrases: the short subject.
+    // A note row's tag: the kind's noun in its own column (T233 round 4 item 3).
     const depends = compact.rows.find((entry) =>
       entry.row.title.startsWith("Ebbinghaus reaprendeu")
     )!;
-    expect(depends.phrase!.line.runs.map((run) => run.text).join("")).toBe("esta depende desta");
+    expect(depends.phrase!.line.runs.map((run) => run.text).join("")).toBe("dependência");
   });
 
   it("draws the English frame (en at 960)", () => {
@@ -530,9 +534,7 @@ describe("the compact width (960)", () => {
     const depends = compact.rows.find((entry) =>
       entry.row.title.startsWith("Ebbinghaus relearned")
     )!;
-    expect(depends.phrase!.line.runs.map((run) => run.text).join("")).toBe(
-      "this one depends on it"
-    );
+    expect(depends.phrase!.line.runs.map((run) => run.text).join("")).toBe("dependency");
   });
 });
 
@@ -647,25 +649,19 @@ describe("the strips, plates and counts over the rows (round 3 items 4-6)", () =
     let pinned = 0;
     for (const [model, layout] of cases()) {
       for (const arc of layout.arcs) {
-        // A mixed lane is two rails, a 4 px stroke (half 2); every other lane 1.75 (round 4 item 2).
-        const half = arc.kind === "mixed" ? 2 : 0.875;
-        expect(layout.arcX + arc.bulge + half).toBeLessThanOrEqual(layout.width - 14);
-        if (arc.count)
-          expect(arc.count.x - 2 + arc.count.w).toBeLessThanOrEqual(layout.width - ramoCountClear);
+        // The spine is one 1.25 px line (half 0.625; T233 round 4 item 1); 1 px of margin.
+        expect(layout.arcX + arc.bulge + 1).toBeLessThanOrEqual(layout.width - 14);
+        // It carries no count: the kinds are said in words under the headline.
+        expect(arc.count).toBeNull();
       }
       for (const scrollTop of scrolls(layout)) {
         const view = ramoView(layout, scrollTop, viewportH, model.selectedKey);
-        const ys = [...view.counts.values()].sort((a, b) => a - b);
-        pinned += ys.length;
-        for (const y of ys) {
-          expect(y).toBeGreaterThanOrEqual(view.readable.top + 8);
-          expect(y).toBeLessThanOrEqual(view.readable.bottom - 8);
-        }
-        for (let k = 1; k < ys.length; k += 1)
-          expect(ys[k]! - ys[k - 1]!).toBeGreaterThanOrEqual(countGap - 0.1);
+        pinned += view.counts.size;
       }
     }
-    expect(pinned).toBeGreaterThan(0);
+    expect(pinned).toBe(0);
+    expect(countGap).toBeGreaterThan(0);
+    expect(ramoCountClear).toBeGreaterThan(0);
   });
 });
 
@@ -758,11 +754,11 @@ describe("plates and the rows under them (round 4 item 1)", () => {
     expect(taken).toBeGreaterThan(0);
   });
 
-  it("draws a tick and an end only to a row counted in view; a count only on a merged trunk", () => {
+  it("draws a tick and an end only to a row counted in view; the spine carries no count", () => {
     let hidden = 0;
     for (const { layout, view } of views()) {
       for (const arc of layout.arcs) {
-        expect(arc.count !== null, arc.key).toBe(arc.rows.length > 1);
+        expect(arc.count, arc.key).toBeNull();
         const marks = arcMarksInView(arc, view.where);
         arc.rows.forEach((key, index) => {
           const drawn = index === arc.rows.length - 1 ? marks.end : marks.ticks[index]!;
