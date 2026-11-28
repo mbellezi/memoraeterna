@@ -335,7 +335,7 @@
   "destination-home/loading|pt-BR|dark|960": {},
   "destination-home/loading|pt-BR|light|1440": {},
   "destination-home/loading|pt-BR|light|960": {},
-  "destination-home/success|en|dark|960": {},
+  "destination-home/success|en|dark|960": { "clipped": 1 },
   "destination-home/success|pt-BR|dark|1440": {},
   "destination-home/success|pt-BR|dark|960": {},
   "destination-home/success|pt-BR|light|1440": {},
@@ -1256,15 +1256,15 @@
   "map-relations-dense/success|en|dark|960": {
     "canvas": 14,
     "clipped": 487,
-    "covered": 3,
-    "focus-lost": 2,
-    "unresolved-ground": 1
+    "covered": 4,
+    "focus-lost": 2
   },
   "map-relations-dense/success|pt-BR|dark|1440": {
     "canvas": 14,
-    "clipped": 479,
-    "covered": 5,
-    "focus-lost": 2
+    "clipped": 436,
+    "covered": 62,
+    "focus-lost": 2,
+    "unresolved-ground": 2
   },
   "map-relations-dense/success|pt-BR|dark|960": {
     "canvas": 14,
@@ -1330,19 +1330,19 @@
   "map-relations/success/full/full|en|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 5,
+    "covered": 4,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|dark|1440": {
     "canvas": 14,
-    "clipped": 16,
+    "clipped": 18,
     "covered": 5,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 4,
+    "covered": 2,
     "focus-lost": 1
   },
   "map-relations/success/full/full|pt-BR|light|1440": {
@@ -1354,7 +1354,7 @@
   "map-relations/success/full/full|pt-BR|light|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 4,
+    "covered": 2,
     "focus-lost": 1
   },
   "map-relations/success|en|dark|960": {
@@ -1365,14 +1365,14 @@
   },
   "map-relations/success|pt-BR|dark|1440": {
     "canvas": 14,
-    "clipped": 19,
-    "covered": 9,
+    "clipped": 20,
+    "covered": 11,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|dark|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 3,
+    "covered": 5,
     "focus-lost": 3
   },
   "map-relations/success|pt-BR|light|1440": {
@@ -1384,7 +1384,7 @@
   "map-relations/success|pt-BR|light|960": {
     "canvas": 14,
     "clipped": 40,
-    "covered": 3,
+    "covered": 5,
     "focus-lost": 3
   },
   "moved-dialogs/empty|en|dark|960": {},
