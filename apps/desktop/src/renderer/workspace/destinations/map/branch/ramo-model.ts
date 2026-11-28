@@ -818,12 +818,16 @@ export function ramoReadoutGroups(
 /** The kicker: "Ramo · 405 notas em 40 tópicos" (the root is named in the crumb). "tópicos" counts
  * every topic below the root at every level, as Home and the Árvore say it (T233 V2 round 2).
  */
-export function ramoKicker(t: Translator, model: Pick<RamoModel, "branch">): string {
+export function ramoKicker(
+  t: Translator,
+  model: Pick<RamoModel, "branch"> & Partial<Pick<RamoModel, "rootDepth">>
+): string {
   const { notes, topics, subtopics } = model.branch;
   const total = topics + subtopics;
+  // Below a topic or an area (not the library's root) its children are sub-topics (T233 round 4).
   const values = {
     notes: countPhrase(t, "notes", notes),
-    topics: countPhrase(t, "topics", total)
+    topics: countPhrase(t, (model.rootDepth ?? 0) >= 1 ? "subtopics" : "topics", total)
   };
   // A leaf topic's branch is its notes: no "em 0 tópicos" (T233 V2, live on the flat base).
   if (total === 0) return t("map.ramo.kickerNotes", { values: { notes: values.notes } });

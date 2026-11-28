@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -121,10 +122,6 @@ const toneToken: Readonly<Record<Exclude<RamoTone, "kind">, string>> = {
  */
 const kindColour = (kind: RamoTargetKind) =>
   kind === "mixed" ? "var(--text-secondary)" : kindScale(kind).color;
-
-/** A 5 px diamond centred at (`x`, `y`): where a mixed lane leaves the ports. */
-const mixedDiamond = (x: number, y: number) =>
-  `M${round1(x)} ${round1(y - 2.5)}L${round1(x + 2.5)} ${round1(y)}L${round1(x)} ${round1(y + 2.5)}L${round1(x - 2.5)} ${round1(y)}Z`;
 
 /** The neutral "mixed" glyph (12 px): a hollow diamond with a centre dot, for a mixed trunk's count. */
 export function MixedGlyph({ x = 0, y = 0 }: { x?: number; y?: number }) {
@@ -482,6 +479,7 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
     const scroller = useRef<HTMLDivElement | null>(null);
     const svgRef = useRef<SVGSVGElement | null>(null);
     const [scrollTop, setScrollTop] = useState(0);
+    const clipId = `ramo-readable-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const [cursor, setCursor] = useState<string | null>(null);
     const [ring, setRing] = useState(false);
     const maxScroll = Math.max(0, layout.height - height);
@@ -871,7 +869,17 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                   );
                 })}
               </g>
-              <g aria-hidden="true" data-arcs="">
+              {/* Nothing of the ties is drawn under the "acima" / "abaixo" strips or the fades
+                  (T233 round 4 item 1): the arcs are clipped to the readable part. */}
+              <clipPath id={clipId}>
+                <rect
+                  x={0}
+                  y={round1(top + view.readable.top)}
+                  width={layout.width}
+                  height={round1(Math.max(0, view.readable.bottom - view.readable.top))}
+                />
+              </clipPath>
+              <g aria-hidden="true" data-arcs="" clipPath={`url(#${clipId})`}>
                 {layout.ports ? (
                   <line
                     x1={round1(layout.wordRight + 6)}
@@ -892,38 +900,19 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
                       {...(arc.dashed ? { "data-suggested": "" } : {})}
                     >
                       {arc.kind === "mixed" ? (
-                        // Mixed kinds: a neutral double hairline (two 1 px rails 3 px apart, the
-                        // sheet between) and a small diamond where it leaves the ports.
-                        <>
-                          <path
-                            d={whole}
-                            style={{
-                              fill: "none",
-                              stroke: kindColour(arc.kind),
-                              strokeWidth: 4,
-                              strokeDasharray: arc.dashed ? "4 3" : "none"
-                            }}
-                          />
-                          <path
-                            d={whole}
-                            data-mark="mixed-lane"
-                            style={{
-                              fill: "none",
-                              stroke: "var(--surface-canvas)",
-                              strokeWidth: 2
-                            }}
-                          />
-                          <path
-                            d={mixedDiamond(layout.arcX + Math.min(5, arc.bulge / 2), arc.port)}
-                            data-mark="mixed-origin"
-                            style={{
-                              fill: "var(--surface-canvas)",
-                              stroke: kindColour(arc.kind),
-                              strokeWidth: 1,
-                              strokeLinejoin: "round"
-                            }}
-                          />
-                        </>
+                        // The spine (T233 round 4 item 1): one thin neutral line from the picked
+                        // note to its farthest row in view; dashed only when every row it ties is
+                        // a suggestion. Each row's kind stays on its own glyph and word.
+                        <path
+                          d={whole}
+                          data-mark="spine"
+                          style={{
+                            fill: "none",
+                            stroke: kindColour(arc.kind),
+                            strokeWidth: 1.25,
+                            strokeDasharray: arc.dashed ? "4 3" : "none"
+                          }}
+                        />
                       ) : arc.endDashed ? (
                         <>
                           <path d={arc.dLane} style={trunkStyle(arc.kind, false)} />

@@ -81,7 +81,14 @@ import {
   type RamoTopic
 } from "./ramo-model";
 import { useRamoRefresh, useRamoTree, useTopicPages } from "./ramo-reads";
-import { KeyFirstLine, keyMoreRoom, RamoRailLegend, ramoKeyItems, ramoKeyLines } from "./ramo-key";
+import {
+  KeyFirstLine,
+  keyMoreRoom,
+  RamoRailLegend,
+  ramoKeyItems,
+  ramoKeyLines,
+  ramoRailKinds
+} from "./ramo-key";
 export { KeyDisclosure, ramoKeyLines } from "./ramo-key";
 
 /**
@@ -697,8 +704,12 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
     : "";
   const kicker = model ? ramoKicker(t, model) : "";
   // Under 1200 px the standfirst keeps its second half only (round 3 item 1).
-  const standfirst =
-    model?.selected && model.counts.total > 0
+  // With the picked note's ties drawn, the kinds in words take the standfirst's place, right under
+  // the headline (T233 round 4 item 1): one line of words, never a third system of marks.
+  const tiedKinds = layout && model?.selected ? ramoRailKinds(layout).length > 0 : false;
+  const standfirst = tiedKinds
+    ? undefined
+    : model?.selected && model.counts.total > 0
       ? t(keyFolds ? "map.ramo.standfirstShort" : "map.ramo.standfirst")
       : model?.selected
         ? t("map.ramo.standfirstNone")

@@ -11,6 +11,7 @@ import {
   type RelationKind,
   type VizFont
 } from "../../../../components/viz";
+import { kindWord } from "../../../../components/viz/scales";
 import {
   mixBreakdown,
   plainPhrase,
@@ -435,14 +436,41 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
     : { lanes: 0, merged: false, widest: 0 };
   // Before a note is picked no connection is drawn: the lanes' gutter goes back to the notes
   // (T233 round 3b item 4), leaving the scroll thumb its clear edge.
-  const cols = model.selected
+  const drawnCols = model.selected
     ? columnsOf(width, model.levels, gutterOf(plan))
     : columnsOf(width, model.levels, ramoThumbClear, false);
+  // A leaf drawn as the branch has no topic column: its notes hang close to the crumb's spine and
+  // the titles take the room an empty column held (T233 round 4 item 3).
+  const leafBranch = !model.flat.some((row) => row.kind === "topic");
+  const cols: Columns = leafBranch
+    ? { ...drawnCols, notesX: Math.min(drawnCols.notesX, drawnCols.col(1) + 28) }
+    : drawnCols;
   const compact = cols.mode === "compact";
   const tag = t("map.ramo.thisNote");
   const suggestedWord = t("map.ramo.suggested");
   const sugW = boxed(measure, suggestedWord, ramoFonts.meta);
   const tagW = boxed(measure, tag, ramoFonts.phrase);
+  /**
+   * The tag column (T233 round 4 item 3): with a note picked, a note row's tag stands in its own
+   * right-aligned column of one fixed width, the kind's glyph and noun ("⊡ exemplo"), "sugerida"
+   * under it, "esta nota" on the picked row; every note title wraps in the clean column left of it
+   * (two lines, then an ellipsis at a word). 0: no column (nothing picked, or no note row tied).
+   */
+  const nounOf = (kind: RelationKind) => kindWord(t, kind, 1);
+  const tagCol = (() => {
+    if (!anchored) return 0;
+    const kinds = new Set<RelationKind>();
+    for (const row of model.targets)
+      if (row.kind === "note" && row.target && row.target.kind !== "mixed")
+        kinds.add(row.target.kind);
+    if (kinds.size === 0) return 0;
+    const widest = Math.max(
+      tagW,
+      sugW,
+      ...[...kinds].map((kind) => 16 + boxed(measure, nounOf(kind), ramoFonts.phrase))
+    );
+    return Math.ceil(widest) + 14;
+  })();
 
   const markX = (row: RamoRow) =>
     row.kind === "note" || row.kind === "more" ? cols.notesX : cols.col(row.level);
@@ -708,6 +736,92 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
         h = placed.h;
       }
       return { ...base, h, anchor: lh / 2, box: more ? null : { x, cy: 10 }, lines, phrase };
+    }
+    if (row.kind === "note" && tagCol > 0 && tagCol < (cols.wordRight - tx) * 0.6) {
+      // The tag column (round 4 item 3): the title in its own left column, the tag at the right.
+      const font = row.selected ? ramoFonts.noteSelected : ramoFonts.note;
+      const room = cols.wordRight - tx - tagCol;
+      const wrapped = wrapTextBalanced(breakLong(row.title, room, measure, font), room, {
+        measure: (text, f) => measure(text, f) * measureMargin,
+        font,
+        locale,
+        // The picked note's title stays whole (the rule "selected cut"); the others two lines.
+        ...(row.selected ? {} : { maxLines: 2 })
+      });
+      const texts = wrapped.lines.length > 0 ? wrapped.lines : [" "];
+      const lines: RamoLine[] = texts.map((text, i) => ({
+        x: tx,
+        top: i * 16,
+        lh: 16,
+        anchor: "start",
+        runs: [{ text, font, tone: "primary" }],
+        width: measured(measure, text, font)
+      }));
+      let h = lines.length * 16;
+      let tagLine: RamoLine | null = null;
+      let phrase: RamoPhrase | null = null;
+      if (row.selected)
+        tagLine = {
+          x: cols.wordRight,
+          top: 0,
+          lh: 16,
+          anchor: "end",
+          runs: [{ text: tag, font: ramoFonts.phrase, tone: "accent" }],
+          width: measured(measure, tag, ramoFonts.phrase)
+        };
+      else if (row.target && row.target.kind !== "mixed") {
+        const target = row.target;
+        const noun = nounOf(row.target.kind);
+        const nounW = measured(measure, noun, ramoFonts.phrase);
+        const glyphX = round1(cols.wordRight - nounW * measureMargin - 16);
+        // A dotted leader from the title's first line to its tag when they stand far apart (1440).
+        const leaderX1 = lines[0]!.x + lines[0]!.width * measureMargin + 8;
+        const leaderX2 = glyphX - 6;
+        phrase = {
+          kind: target.kind,
+          line: {
+            x: cols.wordRight,
+            top: 0,
+            lh: 16,
+            anchor: "end",
+            runs: [{ text: noun, font: ramoFonts.phrase, tone: "kind" }],
+            width: nounW
+          },
+          lead: [],
+          mix: null,
+          glyph: { x: glyphX, y: 2 },
+          suggested: target.suggested
+            ? {
+                x: cols.wordRight,
+                top: 16,
+                lh: 16,
+                anchor: "end",
+                runs: [{ text: suggestedWord, font: ramoFonts.meta, tone: "tertiary" }],
+                width: measured(measure, suggestedWord, ramoFonts.meta)
+              }
+            : null,
+          leader:
+            leaderX2 - leaderX1 >= g.leaderMin * 2
+              ? { x1: round1(leaderX1), x2: round1(leaderX2), y: 8 }
+              : null,
+          y: 8,
+          dashed: target.suggested
+        };
+        if (target.suggested) h = Math.max(h, 32);
+      }
+      const dotR = row.selected ? 5 : 3;
+      return {
+        ...base,
+        h,
+        anchor: 8,
+        lines,
+        dot: { cx: x + 4, cy: 8, r: dotR },
+        band: row.selected ? { x: x - 6, y: -6, w: cols.wordRight - x + 12, h: h + 12 } : null,
+        tag: tagLine,
+        phrase,
+        port: tx,
+        cut: wrapped.cut
+      };
     }
     if (row.kind === "note") {
       const font = row.selected ? ramoFonts.noteSelected : ramoFonts.note;
@@ -1131,7 +1245,6 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       })),
       sy,
       cols.arcX,
-      locale,
       { top: 0, bottom: height, right: width }
     );
     if (arcs.length > 0) {
@@ -1243,34 +1356,26 @@ function groupEnds(
     weight: end.weight ?? 1,
     dashed: end.dashed
   });
-  let groups: ArcGroup[] = ends.map((end) => ({
-    kind: end.kind,
-    dashed: end.dashed,
-    side: end.side,
-    members: [member(end)]
-  }));
-  // One rail per side and kind at most (T233 round 3b item 1: parallel connectors of one kind
-  // piled into one bundle at 960); `arcsMax` stays the record's ceiling for the rest.
-  if (groups.length > 1) {
-    const merged = new Map<string, ArcGroup>();
-    for (const end of ends) {
-      const id = `${end.side}:${end.kind}`;
-      const group = merged.get(id);
-      if (!group)
-        merged.set(id, {
-          kind: end.kind,
-          dashed: end.dashed,
-          side: end.side,
-          members: [member(end)]
-        });
-      else {
-        group.members.push(member(end));
-        // Dashed only when every member is a suggestion.
-        group.dashed = group.dashed && end.dashed;
-      }
+  // One neutral spine per side (T233 round 4 item 1): per-kind rails with "×N" were cryptic to a
+  // first reader. The spine only ties the picked note to its rows; each row's own glyph and word
+  // say the kind, and the headline's second line sums the kinds once, in words.
+  const bySide = new Map<"above" | "below", ArcGroup>();
+  for (const end of ends) {
+    const group = bySide.get(end.side);
+    if (!group)
+      bySide.set(end.side, {
+        kind: "mixed",
+        dashed: end.dashed,
+        side: end.side,
+        members: [member(end)]
+      });
+    else {
+      group.members.push(member(end));
+      // Dashed only when every member is a suggestion.
+      group.dashed = group.dashed && end.dashed;
     }
-    groups = [...merged.values()];
   }
+  const groups = [...bySide.values()];
   for (const group of groups)
     group.members.sort((a, b) => Math.abs(a.y - sy) - Math.abs(b.y - sy) || a.y - b.y);
   return groups;
@@ -1303,21 +1408,8 @@ export function arcPlan(
     0,
     ...(["above", "below"] as const).map((side) => groups.filter((x) => x.side === side).length)
   );
-  // A count on a merged trunk only: a lane that ends on two rows or more (round 4b).
-  const merged = groups.filter((group) => group.members.length > 1);
-  return {
-    lanes,
-    merged: merged.length > 0,
-    widest: Math.max(
-      0,
-      ...merged.map((group) =>
-        countWidth(
-          group.members.reduce((sum, each) => sum + each.weight, 0),
-          "en"
-        )
-      )
-    )
-  };
+  // The spine carries no count (T233 round 4 item 1): no count column.
+  return { lanes, merged: false, widest: 0 };
 }
 
 /** The gutter right of the arc start: the lanes, then (merged trunks) the count column. */
@@ -1325,7 +1417,9 @@ export function gutterOf(plan: { lanes: number; merged: boolean; widest: number 
   const lanes = plan.lanes === 0 ? 0 : ramoLanes.first + ramoLanes.gap * (plan.lanes - 1);
   // The box starts `countLead` right of the outermost lane and ends `ramoCountClear` from the edge.
   const counts = plan.merged ? lanes + countLead + plan.widest + ramoCountClear : 0;
-  return Math.max(g.arcRight, lanes + ramoThumbClear, counts);
+  // One spine per side and no count column (T233 round 4 item 1): the gutter holds the spine and
+  // the thumb's clear edge only, and gives the rest back to the titles (item 3).
+  return Math.max(ramoSpineGutter, lanes + ramoThumbClear, counts);
 }
 
 /**
@@ -1333,6 +1427,8 @@ export function gutterOf(plan: { lanes: number; merged: boolean; widest: number 
  * the thumb's 4 px, 10 clear of it, and the widest stroke's half (a mixed lane's two rails, 2 px).
  */
 export const ramoThumbClear = 16;
+/** The least gutter with a note picked: the spine's lane and the thumb's clear edge. */
+const ramoSpineGutter = 32;
 
 /**
  * The arcs from the selected row (at `sy`) to the rows that end connections (the nesting rule).
@@ -1347,7 +1443,6 @@ export function layoutArcs(
   ends: readonly ArcEnd[],
   sy: number,
   arcX: number,
-  locale = "pt-BR",
   bounds: { top: number; bottom: number; right?: number } = { top: -Infinity, bottom: Infinity }
 ): RamoArc[] {
   if (ends.length === 0) return [];
@@ -1391,15 +1486,11 @@ export function layoutArcs(
     [...side]
       .sort((a, b) => Math.abs(far(a) - sy) - Math.abs(far(b) - sy))
       .forEach((group, j) => lane.set(group, ramoLanes.first + j * ramoLanes.gap));
-  const outer = Math.max(...[...lane.values()]);
   const arcs = groups.map((group): RamoArc => {
     const port = round1(portOf(group));
     const b = lane.get(group)!;
     const last = group.members.at(-1)!;
     const to = round1(last.y);
-    const connections = group.members.reduce((sum, each) => sum + each.weight, 0);
-    // "×N" on a merged trunk only, with its glyph (round 4b).
-    const merged = group.members.length > 1;
     const [dLane, dEnd] = trunkParts(arcX, port, to, b);
     return {
       key: last.key,
@@ -1415,15 +1506,8 @@ export function layoutArcs(
       dLane,
       dEnd,
       endDashed: last.dashed && !group.dashed,
-      count: merged
-        ? {
-            text: `×${new Intl.NumberFormat(locale).format(connections)}`,
-            x: round1(arcX + outer + countLead + 2),
-            y: round1(port + Math.sign(to - port) * 14),
-            w: countWidth(connections, locale),
-            connections
-          }
-        : null
+      // The spine carries no "×N" (T233 round 4 item 1): the rows and the headline say the kinds.
+      count: null
     };
   });
   placeCounts(arcs, sy, bounds);

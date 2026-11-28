@@ -4,13 +4,13 @@ import type { Translator } from "@app/i18n";
 
 import { StanceGlyph } from "../../../../components/ui/glyphs";
 import { HowToRead, tableMeasure, type HowToReadItem } from "../../../../components/viz";
+import { formatCount } from "../../../../components/viz/headline";
 import {
   kind as kindScale,
   kindOrder,
-  kindPhrase,
+  kindWord,
   type RelationKind
 } from "../../../../components/viz/scales";
-import { MixedGlyph } from "./RamoChart";
 import type { RamoLayout } from "./ramo-layout";
 
 /** Ramo's "Como ler": the key's marks, its items for the drawn branch, its line rule and its disclosure. */
@@ -108,16 +108,6 @@ function KeyLine({ dashed = false }: { dashed?: boolean }) {
     </svg>
   );
 }
-/** A lane of mixed kinds: the neutral double hairline and the "mixed" glyph its count carries. */
-function KeyMixed() {
-  return (
-    <svg width={28} height={12} viewBox="0 0 28 12" className="block">
-      <path d="M1 6H13" style={{ stroke: "var(--text-secondary)", strokeWidth: 4 }} />
-      <path d="M1 6H13" style={{ stroke: "var(--surface-canvas)", strokeWidth: 2 }} />
-      <MixedGlyph x={16} y={0} />
-    </svg>
-  );
-}
 
 /**
  * "Como ler" for the drawn branch (round 3 item 1): the marks the picture uses, each said once, in
@@ -126,10 +116,14 @@ function KeyMixed() {
  */
 export function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[] {
   const keyItems: HowToReadItem[] = [];
+  // With a note picked and its ties drawn, the key says only the lines (T233 round 4 item 2: at
+  // 960 it was cut to "mais 2 ›"): a connection, a suggestion, the way to the root, one line whole.
+  // The outline's marks (chevrons, direct notes) are said before a note is picked.
+  const tied = layout.arcs.length > 0;
   // Only when a chevron is drawn: a leaf drawn as the branch has none (T233 V2 round 3).
-  if (layout.rows.some((entry) => entry.row.kind === "topic"))
+  if (!tied && layout.rows.some((entry) => entry.row.kind === "topic"))
     keyItems.push({ id: "chevrons", mark: <KeyChevrons />, text: t("map.ramo.key.openCollapsed") });
-  if (layout.rows.some((entry) => entry.box))
+  if (!tied && layout.rows.some((entry) => entry.box))
     keyItems.push({ id: "direct", mark: <KeyDirect />, text: t("map.ramo.key.direct") });
   if (layout.segments.some((segment) => segment.path))
     keyItems.push({ id: "path", mark: <KeyPath />, text: t("map.ramo.key.path") });
@@ -140,10 +134,8 @@ export function ramoKeyItems(t: Translator, layout: RamoLayout): HowToReadItem[]
     layout.rows.some((entry) => entry.phrase?.dashed);
   if (suggested)
     keyItems.push({ id: "suggested", mark: <KeyLine dashed />, text: t("map.ramo.key.suggested") });
-  // A merged rail's "×N" is said in words above the drawing (`RamoRailLegend`, T233 round 3c), so
-  // the key keeps no "×N do mesmo tipo" line.
-  if (layout.arcs.some((arc) => arc.kind === "mixed"))
-    keyItems.push({ id: "mixed", mark: <KeyMixed />, text: t("map.ramo.key.mixed") });
+  // The spine is neutral and carries no count (T233 round 4 item 1): it reads as the lines above,
+  // so the key has no "tipos mistos" or "×N" line; the kinds are said in words under the headline.
   return keyItems;
 }
 
@@ -293,29 +285,31 @@ export function KeyDisclosure({
   );
 }
 
-/** The merged rails' kinds and their connections, in the kinds' order (both sides summed). */
+/**
+ * The picked note's ties with this branch by kind, in the kinds' order: every connection and
+ * suggestion a drawn row ends (a collapsed topic's members each count), both sides summed.
+ */
 export function ramoRailKinds(layout: RamoLayout): { kind: RelationKind; count: number }[] {
   const sums = new Map<RelationKind, number>();
-  for (const arc of layout.arcs) {
-    if (!arc.count || arc.kind === "mixed") continue;
-    sums.set(arc.kind, (sums.get(arc.kind) ?? 0) + arc.count.connections);
-  }
+  for (const entry of layout.rows)
+    for (const member of entry.row.target?.members ?? [])
+      sums.set(member.kind, (sums.get(member.kind) ?? 0) + 1);
   return kindOrder
     .filter((kind) => sums.has(kind))
     .map((kind) => ({ kind, count: sums.get(kind)! }));
 }
 
 /**
- * The merged rails in words (T233 round 3c: "×6 / ×2" beside dashed lines was cryptic to a first
- * reader): above the drawing, each kind's glyph in its colour and its count in words on the
- * neutral ground ("↦ 6 estendem · ⊕ 2 apoiam"); the rails keep their "×N".
+ * The kinds said ONCE, in words, right under the headline (T233 round 4 item 1): each kind's glyph
+ * in its colour and its count in words on the neutral ground ("↦ 6 estendem · ⊕ 2 apoiam"). The
+ * drawing ties the rows with one neutral spine and carries no count of its own.
  */
 export function RamoRailLegend({ t, layout }: { t: Translator; layout: RamoLayout }) {
   const kinds = ramoRailKinds(layout);
   if (kinds.length === 0) return null;
   return (
     <p
-      className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary-foreground"
+      className="mb-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 text-xs text-secondary-foreground"
       data-ramo-rail-legend=""
     >
       {kinds.map(({ kind, count }) => (
@@ -323,7 +317,8 @@ export function RamoRailLegend({ t, layout }: { t: Translator; layout: RamoLayou
           <span className="inline-flex" style={{ color: kindScale(kind).color }}>
             <StanceGlyph stance={kind} size={12} />
           </span>
-          {kindPhrase(t, kind, count, "chip")}
+          {/* The rows' own noun with its count ("6 exemplos"), so the summary and the tags agree. */}
+          {`${formatCount(t.locale, count)} ${kindWord(t, kind, count)}`}
         </span>
       ))}
     </p>

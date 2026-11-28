@@ -53,8 +53,10 @@ describe("the accepted 40-topic frame (.cache/f6/design/ramo-40/notes.md)", () =
     expect(model.branch).toEqual({ notes: 405, topics: 7, subtopics: 33 });
     const topicRows = model.flat.filter((row) => row.kind === "topic");
     expect(topicRows).toHaveLength(40);
-    // Every topic below the root at every level, as Home and the Árvore count them (T233 V2 round 2).
-    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 40 tópicos"));
+    // Every topic below the root at every level, as Home and the Árvore count them (T233 V2 round 2);
+    // below an area they are its sub-topics (T233 round 4 item 4).
+    expect(ramoKicker(pt, model)).toBe(nb("Ramo · 405 notas em 40 subtópicos"));
+    expect(ramoKicker(pt, { ...model, rootDepth: 0 })).toBe(nb("Ramo · 405 notas em 40 tópicos"));
   });
 
   it("counts the state in the headline: 3 listed, 11 collapsed, 1 outside = 15 (repair 1)", () => {
@@ -555,7 +557,9 @@ describe("the verifier's cases (round 2)", () => {
     expect(built.selectedKey).toBe("C");
     const layout = layOut(built);
     expect(layout.byKey.get("C")!.tag?.runs[0]!.text).toBe("esta nota");
-    expect(layout.arcs).toHaveLength(2);
+    // Both ends lie on one side: one spine ties them (T233 round 4 item 1).
+    expect(layout.arcs).toHaveLength(1);
+    expect(layout.arcs[0]!.rows).toHaveLength(2);
     expect(layout.rows.filter((entry) => entry.phrase)).toHaveLength(2);
   });
 
@@ -726,7 +730,8 @@ describe("round 3", () => {
     ]);
     expect(laid.at(-1)?.hint).toBe(true);
     // A narrow frame keeps the short form, then none, never over "Notas".
-    const narrow = layOut(built, 300).heads;
+    // (A leaf's notes hang close to the crumb's spine since T233 round 4, so "narrow" is 200 px.)
+    const narrow = layOut(built, 200).heads;
     expect(
       narrow.every((head) => !head.hint || head.text !== pt("map.ramo.columns.connectionsPick"))
     ).toBe(true);
@@ -741,7 +746,8 @@ describe("round 3", () => {
       new Map([["A", page]])
     );
     expect(deep.byKey.has("direct:A")).toBe(true);
-    expect(ramoKicker(pt, deep)).toBe(nb("Ramo · 13 notas em 1 tópico"));
+    // Its branch root is a topic, so its children are sub-topics (T233 round 4 item 4).
+    expect(ramoKicker(pt, deep)).toBe(nb("Ramo · 13 notas em 1 subtópico"));
   });
 
   it('offers "carregar" on the "+k" row of a topic the page cap left unread', () => {
