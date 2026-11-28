@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { ChevronLeft, LocateFixed, Minus, Plus } from "lucide-react";
+import { LocateFixed, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -8,7 +8,6 @@ import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
 import { connectionCountWords } from "../../../../lib/connection-words";
-import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import { boxesOverlap, countPhrase, tableMeasure, type Segment } from "../../../../components/viz";
 import { buildRenderer, createDisposer } from "../../../../components/graph/disposal";
 import {
@@ -73,7 +72,8 @@ import {
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
 import { glyphSpot } from "./glyph-spot";
-import { drillChipLabel as drillChipName, rankedNotes } from "./branch-words";
+import { rankedNotes } from "./branch-words";
+import { pickOnlyEdgeProgram } from "./hit-program";
 import {
   bandZones,
   nextBandPlan,
@@ -166,8 +166,6 @@ export interface RelationsCanvasProps {
   onInspectTopic?: (topicId: string | null) => void;
   /** "Ver as notas deste tópico": the notes view fitted to the topic's cluster. */
   onShowTopic?: (topicId: string) => void;
-  /** Out of a topic's notes view, back to the topics (the breadcrumb chip, Esc). */
-  onBackToTopics?: () => void;
   /** The way back to the topics was taken: the focus stands on the topic that was open (W1). */
   returnFocus?: { topic: string; nonce: number } | null;
   /** A label with a number in brackets (a shared title) is on screen, or no longer is. */
@@ -202,9 +200,11 @@ interface CameraSave {
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
-/** The controls' boxes, in CSS pixels, that labels keep out of: the stack at the top right and the view switch at the top left. */
+/**
+ * The controls' box, in CSS pixels, that labels keep out of: the stack at the top right. The view
+ * switch is not in the plot (it is on the card's header row, `BranchViewBar`).
+ */
 const controlsRight = { width: 48, perButton: 36, base: 12 } as const;
-const controlsLeft = { width: 200, height: 48 } as const;
 /** The room kept between the picture and a control, in px (R6). */
 const controlGap = 8;
 
@@ -245,7 +245,6 @@ export function RelationsCanvas({
   onSelectTopic,
   onInspectTopic,
   onShowTopic,
-  onBackToTopics,
   returnFocus = null,
   onTwinsShown,
   onBandCounts,
@@ -317,7 +316,6 @@ export function RelationsCanvas({
         }
       })
     : null;
-  const drillChipLabel = drillChip ? drillChipName(t, drillChip) : undefined;
   const latest = useRef({ view, filter, topic, drillChip });
   // Written before the build effect below reads it (layout effects run in the order declared).
   useLayoutEffect(() => {
@@ -483,7 +481,9 @@ export function RelationsCanvas({
             nodeHoverProgramClasses: { circle: programs.GraphNodeProgram },
             edgeProgramClasses: {
               line: programs.GraphEdgeProgram,
-              dashed: programs.GraphDashedEdgeProgram
+              dashed: programs.GraphDashedEdgeProgram,
+              // The hit areas: picked, never painted (a band over a topic's hull read as a stroke).
+              hit: pickOnlyEdgeProgram(programs.GraphEdgeProgram)
             },
             enableEdgeEvents: true,
             renderEdgeLabels: true,
@@ -672,28 +672,7 @@ export function RelationsCanvas({
             y0: 0,
             x1: width,
             y1: controlsRight.base + stack * controlsRight.perButton
-          },
-          ...(hasTopics
-            ? [
-                {
-                  x0: 0,
-                  y0: 0,
-                  x1:
-                    controlsLeft.width +
-                    (latest.current.drillChip
-                      ? Math.min(
-                          width - controlsRight.width - controlsLeft.width,
-                          tableMeasure(latest.current.drillChip, {
-                            family: "ui",
-                            size: 12,
-                            weight: 500
-                          }) + 56
-                        )
-                      : 0),
-                  y1: controlsLeft.height
-                }
-              ]
-            : [])
+          }
         ];
       };
 
@@ -1382,18 +1361,16 @@ export function RelationsCanvas({
           { cameraState }
         );
         const { width, height } = renderer.getDimensions();
-        // The picture fits the frame's inner box (R6): the frame less its margin, the control column
-        // at the right and, with two views, the switch along the top. The notes' extent is centred
-        // in that box, not in the frame, so no dot or name stands under a control.
+        // The picture fits the frame's inner box (R6): the frame less its margin and the control
+        // column at the right. The view switch is on the card's header row, outside the plot (T233
+        // round 5), so the top is the plot's own. The notes' extent is centred in that box, not in
+        // the frame, so no dot or name stands under a control.
         // Each side keeps the larger of the margin's half and the control strip and its gap: only
         // what the margin does not already clear is reserved on top of it.
         const { right: reserveRight, top: reserveTop } = fitReserve(
           margin,
-          hasTopics,
-          {
-            right: controlsRight.width,
-            top: controlsLeft.height
-          },
+          false,
+          { right: controlsRight.width, top: 0 },
           controlGap
         );
         let scale = Math.min(
@@ -1933,40 +1910,6 @@ export function RelationsCanvas({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-      {hasTopics ? (
-        <div
-          className="absolute left-2 top-2 flex items-center gap-2"
-          style={{ maxWidth: "calc(100% - 64px)" }}
-        >
-          <div data-branch-view-switch="">
-            <ToggleGroup
-              label={t("mapRelations.view.label")}
-              value={view}
-              onValueChange={(next: BranchView) => onViewChange(next)}
-            >
-              <ToggleGroupItem value="topics">{t("mapRelations.view.topics")}</ToggleGroupItem>
-              <ToggleGroupItem value="notes">{t("mapRelations.view.notes")}</ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          {drillChip !== null && onBackToTopics ? (
-            <button
-              type="button"
-              data-branch-drill-chip=""
-              aria-label={drillChipLabel}
-              title={`${t("mapRelations.drill.back")} (Esc)`}
-              onClick={onBackToTopics}
-              className={cn(
-                "focus-ring inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg",
-                "border border-border bg-soft px-2.5 text-xs font-medium text-foreground",
-                "hover:bg-surface-hover"
-              )}
-            >
-              <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">{drillChip}</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         {view === "notes" ? (
           <CanvasControl label={t("mapRelations.controls.fit")} onClick={() => api.current?.fit()}>

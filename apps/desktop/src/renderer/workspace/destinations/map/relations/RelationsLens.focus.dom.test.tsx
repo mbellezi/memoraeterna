@@ -29,14 +29,6 @@ vi.mock("./RelationsCanvas", () => ({
       data-full-window-first=""
       id="canvas"
     >
-      <div data-branch-view-switch="">
-        <button type="button" onClick={() => props.onViewChange("topics")}>
-          Topics
-        </button>
-        <button type="button" onClick={() => props.onViewChange("notes")}>
-          Notes
-        </button>
-      </div>
       <button
         type="button"
         id="drill"
@@ -54,11 +46,6 @@ vi.mock("./RelationsCanvas", () => ({
       <button type="button" id="open" onClick={() => props.onOpenNote(props.model.nodes[0]!.id)}>
         open
       </button>
-      {props.topic && props.view === "notes" ? (
-        <button type="button" id="chip" onClick={props.onBackToTopics}>
-          chip
-        </button>
-      ) : null}
     </div>
   )
 }));
@@ -128,8 +115,9 @@ describe("the way back to the topics keeps the focus (W1)", () => {
   it("does the same when the chip was focused, and when Esc did the going back", async () => {
     await ready();
     await dom.act(() => byId("drill").click());
-    dom.focus(byId("chip"));
-    await dom.act(() => byId("chip").click());
+    const chip = () => dom.document.querySelector("[data-branch-drill-chip]") as HTMLElement;
+    dom.focus(chip());
+    await dom.act(() => chip().click());
     expect(dom.document.activeElement).toBe(byId("canvas"));
     // Esc, with a drill-down open and nothing else chosen: back to the topics, the focus on the canvas.
     await dom.act(() => byId("drill").click());
@@ -141,6 +129,34 @@ describe("the way back to the topics keeps the focus (W1)", () => {
     expect(passed).toBe(false);
     expect(byId("canvas").getAttribute("data-view")).toBe("topics");
     expect(dom.document.activeElement).toBe(byId("canvas"));
+  });
+});
+
+describe("the view switch stands on the card's header row, out of the plot (T233 round 5)", () => {
+  it("puts Tópicos/Notas and the way back beside the kicker, never inside the canvas", async () => {
+    await ready();
+    const bar = dom.document.querySelector("[data-branch-view-switch]") as HTMLElement;
+    expect(bar).not.toBeNull();
+    expect(byId("canvas").contains(bar)).toBe(false);
+    expect(bar.closest("header")).not.toBeNull();
+    const notes = [...bar.querySelectorAll("button")].find(
+      (button) => button.textContent === en("mapRelations.view.notes")
+    )!;
+    await dom.act(() => notes.click());
+    expect(byId("canvas").getAttribute("data-view")).toBe("notes");
+    // A topic's notes: the way back is a chip on the same row, outside the canvas too.
+    await dom.act(() => byId("drill").click());
+    const chip = dom.document.querySelector("[data-branch-drill-chip]") as HTMLElement;
+    expect(chip).not.toBeNull();
+    expect(byId("canvas").contains(chip)).toBe(false);
+    expect(chip.closest("header")).not.toBeNull();
+  });
+
+  it("shows no switch with the table alone", async () => {
+    branch.mockResolvedValue(sampleBranch());
+    await dom.render(lens({ frame: { surface: "map-relations", display: "table" } }));
+    await settle();
+    expect(dom.document.querySelector("[data-branch-view-switch]")).toBeNull();
   });
 });
 
