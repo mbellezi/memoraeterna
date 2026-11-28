@@ -462,7 +462,10 @@ function useViewportHeight(): number {
 /**
  * "Áreas · 5", "Tópicos · 17", "Subtópicos · 8": a column's head by the depth it draws. The first
  * level says "Áreas" when every topic there holds topics, "Tópicos" when none does and "Áreas e
- * tópicos" when it is both (`areas`: how many of the `count` are areas; T233 V2).
+ * tópicos" when it is both (`areas`: how many of the `count` are areas; T233 V2). Every deeper
+ * column holds an area's children, so it says "Subtópicos" (T233 round 4: "Tópicos · 4" beside a
+ * kicker counting every level read as a second count of the same thing); a flat tree has no
+ * deeper column and keeps "Tópicos".
  */
 function columnHead(t: Translator, depth: number, count: number, areas = 0): string {
   const word =
@@ -472,9 +475,7 @@ function columnHead(t: Translator, depth: number, count: number, areas = 0): str
         : areas === count
           ? t("map.chart.columns.areas")
           : t("map.chart.columns.areasAndTopics")
-      : depth === 2
-        ? t("map.chart.columns.topics")
-        : t("map.chart.columns.subtopics");
+      : t("map.chart.columns.subtopics");
   return `${word} · ${formatCount(t.locale, count)}`;
 }
 
@@ -891,7 +892,14 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
       ].slice(0, 3);
       const allNew = uniform === 2 && viewRoot.notes > 0 && viewRoot.grow >= viewRoot.notes;
       keyItems.push(
-        { id: "height", text: t("map.shape.key.height") },
+        // No block draws a "+N" when every note is new (it would repeat the count) or none is: the
+        // key does not explain one (T233 round 4).
+        {
+          id: "height",
+          text: t(
+            allNew || viewRoot.grow === 0 ? "map.shape.key.heightOnly" : "map.shape.key.height"
+          )
+        },
         {
           id: "hue",
           mark: (

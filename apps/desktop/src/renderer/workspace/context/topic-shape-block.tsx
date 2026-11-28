@@ -314,9 +314,19 @@ function ShapeRows({
           ? row(direct.key, t("map.shape.key.direct"), direct.notes, direct.grow, { dashed: true })
           : null}
       </ul>
-      {/* What the bar and the fill say, under the rows (T233 V2 round 2: the bar had no key). */}
+      {/* What the bar and the fill say, under the rows (T233 V2 round 2: the bar had no key), in
+          plain words (round 4); with one step on every row the ground is the topic's own tint, so
+          the key speaks of the bar alone. */}
       <p className="m-0 px-2 text-xs text-secondary-foreground" data-topic-shape-key="">
-        {t("map.shape.panel.key")}
+        {t(
+          uniform
+            ? level === "area"
+              ? "map.shape.panel.keyBarArea"
+              : "map.shape.panel.keyBar"
+            : level === "area"
+              ? "map.shape.panel.keyArea"
+              : "map.shape.panel.key"
+        )}
       </p>
       {tree.health !== "good" ? <HealthMark t={t} health={tree.health} capitalized /> : null}
     </div>

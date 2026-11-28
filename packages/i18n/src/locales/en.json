@@ -6665,6 +6665,7 @@
       "key": {
         "direct": "direct notes",
         "height": "height = notes · +N = new in 7 days",
+        "heightOnly": "height = notes",
         "here": "where you were, and the way there",
         "hueArea": "colour = area",
         "hueMixed": "colour = first-level area or topic",
@@ -6699,13 +6700,17 @@
         "emptyOther": "No subtopics yet: its {notes} are direct notes.",
         "error": "Could not read this topic’s subtopics.",
         "errorArea": "Could not read this area’s topics.",
-        "key": "bar = share of the notes · fill = % new in 7 days",
+        "key": "bar = how much of this topic’s notes is here · stronger fill = larger share new in 7 days",
+        "keyArea": "bar = how much of this area’s notes is here · stronger fill = larger share new in 7 days",
+        "keyBar": "bar = how much of this topic’s notes is here",
+        "keyBarArea": "bar = how much of this area’s notes is here",
         "openBranch": "Open in Branch",
         "openTree": "Open in Tree",
         "title": "Inside this topic",
         "titleArea": "Inside this area"
       },
       "plusGroup": "+{count} in the group",
+      "plusWeek": "+{count} in 7 days",
       "readout": {
         "byArea": "New notes by area, 7 days",
         "byTopic": "New notes by topic, 7 days",

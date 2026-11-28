@@ -34,9 +34,9 @@ const model = buildBranchModel(sampleBranch(), {
 describe("the Grafo's Sigma graph", () => {
   it("colours each note by its topic group's token and each line at rest in the boundary token, a suggestion dashed", () => {
     const graph = buildBranchSigmaGraph(model, palette);
-    // Lática is colour index 1: --graph-topic-2.
-    expect(graph.getNodeAttribute(branchNotes.acid.id, "color")).toBe(palette.topicInk[1]);
-    expect(graph.getNodeAttribute(branchNotes.kombucha.id, "color")).toBe(palette.topicInk[0]);
+    // Lática is colour index 2 (the fallback rule: the scope 0, its second child (0 + 1 + 1) % 6): --graph-topic-3.
+    expect(graph.getNodeAttribute(branchNotes.acid.id, "color")).toBe(palette.topicInk[2]);
+    expect(graph.getNodeAttribute(branchNotes.kombucha.id, "color")).toBe(palette.topicInk[1]);
     const supports = model.edges.find((edge) => edge.stance === "supports")!;
     // The kind's hue is not on the line until it is emphasised (F6 D8).
     expect(graph.getEdgeAttribute(supports.id, "color")).toBe(palette.edge);

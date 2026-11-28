@@ -250,6 +250,13 @@ export interface ArvWords {
   unsorted: (n: number) => string;
   /** "+1 no grupo". */
   plusGroup: (n: number) => string;
+  /** "+17 em 7 dias": a block tall and wide enough says what its "+N" counts (T233 round 4). */
+  plusWeek?: (n: number) => string;
+  /**
+   * Set by `layoutArvore` when every note shown is new (one class, which the key announces): no
+   * block draws its "+N", which would only repeat its count (T233 round 4).
+   */
+  quietPlus?: boolean;
   /** "aqui". */
   here: string;
   /** "entre eles Medida de savings": the path's child named after a folded row's count. */
@@ -843,7 +850,7 @@ function plusLine(part: ArvPart, top: number, text: string, measure: MeasureText
 
 const plusText = (grow: number, words: ArvWords) => `+${words.number(grow)}`;
 const plusWidth = (grow: number, words: ArvWords, measure: MeasureText) =>
-  grow > 0 ? measure(plusText(grow, words), plusFont) * measureMargin + 12 : 0;
+  grow > 0 && !words.quietPlus ? measure(plusText(grow, words), plusFont) * measureMargin + 12 : 0;
 const pillWidth = (words: ArvWords, measure: MeasureText) => measure(words.here, pillFont) + 12;
 
 /** A topic with a warning (the ⚠ is drawn wherever it is drawn or named: S10). */
@@ -897,15 +904,15 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
   // A rolled member with a warning: the ⚠ after the roll's words, its room kept (S10).
   const warnRoll = part.members.some(warned);
   const room = part.w - 2 * arvorePad - (warnRoll ? 20 : 0);
-  const group = part.grow > 0 ? words.plusGroup(part.grow) : "";
-  const bare = part.grow > 0 ? plusText(part.grow, words) : "";
+  const group = part.grow > 0 && !words.quietPlus ? words.plusGroup(part.grow) : "";
+  const bare = part.grow > 0 && !words.quietPlus ? plusText(part.grow, words) : "";
   const widthOf = (text: string) => (text ? measure(text, plusFont) * measureMargin + 12 : 0);
   // Tries, best first (S1: a bare "+N" beside a member reads as that member's): "+N no grupo" at
   // on its own line under the members (a taller roll), else at the end of the last line; a bare "+N" only
   // on a one-line roll. Fewer members ("e mais N") come before the "+N" ever moves.
   type Try = { plus: string; where: "last" | "own" };
   const tries: Try[] =
-    part.grow === 0
+    part.grow === 0 || words.quietPlus
       ? [{ plus: "", where: "last" }]
       : part.members.filter((member) => member.notes > 0).length === 1
         ? // One member with notes: its own "+N", never "no grupo".
@@ -972,7 +979,7 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
       part.named = 2;
       part.cut = second.cut;
       part.labelled = true;
-      if (part.grow > 0) {
+      if (part.grow > 0 && !words.quietPlus) {
         part.plus = plusLine(part, top + lh + (lh - 16) / 2, group, measure);
         part.printed = part.grow;
       }
@@ -1003,7 +1010,7 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
     part.named = 1;
     part.cut = true;
     part.labelled = true;
-    if (part.grow > 0) {
+    if (part.grow > 0 && !words.quietPlus) {
       // A bare "+N" only on a one-line roll; a taller one gives "+N no grupo" its own line.
       part.plus =
         lineCount > 1
@@ -1016,7 +1023,10 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
   const { lay, plus } = chosen;
   // "+N no grupo" under a one-line list in a taller roll takes a line of its own.
   const ownLine =
-    part.grow > 0 && lineCount > 1 && (plus.where === "own" || lay.lines.length === 1);
+    part.grow > 0 &&
+    !words.quietPlus &&
+    lineCount > 1 &&
+    (plus.where === "own" || lay.lines.length === 1);
   const blockLines = lay.lines.length + (ownLine ? 1 : 0);
   const top = part.y + Math.max(0, Math.min(4, (part.h - blockLines * lh) / 2));
   part.lines = lay.lines.map((members, index) =>
@@ -1024,7 +1034,7 @@ function labelRoll(part: ArvPart, measure: MeasureText, words: ArvWords): void {
   );
   part.named = lay.shown;
   part.labelled = true;
-  if (part.grow > 0) {
+  if (part.grow > 0 && !words.quietPlus) {
     const lastTop = top + (blockLines - 1) * lh;
     part.plus = plusLine(part, lastTop + (lh - 16) / 2, plus.plus, measure);
     part.printed = part.grow;
@@ -1059,7 +1069,7 @@ function labelDirect(part: ArvPart, measure: MeasureText, words: ArvWords): void
     )
   ];
   part.labelled = true;
-  if (part.grow > 0) {
+  if (part.grow > 0 && !words.quietPlus) {
     part.plus = plusLine(part, top, plusText(part.grow, words), measure);
     part.printed = part.grow;
   }
@@ -1442,7 +1452,7 @@ function labelRowIn(
         part.labelled = true;
         part.named = list ? list.shown : 0;
         if (part.inline && !list) stats.inlineCounted += 1;
-        if (part.grow > 0) {
+        if (part.grow > 0 && !words.quietPlus) {
           part.plus = plusLine(part, top + (lh - 16) / 2, plusText(part.grow, words), measure);
           part.printed = part.grow;
         }
@@ -1501,7 +1511,7 @@ function labelRowIn(
     part.marks = marksAfter(part, shown.x + shown.width + 6, shown.top, lh, words, measure);
     part.labelled = true;
     if (part.inline) stats.inlineCounted += 1;
-    if (part.grow > 0) {
+    if (part.grow > 0 && !words.quietPlus) {
       part.plus = plusLine(part, top, plusText(part.grow, words), measure);
       part.printed = part.grow;
     }
@@ -1519,7 +1529,7 @@ function labelRowIn(
     part.labelled = true;
     part.cut = true;
     if (part.inline) stats.inlineCounted += 1;
-    if (part.grow > 0) {
+    if (part.grow > 0 && !words.quietPlus) {
       part.plus = plusLine(part, top, plusText(part.grow, words), measure);
       part.printed = part.grow;
     }
@@ -1556,7 +1566,7 @@ function labelRowIn(
   const pillRoomCut = pillRoom(part, cutLh, 1, strip);
   part.cut = cut.cut || (strip > 0 && cutLh + pillRoomCut.top > rowH + pillSlack(part));
   if (part.inline) stats.inlineCounted += 1;
-  if (part.grow > 0) {
+  if (part.grow > 0 && !words.quietPlus) {
     part.plus = plusLine(part, top, plusText(part.grow, words), measure);
     part.printed = part.grow;
   }
@@ -1655,7 +1665,7 @@ function labelArea(
       words,
       measure
     );
-    if (part.grow > 0) {
+    if (part.grow > 0 && !words.quietPlus) {
       part.plus = plusLine(part, countTop, plusText(part.grow, words), measure);
       part.printed = part.grow;
     }
@@ -1718,7 +1728,7 @@ function labelArea(
         line(part.x + arvorePad, top + lh + index * 16, 16, listRuns(members, ink), measure)
       );
   part.named = list ? list.shown : 0;
-  if (part.grow > 0) {
+  if (part.grow > 0 && !words.quietPlus) {
     part.plus = plusLine(part, top + (lh - 16) / 2, plusText(part.grow, words), measure);
     part.printed = part.grow;
   }
@@ -1759,8 +1769,12 @@ function rulerTicks(
 
 /** The parts of the tree's drawing, every label fitted (see the file's comment). */
 export function layoutArvore(input: ArvInput): ArvLayout {
-  const { roots, measure, words } = input;
+  const { roots, measure } = input;
   const total = roots.reduce((sum, node) => sum + node.notes, 0);
+  // Every note shown is new: each block's "+N" would equal its count, so none is drawn (the key
+  // says it once; the accessible names and the readout keep the number).
+  const quietPlus = total > 0 && roots.every((node) => node.grow >= node.notes);
+  const words: ArvWords = quietPlus ? { ...input.words, quietPlus } : input.words;
   const x0 = arvoreGutter;
   const x1 = Math.max(x0 + 120, input.width);
   const y0 = arvoreHeadHeight;
@@ -2057,6 +2071,23 @@ export function layoutArvore(input: ArvInput): ArvLayout {
 
   // Heights alone decided the blocks; the words come once, on the last placement.
   label();
+  // When the classes differ, a bare "+17" on a block at least 34 px tall and 150 px wide says
+  // "+17 em 7 dias", where the longer words clear the block's own lines and marks (T233 round 4).
+  if (words.plusWeek)
+    for (const part of parts) {
+      const plus = part.plus;
+      if (!plus || part.h < 34 || part.w < 150) continue;
+      if (plus.runs.length !== 1 || plus.runs[0]!.text !== plusText(part.grow, words)) continue;
+      const long = words.plusWeek(part.grow);
+      const left = plus.x - measure(long, plusFont) * measureMargin - 8;
+      const band = (top: number, h: number) => top < plus.top + plus.lh && top + h > plus.top;
+      const clear =
+        part.lines.every(
+          (row) =>
+            !band(row.top, row.lh) || (row.anchor === "end" ? row.x : row.x + row.width) <= left
+        ) && part.marks.every((mark) => !band(mark.y, mark.h) || mark.x + mark.w <= left);
+      if (clear) part.plus = plusLine(part, plus.top, long, measure);
+    }
 
   // The sums the drawing promises: a row's parts print its "+N" and hold its notes.
   for (const part of parts) {
@@ -2069,7 +2100,7 @@ export function layoutArvore(input: ArvInput): ArvLayout {
       if (notes !== part.notes)
         stats.sumErrors.push(`${part.id}: parts hold ${notes}, the row ${part.notes}`);
     }
-    if (part.grow > 0 && part.printed !== part.grow)
+    if (part.grow > 0 && !words.quietPlus && part.printed !== part.grow)
       stats.sumErrors.push(`${part.id}: +${part.grow} not printed`);
   }
 

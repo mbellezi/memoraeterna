@@ -42,9 +42,12 @@ interface HueTopic {
 }
 
 /**
- * The hue map of a screen's fixture tree, by the rule of `topics.hues`: each topic's rank among its
- * siblings in the order the fixture lists them (its order of creation), modulo six. The topics are
- * the ones of the screen's `topics.shape` (the root left out) and `relations.branch` fixtures.
+ * The hue map of a screen's fixture tree, by the rule of `topics.hues` (`topicHueOf` in the db
+ * package): `rank` is a topic's place among its siblings in the order the fixture lists them (its
+ * order of creation); a first-level topic (its parent not among the topics: the root) takes
+ * `rank % 6`, a deeper one `(parent's hue + 1 + rank % 5) % 6`, so a child never shares its parent's
+ * hue. The topics are the ones of the screen's `topics.shape` (the root left out) and
+ * `relations.branch` fixtures.
  */
 export function fixtureHues(
   fixtures: Readonly<Record<string, unknown>>
@@ -61,20 +64,32 @@ export function fixtureHues(
     const list = (value as Record<string, unknown> | null)?.[key];
     return Array.isArray(list) ? (list as HueTopic[]) : [];
   };
-  const seen = new Set<string>();
+  const seen = new Map<string, { parentId: string; rank: number }>();
+  const order: string[] = [];
   const counts = new Map<string | null, number>();
-  const hues: Array<{ topicId: string; hue: number }> = [];
   for (const topic of [
     ...listed(read("topics.shape"), "nodes").filter((node) => node.depth !== 0),
     ...listed(read("relations.branch"), "topics")
   ]) {
     if (typeof topic?.id !== "string" || topic.parentId === null || seen.has(topic.id)) continue;
-    seen.add(topic.id);
     const rank = counts.get(topic.parentId) ?? 0;
     counts.set(topic.parentId, rank + 1);
-    hues.push({ topicId: topic.id, hue: rank % 6 });
+    seen.set(topic.id, { parentId: topic.parentId, rank });
+    order.push(topic.id);
   }
-  return hues;
+  const hueById = new Map<string, number>();
+  const hueOf = (id: string, depth = 0): number => {
+    const known = hueById.get(id);
+    if (known !== undefined) return known;
+    const { parentId, rank } = seen.get(id)!;
+    const hue =
+      seen.has(parentId) && depth < seen.size
+        ? (hueOf(parentId, depth + 1) + 1 + (rank % 5)) % 6
+        : rank % 6;
+    hueById.set(id, hue);
+    return hue;
+  };
+  return order.map((id) => ({ topicId: id, hue: hueOf(id) }));
 }
 
 export function createFakeApi(

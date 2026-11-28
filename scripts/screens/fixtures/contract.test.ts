@@ -281,9 +281,11 @@ describe("the density variants through the Grafo's branch model: the sentence an
             expect(headline).toContain(grouped(model.nodes.length));
             expect(headline).toContain(grouped(fixture.total));
           } else expect(model.totalNotes).toBe(model.nodes.length);
-          // E1: no two drawn topics share a colour token while an unused one remains.
+          // E1 under the one-source hue rule (T233 round 4): the drawn topics are the scope topic's
+          // children, and a child never takes its parent's hue, so siblings share a token only past
+          // five (one less than the palette); the model says so exactly when two tokens are equal.
           const tokens = model.groups.map((group) => group.colourIndex);
-          expect(new Set(tokens).size).toBe(Math.min(tokens.length, graphTopicColourCount));
-          expect(model.hueShared).toBe(tokens.length > graphTopicColourCount);
+          expect(new Set(tokens).size).toBe(Math.min(tokens.length, graphTopicColourCount - 1));
+          expect(model.hueShared).toBe(new Set(tokens).size < tokens.length);
         });
 });

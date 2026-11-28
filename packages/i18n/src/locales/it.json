@@ -6665,6 +6665,7 @@
       "key": {
         "direct": "note dirette",
         "height": "altezza = note · +N = nuove in 7 giorni",
+        "heightOnly": "altezza = note",
         "here": "dove eri, e la strada fin lì",
         "hueArea": "colore = area",
         "hueMixed": "colore = area o argomento del primo livello",
@@ -6699,13 +6700,17 @@
         "emptyOther": "Ancora nessun sottoargomento: le sue {notes} sono note dirette.",
         "error": "Impossibile leggere i sottoargomenti di questo argomento.",
         "errorArea": "Impossibile leggere gli argomenti di quest’area.",
-        "key": "barra = quota delle note · fondo = % nuova in 7 giorni",
+        "key": "barra = quanto delle note di questo argomento è qui · fondo più intenso = quota nuova maggiore in 7 giorni",
+        "keyArea": "barra = quanto delle note di quest’area è qui · fondo più intenso = quota nuova maggiore in 7 giorni",
+        "keyBar": "barra = quanto delle note di questo argomento è qui",
+        "keyBarArea": "barra = quanto delle note di quest’area è qui",
         "openBranch": "Apri in Ramo",
         "openTree": "Apri in Albero",
         "title": "Dentro di questo argomento",
         "titleArea": "Dentro di quest’area"
       },
       "plusGroup": "+{count} nel gruppo",
+      "plusWeek": "+{count} in 7 giorni",
       "readout": {
         "byArea": "Note nuove per area, 7 giorni",
         "byTopic": "Note nuove per argomento, 7 giorni",
