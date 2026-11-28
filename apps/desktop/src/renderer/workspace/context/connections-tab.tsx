@@ -650,7 +650,8 @@ function SourceConnections(props: ContextTabProps) {
  * A topic's Conexões: its neighbouring topics, each with its connections and suggestions apart in
  * the app's one wording. The rows are topics, not connections, so the heading and the strip count
  * the connections they carry: the heading says the sums in the same words, the strip the
- * connections' sum (gate U2 b review, 4).
+ * connections' sum (gate U2 b review, 4). The heading's sum is said with its scope, "com outros
+ * tópicos" (T233 round 4).
  */
 export function topicConnections(
   t: Translator,
@@ -665,7 +666,15 @@ export function topicConnections(
   }));
   const count = related.reduce((sum, topic) => sum + topic.relationCount, 0);
   const suggestions = related.reduce((sum, topic) => sum + topic.suggestedCount, 0);
-  return { rows, detail: connectionCountWords(t, count, suggestions), count };
+  // Said where the number is: these are the relations with OTHER topics, not the branch's all (the
+  // Grafo's 93 are every relation among the branch's notes; the topic's own are inside it).
+  return {
+    rows,
+    detail: t("contextPanel.connections.withOtherTopics", {
+      values: { counts: connectionCountWords(t, count, suggestions) }
+    }),
+    count
+  };
 }
 
 function TopicConnections(props: ContextTabProps) {

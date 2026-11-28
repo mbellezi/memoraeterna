@@ -324,12 +324,9 @@ describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', ()
       "of 28 lines between topics"
     );
     // Bands drawn and none with a number: one line says where the numbers are, instead of the clause (N2).
-    const where =
-      "the thickness of a line between two topics is its number of links; the numbers are in Topics";
+    const where = "the numbers are in Topics";
     expect(en("mapRelations.key.bandsUncounted")).toBe(where);
-    expect(pt("mapRelations.key.bandsUncounted")).toBe(
-      "a espessura da linha entre dois tópicos é o número de ligações; os números estão em Tópicos"
-    );
+    expect(pt("mapRelations.key.bandsUncounted")).toBe("os números estão em Tópicos");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).toContain(where);
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 0 })).not.toContain("have a number");
     expect(html({ bundled: true, bandPairs: 28, bandsPrinted: 10 })).not.toContain(where);
