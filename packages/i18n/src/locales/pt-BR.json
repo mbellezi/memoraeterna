@@ -6699,13 +6699,17 @@
         "emptyOther": "Ainda sem subtópicos: as {notes} são notas diretas.",
         "error": "Não foi possível ler os subtópicos deste tópico.",
         "errorArea": "Não foi possível ler os tópicos desta área.",
-        "key": "barra = parte das notas · fundo = % nova em 7 dias",
+        "key": "barra = quanto das notas deste tópico está aqui · fundo mais forte = maior parte nova em 7 dias",
+        "keyArea": "barra = quanto das notas desta área está aqui · fundo mais forte = maior parte nova em 7 dias",
+        "keyBar": "barra = quanto das notas deste tópico está aqui",
+        "keyBarArea": "barra = quanto das notas desta área está aqui",
         "openBranch": "Abrir no Ramo",
         "openTree": "Abrir na Árvore",
         "title": "Dentro deste tópico",
         "titleArea": "Dentro desta área"
       },
       "plusGroup": "+{count} no grupo",
+      "plusWeek": "+{count} em 7 dias",
       "readout": {
         "byArea": "Notas novas por área, 7 dias",
         "byTopic": "Notas novas por tópico, 7 dias",

@@ -44,7 +44,8 @@ describe("the branch model", () => {
     const byId = new Map(built.nodes.map((node) => [node.id, node]));
     // Kefir sits under lática, so its note takes lática's colour.
     expect(byId.get(branchNotes.kefir.id)?.groupId).toBe(branchTopics.lactic);
-    expect(byId.get(branchNotes.kefir.id)?.colourIndex).toBe(1);
+    // The fallback rule (no store read): the scope is first-level (hue 0), lática its second child: (0 + 1 + 1) % 6.
+    expect(byId.get(branchNotes.kefir.id)?.colourIndex).toBe(2);
     expect(byId.get(branchNotes.kombucha.id)?.groupId).toBe(branchTopics.alcoholic);
     // The scope's own notes are a group of their own.
     expect(byId.get(branchNotes.hours.id)?.groupId).toBe(branchTopics.fermentation);
@@ -350,7 +351,8 @@ describe("one colour token for each drawn topic (E1)", () => {
       );
       expect(hues, `${count} topics`).toHaveLength(count);
       expect(built.hueShared, `${count} topics`).toBe(true);
-      expect(new Set(hues).size).toBe(6);
+      // Siblings under one parent share the five hues that differ from the parent's (T233 round 4).
+      expect(new Set(hues).size).toBe(5);
       for (let index = 1; index < hues.length; index += 1)
         expect(hues[index], `${count} topics, key rows ${index} and ${index + 1}`).not.toBe(
           hues[index - 1]

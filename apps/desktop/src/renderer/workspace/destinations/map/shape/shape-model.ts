@@ -550,6 +550,7 @@ export function arvWords(t: Translator): ArvWords {
     direct: (n) => t("map.shape.direct", { values: { count: count(n) } }),
     unsorted: (n) => t("map.shape.unsorted", { values: { count: count(n) } }),
     plusGroup: (n) => t("map.shape.plusGroup", { values: { count: count(n) } }),
+    plusWeek: (n) => t("map.shape.plusWeek", { values: { count: count(n) } }),
     here: t("map.chart.here"),
     among: (name) => t("map.shape.among", { values: { name } })
   };

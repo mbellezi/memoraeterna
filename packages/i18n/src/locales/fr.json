@@ -6699,13 +6699,17 @@
         "emptyOther": "Pas encore de sous-sujets : ses {notes} sont des notes directes.",
         "error": "Impossible de lire les sous-sujets de ce sujet.",
         "errorArea": "Impossible de lire les sujets de ce domaine.",
-        "key": "barre = part des notes · fond = % nouv. en 7 jours",
+        "key": "barre = la part des notes de ce sujet qui est ici · fond plus marqué = plus grande part nouvelle en 7 jours",
+        "keyArea": "barre = la part des notes de ce domaine qui est ici · fond plus marqué = plus grande part nouvelle en 7 jours",
+        "keyBar": "barre = la part des notes de ce sujet qui est ici",
+        "keyBarArea": "barre = la part des notes de ce domaine qui est ici",
         "openBranch": "Ouvrir dans Branche",
         "openTree": "Ouvrir dans Arbre",
         "title": "Dans ce sujet",
         "titleArea": "Dans ce domaine"
       },
       "plusGroup": "+{count} dans le groupe",
+      "plusWeek": "+{count} en 7 jours",
       "readout": {
         "byArea": "Nouvelles notes par domaine, 7 jours",
         "byTopic": "Nouvelles notes par sujet, 7 jours",

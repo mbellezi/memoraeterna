@@ -62,7 +62,7 @@ describe("topicHueIndices", () => {
     expect(topicHueIndex(changed, "id-02")).toBe(1);
   });
 
-  it("ranks the roots among themselves and a child among its own siblings", () => {
+  it("ranks the roots among themselves and a child after its parent's hue (never the same)", () => {
     const hues = topicHueIndices([
       sibling(1, "B", null),
       sibling(2, "A", null),
@@ -70,7 +70,8 @@ describe("topicHueIndices", () => {
     ]);
     expect(hues.get("id-02")).toBe(0);
     expect(hues.get("id-01")).toBe(1);
-    expect(hues.get("id-03")).toBe(0);
+    // (parent's hue 1 + 1 + rank 0 % 5) % 6.
+    expect(hues.get("id-03")).toBe(2);
     expect(topicHueToken([sibling(1, "B", null), sibling(2, "A", null)], "id-01")).toBe(
       "--graph-topic-2"
     );

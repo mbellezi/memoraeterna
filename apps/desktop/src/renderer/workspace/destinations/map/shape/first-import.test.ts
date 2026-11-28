@@ -92,5 +92,31 @@ describe("the Árvore of a library where every note is new", () => {
     }
     // The key's word follows what the first level is.
     expect(["area", "mixed"]).toContain(arvGroupWord(tree));
+    // A part never shares its parent topic's hue (T233 round 4).
+    for (const node of shape.nodes)
+      if (node.depth >= 2 && node.parentId !== null)
+        expect(own.get(node.id)).not.toBe(own.get(node.parentId));
+  });
+
+  it('draws no block\'s "+N" when every note is new: it would only repeat the count (T233 round 4)', () => {
+    const { layout } = draw();
+    expect(layout.parts.some((part) => part.grow > 0)).toBe(true);
+    expect(layout.parts.filter((part) => part.plus !== null)).toEqual([]);
+    expect(layout.stats.sumErrors).toEqual([]);
+  });
+
+  it('says "+N em 7 dias" on a tall, wide block when the classes differ, a bare "+N" elsewhere', () => {
+    const { layout } = draw(sampleShape());
+    const drawn = layout.parts.filter((part) => part.plus !== null);
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const part of drawn) {
+      const text = part.plus!.runs.map((run) => run.text).join("");
+      if (part.h < 34 || part.w < 150) expect(text).not.toMatch(/7 dias/u);
+    }
+    expect(
+      drawn.some((part) =>
+        /^\+\d+ em 7 dias$/u.test(part.plus!.runs.map((run) => run.text).join(""))
+      )
+    ).toBe(true);
   });
 });

@@ -112,6 +112,18 @@ const zoomIn = async () => {
 };
 
 describe("the Árvore's full window (FULLW)", () => {
+  it('heads the columns below the first level "Subtopics · N", never a second "Topics" (T233 round 4)', async () => {
+    await dom.render(<Harness />);
+    await settle();
+    // The column heads; the ruler's own head ("notes", anchored at the end) is left out.
+    const heads = [...dom.document.querySelectorAll("[data-heads] text:not([text-anchor])")].map(
+      (each) => each.textContent ?? ""
+    );
+    expect(heads.length).toBeGreaterThan(1);
+    expect(heads[0]).not.toMatch(/^Subtopics/u);
+    for (const head of heads.slice(1)) expect(head).toMatch(/^Subtopics · \d+$/u);
+  });
+
   it("shows the button while the chart is on screen, in the card's corner, named for what it does", async () => {
     await dom.render(<Harness />);
     await settle();

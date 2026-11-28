@@ -6699,13 +6699,17 @@
         "emptyOther": "Aún sin subtemas: sus {notes} son notas directas.",
         "error": "No se pudieron leer los subtemas de este tema.",
         "errorArea": "No se pudieron leer los temas de esta área.",
-        "key": "barra = parte de las notas · fondo = % nueva en 7 días",
+        "key": "barra = cuánto de las notas de este tema está aquí · fondo más intenso = mayor parte nueva en 7 días",
+        "keyArea": "barra = cuánto de las notas de esta área está aquí · fondo más intenso = mayor parte nueva en 7 días",
+        "keyBar": "barra = cuánto de las notas de este tema está aquí",
+        "keyBarArea": "barra = cuánto de las notas de esta área está aquí",
         "openBranch": "Abrir en Rama",
         "openTree": "Abrir en Árbol",
         "title": "Dentro de este tema",
         "titleArea": "Dentro de esta área"
       },
       "plusGroup": "+{count} en el grupo",
+      "plusWeek": "+{count} en 7 días",
       "readout": {
         "byArea": "Notas nuevas por área, 7 días",
         "byTopic": "Notas nuevas por tema, 7 días",
