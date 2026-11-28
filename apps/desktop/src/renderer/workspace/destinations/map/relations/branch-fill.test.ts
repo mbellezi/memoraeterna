@@ -15,7 +15,7 @@ import {
   carryBranchLayout,
   shapeToFrame
 } from "./branch-sigma";
-import { densityScopeId, toBranchResult } from "./__fixtures__/density-fixtures";
+import { densityScopeId, toBranchResult, type DensityInput } from "./__fixtures__/density-fixtures";
 import { controlZones } from "./__fixtures__/canvas-marks";
 import { denseClusterInput } from "./relations-dense.screen";
 import { gatherNotes, layoutTopics, unitDisc } from "./topic-layout";
@@ -34,12 +34,48 @@ const frames = [
   { name: "1440", width: 892, height: 532 }
 ] as const;
 
-function picture(which: "sample" | "dense", frame: { width: number; height: number }) {
+/**
+ * The live flat library's branch (T233 round 4, capture 73): one topic of 17 notes, 19 suggestions
+ * among 12 of them and 5 notes with none, which the physics flung to the frame's corners.
+ */
+function flatInput(): DensityInput {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(800000000000 + n).padStart(12, "0")}`;
+  const topic = { id: id(999), name: "Aprendizagem e retenção", colourIndex: 0 };
+  const notes = Array.from({ length: 17 }, (_, k) => ({
+    id: id(k),
+    title: `Nota ${k + 1}`,
+    topicId: topic.id,
+    degree: 0
+  }));
+  const relations: DensityInput["relations"][number][] = [];
+  for (let k = 0; relations.length < 19; k += 1) {
+    const a = k % 12;
+    const b = (k * 5 + 3) % 12;
+    if (a !== b)
+      relations.push({
+        id: id(5000 + relations.length),
+        from: notes[a]!.id,
+        to: notes[b]!.id,
+        kind: "extends",
+        suggested: true
+      });
+  }
+  for (const relation of relations)
+    for (const end of [relation.from, relation.to]) {
+      const note = notes.find((entry) => entry.id === end)!;
+      note.degree += 1;
+    }
+  return { variant: "flat", topics: [topic], notes, relations, hubs: [], total: notes.length };
+}
+
+function picture(which: "sample" | "dense" | "flat", frame: { width: number; height: number }) {
   const t = createTranslator("pt-BR");
   const { result, scopeId } =
     which === "dense"
       ? { ...toBranchResult(denseClusterInput("pt-BR"), "pt-BR"), scopeId: densityScopeId }
-      : { result: sampleBranch(), scopeId: branchTopics.fermentation };
+      : which === "flat"
+        ? { ...toBranchResult(flatInput(), "pt-BR"), scopeId: densityScopeId }
+        : { result: sampleBranch(), scopeId: branchTopics.fermentation };
   const model = buildBranchModel(result, {
     scope: { kind: "topic", id: scopeId },
     colourDepth: 1,
@@ -132,7 +168,7 @@ function picture(which: "sample" | "dense", frame: { width: number; height: numb
 }
 
 describe("the fixture screens' notes view on the screen (T233 round 4, Q4)", () => {
-  for (const which of ["sample", "dense"] as const)
+  for (const which of ["sample", "dense", "flat"] as const)
     for (const frame of frames)
       it(`keeps the dots of ${which} apart and fills the ${frame.name} frame`, () => {
         const measured = picture(which, frame);
