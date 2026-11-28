@@ -24,6 +24,7 @@ const vizModule = (file) =>
 const fixture = `
 import Sigma from "sigma";
 import { buildBranchSigmaGraph, branchEdgeDisplay, branchNodeDisplay, drawMidpointGlyph } from ${JSON.stringify(relations("branch-sigma.ts"))};
+import { pickOnlyEdgeProgram } from ${JSON.stringify(relations("hit-program.ts"))};
 import { fallbackGraphPalette } from ${JSON.stringify(graphModule("graph-tokens.ts"))};
 import { drawPlacedLabel } from ${JSON.stringify(graphModule("labels.ts"))};
 import { layoutBranchLabels, translateLabels } from ${JSON.stringify(relations("branch-labels.ts"))};
@@ -88,7 +89,9 @@ export function branchFrames() {
     nodeHoverProgramClasses: { circle: GraphNodeProgram },
     edgeProgramClasses: {
       line: GraphEdgeProgram,
-      dashed: GraphDashedEdgeProgram
+      dashed: GraphDashedEdgeProgram,
+      // Each relation's hit area, as the canvas registers it: picked, never painted.
+      hit: pickOnlyEdgeProgram(GraphEdgeProgram)
     },
     renderEdgeLabels: true,
     // The LabelBoard names the notes, as the canvas does (F6 D8): Sigma's own grid is off.
