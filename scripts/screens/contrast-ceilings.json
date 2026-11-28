@@ -569,7 +569,7 @@
     "swatch": 8
   },
   "destination-map/success|pt-BR|dark|960": {
-    "clipped": 9,
+    "clipped": 8,
     "drawing": 1,
     "focus-lost": 1,
     "swatch": 9
@@ -582,7 +582,7 @@
     "swatch": 8
   },
   "destination-map/success|pt-BR|light|960": {
-    "clipped": 9,
+    "clipped": 8,
     "drawing": 1,
     "focus-lost": 1,
     "swatch": 9
@@ -1308,7 +1308,7 @@
   "map-relations-table/loading|pt-BR|dark|960": {},
   "map-relations-table/loading|pt-BR|light|1440": {},
   "map-relations-table/loading|pt-BR|light|960": {},
-  "map-relations-table/success|en|dark|960": { "covered": 4, "focus-lost": 2 },
+  "map-relations-table/success|en|dark|960": { "covered": 2, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|dark|1440": { "covered": 2, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|dark|960": { "covered": 4, "focus-lost": 2 },
   "map-relations-table/success|pt-BR|light|1440": { "covered": 2, "focus-lost": 2 },
@@ -2138,7 +2138,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|dark|960": {
-    "clipped": 4,
+    "clipped": 3,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
@@ -2152,7 +2152,7 @@
     "swatch": 7
   },
   "shape/success|pt-BR|light|960": {
-    "clipped": 4,
+    "clipped": 3,
     "covered": 3,
     "drawing": 1,
     "focus-lost": 1,
