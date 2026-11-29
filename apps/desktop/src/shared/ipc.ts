@@ -257,6 +257,7 @@ export const ipcChannels = {
   ingestionCreateManual: "app:ingestion:create-manual",
   ingestionPreviewUrl: "app:ingestion:preview-url",
   ingestionEditSource: "app:ingestion:edit-source",
+  ingestionTidyTranscript: "app:ingestion:tidy-transcript",
   ingestionExtractFileMetadata: "app:ingestion:extract-file-metadata",
   ingestionPreviewFileStructure: "app:ingestion:preview-file-structure",
   ingestionEnrichMetadata: "app:ingestion:enrich-metadata",
@@ -966,6 +967,22 @@ export const sourceEditResultSchema = z
   })
   .strict();
 export type SourceEditInput = z.infer<typeof sourceEditInputSchema>;
+/** "Ajustar transcrição" (F7): a video transcript's paragraphs, tidied by the writing model. */
+export const transcriptTidyInputSchema = z
+  .object({
+    sourceItemId: z.string().uuid(),
+    text: z.string().min(1).max(400_000),
+    language: z.string().min(1).max(35)
+  })
+  .strict();
+export const transcriptTidyResultSchema = z
+  .object({
+    text: z.string().min(1).max(800_000),
+    passages: z.number().int().positive(),
+    kept: z.number().int().nonnegative()
+  })
+  .strict();
+export type TranscriptTidyResult = z.infer<typeof transcriptTidyResultSchema>;
 
 export const atomicNoteViewSchema = z
   .object({
@@ -1894,6 +1911,10 @@ export interface DesktopApi {
       input: z.infer<typeof sourceUrlPreviewInputSchema>
     ) => Promise<z.infer<typeof sourceUrlPreviewSchema>>;
     editSource: (input: SourceEditInput) => Promise<z.infer<typeof sourceEditResultSchema>>;
+    /** Tidies a transcript's text with the writing model; the caller saves it as an edit. */
+    tidyTranscript: (
+      input: z.infer<typeof transcriptTidyInputSchema>
+    ) => Promise<TranscriptTidyResult>;
     /** Progress arrives as `import.progress` events on the bus, under the request's `requestId`. */
     extractFileMetadata: (
       input: FileMetadataExtractionInput

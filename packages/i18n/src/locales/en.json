@@ -3679,6 +3679,20 @@
       "field": "Source title",
       "saved": "Title saved.",
       "saveOverLine": "Save writes your title over the newer version."
+    },
+    "transcript": {
+      "tidy": "Tidy transcript",
+      "tidying": "Tidying the transcript…",
+      "tidied": "Transcript tidied and saved. The earlier text stays in the versions.",
+      "partialOne": "Transcript tidied and saved; {count} passage stayed as it was.",
+      "partialOther": "Transcript tidied and saved; {count} passages stayed as they were.",
+      "unchanged": "The transcript was already tidy.",
+      "failed": "The transcript could not be tidied.",
+      "changed": "The text changed while the transcript was being tidied. Try again.",
+      "tooLong": "This transcript is too long to tidy.",
+      "empty": "There is no transcript to tidy.",
+      "unauthorized": "The writing model refused access. Sign in to it again in Settings › AI.",
+      "unavailable": "The writing model did not answer. Try again in a moment."
     }
   },
   "sourceRelations": {
@@ -4187,7 +4201,8 @@
       "embedding": "Search and embeddings",
       "consultation": "Cited consultation",
       "diagnostics": "Model diagnostics",
-      "topic": "Topic names, Areas and overviews"
+      "topic": "Topic names, Areas and overviews",
+      "transcripts": "Video transcripts"
     },
     "labels": {
       "patch": "Extend an overview",
@@ -4238,7 +4253,8 @@
       "name": "Name topics",
       "areas": "Group into Areas",
       "gate": "Placement gate",
-      "instruction": "Ranker instruction"
+      "instruction": "Ranker instruction",
+      "tidy": "Tidy a transcript"
     },
     "variables": {
       "overview_paragraphs": "The overview's paragraphs, kept as they are",
@@ -4302,7 +4318,8 @@
       "areas_min": "Minimum number of Areas",
       "areas_max": "Maximum number of Areas",
       "pinned_areas": "Pinned Areas that stay fixed",
-      "area_topics": "Second-level topics with their central titles"
+      "area_topics": "Second-level topics with their central titles",
+      "transcript_passage": "One passage of the transcript"
     },
     "purposes": {
       "shared": "Reusable wording composed into the affected model requests.",
@@ -4314,7 +4331,8 @@
       "embedding": "Formats vector inputs. Changes require explicit re-embedding of incompatible content.",
       "consultation": "Answers a question using only the admitted scope and original citations.",
       "diagnostics": "Runs only when an explicit model diagnostic is requested.",
-      "topic": "Names topics, groups them into Areas, writes their cited overviews and tells a ranker what a topic is and whether a passage supports a sentence. Names and overviews always use the content language."
+      "topic": "Names topics, groups them into Areas, writes their cited overviews and tells a ranker what a topic is and whether a passage supports a sentence. Names and overviews always use the content language.",
+      "transcripts": "Punctuates, capitalizes and paragraphs a video’s transcript when asked, keeping every spoken word."
     }
   },
   "prompts": {

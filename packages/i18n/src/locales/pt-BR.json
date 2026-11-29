@@ -3679,6 +3679,20 @@
       "field": "Título da fonte",
       "saved": "Título salvo.",
       "saveOverLine": "Salvar grava o seu título por cima da versão mais nova."
+    },
+    "transcript": {
+      "tidy": "Ajustar transcrição",
+      "tidying": "Ajustando a transcrição…",
+      "tidied": "Transcrição ajustada e salva. O texto anterior fica nas versões.",
+      "partialOne": "Transcrição ajustada e salva; {count} trecho ficou como estava.",
+      "partialOther": "Transcrição ajustada e salva; {count} trechos ficaram como estavam.",
+      "unchanged": "A transcrição já estava ajustada.",
+      "failed": "Não foi possível ajustar a transcrição.",
+      "changed": "O texto mudou enquanto a transcrição era ajustada. Tente de novo.",
+      "tooLong": "Esta transcrição é longa demais para ajustar.",
+      "empty": "Não há transcrição para ajustar.",
+      "unauthorized": "O modelo de escrita recusou o acesso. Entre nele de novo em Ajustes › IA.",
+      "unavailable": "O modelo de escrita não respondeu. Tente de novo daqui a pouco."
     }
   },
   "sourceRelations": {
@@ -4187,7 +4201,8 @@
       "embedding": "Busca e embeddings",
       "consultation": "Consulta fundamentada",
       "diagnostics": "Diagnóstico de modelos",
-      "topic": "Nomes de tópicos, Áreas e visões gerais"
+      "topic": "Nomes de tópicos, Áreas e visões gerais",
+      "transcripts": "Transcrições de vídeo"
     },
     "labels": {
       "patch": "Ampliar uma visão geral",
@@ -4238,7 +4253,8 @@
       "name": "Nomear tópicos",
       "areas": "Agrupar em Áreas",
       "gate": "Decisão de posicionamento",
-      "instruction": "Instrução do ranker"
+      "instruction": "Instrução do ranker",
+      "tidy": "Ajustar uma transcrição"
     },
     "variables": {
       "overview_paragraphs": "Os parágrafos da visão geral, mantidos como estão",
@@ -4302,7 +4318,8 @@
       "areas_min": "Número mínimo de Áreas",
       "areas_max": "Número máximo de Áreas",
       "pinned_areas": "Áreas fixadas que permanecem como estão",
-      "area_topics": "Tópicos do segundo nível com seus títulos centrais"
+      "area_topics": "Tópicos do segundo nível com seus títulos centrais",
+      "transcript_passage": "Um trecho da transcrição"
     },
     "purposes": {
       "shared": "Texto reutilizável incluído nas solicitações indicadas ao modelo.",
@@ -4314,7 +4331,8 @@
       "embedding": "Formata entradas vetoriais. Alterações exigem reprocessamento explícito dos vetores incompatíveis.",
       "consultation": "Responde à pergunta usando apenas o escopo admitido e citações originais.",
       "diagnostics": "Executa somente quando um diagnóstico de modelo é solicitado explicitamente.",
-      "topic": "Nomeia tópicos, agrupa-os em Áreas, escreve suas visões gerais com citações e diz a um ranker o que é um tópico e se um trecho sustenta uma frase. Nomes e visões gerais usam sempre o idioma do conteúdo."
+      "topic": "Nomeia tópicos, agrupa-os em Áreas, escreve suas visões gerais com citações e diz a um ranker o que é um tópico e se um trecho sustenta uma frase. Nomes e visões gerais usam sempre o idioma do conteúdo.",
+      "transcripts": "Pontua, acerta as maiúsculas e divide em parágrafos a transcrição de um vídeo quando pedido, mantendo cada palavra dita."
     }
   },
   "prompts": {

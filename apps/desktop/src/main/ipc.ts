@@ -29,6 +29,7 @@ import {
   sourceDocumentInputSchema,
   sourceUrlPreviewInputSchema,
   sourceEditInputSchema,
+  transcriptTidyInputSchema,
   ipcChannels,
   appSettingsUpdateSchema,
   googleBooksKeyInputSchema,
@@ -74,6 +75,7 @@ import { AiReasoningLevelSchema } from "@app/domain";
 import type { SettingsService } from "./services/settings-service";
 import type { AiService } from "./services/ai-service.js";
 import type { IngestionService } from "./services/ingestion-service.js";
+import { TranscriptTidyService } from "./services/transcript-tidy.js";
 import { oneConversionAtATime, prepareDroppedFiles } from "./services/import-drop.js";
 import { PrepareDroppedInputSchema } from "../shared/ipc-drop.js";
 import type { JobSupervisor } from "./services/job-supervisor.js";
@@ -298,6 +300,10 @@ export function registerIpcHandlers(
   });
   ipcMain.handle(ipcChannels.ingestionEditSource, (_event, payload: unknown) =>
     ingestionService.editSource(sourceEditInputSchema.parse(payload))
+  );
+  const transcriptTidy = new TranscriptTidyService({ ai: aiService });
+  ipcMain.handle(ipcChannels.ingestionTidyTranscript, (_event, payload: unknown) =>
+    transcriptTidy.tidy(transcriptTidyInputSchema.parse(payload))
   );
   ipcMain.handle(ipcChannels.libraryDocumentGet, (_event, payload: unknown) =>
     knowledgeService.getSourceDocument(sourceDocumentInputSchema.parse(payload))

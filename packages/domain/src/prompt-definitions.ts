@@ -19,7 +19,8 @@ export const promptCategoryLabels = Object.fromEntries(
     "embedding",
     "consultation",
     "diagnostics",
-    "topic"
+    "topic",
+    "transcripts"
   ].map((key) => [key, promptMetadataLabels("categories", key)])
 );
 export function promptLabel(key: string) {
@@ -133,6 +134,8 @@ const variableExamples: Record<string, z.infer<ReturnType<typeof z.json>>> = {
   related_knowledge: [],
   current_page: [],
   source_text: "In a fictional study, retrieval with feedback improved recall.",
+  transcript_passage:
+    "so in this fictional study the people who got feedback remembered more\n\na week later they still did",
   note_title: "Feedback and recall",
   note_idea: "Feedback qualified the observed recall benefit.",
   note_body: "The fictional trial found improved recall when feedback followed retrieval.",
@@ -272,7 +275,9 @@ export const promptDefinitions: PromptDefinition[] = shippedPromptBodies.map((ro
                     ? "reranking"
                     : family === "shared"
                       ? "fragment"
-                      : "structured-output";
+                      : family === "transcripts"
+                        ? "text-generation"
+                        : "structured-output";
   const title = promptLabel(parts.at(-1)!);
   return PromptDefinitionSchema.parse({
     version: "prompt-catalog-v1",

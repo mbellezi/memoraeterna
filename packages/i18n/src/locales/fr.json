@@ -3679,6 +3679,20 @@
       "field": "Titre de la source",
       "saved": "Titre enregistré.",
       "saveOverLine": "Enregistrer écrit votre titre par-dessus la version la plus récente."
+    },
+    "transcript": {
+      "tidy": "Mettre en forme la transcription",
+      "tidying": "Mise en forme de la transcription…",
+      "tidied": "Transcription mise en forme et enregistrée. Le texte précédent reste dans les versions.",
+      "partialOne": "Transcription mise en forme et enregistrée ; {count} passage est resté tel quel.",
+      "partialOther": "Transcription mise en forme et enregistrée ; {count} passages sont restés tels quels.",
+      "unchanged": "La transcription était déjà en forme.",
+      "failed": "Impossible de mettre en forme la transcription.",
+      "changed": "Le texte a changé pendant la mise en forme. Réessayez.",
+      "tooLong": "Cette transcription est trop longue pour être mise en forme.",
+      "empty": "Il n’y a pas de transcription à mettre en forme.",
+      "unauthorized": "Le modèle d’écriture a refusé l’accès. Reconnectez-vous dans Réglages › IA.",
+      "unavailable": "Le modèle d’écriture n’a pas répondu. Réessayez dans un instant."
     }
   },
   "sourceRelations": {
@@ -4187,7 +4201,8 @@
       "embedding": "Recherche et embeddings",
       "consultation": "Consultation sourcée",
       "diagnostics": "Diagnostic des modèles",
-      "topic": "Noms de sujets, Domaines et vues d'ensemble"
+      "topic": "Noms de sujets, Domaines et vues d'ensemble",
+      "transcripts": "Transcriptions de vidéos"
     },
     "labels": {
       "patch": "Compléter une vue d'ensemble",
@@ -4238,7 +4253,8 @@
       "name": "Nommer les sujets",
       "areas": "Regrouper en Domaines",
       "gate": "Décision de classement",
-      "instruction": "Instruction du ranker"
+      "instruction": "Instruction du ranker",
+      "tidy": "Mettre en forme une transcription"
     },
     "variables": {
       "overview_paragraphs": "Les paragraphes de la vue d'ensemble, conservés tels quels",
@@ -4302,7 +4318,8 @@
       "areas_min": "Nombre minimal de Domaines",
       "areas_max": "Nombre maximal de Domaines",
       "pinned_areas": "Domaines épinglés qui restent en place",
-      "area_topics": "Sujets de deuxième niveau avec leurs titres centraux"
+      "area_topics": "Sujets de deuxième niveau avec leurs titres centraux",
+      "transcript_passage": "Un passage de la transcription"
     },
     "purposes": {
       "shared": "Texte réutilisable inclus dans les requêtes au modèle indiquées.",
@@ -4314,7 +4331,8 @@
       "embedding": "Formate les entrées vectorielles. Les modifications nécessitent le recalcul explicite des vecteurs incompatibles.",
       "consultation": "Répond à une question uniquement dans le périmètre admis avec des citations originales.",
       "diagnostics": "Exécuté uniquement lors d’une demande explicite de diagnostic du modèle.",
-      "topic": "Nomme les sujets, les regroupe en Domaines, rédige leurs vues d'ensemble citées et indique à un ranker ce qu'est un sujet et si un passage appuie une phrase. Les noms et les vues d'ensemble utilisent toujours la langue du contenu."
+      "topic": "Nomme les sujets, les regroupe en Domaines, rédige leurs vues d'ensemble citées et indique à un ranker ce qu'est un sujet et si un passage appuie une phrase. Les noms et les vues d'ensemble utilisent toujours la langue du contenu.",
+      "transcripts": "Ponctue, corrige les majuscules et découpe en paragraphes la transcription d’une vidéo sur demande, en gardant chaque mot prononcé."
     }
   },
   "prompts": {

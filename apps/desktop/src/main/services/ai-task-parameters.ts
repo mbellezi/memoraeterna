@@ -24,6 +24,11 @@ export const relationExplanationOperation = "relation_explanation";
 /** The same, for a relation between two sources. */
 export const sourceRelationExplanationOperation = "source_relation_explanation";
 /**
+ * "Ajustar transcrição" (F7): a video transcript's punctuation, case and paragraphs, a passage per
+ * call on the `write-fast` class. It copies text more than it thinks, so reasoning is off by default.
+ */
+export const transcriptTidyOperation = "transcript_tidy";
+/**
  * The call that names topics in the content language (F2 D11): a title, a sentence and a few
  * aliases per topic, written fast on the `write-fast` class, so reasoning is off by default.
  */
@@ -57,7 +62,8 @@ export function aiTaskBehaviorDefaults(
   const explanation =
     taskType === "text-generation" &&
     (operation === relationExplanationOperation ||
-      operation === sourceRelationExplanationOperation);
+      operation === sourceRelationExplanationOperation ||
+      operation === transcriptTidyOperation);
   const naming =
     taskType === "structured-output" &&
     (operation === topicNameOperation ||

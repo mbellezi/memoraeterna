@@ -18,6 +18,8 @@ function model() {
       let output: unknown;
       if (task === "embedding") output = [1, ...Array(255).fill(0)];
       // An explanation has a few words at least; the diagnostics answer exactly OK.
+      else if (id === "transcripts.tidy")
+        output = "So in this fictional study, the people who got feedback remembered more.";
       else if (task === "text-generation")
         output = id.startsWith("relations.") ? "n1 and n2 agree." : "OK";
       else if (id.startsWith("summary."))

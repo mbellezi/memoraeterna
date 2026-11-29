@@ -107,6 +107,9 @@ interface Store {
   /** While set, reads and saves wait for `release()` (what the person does meanwhile, m4, m10). */
   hold: boolean;
   held: Array<() => void>;
+  /** "Ajustar transcrição"'s calls, and what the next one answers (F7). */
+  tidies: Array<{ sourceItemId: string; text: string; language: string }>;
+  tidyAnswer: { text: string; passages: number; kept: number } | string;
 }
 
 /** Lets every held read and save answer. */
@@ -198,6 +201,12 @@ function installApp() {
       store.processes.push(request);
       if (store.busy) throw new Error("sourceWorkspace.processing");
       return queuedRun(uuid(1));
+    },
+    "ingestion.tidyTranscript": async (input: Store["tidies"][number]) => {
+      store.tidies.push(input);
+      await gate();
+      if (typeof store.tidyAnswer === "string") throw new Error(store.tidyAnswer);
+      return store.tidyAnswer;
     },
     "ingestion.enrichMetadata": (query: never) => {
       store.lookups.push(query);
@@ -296,7 +305,9 @@ beforeEach(() => {
     documentReads: [],
     invalid: [],
     hold: false,
-    held: []
+    held: [],
+    tidies: [],
+    tidyAnswer: { text: "", passages: 1, kept: 0 }
   };
   installApp();
   dom = createTestDom();
@@ -2336,5 +2347,97 @@ describe("a rename refused as a conflict asks again over the newer version (T243
     expect(store.edits).toHaveLength(2);
     expect(store.edits[1]?.expectedUpdatedAt).toBe(newer);
     expect($('[data-edit-title="read"]')).not.toBeNull();
+  });
+});
+
+describe("“Ajustar transcrição” on a video (F7, the owner's request of 11-29)", () => {
+  const before =
+    "# A talk\n\nWhat it is about.\n\n## Transcript\n\nontem eu fui\nao parque com a maria\n";
+  function video(markdown = before) {
+    const detail = paper();
+    store.detail = {
+      ...detail,
+      type: "Video",
+      metadata: { descriptor: { type: "Video", title: detail.title, language: "pt-BR" } },
+      documents: detail.documents.map((document, index) =>
+        index === 0 ? { ...document, canonicalMarkdown: markdown, language: "pt-BR" } : document
+      )
+    };
+  }
+  const tidyButton = () => $("[data-transcript-tidy]");
+  const status = () => $("[data-transcript-tidy-status]");
+
+  it("tidies the transcript with the writing model and saves it in place as a text edit", async () => {
+    video();
+    store.tidyAnswer = { text: "Ontem eu fui ao parque com a Maria.", passages: 1, kept: 0 };
+    await mount();
+    await tab("content");
+    store.hold = true;
+    await click(tidyButton());
+    expect(store.tidies).toEqual([
+      { sourceItemId: uuid(1), text: "ontem eu fui\nao parque com a maria", language: "pt-BR" }
+    ]);
+    expect(status()?.textContent).toBe(t("sourcePage.transcript.tidying"));
+    expect(tidyButton()?.getAttribute("aria-disabled")).toBe("true");
+    await release();
+    expect(store.edits).toHaveLength(1);
+    expect(store.edits[0]?.content).toEqual({
+      documentId: uuid(2),
+      markdown:
+        "# A talk\n\nWhat it is about.\n\n## Transcript\n\nOntem eu fui ao parque com a Maria.\n"
+    });
+    expect(status()?.textContent).toBe(t("sourcePage.transcript.tidied"));
+    // The text changed: the page offers to update the notes, as after any text save.
+    expect($("[data-after-save]")).not.toBeNull();
+  });
+
+  it("says how many passages stayed as they were, and a tidy that changed nothing saves nothing", async () => {
+    video();
+    store.tidyAnswer = { text: "Ontem eu fui ao parque com a Maria.", passages: 3, kept: 2 };
+    await mount();
+    await tab("content");
+    await click(tidyButton());
+    expect(status()?.textContent).toBe(t("sourcePage.transcript.partialOther", { count: 2 }));
+    store.tidyAnswer = { text: "Ontem eu fui ao parque com a Maria.", passages: 1, kept: 0 };
+    await click(tidyButton());
+    expect(store.edits).toHaveLength(1);
+    expect(status()?.textContent).toBe(t("sourcePage.transcript.unchanged"));
+  });
+
+  it("never writes over a text saved elsewhere meanwhile: the save is the editor's, which refuses it", async () => {
+    video();
+    store.tidyAnswer = { text: "Ontem eu fui ao parque com a Maria.", passages: 1, kept: 0 };
+    await mount();
+    await tab("content");
+    store.hold = true;
+    await click(tidyButton());
+    savedElsewhere({ text: before.replace("maria", "joana") });
+    await release();
+    expect(store.detail.documents[0]?.canonicalMarkdown).toContain("joana");
+    // The editor stays open on the tidied text, with the conflict's way out.
+    expect($('[data-edit-conflict="text"]')).not.toBeNull();
+  });
+
+  it("says why a tidy failed, and saves nothing", async () => {
+    video();
+    store.tidyAnswer = "Error invoking remote method: Error: errors.ai.noCompatibleModel";
+    await mount();
+    await tab("content");
+    await click(tidyButton());
+    expect(store.edits).toEqual([]);
+    expect(status()?.textContent).toBe(t("errors.ai.noCompatibleModel"));
+    expect(status()?.getAttribute("data-transcript-tidy-status")).toBe("problem");
+  });
+
+  it("is offered only on a video whose text has a transcript", async () => {
+    await mount();
+    await tab("content");
+    expect(tidyButton()).toBeNull();
+    await dom.dispose();
+    dom = createTestDom();
+    video("# A talk\n\nNo transcript here.");
+    await mount();
+    await tab("content");
+    expect(tidyButton()).toBeNull();
   });
 });

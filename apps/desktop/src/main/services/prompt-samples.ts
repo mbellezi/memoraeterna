@@ -1,3 +1,4 @@
+import { buildTranscriptTidyPrompt, rebuildPassage } from "./transcript-tidy.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -315,6 +316,17 @@ export function promptSampleCall(
         task: "text-generation",
         validate: (o) => {
           if (parseRelationExplanation(o) === null) throw new Error("prompts.errors.sample");
+        }
+      };
+    }
+    if (promptId === "transcripts.tidy") {
+      const passage = "so in this fictional study the people who got feedback remembered more";
+      return {
+        input: buildTranscriptTidyPrompt(passage, "en"),
+        task: "text-generation",
+        validate: (o) => {
+          if (typeof o !== "string" || rebuildPassage(passage, o) === null)
+            throw new Error("prompts.errors.sample");
         }
       };
     }

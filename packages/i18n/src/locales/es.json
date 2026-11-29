@@ -3679,6 +3679,20 @@
       "field": "Título de la fuente",
       "saved": "Título guardado.",
       "saveOverLine": "Guardar escribe tu título sobre la versión más nueva."
+    },
+    "transcript": {
+      "tidy": "Ajustar transcripción",
+      "tidying": "Ajustando la transcripción…",
+      "tidied": "Transcripción ajustada y guardada. El texto anterior queda en las versiones.",
+      "partialOne": "Transcripción ajustada y guardada; {count} fragmento quedó como estaba.",
+      "partialOther": "Transcripción ajustada y guardada; {count} fragmentos quedaron como estaban.",
+      "unchanged": "La transcripción ya estaba ajustada.",
+      "failed": "No se pudo ajustar la transcripción.",
+      "changed": "El texto cambió mientras se ajustaba la transcripción. Inténtalo de nuevo.",
+      "tooLong": "Esta transcripción es demasiado larga para ajustarla.",
+      "empty": "No hay transcripción que ajustar.",
+      "unauthorized": "El modelo de escritura rechazó el acceso. Vuelve a iniciar sesión en Ajustes › IA.",
+      "unavailable": "El modelo de escritura no respondió. Inténtalo de nuevo en un momento."
     }
   },
   "sourceRelations": {
@@ -4187,7 +4201,8 @@
       "embedding": "Búsqueda y embeddings",
       "consultation": "Consulta fundamentada",
       "diagnostics": "Diagnóstico de modelos",
-      "topic": "Nombres de temas, Áreas y visiones generales"
+      "topic": "Nombres de temas, Áreas y visiones generales",
+      "transcripts": "Transcripciones de vídeo"
     },
     "labels": {
       "patch": "Ampliar una visión general",
@@ -4238,7 +4253,8 @@
       "name": "Nombrar temas",
       "areas": "Agrupar en Áreas",
       "gate": "Decisión de ubicación",
-      "instruction": "Instrucción del ranker"
+      "instruction": "Instrucción del ranker",
+      "tidy": "Ajustar una transcripción"
     },
     "variables": {
       "overview_paragraphs": "Los párrafos de la visión general, que se conservan tal cual",
@@ -4302,7 +4318,8 @@
       "areas_min": "Número mínimo de Áreas",
       "areas_max": "Número máximo de Áreas",
       "pinned_areas": "Áreas fijadas que se mantienen como están",
-      "area_topics": "Temas de segundo nivel con sus títulos centrales"
+      "area_topics": "Temas de segundo nivel con sus títulos centrales",
+      "transcript_passage": "Un fragmento de la transcripción"
     },
     "purposes": {
       "shared": "Texto reutilizable incluido en las solicitudes indicadas al modelo.",
@@ -4314,7 +4331,8 @@
       "embedding": "Formatea entradas vectoriales. Los cambios requieren recalcular explícitamente los vectores incompatibles.",
       "consultation": "Responde a una pregunta usando solo el ámbito admitido y citas originales.",
       "diagnostics": "Se ejecuta solo cuando se solicita explícitamente un diagnóstico del modelo.",
-      "topic": "Nombra temas, los agrupa en Áreas, escribe sus visiones generales con citas y le dice a un ranker qué es un tema y si un pasaje respalda una frase. Los nombres y las visiones generales usan siempre el idioma del contenido."
+      "topic": "Nombra temas, los agrupa en Áreas, escribe sus visiones generales con citas y le dice a un ranker qué es un tema y si un pasaje respalda una frase. Los nombres y las visiones generales usan siempre el idioma del contenido.",
+      "transcripts": "Puntúa, corrige las mayúsculas y divide en párrafos la transcripción de un vídeo cuando se pide, conservando cada palabra dicha."
     }
   },
   "prompts": {

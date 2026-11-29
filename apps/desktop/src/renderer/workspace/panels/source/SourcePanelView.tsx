@@ -57,6 +57,11 @@ import { EditBar, EditForm } from "./edit/EditForm";
 import { EditFooter } from "./edit/EditFooter";
 import { AfterSaveStrip, StaleLine } from "./edit/EditStrips";
 import { EditText } from "./edit/EditText";
+import {
+  TranscriptTidyButton,
+  useTranscriptTidy,
+  type TidyTranscriptCall
+} from "./edit/TranscriptTidy";
 import { EditTitle, RenameAsk } from "./edit/EditTitle";
 import { sourceDiscardCopy, sourceLeaveCopy } from "./edit/leave-copy";
 import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
@@ -316,6 +321,7 @@ export function SourcePanelView({
   onDirtyChange,
   dropToken = 0,
   editApi,
+  tidyTranscript,
   editInitial
 }: {
   t: Translator;
@@ -339,6 +345,8 @@ export function SourcePanelView({
   dropToken?: number;
   /** Tests: the editing calls (the app's by default). */
   editApi?: () => EditApi;
+  /** "Ajustar transcrição"'s call (F7); the app's by default. */
+  tidyTranscript?: TidyTranscriptCall;
   /** Screens and tests: the edit the page opens with (as the A5 intent would). */
   editInitial?: EditSession | "form" | "text";
 }) {
@@ -441,6 +449,11 @@ export function SourcePanelView({
     announce: (key) => setAnnouncement((now) => ({ key, at: (now?.at ?? 0) + 1 })),
     ...(editApi ? { api: editApi } : {}),
     ...(intent && !waitsForRuns ? { initial: intent } : {})
+  });
+  const tidy = useTranscriptTidy({
+    detail,
+    edit,
+    ...(tidyTranscript ? { call: tidyTranscript } : {})
   });
   const intentDone = useRef(!waitsForRuns);
   const { openForm: openFormNow, openText: openTextNow } = edit;
@@ -1090,7 +1103,14 @@ export function SourcePanelView({
                 reasonId={ids.textReason}
                 onEdit={edit.openText}
                 buttonRef={textButton}
-              />
+              >
+                <TranscriptTidyButton
+                  t={t}
+                  tidy={tidy}
+                  unavailable={held || textBlocked}
+                  reasonId={ids.textReason}
+                />
+              </EditBar>
             ) : null}
             {edit.text ? (
               <EditText t={t} edit={edit} running={held} id={ids.editor} />

@@ -3679,6 +3679,20 @@
       "field": "Titolo della fonte",
       "saved": "Titolo salvato.",
       "saveOverLine": "Salva scrive il tuo titolo sopra la versione più recente."
+    },
+    "transcript": {
+      "tidy": "Sistema la trascrizione",
+      "tidying": "Sistemazione della trascrizione…",
+      "tidied": "Trascrizione sistemata e salvata. Il testo precedente resta nelle versioni.",
+      "partialOne": "Trascrizione sistemata e salvata; {count} passaggio è rimasto com’era.",
+      "partialOther": "Trascrizione sistemata e salvata; {count} passaggi sono rimasti com’erano.",
+      "unchanged": "La trascrizione era già sistemata.",
+      "failed": "Impossibile sistemare la trascrizione.",
+      "changed": "Il testo è cambiato mentre la trascrizione veniva sistemata. Riprova.",
+      "tooLong": "Questa trascrizione è troppo lunga da sistemare.",
+      "empty": "Non c’è nessuna trascrizione da sistemare.",
+      "unauthorized": "Il modello di scrittura ha rifiutato l’accesso. Accedi di nuovo in Impostazioni › IA.",
+      "unavailable": "Il modello di scrittura non ha risposto. Riprova tra poco."
     }
   },
   "sourceRelations": {
@@ -4187,7 +4201,8 @@
       "embedding": "Ricerca ed embedding",
       "consultation": "Consultazione con fonti",
       "diagnostics": "Diagnostica dei modelli",
-      "topic": "Nomi di argomenti, Aree e panoramiche"
+      "topic": "Nomi di argomenti, Aree e panoramiche",
+      "transcripts": "Trascrizioni dei video"
     },
     "labels": {
       "patch": "Ampliare una panoramica",
@@ -4238,7 +4253,8 @@
       "name": "Nominare gli argomenti",
       "areas": "Raggruppare in Aree",
       "gate": "Decisione di collocazione",
-      "instruction": "Istruzione del ranker"
+      "instruction": "Istruzione del ranker",
+      "tidy": "Sistemare una trascrizione"
     },
     "variables": {
       "overview_paragraphs": "I paragrafi della panoramica, mantenuti come sono",
@@ -4302,7 +4318,8 @@
       "areas_min": "Numero minimo di Aree",
       "areas_max": "Numero massimo di Aree",
       "pinned_areas": "Aree fissate che restano come sono",
-      "area_topics": "Argomenti di secondo livello con i titoli centrali"
+      "area_topics": "Argomenti di secondo livello con i titoli centrali",
+      "transcript_passage": "Un passaggio della trascrizione"
     },
     "purposes": {
       "shared": "Testo riutilizzabile incluso nelle richieste al modello indicate.",
@@ -4314,7 +4331,8 @@
       "embedding": "Formatta gli input vettoriali. Le modifiche richiedono il ricalcolo esplicito dei vettori incompatibili.",
       "consultation": "Risponde alla domanda usando solo l’ambito ammesso e citazioni originali.",
       "diagnostics": "Si esegue solo quando viene richiesto esplicitamente un test del modello.",
-      "topic": "Dà un nome agli argomenti, li raggruppa in Aree, ne scrive le panoramiche con citazioni e indica a un ranker che cos'è un argomento e se un passaggio sostiene una frase. Nomi e panoramiche usano sempre la lingua dei contenuti."
+      "topic": "Dà un nome agli argomenti, li raggruppa in Aree, ne scrive le panoramiche con citazioni e indica a un ranker che cos'è un argomento e se un passaggio sostiene una frase. Nomi e panoramiche usano sempre la lingua dei contenuti.",
+      "transcripts": "Punteggia, corregge le maiuscole e divide in paragrafi la trascrizione di un video su richiesta, mantenendo ogni parola detta."
     }
   },
   "prompts": {

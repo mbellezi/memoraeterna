@@ -156,6 +156,8 @@ import {
   sourceUrlPreviewSchema,
   sourceEditInputSchema,
   sourceEditResultSchema,
+  transcriptTidyInputSchema,
+  transcriptTidyResultSchema,
   appSettingsSchema,
   appSettingsUpdateSchema,
   googleBooksKeyInputSchema,
@@ -736,6 +738,14 @@ const api: DesktopApi = {
         await ipcRenderer.invoke(
           ipcChannels.ingestionEditSource,
           sourceEditInputSchema.parse(input)
+        )
+      );
+    },
+    async tidyTranscript(input) {
+      return transcriptTidyResultSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.ingestionTidyTranscript,
+          transcriptTidyInputSchema.parse(input)
         )
       );
     },

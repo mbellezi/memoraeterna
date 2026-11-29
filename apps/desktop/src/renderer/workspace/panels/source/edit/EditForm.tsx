@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { AlertTriangle, Check, Clock, Globe2, Pencil, X } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
@@ -44,7 +44,8 @@ export function EditBar({
   buttonRef,
   keyName,
   saved,
-  data
+  data,
+  children
 }: {
   t: Translator;
   label: string;
@@ -58,6 +59,8 @@ export function EditBar({
   /** "Salvo" for a moment after a save of the details (8f). */
   saved?: boolean;
   data: string;
+  /** Actions after the edit button and its line ("Ajustar transcrição" on a video, F7). */
+  children?: ReactNode;
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2" data-edit-bar={data}>
@@ -87,6 +90,7 @@ export function EditBar({
           {t("sourcePage.inPlaceEdit.saved")}
         </span>
       ) : null}
+      {children}
     </div>
   );
 }

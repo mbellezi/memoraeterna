@@ -126,7 +126,9 @@ export const rankerOperations: readonly string[] = [
 export const f3Operations: readonly string[] = [
   "relation_typing",
   "relation_typing_repair",
-  "relation_escalation"
+  "relation_escalation",
+  // F7's "Ajustar transcrição": a video transcript's passages on the writing class.
+  "transcript_tidy"
 ];
 
 /**

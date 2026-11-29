@@ -480,6 +480,27 @@ export function useSourceEdit(options: SourceEditOptions) {
     [commit, persist, refuse]
   );
 
+  /**
+   * "Ajustar transcrição" (F7): the source's text replaced by `value` and saved as one text edit,
+   * the editor's own save (its refusals, its losses, its versions). True once saved; a save that
+   * asks or is refused leaves the editor open on the new text, saying why.
+   */
+  const saveTextAs = useCallback(
+    async (value: string): Promise<boolean> => {
+      if (
+        latest.current.running ||
+        sessionRef.current.kind !== "none" ||
+        ownText(latest.current.detail) === null
+      )
+        return false;
+      epoch.current += 1;
+      commit({ ...textSession(latest.current.detail), text: value });
+      await saveText();
+      return sessionRef.current.kind === "none";
+    },
+    [commit, saveText]
+  );
+
   const saveRename = useCallback(
     async (accept = false) => {
       const current = sessionRef.current;
@@ -783,6 +804,7 @@ export function useSourceEdit(options: SourceEditOptions) {
     typeTitle,
     saveForm,
     saveText,
+    saveTextAs,
     saveRename,
     reload,
     discard,
