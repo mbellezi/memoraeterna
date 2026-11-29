@@ -16,6 +16,18 @@ export function stepLevel(input: {
 }
 
 /**
+ * The width the box holds its content in: its inner width less its padding. The content starts
+ * after the left padding, so measured against the whole inner width a row could end up to that
+ * padding past the box and be cut (F7 finding 13: the context panel's last tab, once the row
+ * filled its width).
+ */
+function contentBoxWidth(box: HTMLElement): number {
+  const style = getComputedStyle(box);
+  const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return box.clientWidth - padding;
+}
+
+/**
  * Which of a label's forms a box can hold, fullest first (level 0). A label that does not fit
  * drops a whole clause or shortens to a shorter form; it is never cut in the middle of a word
  * (design record §5.3, gate D's orchestrator review). The box is the room (`box`, an element whose
@@ -51,7 +63,7 @@ export function useOverflowLevel<B extends HTMLElement, C extends HTMLElement>(
           level: at,
           levels,
           contentWidth: drawn.getBoundingClientRect().width,
-          roomWidth: room.clientWidth
+          roomWidth: contentBoxWidth(room)
         });
         if (next === at) break;
         at = next;

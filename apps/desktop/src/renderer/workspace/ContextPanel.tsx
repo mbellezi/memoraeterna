@@ -185,7 +185,9 @@ export function ContextTabs({
         ref={content}
         data-fit="context-tabs"
         data-fit-level={level}
-        className="flex w-max min-w-full items-stretch"
+        // Never shrunk by the row's flex box: its width is the tabs' own, which the fit compares with
+        // the room (a shrunk row always "fitted" and its last tab was cut, F7 finding 13).
+        className="flex w-max min-w-full shrink-0 items-stretch"
       >
         <div
           role="tablist"
