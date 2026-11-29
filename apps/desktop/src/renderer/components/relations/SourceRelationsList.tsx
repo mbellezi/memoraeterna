@@ -1,6 +1,15 @@
 import { SourceReferenceBadge, SourceRelationReferenceText } from "./SourceRelationReferenceText";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, LoaderCircle, RefreshCw, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  CircleMinus,
+  CirclePlus,
+  LoaderCircle,
+  RefreshCw,
+  X
+} from "lucide-react";
 import type { Translator } from "@app/i18n";
 import { isDirectedRelationType, sourceRelationState, type SourceRelationView } from "@app/domain";
 import {
@@ -29,6 +38,66 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
   const next = { ...record };
   delete next[key];
   return next;
+}
+
+/**
+ * A row's short reading of its evidence: two lines, and when the text is cut a quiet circled plus at
+ * its end shows the whole of it in place, without opening the evidence (owner's trial, 2026-11-29).
+ * The plus is drawn only while the two lines really cut the text; the minus puts the two lines back.
+ */
+function RelationExcerpt({
+  t,
+  relation,
+  excerpt
+}: {
+  t: Translator;
+  relation: Pick<SourceRelationView, "sourceTitle" | "targetTitle">;
+  excerpt: { source: string; target: string };
+}) {
+  const [whole, setWhole] = useState(false);
+  const [cut, setCut] = useState(false);
+  const text = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const element = text.current;
+    if (!element || whole) return undefined;
+    const read = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    read();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [whole, excerpt.source, excerpt.target]);
+  const label = t(whole ? "sourceRelations.excerptLess" : "sourceRelations.excerptMore");
+  return (
+    <div className="flex min-w-0 items-end gap-1">
+      <p
+        ref={text}
+        data-excerpt=""
+        className={`min-w-0 flex-1 break-words text-xs text-muted-foreground${whole ? "" : " line-clamp-2"}`}
+      >
+        <SourceReferenceBadge number={1} title={relation.sourceTitle} />
+        {excerpt.source} <SourceReferenceBadge number={2} title={relation.targetTitle} />
+        {excerpt.target}
+      </p>
+      {cut || whole ? (
+        <button
+          type="button"
+          data-excerpt-toggle=""
+          aria-expanded={whole}
+          aria-label={label}
+          title={label}
+          className="focus-ring shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+          onClick={() => setWhole((value) => !value)}
+        >
+          {whole ? (
+            <CircleMinus className="size-3.5" aria-hidden="true" />
+          ) : (
+            <CirclePlus className="size-3.5" aria-hidden="true" />
+          )}
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -92,10 +161,15 @@ export function SourceRelationsList({
     dispatchOpen({ type: "reset" });
   }, [sourceItemId, targetSourceItemId]);
   const refreshed = useRef(refreshToken);
+  /** The next read follows a decision made here: it happens in place, as a refresh does. */
+  const afterReview = useRef(false);
   useEffect(() => {
     let active = true;
-    const refreshing = refreshed.current !== refreshToken;
+    // A read in place keeps the rows on screen until the answer arrives, so the page keeps its
+    // height and its scroll position (owner's trial, 2026-11-29: Accept sent the page to its top).
+    const refreshing = refreshed.current !== refreshToken || afterReview.current;
     refreshed.current = refreshToken;
+    afterReview.current = false;
     if (!refreshing) {
       setLoading(true);
       setFailed(false);
@@ -189,6 +263,7 @@ export function SourceRelationsList({
         }))
       )
         throw new Error("stale");
+      afterReview.current = true;
       setRetry((value) => value + 1);
     } catch {
       setFailed(true);
@@ -286,11 +361,7 @@ export function SourceRelationsList({
               {shownInRow ? (
                 <SourceRelationExplanation t={t} relation={relation} view={view} />
               ) : excerpt ? (
-                <p className="line-clamp-2 break-words text-xs text-muted-foreground">
-                  <SourceReferenceBadge number={1} title={relation.sourceTitle} />
-                  {excerpt.source} <SourceReferenceBadge number={2} title={relation.targetTitle} />
-                  {excerpt.target}
-                </p>
+                <RelationExcerpt t={t} relation={relation} excerpt={excerpt} />
               ) : null}
               <p className="text-xs opacity-70">
                 {t(

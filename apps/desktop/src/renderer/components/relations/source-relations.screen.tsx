@@ -87,7 +87,20 @@ function page(empty: boolean) {
           relationType: "contradicts",
           status: "pending_review",
           current: false,
-          evidence: [evidence(2, false)]
+          // Excerpts longer than the row's two lines: the row cuts them and offers the circled plus.
+          evidence: [
+            {
+              ...evidence(2, false),
+              sourceExcerpt:
+                "A sombra de árvores reduz a temperatura do passeio em vários graus nas horas mais quentes " +
+                "do dia, e o efeito é maior onde as copas se tocam e formam um corredor contínuo ao longo " +
+                "da quadra inteira.",
+              targetExcerpt:
+                "Em escala de bairro, a soma dessas sombras muda o calor medido à noite: as ruas " +
+                "arborizadas devolvem menos calor ao ar depois do pôr do sol do que as ruas sem árvores " +
+                "da mesma região."
+            }
+          ]
         })
       ];
   return { relations, hasMore: false, total: relations.length };
