@@ -91,6 +91,8 @@ trial.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Sun 2026-11-29 | "Na Caixa de entrada, quando faço scrolling da lista ele pula de volta para o início da lista" | 2 (he could not triage a long list with the mouse; the arrow keys still worked) | the whole-rows snap offered only rest positions that keep the selected row in view, so 120 ms after a wheel scroll away from the selected first item the list returned to it; and the Inbox brought the selected row into view at every refresh of its items | `a87fb290`: a settle reads whether the selected row was scrolled out and the list stays released until the selection is wholly in view again, across refits and refreshes; the Inbox scrolls to the selection only when the selection moves. The Palette and "Resolvidas hoje" use the same hook | four tests of the settle and its memory; a DOM test that a refresh does not scroll (red with the old dependency list); J5 and `cmdk-latency` green on the built app, 0 misses. Not driven by a real wheel in a real window before the update: the owner's use confirms it |
 | 2 | Sun 2026-11-29 | in Explore, over the topics and subtopics of the tree the cursor "continua com o de edição de texto" | 4 | the tree row is a `div` that a click opens and named no cursor, so the name's text gave the I-beam | `7b8d6c35`: `cursor-pointer` on a row that opens something, the default arrow on a status line | a class test on the row; a sweep of the renderer for other clickable non-button elements without a cursor class found none |
+| 4 | Sun 2026-11-29 | on a Source's related sources: "deixar um link para expandir somente a explicação" (then: discreet, at the end where the text is cut with "...", "um ícone de + com bolinha"); and "Quando aceito ou rejeito a tela está indo de volta para o começo da tela" | 3 (the decision worked; he had to scroll back each time) and a request | the re-read after a decision put the loading line in the list's place, so the page lost its height and its scroll position; a row's two-line excerpt could be read whole only by opening all the evidence | `871b5089`: the read after a decision happens in place; a circled plus at the end of a text that is really cut shows the whole of it in the row, a circled minus puts the two lines back. My first reading built a link asking the model for an explanation; his next messages corrected it and it was removed before any commit | a DOM test file for the list (the plus only on a cut text, one row at a time; the rows stay while the re-read is on its way); dark 960 captures read closed and open, 0 contrast failures |
+| 5 | Sun 2026-11-29 | "No explorar, se clico em um tópico, não esconda as notas daquele tópico na árvore" | a request against a recorded design (design record 5.3: the open topic folded its leaves into "N itens no painel") | by design since gate U2 | `261f95fd`: the fold is removed, the open topic lists its leaves like any open branch; the row's rendering, action and two locale keys go with it; the design record is amended | the open topic's rows equal the same branch's when it is not the open one; J0, J3 (both), the source deletion, J4 and J8 green on the built app, 0 misses |
 
 ### Update point 1 (Sun 2026-11-29, 00:08 to 00:11 -03): `7e3dcc86` → `7b8d6c35`
 
@@ -112,3 +114,24 @@ On the owner's word ("pode atualizar"), with his Memora closed (no process of th
   again at 00:11 with `--commit 7b8d6c35…`. No night had run on `7e3dcc86` in F7; the first F7 night, Sun 11-29
   23:00, measures `7b8d6c35`.
 - The owner opened the app on the fixed build at 00:11.
+
+`check:changed` on the batch of findings 4 and 5 ran every test related to the locale files beside the owner's open
+Memora and read one red, `changeSetFlowsCost.sidecar.test.ts` (the load-dependent ratio of D89, 60.7 against 40); run
+alone it passed 3 of 3. No file of the batch is on that test's path.
+
+### Update point 2 (Sun 2026-11-29, 00:57 to 01:01 -03): `7b8d6c35` → `261f95fd`
+
+On the owner's word ("pode atualizar"), his Memora closed:
+
+- **Backup of the trial profile, restore-verified** (the same tool; update point 1's backup moved to the Trash
+  first, the tool refuses existing targets): dump 3,742,009 bytes, sha256 `711b5398e3e1…`, 0 differences, 0
+  problems, fingerprints equal (`9db929dc458f…`), `runMigrations` 69 → 69.
+- **No migration** between the two commits (the renderer, five locale files, a design record).
+- **The trial worktree** at `261f95fd6da60064a261f25f5e5c21a371c74996` (`tsc -b` clean); a start through the
+  launcher on a scratch profile showed the window and stopped cleanly.
+- **The nightly runner** stopped, its worktree at the same commit, `provision.ts --check` "ok", started again at
+  01:00 with `--commit 261f95fd…`. The first F7 night, Sun 11-29 23:00, measures `261f95fd`.
+
+Also that night, outside the product: the owner chose the logo "Livro-árvore" (candidate 4 of five SVG candidates in
+`.cache/f7/logo/`), with "Laço" kept as the alternative; the launcher on his Desktop carries it. The app's own icon
+is not changed yet.
