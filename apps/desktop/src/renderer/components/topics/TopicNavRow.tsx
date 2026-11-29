@@ -631,20 +631,6 @@ function RowContent({
     case "more": {
       const failed = row.state === "error";
       const busy = row.state === "loading";
-      // The open topic's leaves are in its panel: the row says where they are, in a quiet voice.
-      if (row.inPanel) {
-        const remaining = row.remaining ?? 0;
-        return (
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {t(
-              isSingular(t.locale, remaining)
-                ? "topics.navigator.inPanelOne"
-                : "topics.navigator.inPanel",
-              { values: { count: format(remaining) } }
-            )}
-          </span>
-        );
-      }
       // The window under an open object opens the topic page, and says so ("Abrir o tópico · mais 8
       // itens"); a topic's own list shows its next items here ("Mostrar mais · 6 itens"): two
       // actions, one shape, a verb and a count of items, so the words say what each does (gate U2,

@@ -188,11 +188,6 @@ export interface MoreRow extends RowBase {
    * page, which this row opens, instead of reading more into the tree.
    */
   window?: boolean;
-  /**
-   * The topic is the open panel: its leaves fold into this one row, "18 itens no painel" (design
-   * record 5.3); the panel is the list, so the row reads more of nothing.
-   */
-  inPanel?: boolean;
 }
 export interface StatusRow extends RowBase {
   type: "status";
@@ -347,22 +342,10 @@ function branchRows(
     // counts them plus its subtopics' rows, so fold or window + subtopic rows = the row's count).
     // The branch's leaves also list notes placed here only as "also in", which no count holds.
     const own = (options.node ?? data.parent).directItems;
-    if (options.leaves && parentId !== null && parentId === options.openTopicId) {
-      // The open topic's page is the list; the tree's job is position (design record 5.3).
-      if (own > 0) {
-        drafts.push({
-          row: {
-            ...base(moreKey(owner, "items")),
-            type: "more",
-            what: "items",
-            parentId,
-            remaining: own,
-            state: "idle",
-            inPanel: true
-          }
-        });
-      }
-    } else if (options.leaves) {
+    // The open topic lists its leaves like any open branch. Until the owner's trial (2026-11-29) it
+    // folded them into one row, "N itens no painel" (design record 5.3): he asked that opening a
+    // topic never hide its notes in the tree.
+    if (options.leaves) {
       const shown = leafWindow(data.items, parentId, options.focus, own);
       for (const leaf of shown.items) {
         drafts.push({

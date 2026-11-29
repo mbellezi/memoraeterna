@@ -634,6 +634,9 @@ window, not the list: the open leaf, its two neighbours and "mais 15 notas". Whe
 panel, its leaves fold into one row, "18 notas no painel" (`#topic`). The Topic page is the list; the tree's job is
 position. The fold row counts items ("18 itens no painel"), because a topic's leaves mix notes and sources, until the
 tree's read gives a notes-only count. *(amended 2026-11-17, gate U2)*
+**Amended 2026-11-29 (the owner's trial, F7 finding 5): the fold is removed.** His words: "se clico em um tópico, não
+esconda as notas daquele tópico na árvore". The open topic lists its leaves like any other open branch (its first
+leaves and "Mostrar mais · N itens"); only the window under an open note or source remains.
 The open object is highlighted (`--surface-selected`, the 2 px accent bar and `aria-current`), and its ancestors are
 semibold.
 

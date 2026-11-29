@@ -534,28 +534,20 @@ describe("the open topic's numbers", () => {
     }
   });
 
-  it("gives the fold row 'N itens no painel' the row's count", () => {
+  it("lists the open topic's leaves like any open branch: opening a topic hides none of its notes", () => {
+    // Owner's trial, 2026-11-29. Until then the open topic folded its leaves into one row, "N itens
+    // no painel" (design record 5.3).
     for (const read of reads) {
-      const rows = topicRows(read, new Set([topic.id]), null, null, topic.id);
-      const fold = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
-      expect(fold).toMatchObject({ inPanel: true, remaining: 24 });
-      expect(fold.remaining).toBe(rowCount(rows, topic.id));
-      expect(rows.some((row) => row.type === "leaf")).toBe(false);
+      const open = topicRows(read, new Set([topic.id]), null, null, topic.id);
+      const closed = topicRows(read, new Set([topic.id]), null, null, null);
+      expect(open).toEqual(closed);
+      const leaves = open.filter((row) => row.type === "leaf" && row.leaf.role === "primary");
+      expect(leaves.length).toBeGreaterThan(0);
+      const more = open.find((row) => row.type === "more") as
+        Extract<NavRow, { type: "more" }> | undefined;
+      // The leaves listed and "mais N" make the row's count.
+      expect(leaves.length + (more?.remaining ?? 0)).toBe(rowCount(open, topic.id));
     }
-    // A topic with subtopics: its fold row and its subtopics' rows make its count.
-    const memory = { ...areaA, directItems: 21, items: 21 + sub.items, children: 1 };
-    const rows = topicRows(
-      branches([
-        [rootBranchKey, branch(root, [memory])],
-        [memory.id, branch(memory, [sub], { items: [noteLeaf(1), alsoHere], moreItems: 21 })]
-      ]),
-      new Set([memory.id]),
-      null,
-      null,
-      memory.id
-    );
-    const fold = rows.find((row) => row.type === "more") as Extract<NavRow, { type: "more" }>;
-    expect(fold.remaining! + (rowCount(rows, sub.id) ?? 0)).toBe(rowCount(rows, memory.id));
   });
 
   it("gives the plain list's own rows plus 'mais N' the row's count; 'also in' rows apart", () => {

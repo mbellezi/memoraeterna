@@ -507,7 +507,7 @@ export function TopicNavigator({
   }, [store, active, hoistId]);
 
   // An open topic (a link, a pin, a recent entry) is made visible in the tree and opened, as a click
-  // on its row opens it: its subtopics show, and its leaves fold into "N itens no painel".
+  // on its row opens it: its subtopics and its leaves show.
   useEffect(() => {
     if (active && selectedTopicId) void store.reveal(selectedTopicId, { open: true });
   }, [store, active, selectedTopicId]);
@@ -572,10 +572,7 @@ export function TopicNavigator({
         /* Measuring is a convenience; the navigator works without it. */
       }
     },
-    clearOpenFailure: () => setOpenFailed(false),
-    // The open topic is the top panel of the stack beside the tree (PanelFrame marks it).
-    focusOpenPanel: () =>
-      document.querySelector<HTMLElement>("[data-panel-top]")?.focus({ preventScroll: true })
+    clearOpenFailure: () => setOpenFailed(false)
   };
 
   const { controller } = topicOps;

@@ -422,21 +422,18 @@ describe("the topic tree", () => {
     }
   });
 
-  it("folds the open topic's leaves into one row that says they are in its panel", async () => {
-    // Screen 11 (gate U2, 11-17): the open topic showed no fold row (design record 5.3).
+  it("keeps the open topic's leaves listed in the tree, as any other open branch's", async () => {
+    // Owner's trial, 2026-11-29: "se clico em um tópico, não esconda as notas daquele tópico na
+    // árvore". Until then the open topic folded its leaves into "N itens no painel" (design record
+    // 5.3; gate U2, 11-17).
     const snapshot = await loaded({ expand: [A] });
     const open = view(snapshot, { selectedTopicId: A }, "pt-BR");
-    // Memory's own two leaves; Note 3 is only "also in" Memory, and Decay models counts its own
-    // (gate U2, 11-17: the fold row counted the "also in" note, one more than the row).
-    expect(open).toContain("2 itens no painel");
-    expect(open).not.toContain("Note 3");
-    expect(view(snapshot, { selectedTopicId: A }, "en")).toContain("2 items in the panel");
-    // Its subtopics stay: the tree's job is position.
+    expect(open).toContain("Note 3");
+    expect(open).not.toContain("no painel");
     expect(open).toContain("Decay models");
-    // Any other open topic leaves Memory's leaves listed.
+    // The same leaves whichever topic is the open one.
     const other = view(snapshot, { selectedTopicId: C }, "pt-BR");
     expect(other).toContain("Note 3");
-    expect(other).not.toContain("no painel");
   });
 
   it("opens the open topic's branch when it is revealed, as a click on its row does", async () => {
