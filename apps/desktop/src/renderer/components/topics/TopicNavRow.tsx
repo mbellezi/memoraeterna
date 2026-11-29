@@ -245,6 +245,10 @@ export function TopicNavRow({
       }}
       className={cn(
         "group/row relative flex gap-1 rounded-md pr-1.5 text-sm",
+        // A row that a click opens says so under the pointer; without it the name's text shows the
+        // I-beam, as if it were only to be selected (owner's trial, 2026-11-29). A status line opens
+        // nothing.
+        row.type === "status" ? "cursor-default" : "cursor-pointer",
         // The row's own fill in each state, which what is drawn over its end (a count on demand, the
         // actions button) takes as its ground, so it never shows as a grey plate.
         "[--row-fill:var(--surface-canvas)]",

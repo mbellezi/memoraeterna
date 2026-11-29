@@ -207,6 +207,15 @@ describe("a topic row at the wide width", () => {
   });
 });
 
+describe("the pointer over a row (owner's trial, 2026-11-29)", () => {
+  it("is the hand on a row that a click opens, never the text I-beam", async () => {
+    boxWidth = 400;
+    await draw({ compact: false });
+    const row = rowOf("topic");
+    expect(row.getAttribute("class")).toContain("cursor-pointer");
+  });
+});
+
 describe("the row's fill, which what is drawn over its end takes as its ground", () => {
   it("names tokens that exist, so the actions button and the count never show the name through", async () => {
     boxWidth = 400;
