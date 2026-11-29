@@ -358,13 +358,15 @@ function CitationMarker({
     for (let at = card.parentElement; at; at = at.parentElement) {
       const style = getComputedStyle(at);
       if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      // The inside of the clipping box, its scroll bar left out (it covered the card's edge).
       const clip = at.getBoundingClientRect();
-      area.left = Math.max(area.left, clip.left);
-      area.right = Math.min(area.right, clip.right);
+      const inside = clip.left + at.clientLeft;
+      area.left = Math.max(area.left, inside);
+      area.right = Math.min(area.right, inside + at.clientWidth);
       break;
     }
     // A closed card left the shift at 0, so the card is measured where it opens by itself.
-    setShift(citationCardShift(box, area));
+    setShift(citationCardShift(box, area, 16));
   }, [open]);
   const address = citationAddress(citation);
   const openPassage = () => {
