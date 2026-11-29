@@ -70,8 +70,13 @@ the pre-F4 cold copies (`.cache/f4/gate-m`), F5's gate-M bases and `seed30k` (th
 `t227`'s seeds, the A/B arms' profiles (`memoraeterna-f6-proof`, for E2's candidate measurement), the reference and
 soak profiles, BASE-J and the cassettes. The space returns when the owner empties the Trash.
 
-### Asked of the owner before the first open
+### The owner's choices before the first open (Sat 2026-11-28, about 23:25 -03)
 
-The trial defaults of the plan (the guide, "Dois cuidados para o começo do teste"): autonomy "Sugerir" and a cap of
-200 background Codex calls a day in the first week (the app's own cap is 800 and has no Settings row); the 23:00
-hour of the nightly run.
+The plan's trial defaults (the guide, "Dois cuidados para o começo do teste") were put to the owner:
+
+- **Autonomy:** he starts in "Sugerir" and changes it himself later ("Começar como Sugerir e eu altero depois"). A
+  fresh profile opens in "Automática", so he sets it in Settings › Knowledge right after onboarding.
+- **The daily cap of background Codex calls:** the app's own 800 stays ("Pode deixar 800"), not the plan's 200 for the
+  first week. Nothing is changed in his profile. The cap meters only the Gardener's background calls on a
+  subscription route; work he starts (an import, a question) is never refused by it.
+- **The nightly run's hour:** 23:00 stays ("está bom").
