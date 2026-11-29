@@ -10,11 +10,16 @@ Commit da versão em teste (o identificador da versão exata do código; é pree
 
 Pasta da versão em teste (onde fica a cópia do código nessa versão; também é preenchida na entrega):
 
-PREENCHER-NA-ENTREGA
+/Users/marcosbellezi/Projetos/memoraeterna-teste
 
 ## Como abrir o app para o seu teste
 
-Abra o Terminal do Mac e rode os dois comandos abaixo, um depois do outro.
+O jeito mais simples: dê dois cliques no ícone "Memora Eterna (teste)", na Mesa do Mac. Ele roda os dois
+comandos abaixo por você, sem abrir o Terminal, e guarda o que o Terminal mostraria no arquivo
+`~/Library/Logs/Memora-teste.log` (só neste Mac; ele recomeça a cada abertura). Se o app já estiver aberto, o ícone
+não abre uma segunda cópia. Para encerrar, feche a janela do app ou use ⌘Q.
+
+Se preferir o Terminal, o resultado é o mesmo. Abra o Terminal do Mac e rode os dois comandos abaixo, um depois do outro.
 
 ```sh
 cd <pasta da versão em teste>

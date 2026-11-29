@@ -87,6 +87,8 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
   pt-BR 1440 renders are kept beside the pages.
 - [kpi-f6.md](kpi-f6.md) — F6 measurements: the pre-registration (profiles, counted paths, the run procedure and
   "Exit runs", the ingestion A/B, the visual bars, E1-E9) and, at exit, the exit runs.
+- [kpi-f7.md](kpi-f7.md) — F7 measurements: gate T (the trial worktree, the guide's command proven from it, the
+  nightly runner's start) and, as F7 goes, the nightly runs, the update points and the exit.
 - [spikes/atlas-f6.md](spikes/atlas-f6.md) — F6 T228, record only: whether a Gosper-curve map of the topic tree is
   the same on every draw, stays put as the library grows and names its areas; no-go on the frozen gate (D12).
 - [spikes/map3d-f6.md](spikes/map3d-f6.md) — F6 T249, record only: the 3D map spike's frozen gate and its stage 1

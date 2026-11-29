@@ -1,0 +1,77 @@
+# F7 measurements
+
+F7 is the owner's trial of the complete app and the fixes that come out of it (`docs/plan.md`, "F7 Owner trial and
+fixes"; decision 34). This file records gate T, F7's entry, and then what F7 measures: the nightly runs on the build
+under trial, the update points, the recalibration from real verdicts and the exit. Records: the nightly runs in
+`.cache/f7/nightly/` (`runs.jsonl`, `<run-id>/run.json`, `skipped.txt`), gate T's files in `.cache/f7/gate-t/`.
+
+## Gate T (Sat 2026-11-28, passed)
+
+Run by the orchestrator on the owner's word of that evening ("Pode"), after F6 closed at gate X (D89). The commit
+gate T tests is F6's final build, `7e3dcc86e9e06f2d017cf073dd86ad4fb1d5de37`; the trial worktree and the nightly
+runner are pinned to it.
+
+| Entry condition (`docs/plan.md`) | Reading | Evidence |
+| --- | --- | --- |
+| F6's exit met and legacy code removed | met as written in F6's exit section: E1 and E5-E9 met, E3 met at the shipped step, E2 re-based by D16 (the owner confirms 23.01 or restores 15 in F7), E4 not met at V2 and written by the owner's rulings (D86, D88) | `docs/kpi-f6.md`, "Exit section (T234)"; `docs/f6-decisions.md` D89 |
+| KPIs green on two consecutive measurement runs on the final build | X-01 and X-02 green (rule 5) on the final build; gate X passed, lines (a) to (g) | `.cache/f6/nightly/runs.jsonl`; the exit section's "Gate X's reading" |
+| Full check and e2e green | the exit proof on the final build: `npm run check` exit 0 (17,262 tests), journeys twice, `topics:e2e`, the five screens items | `.cache/f6/exit/20261128T143347Z-proof` |
+| The clean-install first run green on the final build | `firstrun:e2e --replays 2`: 6:05 and 6:06 against 10:00; both exit runs' first-run KPIs (6.47 / 6.13 and 6.11 / 6.10 min) | the same proof, item FR; `X-01/run.json`, `X-02/run.json` |
+| A restore-verified backup of the reference profiles | the four bases of O-TAG (2026-11-21), each restored and compared with 0 differences, still in place: `clone/`, `dump/`, `cold/` and `result.json` under `.cache/f6/scratch/backup/<name>/`; the tag `f6-pre-legacy-removal` on `7b45c9bb` (local) | `docs/kpi-f6.md`, "Backups and the tag (D32)" |
+| The trial guide ready, its start command proven on a scratch path | proven again from the trial worktree itself (below) | `.cache/f7/gate-t/GUIDE.app.log` |
+| The optional final soak | not run (owner, 2026-11-14: "Por enquanto não"), so it gates nothing | `docs/plan.md` |
+
+### The trial worktree
+
+`/Users/marcosbellezi/Projetos/memoraeterna-teste`, cut detached at the final build (`git worktree add --detach`). Its
+untracked inputs are APFS clones of the main checkout's, which the exit proof ran on: `node_modules` (the lockfile is
+the same at both commits), `vendor/sidecars` and the MLX helper build (`memora-mlx-helper` sha256 `7c390032d09e…`, the
+build the runner's bases are validated on). `npx tsc -b` ran clean in it. No `.env` was copied: the trial never sees
+the test key.
+
+**The guide's command from that folder** (23:02 -03; `MEMORA_USER_DATA_DIR` a fresh folder under `/private/tmp`,
+`MEMORA_WINDOW_BACKGROUND=1`, the clean environment of the exit proof's GUIDE item): the window was seen in 10.0 s, the
+profile was created under the fresh folder (`database/`), the app's log has no download line, and after SIGINT to its
+group the app ended with the database stopped ("Shutdown: services down in 241 ms"). One line differs from the exit
+proof's reading: `pg_ctl stop` found no pid file and the app fell back to its process signal, because the group signal
+reached PostgreSQL before the app's own stop; a window closed by the owner does not send that signal. The fresh
+folder went to the Trash. The owner's profile folder `~/Memora-teste` does not exist yet: the owner creates it by
+opening the app (F6 spec 1.2).
+
+The guide (`docs/f7-guia-do-teste.pt-BR.md`) carries the commit and this folder, and names the launcher the owner
+asked for that evening: an application on his Desktop that runs the guide's two commands (kept outside the
+repository; its text is in `.cache/f7/gate-t/launcher/`).
+
+### The nightly runner in F7
+
+Started at 23:05 -03 from the runner worktree, detached, without `caffeinate` (`exit-runs.md` 9):
+
+```sh
+npx tsx scripts/nightly/run.ts --kind f7 --nightly --at 23:00 \
+  --commit 7e3dcc86e9e06f2d017cf073dd86ad4fb1d5de37 \
+  --log-dir /Users/marcosbellezi/Projetos/memoraeterna/.cache/f7/nightly
+```
+
+Its pid is in `.cache/f7/nightly/runner.pid`. `provision.ts --check` read "ok" before the start (the provisioning of
+2026-11-28 14:38 at the final build). Started after 23:00, it waits for the next 23:00: the first F7 night is Sun
+2026-11-29. A night the Mac sleeps through, or one with the owner's Memora open at 23:00, is skipped or refused and
+neither counts nor breaks the three consecutive green nights of F7's exit.
+
+### Housekeeping before the trial (D41; the owner's word of the same evening)
+
+The owner asked for the disk space that gate T and F7 do not need. Moved to `~/.Trash/memora-limpeza-20261128/`
+(nothing deleted; the list of every move, source and destination, is `.cache/f6/housekeeping/trash-manifest-20261128.json`):
+the profile clones of ended runs (the runner's six run folders and its journeys clones, the exit proofs' and
+rehearsals' clones, the journeys clones of the main checkout and of the F5 and F6 proof worktrees, F4's and F5's
+scratch runs), eight history profiles no script reads (four `env-g-nonreg-*`, `env-c-m2b`, `env-c-gguf-m2b`,
+`env-f-m2b`, `env-f-gguf-m2b`) and 52 clean agent worktrees (27 merged branches deleted, 25 unmerged branches kept).
+Kept: the runner worktree with its bases and provisioning record, every run record and proof log, the D32 backups,
+the pre-F4 cold copies (`.cache/f4/gate-m`), F5's gate-M bases and `seed30k` (the reported benches read them),
+`t227`'s seeds, the A/B arms' profiles (`memoraeterna-f6-proof`, for E2's candidate measurement), the reference and
+soak profiles, BASE-J and the cassettes. The space returns when the owner empties the Trash.
+
+### Asked of the owner before the first open
+
+The trial defaults of the plan (the guide, "Dois cuidados para o começo do teste"): autonomy "Sugerir" and a cap of
+200 background Codex calls a day in the first week (the app's own cap is 800 and has no Settings row); the 23:00
+hour of the nightly run.

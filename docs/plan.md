@@ -1075,7 +1075,7 @@ green on the final build; a restore-verified backup of the reference profiles; t
 its exact start command proven on a scratch path (it opens an empty userData); the optional final soak green
 only if the owner approved it. The final build is the commit gate T tests.
 
-- [ ] Gate T, recorded in `docs/kpi-f7.md`.
+- [x] Gate T, recorded in `docs/kpi-f7.md`.
 - [ ] The trial: the owner runs the final build from a separate worktree pinned at that commit (as F4 D1's soak
       worktree was), started with `MEMORA_USER_DATA_DIR` set to an absolute folder outside the repository and
       `.cache` (the F7 trial profile), and adds their own sources after onboarding (F4 D31). Trial defaults,
