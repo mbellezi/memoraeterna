@@ -250,6 +250,40 @@ describe("the container entry's lookup", () => {
     expect(called("ingestion.enrichMetadata")).toHaveLength(2);
   });
 
+  it("turns a spinner while the catalogue is asked and while the chosen record is brought in (F7)", async () => {
+    let answer!: (records: unknown[]) => void;
+    let cover!: (value: { assetId: string }) => void;
+    await open({
+      "ingestion.enrichMetadata": () => new Promise((resolve) => (answer = resolve)),
+      "ingestion.applyEnrichmentCover": () => new Promise((resolve) => (cover = resolve))
+    });
+    const spinning = (where: string) =>
+      dom.document.querySelector(`[data-lookup="${where}"] [data-spinner]`);
+    await type(entry(), "Memórias póstumas");
+    await settle();
+    expect(
+      spinning("loading"),
+      "the wait before the request already says it is looking"
+    ).toBeTruthy();
+    await wait(950);
+    await settle();
+    expect(called("ingestion.enrichMetadata")).toHaveLength(1);
+    expect(spinning("loading"), "while the catalogue answers").toBeTruthy();
+    await dom.act(async () => answer([brasCubasRecord, brasCubasGoogle]));
+    await settle();
+    expect(spinning("loading")).toBeNull();
+    expect(spinning("importing")).toBeNull();
+    await dom.act(() => propsOf(entry()).onKeyDown?.({ key: "Enter", preventDefault: () => {} }));
+    await settle();
+    expect(called("ingestion.applyEnrichmentCover")).toHaveLength(1);
+    expect(spinning("importing"), "while the record's cover downloads").toBeTruthy();
+    expect(text()).toContain(en("import.catalogue.importing"));
+    await dom.act(async () => cover({ assetId: "00000000-0000-4000-8000-000000000501" }));
+    await settle(4);
+    expect(valueOf(fieldIn(dom.document, "compose-title"))).toBe(brasCubasRecord.title);
+    expect(dom.document.querySelector("[data-spinner]")).toBeNull();
+  });
+
   it("never blames the catalogue for the app's own failed search (T243 B5)", async () => {
     await open({
       "ingestion.enrichMetadata": () => {

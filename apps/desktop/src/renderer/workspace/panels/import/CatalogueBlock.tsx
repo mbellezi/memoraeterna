@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, BookOpen, CheckCircle2, Globe2, Link2, Lock, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Globe2,
+  Link2,
+  Loader2,
+  Lock,
+  Search
+} from "lucide-react";
 import type { SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
@@ -154,6 +163,8 @@ export function CatalogueBlock({
   const sent = useRef<CatalogueEntry>({ kind: "empty" });
   /** A record being applied (its cover downloading): a second ↵ or click meanwhile does nothing. */
   const applying = useRef(false);
+  /** The same, drawn: the entry says the record is being brought in while its cover downloads. */
+  const [importing, setImporting] = useState(false);
 
   /** The query a lookup answers; null when nothing goes to the catalogue. */
   const lookupKey =
@@ -277,6 +288,7 @@ export function CatalogueBlock({
   ) {
     if (applying.current) return;
     applying.current = true;
+    setImporting(true);
     // The entry these records answer: a typed ISBN or DOI stays the person's own value.
     const identifier =
       sent.current.kind === "isbn" || sent.current.kind === "doi" ? sent.current : null;
@@ -299,6 +311,7 @@ export function CatalogueBlock({
       });
     } finally {
       applying.current = false;
+      setImporting(false);
     }
   }
 
@@ -415,9 +428,9 @@ export function CatalogueBlock({
           ) : null}
         </p>
       ) : state === "loading" ? (
-        <div role="status" className="grid gap-1.5">
+        <div role="status" className="grid gap-1.5" data-lookup="loading">
           <p className={statusLine}>
-            <Globe2 aria-hidden="true" />
+            <Spinner />
             <span className="[text-wrap:balance]">{sentLabel(entry, "sending")}</span>
           </p>
           <p className="m-0 text-sm text-secondary-foreground">{t("import.catalogue.looking")}</p>
@@ -479,6 +492,12 @@ export function CatalogueBlock({
             <Globe2 aria-hidden="true" />
             <span className="[text-wrap:balance]">{sentLabel(sent.current, "sent")}</span>
           </p>
+          {importing ? (
+            <p role="status" className={statusLine} data-lookup="importing">
+              <Spinner />
+              <span>{t("import.catalogue.importing")}</span>
+            </p>
+          ) : null}
           <RecordGroup
             t={t}
             heading={
@@ -543,6 +562,13 @@ export function CatalogueBlock({
         </p>
       )}
     </section>
+  );
+}
+
+/** The catalogue at work (a lookup, a record being brought in): turns only where motion is welcome. */
+function Spinner() {
+  return (
+    <Loader2 aria-hidden="true" data-spinner="" className="text-accent motion-safe:animate-spin" />
   );
 }
 

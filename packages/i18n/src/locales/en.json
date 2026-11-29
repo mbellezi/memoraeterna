@@ -1428,6 +1428,7 @@
       "doiRecognised": "DOI recognised · the kind went to {kind}",
       "off": "The catalogue lookup is off; nothing is sent.",
       "offLink": "Turn on in Settings › Integrations",
+      "importing": "Bringing in the record’s details…",
       "looking": "Looking in the catalogue…",
       "error": "The app could not run the catalogue search.",
       "none": "No record found",

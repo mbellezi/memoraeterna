@@ -1428,6 +1428,7 @@
       "doiRecognised": "DOI riconosciuto · il tipo è passato a {kind}",
       "off": "La ricerca nel catalogo è disattivata; non viene inviato nulla.",
       "offLink": "Attiva in Impostazioni › Integrazioni",
+      "importing": "Importazione dei dati del record…",
       "looking": "Ricerca nel catalogo…",
       "error": "L’app non è riuscita a fare la ricerca nel catalogo.",
       "none": "Nessun record trovato",

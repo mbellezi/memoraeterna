@@ -1428,6 +1428,7 @@
       "doiRecognised": "DOI reconocido · el tipo pasó a {kind}",
       "off": "La búsqueda en el catálogo está desactivada; no se envía nada.",
       "offLink": "Activar en Ajustes › Integraciones",
+      "importing": "Importando los datos del registro…",
       "looking": "Buscando en el catálogo…",
       "error": "La app no pudo hacer la búsqueda en el catálogo.",
       "none": "No se encontró ningún registro",

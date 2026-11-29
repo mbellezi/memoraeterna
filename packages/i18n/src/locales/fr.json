@@ -1428,6 +1428,7 @@
       "doiRecognised": "DOI reconnu · le type est passé à {kind}",
       "off": "La recherche dans le catalogue est désactivée ; rien n’est envoyé.",
       "offLink": "Activer dans Réglages › Intégrations",
+      "importing": "Importation des données de la notice…",
       "looking": "Recherche dans le catalogue…",
       "error": "L’app n’a pas pu lancer la recherche dans le catalogue.",
       "none": "Aucune notice trouvée",
