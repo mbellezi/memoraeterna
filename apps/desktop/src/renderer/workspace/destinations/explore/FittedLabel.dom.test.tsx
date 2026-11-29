@@ -139,6 +139,8 @@ describe("a label fits to its box before the first paint (F7 finding 10)", () =>
     // until the observer reported: the row drew short, then grew (the tree's flicker).
     globalThis.getComputedStyle = style;
     // (The reports of one commit all land before the paint: the last is what the row is drawn at.)
-    expect(reported.at(-1)).toBe(2);
+    // Its first report is already its count: a "1" before it moved the rows below, and the windowed
+    // tree, drawing other rows that did the same, looped until React gave up (F7 finding 12).
+    expect(reported).toEqual([2]);
   });
 });

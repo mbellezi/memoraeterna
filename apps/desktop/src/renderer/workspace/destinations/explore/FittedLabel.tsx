@@ -274,7 +274,9 @@ export function FittedLabel({
 }: FittedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const [shown, setShown] = useState<readonly string[]>([text]);
+  // Null until the label is fitted: a row drawn again tells its lines only once it knows them.
+  const [fittedLines, setShown] = useState<readonly string[] | null>(null);
+  const shown = fittedLines ?? [text];
   const [dropped, setDropped] = useState(false);
   const [cut, setCut] = useState(false);
   const width = useBoxWidth(box);
@@ -286,14 +288,14 @@ export function FittedLabel({
     const room = fitWidth(width, node);
     if (form === "end") {
       const ended = fitEndInto(text, font, size, room);
-      setShown((current) => (sameLines(current, [ended.text]) ? current : [ended.text]));
+      setShown((current) => (current && sameLines(current, [ended.text]) ? current : [ended.text]));
       setCut(ended.cut);
       return;
     }
     // The width beside the count, whether or not the count is in the flow just now.
     const beside = dropped ? room - countRoom : room;
     const fitted = fitBeside(text, font, size, beside, countRoom, siblings, maxLines);
-    setShown((current) => (sameLines(current, fitted.lines) ? current : fitted.lines));
+    setShown((current) => (current && sameLines(current, fitted.lines) ? current : fitted.lines));
     setDropped(fitted.countDropped);
     setCut(fitted.cut);
     // The epoch is read so a change of fonts or theme fits the label again.
@@ -308,8 +310,8 @@ export function FittedLabel({
   }, [dropped, onDropCount]);
 
   useLayoutEffect(() => {
-    onLines?.(shown.length);
-  }, [shown, onLines]);
+    if (fittedLines) onLines?.(fittedLines.length);
+  }, [fittedLines, onLines]);
 
   // One box for one line or two, so the width it reports is always the box on screen.
   const wraps = shown.length > 1;
@@ -384,7 +386,11 @@ export function WrappedLabel({
 }: WrappedLabelProps) {
   const box = useRef<HTMLSpanElement>(null);
   const stamp = useSyncExternalStore(subscribe, snapshot, snapshot);
-  const [lines, setLines] = useState<readonly string[]>([text]);
+  // Null until the label is fitted (F7 finding 12): a row drawn again in the windowed tree told
+  // "one line" before its real count, the rows below moved, the window drew other rows, which did
+  // the same, and the loop blanked the window.
+  const [fittedLines, setLines] = useState<readonly string[] | null>(null);
+  const lines = fittedLines ?? [text];
   const [dropped, setDropped] = useState(false);
   const width = useBoxWidth(box);
 
@@ -407,13 +413,13 @@ export function WrappedLabel({
       contentEnd
     );
     const wrapped = fitted.lines;
-    setLines((current) => (sameLines(current, wrapped) ? current : wrapped));
+    setLines((current) => (current && sameLines(current, wrapped) ? current : wrapped));
     setDropped(fitted.countDropped);
   }, [text, width, stamp, maxLines, countRoom, dropped, keepEnd, keepPart, contentEnd]);
 
   useLayoutEffect(() => {
-    onLines?.(lines.length);
-  }, [lines, onLines]);
+    if (fittedLines) onLines?.(fittedLines.length);
+  }, [fittedLines, onLines]);
 
   useLayoutEffect(() => {
     onDropCount?.(dropped);
