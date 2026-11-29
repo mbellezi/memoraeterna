@@ -1581,7 +1581,7 @@
       "formattingConverted": "Formattazione convertita.",
       "fetchThisPage": "Recupera questa pagina",
       "loneLink": "Il testo è solo un link.",
-      "videoSwitched": "Ora è un Video; i sottotitoli entrano al salvataggio.",
+      "videoSwitched": "Ora è un Video; i sottotitoli arrivano con «Recupera la pagina».",
       "backToArticle": "Torna ad Articolo web",
       "repeat": "Ripeti dalla precedente",
       "repeatName": "Ripeti dalla precedente: «{title}»",
@@ -1605,7 +1605,19 @@
       "writeToSave": "Scrivi il testo per salvare.",
       "draftDroppedMany": "{count} bozze vecchie sono state scartate per far posto a questa.",
       "untitledDraft": "senza titolo",
-      "keepDraft": "Salva bozza"
+      "keepDraft": "Salva bozza",
+      "captions": {
+        "fetch": "Scarica sottotitoli",
+        "fetching": "Download dei sottotitoli…",
+        "fetched": "Sottotitoli aggiunti alla fine del testo.",
+        "blocked": "Sottotitoli non arrivati: YouTube ne blocca la lettura per un po’.",
+        "none": "Questo video non ha sottotitoli.",
+        "blockedTitle": "YouTube blocca i sottotitoli per un po’",
+        "blockedBody": "I dettagli del video sono arrivati, i sottotitoli no: YouTube ha rifiutato la lettura dopo troppe richieste. Salvalo come bozza e più tardi apri la bozza e usa «Scarica sottotitoli».",
+        "blockedBodyLater": "I dettagli del video sono arrivati, i sottotitoli no: YouTube ha rifiutato la lettura dopo troppe richieste. Riprova più tardi con «Scarica sottotitoli».",
+        "continueWithout": "Continua senza sottotitoli",
+        "understood": "Ho capito"
+      }
     },
     "confirm": {
       "checking": "Ricerca di una fonte simile…",

@@ -11,6 +11,7 @@ import {
 import {
   AlertTriangle,
   BookOpen,
+  Captions,
   CheckCircle2,
   FileCheck,
   ChevronDown,
@@ -20,6 +21,7 @@ import {
   Globe2,
   Info,
   Link2,
+  Loader2,
   Network
 } from "lucide-react";
 import type { SourceItemType } from "@app/domain";
@@ -401,6 +403,12 @@ export function Composer({
   );
   const [linkState, setLinkState] = useState<"idle" | "loading" | "fetched" | "error">("idle");
   const [linkError, setLinkError] = useState<MessageKey | null>(null);
+  /**
+   * A video's captions as the last read left them (F7, the owner's request of 11-29): being read
+   * again, refused by YouTube for now ("blocked", which asks once with a dialog), or none listed.
+   */
+  const [captions, setCaptions] = useState<"idle" | "loading" | "blocked" | "none">("idle");
+  const [captionsAsked, setCaptionsAsked] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [applied, setApplied] = useState<Applied | null>(null);
   // Opened on the catalogue, the page is the catalogue's entry until a record or "Seguir sem catálogo".
@@ -461,6 +469,17 @@ export function Composer({
   const container = isContainerType(kind);
   const partsMode = container && mode === "parts" && !isFile;
   const text = partsMode ? compileParts(parts) : content;
+  // F7: "Salvar rascunho" is the direct composer's for a new manual source.
+  const canKeepDraft = Boolean(direct?.onKeepDraft) && !partContext;
+  // "Baixar legenda" (F7): a YouTube video whose text was brought in or written has no transcript yet.
+  const captionsMissing =
+    enrichmentEnabled &&
+    !partsMode &&
+    kind === "Video" &&
+    isYouTubeUrl(values.url ?? "") &&
+    content.trim() !== "" &&
+    !/^## Transcript\s*$/mu.test(content) &&
+    captions !== "none";
   const titleLive = isDirect && !titleEdited;
   const numberField = partContext?.numberField ?? null;
   const partNumber = numberField ? (values[numberField] ?? "") : "";
@@ -939,10 +958,45 @@ export function Composer({
       }));
       setContent((current) => (current.trim() ? current : preview.markdown));
       setLinkState("fetched");
+      if (type === "Video") noteCaptions(preview.transcript);
     } catch (error) {
       if (token !== linkToken.current) return;
       setLinkError(errorMessageKey(error));
       setLinkState("error");
+    }
+  }
+
+  /** What a video's read says of its captions: refused for now asks to keep a draft (F7). */
+  function noteCaptions(transcript: { status: "read" | "none" | "blocked" } | undefined) {
+    const status = transcript?.status ?? "read";
+    setCaptions(status === "read" ? "idle" : status);
+    if (status === "blocked") setCaptionsAsked(true);
+  }
+
+  /**
+   * "Baixar legenda": the video is read again for its captions alone; the transcript goes under the
+   * text (all of the video's text when the text is empty), and nothing else the form holds changes.
+   */
+  async function fetchCaptions() {
+    const url = values.url?.trim();
+    if (!enrichmentEnabled || !url || captions === "loading") return;
+    setCaptions("loading");
+    setLinkError(null);
+    try {
+      const preview = await window.app.ingestion.previewUrl({ type: "Video", url });
+      const transcript = preview.transcript;
+      if (transcript?.status === "read" && transcript.text.trim()) {
+        setContent((current) =>
+          current.trim()
+            ? `${current.trimEnd()}\n\n## Transcript\n\n${transcript.text}`
+            : preview.markdown
+        );
+        setCaptions("idle");
+        setEvent({ kind: "said", key: "import.composer.captions.fetched" });
+      } else noteCaptions(transcript ?? { status: "none" });
+    } catch (error) {
+      setCaptions("idle");
+      setLinkError(errorMessageKey(error));
     }
   }
 
@@ -1413,7 +1467,7 @@ export function Composer({
                 </Button>
               </SaveTip>
             )}
-            {direct?.onKeepDraft && !partContext ? (
+            {canKeepDraft ? (
               // F7: the manual source stays a draft, listed under "Novo livro" and in the Library.
               <Button
                 variant="secondary"
@@ -2256,15 +2310,47 @@ export function Composer({
                       </Button>
                     ) : null}
                   </div>
-                  <p className="m-0 text-xs text-secondary-foreground">
-                    {enrichmentEnabled
-                      ? t(
-                          linkState === "fetched"
-                            ? "import.composer.fetched"
-                            : "import.composer.fetchHint"
-                        )
-                      : t("import.composer.fetchOff")}
-                  </p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <p
+                      className={cn(
+                        "m-0 text-xs",
+                        captions === "blocked" ? "text-warning" : "text-secondary-foreground"
+                      )}
+                      data-captions={captions === "idle" ? undefined : captions}
+                    >
+                      {enrichmentEnabled
+                        ? t(
+                            captions === "blocked"
+                              ? "import.composer.captions.blocked"
+                              : captions === "none"
+                                ? "import.composer.captions.none"
+                                : linkState === "fetched"
+                                  ? "import.composer.fetched"
+                                  : "import.composer.fetchHint"
+                          )
+                        : t("import.composer.fetchOff")}
+                    </p>
+                    {captionsMissing ? (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        data-composer-captions="fetch"
+                        disabled={busy || saving || captions === "loading"}
+                        onClick={() => void fetchCaptions()}
+                      >
+                        {captions === "loading" ? (
+                          <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
+                        ) : (
+                          <Captions aria-hidden="true" />
+                        )}
+                        {t(
+                          captions === "loading"
+                            ? "import.composer.captions.fetching"
+                            : "import.composer.captions.fetch"
+                        )}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ) : null}
 
@@ -2402,6 +2488,29 @@ export function Composer({
           }
         />
       </div>
+      {isDirect ? (
+        <ConfirmDialog
+          t={t}
+          open={captionsAsked}
+          onOpenChange={(open) => !open && setCaptionsAsked(false)}
+          title={t("import.composer.captions.blockedTitle")}
+          description={t(
+            canKeepDraft
+              ? "import.composer.captions.blockedBody"
+              : "import.composer.captions.blockedBodyLater"
+          )}
+          confirmLabel={t(
+            canKeepDraft ? "import.composer.keepDraft" : "import.composer.captions.understood"
+          )}
+          cancelLabel={t("import.composer.captions.continueWithout")}
+          portal={direct?.portal ?? true}
+          onConfirm={() => {
+            // F7: kept as a draft, the video's captions are asked again from it ("Baixar legenda").
+            if (canKeepDraft && draftStore.keep()) direct?.onKeepDraft?.();
+            return null;
+          }}
+        />
+      ) : null}
       {isDirect ? (
         <ConfirmDialog
           t={t}

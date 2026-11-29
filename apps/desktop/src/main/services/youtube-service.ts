@@ -6,6 +6,13 @@ export interface YouTubeCaptureResult {
   /** The spoken language when the captions say it (an automatic track's code), else "und". */
   language: string;
   transcriptAvailable: boolean;
+  /** The transcript's paragraphs alone ("" without one), for a composer that asks for it again. */
+  transcript: string;
+  /**
+   * No transcript because the platform refused the caption reads for now (HTTP 429: too many
+   * requests from this address); reading it again later may work (F7, the owner's request).
+   */
+  transcriptBlocked: boolean;
   metadata: Record<string, unknown>;
 }
 
@@ -92,6 +99,7 @@ export class YouTubeService {
     const tracks = scanned.slice(0, this.limits.captionTracksMax);
     let transcriptSegments: string[] = [];
     let chosen: CaptionTrack | undefined;
+    let blocked = false;
     const sources = readCaptionSources(
       info.captions?.caption_tracks,
       this.limits.captionTracksScannedMax
@@ -101,7 +109,13 @@ export class YouTubeService {
       this.limits.captionFetchesMax
     )) {
       try {
-        transcriptSegments = transcriptParagraphs(await this.readTrack(source.url));
+        const read = await this.readTrack(source.url);
+        // Refused for now: every other track would be too, and asking again prolongs it.
+        if (read === "blocked") {
+          blocked = true;
+          break;
+        }
+        transcriptSegments = transcriptParagraphs(read);
       } catch {
         transcriptSegments = [];
       }
@@ -120,6 +134,7 @@ export class YouTubeService {
       }
     }
     const transcriptAvailable = transcriptSegments.length > 0;
+    const transcriptBlocked = blocked && !transcriptAvailable;
     const sections = [
       `# ${title}`,
       author ? `**Channel:** ${author}` : "",
@@ -131,6 +146,8 @@ export class YouTubeService {
       markdown: sections.join("\n\n"),
       language: spokenLanguage(scanned),
       transcriptAvailable,
+      transcript: transcriptSegments.join("\n\n"),
+      transcriptBlocked,
       metadata: {
         videoId,
         platform: "youtube",
@@ -141,6 +158,7 @@ export class YouTubeService {
         transcriptAvailable,
         // Where the transcript text came from: the platform's caption transcript, or none.
         transcriptOrigin: transcriptAvailable ? "youtube_captions" : "none",
+        ...(transcriptBlocked ? { transcriptBlocked: true } : {}),
         // The caption track the transcript was read from, when a listed track was.
         ...(chosen ? { transcriptLanguage: chosen.languageCode, transcriptKind: chosen.kind } : {}),
         ...(tracks.length > 0 ? { captionTracks: tracks } : {}),
@@ -160,7 +178,7 @@ export class YouTubeService {
   }
 
   /** A caption track's lines, read as the platform's JSON captions and bounded in time. */
-  private async readTrack(url: string): Promise<CaptionCue[]> {
+  private async readTrack(url: string): Promise<CaptionCue[] | "blocked"> {
     const address = new URL(url);
     address.searchParams.set("fmt", "json3");
     const fetcher = this.captions.fetchCaptions ?? ((input, init) => fetch(input, init));
@@ -168,6 +186,7 @@ export class YouTubeService {
       fetcher(address.toString(), { redirect: "error", headers: { accept: "application/json" } }),
       this.limits.transcriptTimeoutMs
     );
+    if (response.status === 429) return "blocked";
     if (!response.ok) return [];
     return captionCues(await withTimeout(response.json(), this.limits.transcriptTimeoutMs));
   }

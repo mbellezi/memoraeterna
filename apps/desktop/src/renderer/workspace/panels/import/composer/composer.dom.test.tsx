@@ -533,6 +533,77 @@ describe("links in the composer", () => {
   });
 });
 
+describe("a video's captions refused by YouTube for now (F7, the owner's request of 11-29)", () => {
+  const video = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const answer = (status: "read" | "none" | "blocked", text = "") => ({
+    draft: { values: { title: "Uma palestra" }, provenance: {} },
+    markdown: "# Uma palestra\n\n## Description\n\nSobre fermentação.",
+    transcript: { status, text }
+  });
+
+  it("asks to keep a draft, and “Save draft” keeps it and closes the panel", async () => {
+    app({ "ingestion.previewUrl": vi.fn(() => answer("blocked")) });
+    const onCancel = vi.fn();
+    await compose({ initialKind: "Video", metadataEnrichmentEnabled: true, onCancel });
+    await type(byId("compose-url"), video);
+    await click(button("Fetch page")!);
+    await settle(4);
+    expect(text()).toContain("YouTube is blocking captions for a while");
+    expect(text()).toContain("Save it as a draft");
+    const dialog = dom.document.querySelector('[role="dialog"], [role="alertdialog"]')!;
+    const keep = [...dialog.querySelectorAll("button")].find(
+      (element) => element.textContent?.trim() === "Save draft"
+    )!;
+    await click(keep);
+    await settle();
+    expect(onlyDraft()).toMatchObject({ kind: "Video" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("“Get captions” reads them again and puts the transcript under the text", async () => {
+    const previewUrl = vi
+      .fn()
+      .mockReturnValueOnce(answer("blocked"))
+      .mockReturnValueOnce(answer("blocked"))
+      .mockReturnValueOnce(answer("read", "Olá a todos."));
+    app({ "ingestion.previewUrl": previewUrl });
+    await compose({ initialKind: "Video", metadataEnrichmentEnabled: true });
+    await type(byId("compose-url"), video);
+    await click(button("Fetch page")!);
+    await settle(4);
+    await click(button("Continue without captions")!);
+    await settle();
+    expect(text()).toContain("No captions: YouTube is blocking caption reads for a while.");
+    const again = () =>
+      dom.document.querySelector<HTMLButtonElement>('[data-composer-captions="fetch"]');
+    expect(again()?.textContent).toContain("Get captions");
+    // Still refused: the dialog asks again.
+    await click(again()!);
+    await settle(4);
+    expect(text()).toContain("YouTube is blocking captions for a while");
+    await click(button("Continue without captions")!);
+    await click(again()!);
+    await settle(4);
+    expect(previewUrl).toHaveBeenLastCalledWith({ type: "Video", url: video });
+    expect(valueOf(byId("compose-text"))).toBe(
+      "# Uma palestra\n\n## Description\n\nSobre fermentação.\n\n## Transcript\n\nOlá a todos."
+    );
+    expect(text()).toContain("Captions added at the end of the text.");
+    expect(again(), "the transcript is in: nothing to get").toBeNull();
+  });
+
+  it("says a video with no captions has none, and offers nothing to get", async () => {
+    app({ "ingestion.previewUrl": vi.fn(() => answer("none")) });
+    await compose({ initialKind: "Video", metadataEnrichmentEnabled: true });
+    await type(byId("compose-url"), video);
+    await click(button("Fetch page")!);
+    await settle(4);
+    expect(text()).toContain("This video has no captions.");
+    expect(text()).not.toContain("YouTube is blocking captions");
+    expect(dom.document.querySelector('[data-composer-captions="fetch"]')).toBeNull();
+  });
+});
+
 describe("a paste in the composer", () => {
   beforeEach(() => {
     // The converter reads the clipboard's HTML with the page's DOMParser, which this DOM lacks.

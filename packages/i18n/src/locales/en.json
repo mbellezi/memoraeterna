@@ -1581,7 +1581,7 @@
       "formattingConverted": "Formatting converted.",
       "fetchThisPage": "Fetch this page",
       "loneLink": "The text is only a link.",
-      "videoSwitched": "Now a Video; captions come in on save.",
+      "videoSwitched": "Now a Video; captions come in with “Fetch page”.",
       "backToArticle": "Back to Web article",
       "repeat": "Repeat from previous",
       "repeatName": "Repeat from previous: “{title}”",
@@ -1605,7 +1605,19 @@
       "writeToSave": "Write the text to save.",
       "draftDroppedMany": "{count} old drafts were discarded to make room for this one.",
       "untitledDraft": "untitled",
-      "keepDraft": "Save draft"
+      "keepDraft": "Save draft",
+      "captions": {
+        "fetch": "Get captions",
+        "fetching": "Getting captions…",
+        "fetched": "Captions added at the end of the text.",
+        "blocked": "No captions: YouTube is blocking caption reads for a while.",
+        "none": "This video has no captions.",
+        "blockedTitle": "YouTube is blocking captions for a while",
+        "blockedBody": "The video's details came in, its captions did not: YouTube refused the read after too many requests. Save it as a draft and later open the draft and use “Get captions”.",
+        "blockedBodyLater": "The video's details came in, its captions did not: YouTube refused the read after too many requests. Try again later with “Get captions”.",
+        "continueWithout": "Continue without captions",
+        "understood": "Got it"
+      }
     },
     "confirm": {
       "checking": "Looking for a similar source…",

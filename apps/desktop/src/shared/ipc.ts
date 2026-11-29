@@ -931,7 +931,18 @@ export const sourceUrlPreviewInputSchema = z
   .object({ type: z.enum(["WebArticle", "Video"]), url: z.string().url().max(4000) })
   .strict();
 export const sourceUrlPreviewSchema = z
-  .object({ draft: SourceDescriptorDraftSchema, markdown: z.string().max(20_000_000) })
+  .object({
+    draft: SourceDescriptorDraftSchema,
+    markdown: z.string().max(20_000_000),
+    /**
+     * A video's captions (F7): read, none listed, or refused by the platform for now ("blocked",
+     * HTTP 429), with the transcript's paragraphs alone ("" without them).
+     */
+    transcript: z
+      .object({ status: z.enum(["read", "none", "blocked"]), text: z.string().max(20_000_000) })
+      .strict()
+      .optional()
+  })
   .strict();
 export const sourceEditInputSchema = z
   .object({

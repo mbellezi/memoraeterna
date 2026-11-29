@@ -1581,7 +1581,7 @@
       "formattingConverted": "Mise en forme convertie.",
       "fetchThisPage": "Récupérer cette page",
       "loneLink": "Le texte n'est qu'un lien.",
-      "videoSwitched": "C'est maintenant une Vidéo ; les sous-titres arrivent à l'enregistrement.",
+      "videoSwitched": "C'est maintenant une Vidéo ; les sous-titres arrivent avec « Récupérer la page ».",
       "backToArticle": "Revenir à Article web",
       "repeat": "Reprendre de la précédente",
       "repeatName": "Reprendre de la précédente : « {title} »",
@@ -1605,7 +1605,19 @@
       "writeToSave": "Écrivez le texte pour enregistrer.",
       "draftDroppedMany": "{count} anciens brouillons ont été supprimés pour faire de la place à celui-ci.",
       "untitledDraft": "sans titre",
-      "keepDraft": "Enregistrer le brouillon"
+      "keepDraft": "Enregistrer le brouillon",
+      "captions": {
+        "fetch": "Télécharger les sous-titres",
+        "fetching": "Téléchargement des sous-titres…",
+        "fetched": "Sous-titres ajoutés à la fin du texte.",
+        "blocked": "Pas de sous-titres : YouTube bloque leur lecture pour un moment.",
+        "none": "Cette vidéo n’a pas de sous-titres.",
+        "blockedTitle": "YouTube bloque les sous-titres pour un moment",
+        "blockedBody": "Les détails de la vidéo sont arrivés, pas ses sous-titres : YouTube a refusé la lecture après trop de demandes. Enregistrez-la comme brouillon, puis plus tard ouvrez le brouillon et utilisez « Télécharger les sous-titres ».",
+        "blockedBodyLater": "Les détails de la vidéo sont arrivés, pas ses sous-titres : YouTube a refusé la lecture après trop de demandes. Réessayez plus tard avec « Télécharger les sous-titres ».",
+        "continueWithout": "Continuer sans sous-titres",
+        "understood": "Compris"
+      }
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",

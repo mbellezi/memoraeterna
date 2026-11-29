@@ -183,6 +183,7 @@ describe("the video's transcript, chosen by the person's languages (F7, the owne
     expect(new URL(fetched[0]!).searchParams.get("lang")).toBe("pt-BR");
     expect(new URL(fetched[0]!).searchParams.get("fmt")).toBe("json3");
     expect(result.markdown).toContain("## Transcript\n\nOlá a todos. Hoje falo de fermentação.");
+    expect(result.transcript).toBe("Olá a todos. Hoje falo de fermentação.");
     expect(result.metadata).toMatchObject({
       transcriptAvailable: true,
       transcriptOrigin: "youtube_captions",
@@ -266,5 +267,43 @@ describe("the video's transcript, chosen by the person's languages (F7, the owne
     }));
     for (const paragraph of transcriptParagraphs(bare))
       expect(paragraph.length).toBeLessThan(1_300);
+  });
+
+  it("says the captions were refused for now on a 429, and asks no further track", async () => {
+    let asked = 0;
+    const service = new YouTubeService(
+      async () => ({
+        basic_info: { title: "A talk" },
+        captions: {
+          caption_tracks: [
+            { language_code: "pt-BR", base_url: timedtext("pt-BR") },
+            { language_code: "en", base_url: timedtext("en") }
+          ]
+        }
+      }),
+      undefined,
+      {
+        fetchCaptions: async () => {
+          asked += 1;
+          return new Response("", { status: 429 });
+        }
+      }
+    );
+    const result = await service.capture("dQw4w9WgXcQ");
+    expect(asked).toBe(1);
+    expect(result).toMatchObject({
+      transcriptAvailable: false,
+      transcriptBlocked: true,
+      transcript: ""
+    });
+    expect(result.metadata.transcriptBlocked).toBe(true);
+  });
+
+  it("is not blocked when the video lists no captions", async () => {
+    const service = new YouTubeService(async () => ({ basic_info: { title: "Silent" } }));
+    expect(await service.capture("dQw4w9WgXcQ")).toMatchObject({
+      transcriptBlocked: false,
+      transcript: ""
+    });
   });
 });

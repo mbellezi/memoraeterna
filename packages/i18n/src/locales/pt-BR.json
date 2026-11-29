@@ -1581,7 +1581,7 @@
       "formattingConverted": "Formatação convertida.",
       "fetchThisPage": "Buscar esta página",
       "loneLink": "O texto é só um link.",
-      "videoSwitched": "Agora é Vídeo; a legenda entra ao salvar.",
+      "videoSwitched": "Agora é Vídeo; a legenda vem com “Buscar página”.",
       "backToArticle": "Voltar a Artigo web",
       "repeat": "Repetir da anterior",
       "repeatName": "Repetir da anterior: “{title}”",
@@ -1605,7 +1605,19 @@
       "writeToSave": "Escreva o texto para salvar.",
       "draftDroppedMany": "{count} rascunhos antigos foram descartados para caber este.",
       "untitledDraft": "sem título",
-      "keepDraft": "Salvar rascunho"
+      "keepDraft": "Salvar rascunho",
+      "captions": {
+        "fetch": "Baixar legenda",
+        "fetching": "Baixando legenda…",
+        "fetched": "Legenda baixada e posta no fim do texto.",
+        "blocked": "A legenda não veio: o YouTube bloqueou a leitura por um tempo.",
+        "none": "Este vídeo não tem legendas.",
+        "blockedTitle": "O YouTube bloqueou as legendas por um tempo",
+        "blockedBody": "Os dados do vídeo vieram, mas a legenda não: o YouTube recusou a leitura por excesso de pedidos. Salve como rascunho e, mais tarde, abra o rascunho e use “Baixar legenda”.",
+        "blockedBodyLater": "Os dados do vídeo vieram, mas a legenda não: o YouTube recusou a leitura por excesso de pedidos. Tente mais tarde com “Baixar legenda”.",
+        "continueWithout": "Continuar sem legenda",
+        "understood": "Entendi"
+      }
     },
     "confirm": {
       "checking": "Procurando uma fonte parecida…",

@@ -208,7 +208,16 @@ export class IngestionService {
           url: input.url,
           metadata: { ...captured.metadata, platform: "youtube", videoId }
         }),
-        markdown: captured.markdown
+        markdown: captured.markdown,
+        // What a composer says of the captions, and the text it adds when it asks again (F7).
+        transcript: {
+          status: captured.transcriptAvailable
+            ? ("read" as const)
+            : captured.transcriptBlocked
+              ? ("blocked" as const)
+              : ("none" as const),
+          text: captured.transcript
+        }
       };
     }
     const page = await readPublicHtml(input.url, this.options.fetchExternalPage);
@@ -1505,6 +1514,8 @@ function videoStub(
     markdown: [`# ${title}`, `YouTube video \`${input.videoId}\`: <${address}>`].join("\n\n"),
     language: "und",
     transcriptAvailable: false,
+    transcript: "",
+    transcriptBlocked: false,
     metadata: {
       videoId: input.videoId,
       platform: "youtube",
