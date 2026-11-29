@@ -212,6 +212,26 @@ function fitWidth(observed: number, node: HTMLElement): number {
   return observed > 0 ? observed : Math.floor(node.getBoundingClientRect().width);
 }
 
+/**
+ * The room a label has beside its row's count. The box is wider by the count's room while the count
+ * is out of the flow, but only once the box was measured that way: when the label has just dropped
+ * the count (or taken it back), the width in hand is still the one measured before, so the count's
+ * state at that measure is used, not the new one. Reading the new state against the old width made
+ * a label whose fit is not monotonic in width (two whole lines at the narrower width, one cut line
+ * at the wider) drop and take back its count forever (F7 finding 12: the window went blank while the
+ * navigator's border was dragged).
+ */
+function roomBesideCount(
+  measured: { current: { width: number; dropped: boolean } | null },
+  width: number,
+  room: number,
+  dropped: boolean,
+  countRoom: number
+): number {
+  if (measured.current?.width !== width) measured.current = { width, dropped };
+  return measured.current.dropped ? room - countRoom : room;
+}
+
 /** The width a box gives its text, followed without a timer. */
 function useBoxWidth(box: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -280,6 +300,7 @@ export function FittedLabel({
   const [dropped, setDropped] = useState(false);
   const [cut, setCut] = useState(false);
   const width = useBoxWidth(box);
+  const measured = useRef<{ width: number; dropped: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const node = box.current;
@@ -293,7 +314,7 @@ export function FittedLabel({
       return;
     }
     // The width beside the count, whether or not the count is in the flow just now.
-    const beside = dropped ? room - countRoom : room;
+    const beside = roomBesideCount(measured, width, room, dropped, countRoom);
     const fitted = fitBeside(text, font, size, beside, countRoom, siblings, maxLines);
     setShown((current) => (current && sameLines(current, fitted.lines) ? current : fitted.lines));
     setDropped(fitted.countDropped);
@@ -393,6 +414,7 @@ export function WrappedLabel({
   const lines = fittedLines ?? [text];
   const [dropped, setDropped] = useState(false);
   const width = useBoxWidth(box);
+  const measured = useRef<{ width: number; dropped: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const node = box.current;
@@ -400,7 +422,7 @@ export function WrappedLabel({
     const { font, size } = fontOf(node);
     const room = fitWidth(width, node);
     // The width beside the count, whether or not the count is in the flow just now.
-    const beside = dropped ? room - countRoom : room;
+    const beside = roomBesideCount(measured, width, room, dropped, countRoom);
     const fitted = wrapInto(
       text,
       font,

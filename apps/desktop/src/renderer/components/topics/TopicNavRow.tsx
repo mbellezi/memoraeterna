@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import {
   ChevronRight,
   CornerDownRight,
@@ -456,7 +456,11 @@ function RowContent({
   const roomFor = (value: number | null) => countRoomFor(value, format, { quiet: quietCount });
   const onDemand = quietCount || countDropped;
   const key = row.key;
-  const reportLines = onLines ? (lines: number) => onLines(key, lines) : undefined;
+  // One callback while the row and the tree stay: a new one each render re-ran the label's report.
+  const reportLines = useMemo(
+    () => (onLines ? (lines: number) => onLines(key, lines) : undefined),
+    [onLines, key]
+  );
   // A 14 px glyph sits on the first 20 px line of a name that wraps.
   const glyphClass = (kind: keyof typeof objectKindTextClass) =>
     cn("shrink-0", objectKindTextClass[kind], tall && "mt-[3px]");
