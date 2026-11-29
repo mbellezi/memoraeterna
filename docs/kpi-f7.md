@@ -67,6 +67,25 @@ trial). Each fix keeps its own proof (its test, `check:changed`, the journeys of
 pause gives up is the nightly regression reading between fixes. The exit's three runs and the first run stay owed on
 the final fixed build.
 
+### The fast fix loop (the owner's word, Sun 2026-11-29 01:50 -03; this stage of F7)
+
+The owner found the loop of update points 1 and 2 too slow (a report, rounds of checks, a build, journeys, then a
+stop of his app, a backup and a restart) and asked for hot reload in the trial copy, "pelo menos nessa etapa da F7";
+he does the visual checking himself and asks when he wants mine. The trial already runs `electron-vite dev` with the
+packages aliased to their sources, so the renderer reloads on a file change; what was slow was the procedure. Until
+he says the fixes have settled:
+
+- **A fix:** one line back to him saying what will change; the edit in the main checkout; types and the narrow test
+  of the fix; a commit and a push. No `check:changed`, no journeys, no screen captures, no build per fix.
+- **Delivery with his app open:** the trial worktree moves to the commit (`git checkout --detach`) while his Memora
+  runs. A renderer or locale change shows in his window in seconds; a change in the main process or the preload
+  takes effect when he closes and opens the app by the icon (the start rebuilds them). This sets aside, for this
+  stage, the plan's line that fixes never reach the running trial through the watcher.
+- **Backup:** not per fix. A fix that carries a migration or changes how data is written keeps the full update
+  point (his app closed, the restore-verified backup, gate M's rehearsal on a clone for a migration).
+- **Owed in one batch when he says the fixes have settled:** `check:changed` over the whole batch, the journeys of
+  the changed surfaces on a build, the findings table, then the nightly runner on that build.
+
 ### Housekeeping before the trial (D41; the owner's word of the same evening)
 
 The owner asked for the disk space that gate T and F7 do not need. Moved to `~/.Trash/memora-limpeza-20261128/`

@@ -1087,7 +1087,9 @@ only if the owner approved it. The final build is the commit gate T tests.
 - [ ] Fixed builds reach the trial profile only at explicit update points: the app stopped, a restore-verified
       backup of the trial profile, and, if the build carries a migration, gate M's rehearsal on a clone of it
       with remote routes blocked (F3 D44); then the trial worktree moves to the fixed commit. Rollback is by
-      restore. Agents' fixes never reach the running trial through the watcher.
+      restore. Agents' fixes never reach the running trial through the watcher. (Set aside by the owner on
+      2026-11-29 for this stage: fixes without a migration or a data-write change are delivered through the
+      watcher with his app open, the heavy checks owed in one batch, `docs/kpi-f7.md` "The fast fix loop".)
 - [ ] What the owner tries (the trial guide): importing their own sources, reading topics and following
       relations, Ask and jumping to a citation, Inbox triage with real Keep, Remove and Dismiss, Settings v2
       and the Map lenses; optional: rating tree quality and a felt-disturbance question.
