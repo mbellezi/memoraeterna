@@ -254,13 +254,13 @@ describe("the keys the shell answers on the document (design record §5.6, §12)
   const us = ["¡", "™", "£", "¢", "∞", "§"];
   const abnt2 = ["¹", "²", "³", "£", "¢", "¬"];
 
-  it("hands ⌥1-⌥6 over as the context tabs in A5's order, whatever character the layout types", () => {
+  it("hands ⌥1-⌥6 over as the context tabs in the owner's order, whatever character the layout types", () => {
     expect(contextTabIds).toEqual([
       "connections",
       "evidence",
-      "ask",
       "mentions",
       "graph",
+      "ask",
       "history"
     ]);
     for (const typed of [us, abnt2])
@@ -280,11 +280,11 @@ describe("the keys the shell answers on the document (design record §5.6, §12)
       for (let digit = 1; digit <= 6; digit += 1)
         expect(shellKey(option(digit, us[digit - 1] ?? "", target))).toBeNull();
     // A control that takes no text does not stop it.
-    expect(shellKey(option(5, "∞", element("input", { type: "checkbox" })))).toEqual({
+    expect(shellKey(option(4, "¢", element("input", { type: "checkbox" })))).toEqual({
       type: "contextTab",
       tab: "graph"
     });
-    expect(shellKey(option(5, "∞", element("button")))).toEqual({
+    expect(shellKey(option(4, "¢", element("button")))).toEqual({
       type: "contextTab",
       tab: "graph"
     });

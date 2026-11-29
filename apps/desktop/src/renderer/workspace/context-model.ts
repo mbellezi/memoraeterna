@@ -66,17 +66,15 @@ export function focusedObject(
 // ---------------------------------------------------------------------------
 // Tabs (priority+)
 
-/** The tabs the row shows before any other, in A5's order; the rest follow when there is room. */
-export const shownTabIds: readonly ContextTabId[] = ["connections", "evidence", "ask"];
-
 /**
- * The order the row fills its slots in: A5's three first, then the others in the menu's order. A
- * panel widened by its border (F7 finding 13) shows as many as fit; the rest sit under "Mais".
+ * The order the row fills its slots in: the tabs' own order (the owner's, F7 11-29: Conexões,
+ * Evidência, Menções, Grafo, Perguntar, Histórico; ⌥1-⌥6 follow it). A panel widened by its border
+ * shows as many as fit (F7 finding 13); the rest sit under "Mais".
  */
-const tabPriority: readonly ContextTabId[] = [
-  ...shownTabIds,
-  ...contextTabIds.filter((tab) => !shownTabIds.includes(tab))
-];
+const tabPriority: readonly ContextTabId[] = contextTabIds;
+
+/** The tabs the row shows at the panel's least width, before any other. */
+export const shownTabIds: readonly ContextTabId[] = tabPriority.slice(0, 3);
 
 /** Tab counts for the tests and the default: three at the panel's least width, fewer when narrower. */
 export const tabSlots = { full: 3, narrow: 2, least: 1 } as const;
@@ -90,7 +88,7 @@ export interface TabRow {
 
 /**
  * The row for the tabs that exist (`available`, any order) with `active` selected, in `slots` slots.
- * The tabs take the slots in priority order (A5's three, then the others); a selected tab that is
+ * The tabs take the slots in their order; a selected tab that is
  * not among them takes the last slot (design record §5.6: "a chosen Mais tab takes the third
  * slot"), so the selected tab is always visible.
  */

@@ -4,7 +4,7 @@
 // cassette (a record run records it: `support/record.ts`).
 //
 // The topic's "Open in Map" is the button of the context panel's Graph tab (a topic has no Graph of
-// its own; Option-5 opens the tab). The canvas is a WebGL view: it is driven with the keyboard it
+// its own; Option-4 opens the tab). The canvas is a WebGL view: it is driven with the keyboard it
 // offers (`role="application"`; Home goes to the first item, the most connected note, End to the last,
 // a relation) and the table beside it is read from the DOM (`tr[data-row-id]`, `aria-selected`): a
 // note chosen on the canvas marks the rows of its relations, a relation chosen on the canvas is the
@@ -185,7 +185,7 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
     expect(overview, "the Topic panel's overview was not written").toBe("ready");
     await showContextPanel(session);
     const graphTab = page.locator('[data-surface="context-graph"]');
-    // Option-5 opens the Graph tab, wherever it sits (shown, or under "Mais"), from anywhere but a
+    // Option-4 opens the Graph tab, wherever it sits (shown, or under "Mais"), from anywhere but a
     // text field or editor, where Option-digit types a character (design record §5.6, §12). The shell
     // reads it on the document by key code (`R/workspace/Shell.tsx`, `shellKey`), so the key Playwright
     // injects reaches it as a real press does; no menu item carries it.
@@ -198,11 +198,11 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
         ) || active.isContentEditable;
       return field ? active.outerHTML.slice(0, 160) : null;
     });
-    expect(editableFocus, "a text field had the focus before Option-5").toBeNull();
-    await page.keyboard.press("Alt+5");
+    expect(editableFocus, "a text field had the focus before Option-4").toBeNull();
+    await page.keyboard.press("Alt+4");
     await expect(
       page.locator('[data-surface="context-panel"] [role="tab"][id$="-tab-graph"]'),
-      "Option-5 did not select the Graph tab"
+      "Option-4 did not select the Graph tab"
     ).toHaveAttribute("aria-selected", "true", { timeout: 5_000 });
     await expect(graphTab, "the Graph tab did not reach success").toHaveAttribute(
       "data-state",

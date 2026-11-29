@@ -76,32 +76,32 @@ const relation = (
     ...fields
   }) as NotePageRelation;
 
-describe("the tab row (priority+, A5)", () => {
-  const all = ["connections", "evidence", "ask", "mentions", "graph", "history"] as const;
+describe("the tab row (priority+, in the owner's order of 11-29)", () => {
+  const all = ["connections", "evidence", "mentions", "graph", "ask", "history"] as const;
 
-  it("shows Conexões, Evidência and Perguntar, the rest under Mais", () => {
+  it("shows Conexões, Evidência and Menções at the least width, the rest under Mais", () => {
     expect(tabRow(all, "connections")).toEqual({
-      visible: ["connections", "evidence", "ask"],
-      more: ["mentions", "graph", "history"]
+      visible: ["connections", "evidence", "mentions"],
+      more: ["graph", "ask", "history"]
     });
   });
 
   it("gives a chosen Mais tab the third slot, so the selected tab is always visible", () => {
-    expect(tabRow(all, "graph")).toEqual({
-      visible: ["connections", "evidence", "graph"],
-      more: ["ask", "mentions", "history"]
+    expect(tabRow(all, "ask")).toEqual({
+      visible: ["connections", "evidence", "ask"],
+      more: ["mentions", "graph", "history"]
     });
     expect(tabRow(all, "history").visible).toContain("history");
   });
 
-  it("fills its slots with the next tabs when A5's three are not all there", () => {
-    const built = ["connections", "evidence", "mentions", "graph"] as const;
+  it("fills its slots with the next tabs when the first three are not all there", () => {
+    const built = ["connections", "evidence", "graph", "ask"] as const;
     expect(tabRow(built, "connections")).toEqual({
-      visible: ["connections", "evidence", "mentions"],
-      more: ["graph"]
+      visible: ["connections", "evidence", "graph"],
+      more: ["ask"]
     });
-    expect(tabRow(built, "mentions")).toEqual({
-      visible: ["connections", "evidence", "mentions"],
+    expect(tabRow(built, "ask")).toEqual({
+      visible: ["connections", "evidence", "ask"],
       more: ["graph"]
     });
   });
@@ -119,8 +119,8 @@ describe("the tab row (priority+, A5)", () => {
   it("shows every tab when the panel holds them all (F7 finding 13)", () => {
     expect(tabRow(all, "connections", all.length)).toEqual({ visible: [...all], more: [] });
     expect(tabRow(all, "history", 5)).toEqual({
-      visible: ["connections", "evidence", "ask", "mentions", "history"],
-      more: ["graph"]
+      visible: ["connections", "evidence", "mentions", "graph", "history"],
+      more: ["ask"]
     });
   });
 
@@ -147,7 +147,7 @@ describe("the tab row (priority+, A5)", () => {
     expect(tabForKey(visible, "evidence", "x")).toBeNull();
   });
 
-  it("numbers the tabs ⌥1-⌥6 in A5's order", () => {
+  it("numbers the tabs ⌥1-⌥6 in the owner's order", () => {
     expect(all.map(tabShortcut)).toEqual(["⌥1", "⌥2", "⌥3", "⌥4", "⌥5", "⌥6"]);
   });
 });

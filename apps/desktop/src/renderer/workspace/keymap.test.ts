@@ -45,8 +45,8 @@ describe("keymap", () => {
     for (const [event, action] of cases) expect(keymap(event), `${event.code}`).toEqual(action);
   });
 
-  it("maps Option-1..6 to the context tabs in A5's order by physical key", () => {
-    const tabs = ["connections", "evidence", "ask", "mentions", "graph", "history"];
+  it("maps Option-1..6 to the context tabs in the owner's order by physical key", () => {
+    const tabs = ["connections", "evidence", "mentions", "graph", "ask", "history"];
     // On the macOS ABNT2 and US layouts Option-digit types a character; the code still matches.
     const typed = ["¡", "™", "£", "¢", "∞", "§"];
     tabs.forEach((tab, index) =>

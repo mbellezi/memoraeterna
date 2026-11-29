@@ -22,16 +22,17 @@ export const appViewIdSchema = z.enum(appViewIds);
 export type AppViewId = z.infer<typeof appViewIdSchema>;
 
 /**
- * The context panel's tabs in amendment A5's order (design record §5.6), the one table behind
+ * The context panel's tabs in the owner's order (F7 11-29: Conexões, Evidência, Menções, Grafo,
+ * Perguntar, Histórico; was amendment A5's, design record §5.6), the one table behind
  * ⌥1-⌥6, the View menu's "Context panel" items and the tab row with its "Mais" menu. The renderer's
  * workspace state keeps it as `contextTabIds`.
  */
 export const appContextTabIds = [
   "connections",
   "evidence",
-  "ask",
   "mentions",
   "graph",
+  "ask",
   "history"
 ] as const;
 export type AppContextTabId = (typeof appContextTabIds)[number];
