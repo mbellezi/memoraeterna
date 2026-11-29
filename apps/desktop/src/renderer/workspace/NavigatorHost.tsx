@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
 import { LoadingState, Skeleton } from "../components/ui/skeleton";
 import { cn } from "../lib/cn";
+import { SideResizeHandle } from "./SideResizeHandle";
 import { isSingular } from "../lib/plural";
 import { nodeNotes } from "../components/topics/topic-navigation";
 import type { NavigatorTree, Read } from "./shell-stores";
@@ -52,8 +53,9 @@ export function NavigatorHost({
     <aside
       aria-label={t("workspace.navigator.label")}
       data-region="navigator"
-      className="flex h-full w-(--nav-w) shrink-0 flex-col border-r border-border bg-background"
+      className="relative flex h-full w-(--nav-w) shrink-0 flex-col border-r border-border bg-background"
     >
+      <SideResizeHandle t={t} side="navigator" />
       {/* No stable gutter: with classic scroll bars it kept about 16 px empty beside a short tree
           and cut topic names at 960 (gate U2). A long tree's thin bar takes its room when it shows. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-3 pl-3 pr-2 [scrollbar-width:thin]">

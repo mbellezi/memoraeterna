@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -32,6 +33,8 @@ import {
 import { TitleBar } from "./TitleBar";
 import { anyLayerOpen } from "../lib/page-layers";
 import { useInboxCount, useNavigatorTree } from "./use-shell-data";
+import { contextMode, tierFor } from "./layout-config";
+import { SideWidthsContext, useSideWidths } from "./side-widths";
 
 export interface ShellProps {
   t: Translator;
@@ -227,12 +230,36 @@ export function Shell({
 
   const title = t(titleKey(place));
 
+  // The widths the person dragged the navigator and the docked context panel to (F7 finding 11).
+  const contextDocked =
+    context !== null && context !== undefined && contextMode(width) === "docked";
+  const room = useMemo(
+    () => ({
+      viewport: width,
+      tier: tierFor(width),
+      shown: { navigator: showNavigator, context: contextDocked }
+    }),
+    [width, showNavigator, contextDocked]
+  );
+  const sideWidths = useSideWidths(room);
+  const navWidth = sideWidths.width("navigator");
+  const ctxWidth = sideWidths.width("context");
+  const style = useMemo(
+    () =>
+      ({
+        ...layoutCustomProperties(width),
+        "--nav-w": `${navWidth}px`,
+        "--ctx-w": `${ctxWidth}px`
+      }) as CSSProperties,
+    [width, navWidth, ctxWidth]
+  );
+
   return (
     <div
       ref={root}
       data-surface="shell"
       data-state={state}
-      style={layoutCustomProperties(width) as CSSProperties}
+      style={style}
       className={cn(
         "grid h-screen min-w-0 grid-cols-[var(--rail-w)_minmax(0,1fr)] grid-rows-[var(--top-h)_minmax(0,1fr)]",
         "overflow-hidden bg-background text-foreground"
@@ -258,27 +285,29 @@ export function Shell({
           </AddStatusSlot>
         }
       />
-      <div className="flex min-h-0 min-w-0">
-        {showNavigator ? (
-          <NavigatorHost
-            t={t}
-            tree={tree}
-            compact={pillDropsWaiting(width)}
-            {...(onOpenTopic ? { onOpenTopic } : {})}
+      <SideWidthsContext.Provider value={sideWidths}>
+        <div className="flex min-h-0 min-w-0">
+          {showNavigator ? (
+            <NavigatorHost
+              t={t}
+              tree={tree}
+              compact={pillDropsWaiting(width)}
+              {...(onOpenTopic ? { onOpenTopic } : {})}
+            >
+              {navigator}
+            </NavigatorHost>
+          ) : null}
+          <main
+            aria-label={t("workspace.regions.content")}
+            data-region="stack"
+            tabIndex={-1}
+            className="relative min-h-0 min-w-0 flex-1 overflow-hidden focus-visible:outline-none"
           >
-            {navigator}
-          </NavigatorHost>
-        ) : null}
-        <main
-          aria-label={t("workspace.regions.content")}
-          data-region="stack"
-          tabIndex={-1}
-          className="relative min-h-0 min-w-0 flex-1 overflow-hidden focus-visible:outline-none"
-        >
-          {children}
-        </main>
-        {context}
-      </div>
+            {children}
+          </main>
+          {context}
+        </div>
+      </SideWidthsContext.Provider>
       <DropHost t={t} flow={addFlow} />
     </div>
   );

@@ -43,6 +43,7 @@ import { ObjectLink } from "./ObjectLink";
 import type { PanelLoadState } from "./PanelFrame";
 import { ribbonSegments } from "./PathRibbon";
 import type { ContextTabId } from "./state";
+import { SideResizeHandle } from "./SideResizeHandle";
 
 /**
  * The context panel (design record §5.6; D31 as amended by A2, A3, A5): what surrounds the object
@@ -585,9 +586,10 @@ export function ContextPanel({
             // dark the pop's downward shadow does not show on a vertical edge, and the page's
             // words looked cut rather than covered.
             "absolute inset-y-0 right-full z-20 w-(--ctx-w) bg-surface [box-shadow:var(--shadow-pop),var(--shadow-edge-left)]"
-          : "h-full w-(--ctx-w) flex-none border-l border-border bg-background"
+          : "relative h-full w-(--ctx-w) flex-none border-l border-border bg-background"
       )}
     >
+      {overlay ? null : <SideResizeHandle t={t} side="context" />}
       <ContextTabs t={t} available={available} active={tab} onTab={onTab} panelId={id} />
       <div
         role="tabpanel"

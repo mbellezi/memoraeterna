@@ -4828,6 +4828,11 @@
       "content": "Contenuto",
       "titleBar": "Barra superiore"
     },
+    "resize": {
+      "context": "Ridimensiona il pannello del contesto",
+      "hint": "Trascina per cambiare la larghezza; doppio clic per tornare alla dimensione predefinita.",
+      "navigator": "Ridimensiona l’albero"
+    },
     "status": {
       "holdCap": "In pausa per un limite",
       "holdDownload": "Preparazione di un modello",

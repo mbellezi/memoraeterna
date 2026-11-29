@@ -4828,6 +4828,11 @@
       "content": "Contenido",
       "titleBar": "Barra superior"
     },
+    "resize": {
+      "context": "Cambiar el tamaño del panel de contexto",
+      "hint": "Arrastra para cambiar el ancho; doble clic para volver al tamaño predeterminado.",
+      "navigator": "Cambiar el tamaño del árbol"
+    },
     "status": {
       "holdCap": "Pausado por un límite",
       "holdDownload": "Preparando un modelo",

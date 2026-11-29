@@ -4828,6 +4828,11 @@
       "content": "Content",
       "titleBar": "Top bar"
     },
+    "resize": {
+      "context": "Resize the context panel",
+      "hint": "Drag to change the width; double-click to return to the default.",
+      "navigator": "Resize the tree"
+    },
     "status": {
       "holdCap": "Paused by a limit",
       "holdDownload": "Getting a model ready",
