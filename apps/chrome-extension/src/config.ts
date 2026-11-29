@@ -61,6 +61,18 @@ export const bodyMarginBytes = 256 * 1024;
 export const captureBodyBudgetBytes = gatewayBodyLimitBytes - bodyMarginBytes;
 
 /** What the injected extractor and the payload builders keep (characters, not bytes). */
+/**
+ * Reading a video's transcript from its page (F7): the page's transcript panel may take this long to
+ * show its lines, is looked at this often meanwhile, and gives this many lines of this length at
+ * most (the contract's bounds).
+ */
+export const transcriptLimits = {
+  waitMs: 10_000,
+  pollMs: 400,
+  segmentsMax: 20_000,
+  segmentMaxChars: 2_000
+} as const;
+
 export const captureLimits = {
   /** The contract's title bound (`captureBaseShape`). */
   titleMaxChars: 1_000,

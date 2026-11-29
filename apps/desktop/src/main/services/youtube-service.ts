@@ -78,7 +78,12 @@ export class YouTubeService {
    * then any (`transcriptOrder`); the platform's transcript panel is the last resort (F7: it now
    * answers 400 to this client).
    */
-  public async capture(videoId: string, fallbackTitle?: string): Promise<YouTubeCaptureResult> {
+  public async capture(
+    videoId: string,
+    fallbackTitle?: string,
+    /** The transcript the client read from the video's page (F7): used as it is, no caption read. */
+    pageTranscript?: readonly CaptionCue[]
+  ): Promise<YouTubeCaptureResult> {
     const info = await withTimeout(this.loadInfo(videoId), this.limits.infoTimeoutMs);
     const basic = info.basic_info ?? {};
     const title = readString(basic.title) ?? fallbackTitle ?? videoId;
@@ -97,13 +102,14 @@ export class YouTubeService {
       this.limits.captionTracksScannedMax
     );
     const tracks = scanned.slice(0, this.limits.captionTracksMax);
-    let transcriptSegments: string[] = [];
+    const fromPage = pageTranscript ? transcriptParagraphs(pageTranscript) : [];
+    let transcriptSegments: string[] = fromPage;
     let chosen: CaptionTrack | undefined;
     let blocked = false;
-    const sources = readCaptionSources(
-      info.captions?.caption_tracks,
-      this.limits.captionTracksScannedMax
-    );
+    const sources =
+      fromPage.length > 0
+        ? []
+        : readCaptionSources(info.captions?.caption_tracks, this.limits.captionTracksScannedMax);
     for (const source of transcriptOrder(sources, await this.preferredLanguages()).slice(
       0,
       this.limits.captionFetchesMax
@@ -156,8 +162,9 @@ export class YouTubeService {
         ...(channelId ? { channelId } : {}),
         ...(durationSeconds !== undefined ? { durationSeconds } : {}),
         transcriptAvailable,
-        // Where the transcript text came from: the platform's caption transcript, or none.
-        transcriptOrigin: transcriptAvailable ? "youtube_captions" : "none",
+        // Where the transcript text came from: the page the person had open, the captions, or none.
+        transcriptOrigin:
+          fromPage.length > 0 ? "youtube_page" : transcriptAvailable ? "youtube_captions" : "none",
         ...(transcriptBlocked ? { transcriptBlocked: true } : {}),
         // The caption track the transcript was read from, when a listed track was.
         ...(chosen ? { transcriptLanguage: chosen.languageCode, transcriptKind: chosen.kind } : {}),

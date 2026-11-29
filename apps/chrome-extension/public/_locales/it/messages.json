@@ -51,7 +51,7 @@
     "message": "Cattura la selezione"
   },
   "youtubeNote": {
-    "message": "Su YouTube la trascrizione la recupera Memora stesso, non il browser."
+    "message": "Su YouTube la trascrizione si legge dalla pagina aperta; se manca, Memora recupera i sottotitoli."
   },
   "stateMemoraClosed": {
     "message": "Memora non è aperto"

@@ -51,7 +51,7 @@
     "message": "Capture selection"
   },
   "youtubeNote": {
-    "message": "On YouTube, Memora itself fetches the transcript, not the browser."
+    "message": "On YouTube, the transcript is read from the open page; without one, Memora fetches the captions."
   },
   "stateMemoraClosed": {
     "message": "Memora is not open"

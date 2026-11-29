@@ -51,7 +51,7 @@
     "message": "Capturer la sélection"
   },
   "youtubeNote": {
-    "message": "Sur YouTube, c’est Memora lui-même, et non le navigateur, qui récupère la transcription."
+    "message": "Sur YouTube, la transcription est lue sur la page ouverte ; à défaut, Memora récupère les sous-titres."
   },
   "stateMemoraClosed": {
     "message": "Memora n’est pas ouvert"

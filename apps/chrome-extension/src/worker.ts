@@ -1,5 +1,10 @@
-import { buildCapture, type ExtractedPage } from "./capture.js";
-import { badgeClearMs, captureLimits, keepAliveMs } from "./config.js";
+import {
+  buildCapture,
+  parseYouTubeVideoId,
+  withoutTranscript,
+  type ExtractedPage
+} from "./capture.js";
+import { badgeClearMs, captureLimits, keepAliveMs, transcriptLimits } from "./config.js";
 import {
   ExtensionError,
   errorMessageKeys,
@@ -9,6 +14,11 @@ import {
 } from "./errors.js";
 import { extractPageInPage, type ExtractLimits } from "./extract.js";
 import { extractedPageSchema } from "./extract-schema.js";
+import {
+  pageTranscriptSchema,
+  readYouTubeTranscriptInPage,
+  type PageTranscript
+} from "./youtube-transcript.js";
 import {
   ChromeGatewayClient,
   type GatewayClientSettings,
@@ -111,6 +121,24 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
     return top;
   }
 
+  /**
+   * A YouTube video's transcript from its page (F7): the page's own transcript panel, read in the
+   * top frame. Any failure is no transcript: the desktop then reads the captions itself.
+   */
+  async function readTranscript(tabId: number): Promise<PageTranscript | null> {
+    try {
+      const [result] = await browser.scripting.executeScript({
+        target: { tabId },
+        func: readYouTubeTranscriptInPage,
+        args: [{ ...transcriptLimits }]
+      });
+      const parsed = pageTranscriptSchema(transcriptLimits).safeParse(result?.result);
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** A page: the top frame only. */
   async function readPage(tabId: number): Promise<ExtractedPage> {
     return topOf(await run({ tabId }, "page"));
@@ -208,8 +236,23 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
           : context?.selectionText?.trim()
             ? await readMenuSelection(tabId, context)
             : await readSelection(tabId);
-      const built = buildCapture(page, mode);
-      const result = await client.post(built.path, built.payload);
+      const transcript =
+        mode === "page" && parseYouTubeVideoId(page.url) ? await readTranscript(tabId) : null;
+      const built = buildCapture(page, mode, transcript);
+      const result = await client.post(built.path, built.payload).catch(async (error: unknown) => {
+        // A desktop older than the page's transcript refuses the field: sent again without it.
+        if (
+          built.kind === "youtube" &&
+          "transcript" in built.payload &&
+          error instanceof ExtensionError &&
+          error.gatewayCode === "invalid_request"
+        )
+          return client.post(
+            built.path,
+            withoutTranscript(built.payload as Parameters<typeof withoutTranscript>[0])
+          );
+        throw error;
+      });
       if (!result.accepted) throw new ExtensionError("failed", { gatewayCode: "not_accepted" });
       return {
         kind: built.kind,

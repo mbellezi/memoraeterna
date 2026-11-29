@@ -271,3 +271,69 @@ describe("at start-up", () => {
     expect(() => worker.register()).not.toThrow();
   });
 });
+
+describe("a YouTube video (F7, the owner's request of 11-29)", () => {
+  const video = { ...article, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "A talk" };
+  const transcript = { segments: [{ startMs: 0, text: "Olá a todos." }] };
+  const capture = { type: "capture", mode: "page", tabId: 7 };
+  /** The page extractor answers the page, the transcript reader answers `read`. */
+  const execute = (read: unknown) => (details: { func: { name: string } }) =>
+    details.func.name === "readYouTubeTranscriptInPage"
+      ? [{ frameId: 0, result: read }]
+      : [{ frameId: 0, result: video }];
+  const sentVideo = (requests: { url: string; body: unknown }[]) =>
+    requests.filter((request) => request.url.endsWith("/v1/capture/youtube"));
+
+  it("sends the transcript read from the page with the video", async () => {
+    const { requests } = stubFetch(gatewayResponder());
+    const { worker, executeScript } = setup({
+      settings: savedSettings,
+      execute: execute(transcript) as never
+    });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    expect(
+      executeScript.mock.calls.map(
+        ([details]) => (details as unknown as { func: { name: string } }).func.name
+      )
+    ).toEqual(["extractPageInPage", "readYouTubeTranscriptInPage"]);
+    const [sent] = sentVideo(requests);
+    expect(sent?.body).toMatchObject({ videoId: "dQw4w9WgXcQ", transcript });
+  });
+
+  it("sends the video alone when the page gave no transcript, or a malformed one", async () => {
+    for (const read of [null, { segments: [] }, { segments: [{ startMs: -1, text: "x" }] }]) {
+      const { requests } = stubFetch(gatewayResponder());
+      const { worker } = setup({ settings: savedSettings, execute: execute(read) as never });
+      expect(await ask(worker, capture)).toMatchObject({ ok: true });
+      const [sent] = sentVideo(requests);
+      expect(sent?.body).toMatchObject({ videoId: "dQw4w9WgXcQ" });
+      expect(sent?.body).not.toHaveProperty("transcript");
+    }
+  });
+
+  it("sends the video again without the transcript to a desktop that refuses the field", async () => {
+    const { requests } = stubFetch((request) => {
+      if (request.url.endsWith("/v1/handshake")) return jsonResponse(200, handshakeBody());
+      if ((request.body as { transcript?: unknown } | undefined)?.transcript)
+        return jsonResponse(400, {
+          code: "invalid_request",
+          messageKey: "integrations.errors.invalidRequest",
+          retryable: false
+        });
+      return jsonResponse(202, commandBody());
+    });
+    const { worker } = setup({ settings: savedSettings, execute: execute(transcript) as never });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    const sent = sentVideo(requests);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.body).toHaveProperty("transcript");
+    expect(sent[1]?.body).not.toHaveProperty("transcript");
+  });
+
+  it("never reads a transcript for a page that is not a video, nor for a selection", async () => {
+    stubFetch(gatewayResponder());
+    const { worker, executeScript } = setup({ settings: savedSettings });
+    await ask(worker, capture);
+    expect(executeScript).toHaveBeenCalledTimes(1);
+  });
+});

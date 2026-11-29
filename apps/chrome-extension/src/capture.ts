@@ -6,7 +6,8 @@ import {
   captureYouTubeVideoRequestSchema,
   type CaptureSelectionRequest,
   type CaptureWebPageRequest,
-  type CaptureYouTubeVideoRequest
+  type CaptureYouTubeVideoRequest,
+  type YouTubePageTranscript
 } from "@app/integration-contracts";
 
 import { captureBodyBudgetBytes, captureLimits } from "./config.js";
@@ -56,7 +57,11 @@ export function parseYouTubeVideoId(value: string): string | null {
 }
 
 /** What to send for this page: a video's address goes to the YouTube route, a selection to its own. */
-export function buildCapture(page: ExtractedPage, mode: "page" | "selection"): BuiltCapture {
+export function buildCapture(
+  page: ExtractedPage,
+  mode: "page" | "selection",
+  transcript?: YouTubePageTranscript | null
+): BuiltCapture {
   if (mode === "selection")
     return {
       kind: "selection",
@@ -69,7 +74,7 @@ export function buildCapture(page: ExtractedPage, mode: "page" | "selection"): B
     return {
       kind: "youtube",
       path: "/v1/capture/youtube",
-      payload: createYouTubeCapture(page, videoId),
+      payload: createYouTubeCapture(page, videoId, transcript),
       textOnly: false
     };
   const built = buildWebCapture(page);
@@ -138,21 +143,37 @@ export function createSelectionCapture(page: ExtractedPage): CaptureSelectionReq
   return payload;
 }
 
+/**
+ * A video: its address and id, and the transcript read from its page when there is one (F7). A
+ * transcript too large to send goes without, and the desktop reads the captions itself.
+ */
 export function createYouTubeCapture(
   page: ExtractedPage,
-  videoId: string
+  videoId: string,
+  transcript?: YouTubePageTranscript | null
 ): CaptureYouTubeVideoRequest {
   const title = page.title.trim() ? truncate(page.title.trim(), captureLimits.titleMaxChars) : "";
-  return parseOrRefuse(() =>
-    captureYouTubeVideoRequestSchema.parse({
-      requestId: randomUUID(),
-      url: sanitiseAddress(page.url),
-      videoId,
-      ...(title ? { title } : {}),
-      capturedAt: new Date().toISOString(),
-      visibleMetadata: page.metadata
-    })
-  );
+  const draft = (withTranscript: boolean) =>
+    parseOrRefuse(() =>
+      captureYouTubeVideoRequestSchema.parse({
+        requestId: randomUUID(),
+        url: sanitiseAddress(page.url),
+        videoId,
+        ...(title ? { title } : {}),
+        capturedAt: new Date().toISOString(),
+        visibleMetadata: page.metadata,
+        ...(withTranscript && transcript ? { transcript } : {})
+      })
+    );
+  const full = draft(true);
+  return fits(full) ? full : draft(false);
+}
+
+/** The same capture without the page's transcript (a desktop that does not take one yet). */
+export function withoutTranscript(payload: CaptureYouTubeVideoRequest): CaptureYouTubeVideoRequest {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([name]) => name !== "transcript")
+  ) as CaptureYouTubeVideoRequest;
 }
 
 const secretAddressParameters = new Set(["access_token", "id_token", "refresh_token"]);

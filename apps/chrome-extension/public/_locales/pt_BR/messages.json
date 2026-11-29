@@ -51,7 +51,7 @@
     "message": "Capturar seleção"
   },
   "youtubeNote": {
-    "message": "No YouTube, quem busca a transcrição é o próprio Memora, não o navegador."
+    "message": "No YouTube, a transcrição é lida da página aberta; sem ela, o Memora busca a legenda."
   },
   "stateMemoraClosed": {
     "message": "O Memora não está aberto"

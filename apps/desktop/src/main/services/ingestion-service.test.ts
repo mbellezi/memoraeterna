@@ -330,6 +330,15 @@ describe("IngestionService captures", () => {
       youtubeService: new YouTubeService(async () => ({ basic_info: { title: "Silent" } }))
     });
     expect((await silent.captureYouTube(video)).notices).toEqual(["no_transcript"]);
+    // F7: the transcript read from the page the person had open is stored, also in a stub.
+    const fromPage = {
+      ...video,
+      requestId: "00000000-0000-4000-8000-0000000000a4",
+      transcript: { segments: [{ startMs: 0, text: "Olá a todos." }] }
+    };
+    expect((await silent.captureYouTube(fromPage)).notices).toEqual([]);
+    expect(pool.storedText()).toContain("## Transcript\n\nOlá a todos.");
+    expect((await failing.captureYouTube(fromPage)).notices).toEqual(["metadata_unavailable"]);
   });
 
   it.each(Object.keys(captures) as Array<keyof typeof captures>)(

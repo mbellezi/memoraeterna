@@ -70,7 +70,7 @@ import type {
 import { readPublicHtml, youtubeIdFromUrl, type ExternalPageFetch } from "./source-url-preview.js";
 import { AssetStorageService, type StoredAsset } from "./asset-storage-service.js";
 import { publishObjectKindChanged } from "./object-events.js";
-import { YouTubeService } from "./youtube-service.js";
+import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
 import {
   HierarchicalIngestionService,
@@ -701,7 +701,7 @@ export class IngestionService {
     const notices: CaptureNotice[] = [];
     let captured: Awaited<ReturnType<YouTubeService["capture"]>>;
     try {
-      captured = await this.youtube.capture(input.videoId, input.title);
+      captured = await this.youtube.capture(input.videoId, input.title, input.transcript?.segments);
     } catch {
       if (existing) return this.captureResult(await this.duplicateResult(existing), []);
       notices.push("metadata_unavailable");
@@ -1509,18 +1509,24 @@ function videoStub(
 ): Awaited<ReturnType<YouTubeService["capture"]>> {
   const title = input.title ?? input.videoId;
   const address = `https://www.youtube.com/watch?v=${input.videoId}`;
+  // The transcript read from the page (F7) is kept even when the video's details could not be read.
+  const transcript = transcriptParagraphs(input.transcript?.segments ?? []).join("\n\n");
   return {
     title,
-    markdown: [`# ${title}`, `YouTube video \`${input.videoId}\`: <${address}>`].join("\n\n"),
+    markdown: [
+      `# ${title}`,
+      `YouTube video \`${input.videoId}\`: <${address}>`,
+      ...(transcript ? [`## Transcript\n\n${transcript}`] : [])
+    ].join("\n\n"),
     language: "und",
-    transcriptAvailable: false,
-    transcript: "",
+    transcriptAvailable: Boolean(transcript),
+    transcript,
     transcriptBlocked: false,
     metadata: {
       videoId: input.videoId,
       platform: "youtube",
-      transcriptAvailable: false,
-      transcriptOrigin: "none",
+      transcriptAvailable: Boolean(transcript),
+      transcriptOrigin: transcript ? "youtube_page" : "none",
       ...(input.url === address ? {} : { captureUrl: input.url })
     }
   };

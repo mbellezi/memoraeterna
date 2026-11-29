@@ -126,6 +126,28 @@ export const captureSelectionRequestSchema = z
 export type CaptureSelectionRequest = z.infer<typeof captureSelectionRequestSchema>;
 
 export const youtubeVideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{11}$/);
+/**
+ * A video's transcript as its page shows it (F7, the owner's request of 11-29): the lines of
+ * YouTube's own transcript panel, each with when it starts. The client reads it from the page the
+ * person has open; the desktop then needs no caption read of its own (which YouTube may refuse).
+ */
+export const youtubePageTranscriptSchema = z
+  .object({
+    segments: z
+      .array(
+        z
+          .object({
+            startMs: z.number().int().min(0).max(86_400_000),
+            text: z.string().trim().min(1).max(2_000)
+          })
+          .strict()
+      )
+      .min(1)
+      .max(20_000)
+  })
+  .strict();
+export type YouTubePageTranscript = z.infer<typeof youtubePageTranscriptSchema>;
+
 export const captureYouTubeVideoRequestSchema = z
   .object({
     requestId: requestIdSchema,
@@ -133,7 +155,9 @@ export const captureYouTubeVideoRequestSchema = z
     videoId: youtubeVideoIdSchema,
     title: z.string().trim().min(1).max(1000).optional(),
     capturedAt: z.string().datetime(),
-    visibleMetadata: metadataSchema.default({})
+    visibleMetadata: metadataSchema.default({}),
+    /** The transcript read from the page; without it the desktop reads the video's captions. */
+    transcript: youtubePageTranscriptSchema.optional()
   })
   .strict();
 export type CaptureYouTubeVideoRequest = z.infer<typeof captureYouTubeVideoRequestSchema>;

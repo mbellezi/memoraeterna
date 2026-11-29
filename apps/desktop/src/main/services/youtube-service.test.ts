@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   captionCues,
@@ -305,5 +305,28 @@ describe("the video's transcript, chosen by the person's languages (F7, the owne
       transcriptBlocked: false,
       transcript: ""
     });
+  });
+
+  it("uses the transcript read from the page as it is, and reads no caption", async () => {
+    const fetchCaptions = vi.fn(async () => Response.json(json3("never")));
+    const service = new YouTubeService(
+      async () => ({
+        basic_info: { title: "A talk" },
+        captions: { caption_tracks: [{ language_code: "en", base_url: timedtext("en") }] }
+      }),
+      undefined,
+      { fetchCaptions }
+    );
+    const result = await service.capture("dQw4w9WgXcQ", undefined, [
+      { startMs: 0, text: "Olá a todos." },
+      { startMs: 2_000, text: "Hoje falo de fermentação." }
+    ]);
+    expect(fetchCaptions).not.toHaveBeenCalled();
+    expect(result.transcript).toBe("Olá a todos. Hoje falo de fermentação.");
+    expect(result.metadata).toMatchObject({
+      transcriptAvailable: true,
+      transcriptOrigin: "youtube_page"
+    });
+    expect(result.metadata.transcriptLanguage).toBeUndefined();
   });
 });
