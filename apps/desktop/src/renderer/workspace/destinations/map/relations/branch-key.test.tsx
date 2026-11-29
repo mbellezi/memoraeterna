@@ -14,6 +14,11 @@ const built = (t = en, answer = sampleBranch()) =>
   buildBranchModel(answer, { scope, colourDepth: 1, t });
 
 const item = (id: string, text: number, mark = 12): KeyItemWidth => ({ id, mark, text });
+/** The key's own state: the markup before the room it keeps for its other state (F7 finding 6). */
+const shown = (html: string) => {
+  const at = html.indexOf("data-branch-key-room");
+  return at < 0 ? html : html.slice(0, html.lastIndexOf("<div", at));
+};
 
 describe("packing a key into lines", () => {
   it("keeps every item once, in order, and fills a line before it starts the next", () => {
@@ -124,8 +129,8 @@ describe("the Grafo's key", () => {
 
   it("says the kinds in a titled group of their own, by glyph and word, never as a filled dot", () => {
     const model = built(en, largeBranch());
-    const html = renderToStaticMarkup(
-      <BranchKey t={en} model={model} folds={false} view="notes" />
+    const html = shown(
+      renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} view="notes" />)
     );
     const topics = html.indexOf("data-branch-topic-key");
     const kinds = html.indexOf("data-branch-kind-key");
@@ -208,6 +213,35 @@ describe("the key follows the state (round 4, item 3)", () => {
     expect(on).toContain(en("mapRelations.key.emphasis"));
     // The names stay: the readout and the clusters still say which topic is which.
     for (const group of model.groups) expect(on).toContain(group.legendLabel);
+  });
+
+  it("keeps the room of its other state, so a hover never resizes the canvas above it (F7 finding 6)", () => {
+    const model = built(en, largeBranch());
+    const key = (emphasised: boolean) =>
+      renderToStaticMarkup(
+        <BranchKey
+          t={en}
+          model={model}
+          folds={false}
+          view="notes"
+          emphasised={emphasised}
+          bundled
+          bandPairs={3}
+          bandsPrinted={3}
+        />
+      );
+    const room = 'aria-hidden="true" inert="" class="invisible';
+    for (const emphasised of [false, true]) {
+      const html = key(emphasised);
+      // Both states are laid out in one cell: the band line of the rest and the emphasis line.
+      expect(html).toContain("data-branch-key-notes");
+      expect(html).toContain("data-branch-key-emphasis");
+      // The other state is unseen, unread and out of the tab order; the state's own comes first.
+      expect(html).toContain(room);
+      const own = html.slice(0, html.indexOf(room));
+      expect(own.includes("data-branch-key-emphasis")).toBe(emphasised);
+      expect(own.includes("data-branch-key-notes")).toBe(!emphasised);
+    }
   });
 
   it("speaks of a topic's area only where the canvas draws one: two topics or more (live flat 960, Sat 2026-11-28)", () => {
@@ -299,7 +333,7 @@ describe("the key says which lines and which notes are drawn (V8c, V10)", () => 
 describe('what is said in view, not behind "Como ler" (round 6, G1, G6, G8)', () => {
   const model = built(en, largeBranch());
   const html = (props: Partial<Parameters<typeof BranchKey>[0]>) =>
-    renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />);
+    shown(renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" {...props} />));
 
   it("states only the fact, with plural forms, only while the bands are drawn, left out when every band has a number (M2b)", () => {
     const fact = (t: typeof en, count: number, total: number) =>

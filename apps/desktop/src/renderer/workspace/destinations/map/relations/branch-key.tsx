@@ -486,90 +486,101 @@ export function BranchKey({
   // every width and the topic swatches beside it are what shows (B7).
   const fold = folds || view === "notes";
   const drillGroup = drillTopic ? model.groups.find((group) => group.id === drillTopic) : undefined;
-  const shows: KeyShows = {
-    glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || emphasised,
-    // Said in the visible lines below, not inside the disclosure (round 6, G8).
-    twins: false,
-    lines: view === "topics" ? lines : null,
-    drill:
-      drillGroup && view === "notes"
-        ? { topic: drillGroup.legendLabel, others: linksOutOf(model, drillGroup.id) }
-        : null
+  // The key of one state: at rest (`on` false) or with connections emphasised (`on` true).
+  const keyOf = (on: boolean) => {
+    const shows: KeyShows = {
+      glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || on,
+      // Said in the visible lines below, not inside the disclosure (round 6, G8).
+      twins: false,
+      lines: view === "topics" ? lines : null,
+      drill:
+        drillGroup && view === "notes"
+          ? { topic: drillGroup.legendLabel, others: linksOutOf(model, drillGroup.id) }
+          : null
+    };
+    const items = branchKeyItems(t, model, width, !fold, view, shows);
+    const topics = drilled ? null : (
+      <TopicKey t={t} model={model} width={width} emphasised={on && view === "notes"} />
+    );
+    // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics, apart.
+    const kinds = view === "notes" ? <KindKey t={t} model={model} /> : null;
+    // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
+    // number after a shared title (G8), each only while it is on screen.
+    const visible = [
+      // What a band is, while bands are drawn: in the key, out of the plot's way (T233 V2 round 2: in
+      // the frame the caption stood on the first cluster's name; it was round 7's H3 caption).
+      ...(view === "notes" && bundled && !drilled && !on && bandPairs > 0
+        ? [t("mapRelations.canvas.caption")]
+        : []),
+      // Bands drawn and none with a number (a tight frame): where the numbers are (round 10, N2).
+      ...(view === "notes" && bundled && !drilled && !on && bandPairs > 0 && bandsPrinted === 0
+        ? [t("mapRelations.key.bandsUncounted")]
+        : []),
+      // Only the fact, only while the bands are drawn (not under a pressed kind, the suggestions or a chosen note).
+      ...(view === "notes" &&
+      bundled &&
+      !drilled &&
+      !on &&
+      bandsPrinted > 0 &&
+      bandsPrinted < bandPairs
+        ? [
+            pluralize(
+              t,
+              {
+                one: "mapRelations.key.bandsCountedOne",
+                other: "mapRelations.key.bandsCountedOther"
+              },
+              bandsPrinted,
+              { total: bandPairs }
+            )
+          ]
+        : []),
+      ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
+    ];
+    const visibleLines =
+      visible.length > 0 ? (
+        <p className="m-0 text-xs text-muted-foreground" data-branch-key-notes="">
+          {visible.join(" · ")}
+        </p>
+      ) : null;
+    return fold ? (
+      // The topic swatches are short: they stay in view outside the disclosure (F5).
+      <>
+        <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
+        {topics}
+        {kinds}
+        {visibleLines}
+      </>
+    ) : (
+      <>
+        <HowToRead label={label} items={items} />
+        {topics}
+        {kinds}
+        {visibleLines}
+      </>
+    );
   };
-  const items = branchKeyItems(t, model, width, !fold, view, shows);
-  const topics = drilled ? null : (
-    <TopicKey t={t} model={model} width={width} emphasised={emphasised && view === "notes"} />
-  );
-  // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics, apart.
-  const kinds = view === "notes" ? <KindKey t={t} model={model} /> : null;
-  // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
-  // number after a shared title (G8), each only while it is on screen.
-  const visible = [
-    // What a band is, while bands are drawn: in the key, out of the plot's way (T233 V2 round 2: in
-    // the frame the caption stood on the first cluster's name; it was round 7's H3 caption).
-    ...(view === "notes" && bundled && !drilled && !emphasised && bandPairs > 0
-      ? [t("mapRelations.canvas.caption")]
-      : []),
-    // Bands drawn and none with a number (a tight frame): where the numbers are (round 10, N2).
-    ...(view === "notes" &&
-    bundled &&
-    !drilled &&
-    !emphasised &&
-    bandPairs > 0 &&
-    bandsPrinted === 0
-      ? [t("mapRelations.key.bandsUncounted")]
-      : []),
-    // Only the fact, only while the bands are drawn (not under a pressed kind, the suggestions or a chosen note).
-    ...(view === "notes" &&
-    bundled &&
-    !drilled &&
-    !emphasised &&
-    bandsPrinted > 0 &&
-    bandsPrinted < bandPairs
-      ? [
-          pluralize(
-            t,
-            {
-              one: "mapRelations.key.bandsCountedOne",
-              other: "mapRelations.key.bandsCountedOther"
-            },
-            bandsPrinted,
-            { total: bandPairs }
-          )
-        ]
-      : []),
-    ...(view === "notes" && twins ? [t("mapRelations.key.twin")] : [])
-  ];
-  const visibleLines =
-    visible.length > 0 ? (
-      <p className="m-0 text-xs text-muted-foreground" data-branch-key-notes="">
-        {visible.join(" · ")}
-      </p>
-    ) : null;
+  // A hover changes what the key says (the swatches step to ink, the bands' lines go, the glyphs
+  // come), and a key of another height resized the canvas above it, which fits its picture again:
+  // the graph moved under the pointer (F7 finding 6). The key keeps the room of its taller state:
+  // the other state is laid out in the same cell, unseen, unread and out of the tab order.
   return (
     <div
       ref={ref}
       role="group"
       aria-label={t("mapRelations.legend.label")}
-      className="grid min-w-0 gap-1.5"
+      className="grid min-w-0"
       data-branch-key=""
     >
-      {fold ? (
-        // The topic swatches are short: they stay in view outside the disclosure (F5).
-        <>
-          <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
-          {topics}
-          {kinds}
-          {visibleLines}
-        </>
-      ) : (
-        <>
-          <HowToRead label={label} items={items} />
-          {topics}
-          {kinds}
-          {visibleLines}
-        </>
-      )}
+      <div className="col-start-1 row-start-1 grid min-w-0 gap-1.5">{keyOf(emphasised)}</div>
+      <div
+        aria-hidden="true"
+        inert
+        className="invisible col-start-1 row-start-1 grid min-w-0 gap-1.5"
+        data-branch-key-room=""
+      >
+        {keyOf(!emphasised)}
+      </div>
     </div>
   );
 }
