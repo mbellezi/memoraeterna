@@ -1071,3 +1071,70 @@ describe("the navigator follows the bus", () => {
     }
   });
 });
+
+describe("a switch of the open note leaves the tree as it is (F7 finding 10)", () => {
+  /** `objects.locate` for a note placed directly in Memory. */
+  const inMemory = (note: ReturnType<typeof noteLeaf>) => async () => ({
+    object: { kind: "note" as const, id: note.id, title: note.title },
+    primaryPath: [
+      { kind: "topic" as const, id: R, title: "" },
+      { kind: "topic" as const, id: A, title: "Memory" },
+      { kind: "note" as const, id: note.id, title: note.title }
+    ],
+    alsoIn: [],
+    citedBy: [],
+    counts: { alsoIn: 0, citedBy: 0, notes: 0, passages: 1, children: 0 }
+  });
+  const memoryWith = () => {
+    const fake = sample();
+    fake.topics.get(A)!.leaves = manyLeaves(10);
+    return fake;
+  };
+  const leavesOf = (store: TopicNavigatorStore) => {
+    const snapshot = store.getSnapshot();
+    return topicRows(snapshot.branches, snapshot.expanded, null, snapshot.focus)
+      .filter((row) => row.parentKey === `t:${A}` && (row.type === "leaf" || row.type === "more"))
+      .map((row) => row.key);
+  };
+
+  it("keeps the list the person sees whole: only the mark moves", async () => {
+    const fake = memoryWith();
+    let locate = inMemory(noteLeaf(4));
+    const store = new TopicNavigatorStore({ ...fake.api, locate: () => locate() });
+    store.setActive(true);
+    await settle();
+    store.expand(A);
+    await settle();
+    const before = leavesOf(store);
+    await store.follow({ kind: "note", id: noteLeaf(4).id });
+    expect(store.getSnapshot().focus?.around).toBeNull();
+    expect(leavesOf(store)).toEqual(before);
+    // Another note the person sees in that list.
+    locate = inMemory(noteLeaf(3));
+    await store.follow({ kind: "note", id: noteLeaf(3).id });
+    expect(store.getSnapshot().focus).toMatchObject({ id: noteLeaf(3).id, around: null });
+    expect(leavesOf(store)).toEqual(before);
+  });
+
+  it("keeps a window where it is while the new note is one of its leaves, and cuts it anew outside", async () => {
+    const fake = memoryWith();
+    let locate = inMemory(noteLeaf(4));
+    const store = new TopicNavigatorStore({ ...fake.api, locate: () => locate() });
+    store.setActive(true);
+    await settle();
+    // The follow opens Memory itself: the window around note 4 among the leaves read (2, 3, 4 and
+    // the rest in one row).
+    await store.follow({ kind: "note", id: noteLeaf(4).id });
+    const window = leavesOf(store);
+    expect(window.filter((key) => key.startsWith("l:"))).toHaveLength(3);
+    // A note of the window: it stays as it is.
+    locate = inMemory(noteLeaf(3));
+    await store.follow({ kind: "note", id: noteLeaf(3).id });
+    expect(store.getSnapshot().focus?.around).toEqual({ kind: "note", id: noteLeaf(4).id });
+    expect(leavesOf(store)).toEqual(window);
+    locate = inMemory(noteLeaf(9));
+    await store.follow({ kind: "note", id: noteLeaf(9).id });
+    expect(leavesOf(store)).not.toEqual(window);
+    expect(leavesOf(store).some((key) => key.includes(noteLeaf(9).id))).toBe(true);
+  });
+});

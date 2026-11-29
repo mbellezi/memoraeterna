@@ -22,6 +22,7 @@ import {
   hasChange,
   isStaleCursor,
   leafRowKey,
+  leafWindow,
   mergeChange,
   navLimits,
   noChange,
@@ -33,6 +34,7 @@ import {
   visibleBranchKeys,
   withItemsPage,
   type Branch,
+  type BranchData,
   type LeafFocus,
   type PendingChange,
   type PlaceEntry
@@ -447,7 +449,17 @@ export class TopicNavigatorStore {
       if (this.snap.focus !== null) this.update({ focus: null });
       return;
     }
-    this.update({ focus: { topicId: resolvedId, kind: leaf.kind, id: leaf.id } });
+    // What the topic's list shows once the mark moves: a list the person already sees stays as it is
+    // (F7 finding 10); only a topic the follow opens itself shows the window around the object.
+    const shownBefore = this.snap.expanded.has(resolvedId);
+    const previous = this.snap.focus;
+    const focusOn = (target: { kind: "note" | "source"; id: string }): LeafFocus => {
+      const at: LeafFocus = { topicId: resolvedId, kind: target.kind, id: target.id };
+      const around = keptWindow(previous, at, this.snap.branches.get(resolvedId)?.data ?? null);
+      if (around !== undefined) return { ...at, around };
+      return shownBefore && previous?.topicId !== resolvedId ? { ...at, around: null } : at;
+    };
+    this.update({ focus: focusOn(leaf) });
     if (!this.snap.expanded.has(resolvedId)) {
       this.followOpened.add(resolvedId);
       this.open(resolvedId);
@@ -457,7 +469,7 @@ export class TopicNavigatorStore {
     if (listed) {
       // The row that stands for the object: itself, or the source it is a part of.
       this.update({
-        focus: { topicId: resolvedId, kind: listed.kind, id: listed.id },
+        focus: focusOn(listed),
         reveal: { key: leafRowKey(resolvedId, listed), token: (this.revealToken += 1) }
       });
       return;
@@ -788,4 +800,30 @@ export function followNavigatorEvents(
     offObjects();
     offHistory();
   };
+}
+
+/**
+ * The window a switch of the open object keeps in the same topic (F7 finding 10): no window stays
+ * none; a window stays where it is while the new object is one of its leaves. Undefined when the
+ * switch keeps nothing (another topic, or the object outside the window): the window is cut anew.
+ */
+export function keptWindow(
+  previous: LeafFocus | null,
+  next: LeafFocus,
+  data: BranchData | null
+): LeafFocus["around"] | undefined {
+  if (previous === null || previous.topicId !== next.topicId) return undefined;
+  if (previous.around === null) return null;
+  const anchor = previous.around ?? { kind: previous.kind, id: previous.id };
+  if (!data) return undefined;
+  const shown = leafWindow(
+    data.items,
+    next.topicId,
+    { ...previous, around: anchor },
+    data.parent.directItems
+  );
+  if (!shown.windowed) return undefined;
+  const inside = shown.items.some((leaf) => leaf.kind === next.kind && leaf.id === next.id);
+  if (!inside) return undefined;
+  return anchor.kind === next.kind && anchor.id === next.id ? undefined : anchor;
 }

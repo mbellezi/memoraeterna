@@ -223,6 +223,12 @@ export interface LeafFocus {
   topicId: string;
   kind: "note" | "source";
   id: string;
+  /**
+   * The leaf the window is cut around (F7 finding 10): left out, the focused leaf itself; null, no
+   * window (the person already sees the topic's list, which a switch of note leaves as it is); a
+   * leaf, the window already on screen, kept while the focused leaf is inside it.
+   */
+  around?: { kind: "note" | "source"; id: string } | null;
 }
 
 /** The key of a leaf's row under a topic. */
@@ -252,9 +258,10 @@ export function leafWindow(
   directItems: number
 ): { items: readonly TopicItemLeaf[]; hidden: number; windowed: boolean } {
   const own = items.filter((leaf) => leaf.role === "primary");
+  const anchor = focus === null ? null : focus.around === undefined ? focus : focus.around;
   const at =
-    focus !== null && focus.topicId === parentId
-      ? own.findIndex((leaf) => leaf.kind === focus.kind && leaf.id === focus.id)
+    focus !== null && anchor !== null && focus.topicId === parentId
+      ? own.findIndex((leaf) => leaf.kind === anchor.kind && leaf.id === anchor.id)
       : -1;
   if (at < 0) return { items, hidden: 0, windowed: false };
   const start = Math.max(0, Math.min(at - 1, own.length - leafWindowSize));
