@@ -203,6 +203,15 @@ export function wrapInto(
   return { ...partLines(text, measure, width + countRoom, maxLines), countDropped: true };
 }
 
+/**
+ * The width a label fits to: the observed one, or, before the observer's first report (which comes
+ * after the first paint), the box's own. A label fitted to 0 px drew one frame tall, so a row that
+ * starts to wrap grew and shrank (F7 finding 10: the tree flickered when the open note changed).
+ */
+function fitWidth(observed: number, node: HTMLElement): number {
+  return observed > 0 ? observed : Math.floor(node.getBoundingClientRect().width);
+}
+
 /** The width a box gives its text, followed without a timer. */
 function useBoxWidth(box: RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -274,14 +283,15 @@ export function FittedLabel({
     const node = box.current;
     if (!node) return;
     const { font, size } = fontOf(node);
+    const room = fitWidth(width, node);
     if (form === "end") {
-      const ended = fitEndInto(text, font, size, width);
+      const ended = fitEndInto(text, font, size, room);
       setShown((current) => (sameLines(current, [ended.text]) ? current : [ended.text]));
       setCut(ended.cut);
       return;
     }
     // The width beside the count, whether or not the count is in the flow just now.
-    const beside = dropped ? width - countRoom : width;
+    const beside = dropped ? room - countRoom : room;
     const fitted = fitBeside(text, font, size, beside, countRoom, siblings, maxLines);
     setShown((current) => (sameLines(current, fitted.lines) ? current : fitted.lines));
     setDropped(fitted.countDropped);
@@ -382,8 +392,9 @@ export function WrappedLabel({
     const node = box.current;
     if (!node) return;
     const { font, size } = fontOf(node);
+    const room = fitWidth(width, node);
     // The width beside the count, whether or not the count is in the flow just now.
-    const beside = dropped ? width - countRoom : width;
+    const beside = dropped ? room - countRoom : room;
     const fitted = wrapInto(
       text,
       font,
