@@ -1604,7 +1604,8 @@
       "costSubscriptionText": "Sem custo extra: este texto usa sua assinatura do ChatGPT.",
       "writeToSave": "Escreva o texto para salvar.",
       "draftDroppedMany": "{count} rascunhos antigos foram descartados para caber este.",
-      "untitledDraft": "sem título"
+      "untitledDraft": "sem título",
+      "keepDraft": "Salvar rascunho"
     },
     "confirm": {
       "checking": "Procurando uma fonte parecida…",
@@ -2512,6 +2513,11 @@
       "channel": "canal",
       "host": "apresentador",
       "contributor": "colaborador"
+    },
+    "drafts": {
+      "heading": "Rascunhos · {count}",
+      "kept": "guardado {when}",
+      "continue": "Continuar"
     }
   },
   "processing": {

@@ -89,7 +89,11 @@ describe("parseAddress", () => {
       [`memora://import?parent=${id.toUpperCase()}`, { view: "import", parentId: id }],
       // A planned row's "Escrever": the composer on that plan row (T240).
       [`memora://import?parent=${id}&slot=7`, { view: "import", parentId: id, slot: 7 }],
-      [`memora://import?slot=0&parent=${id}`, { view: "import", parentId: id, slot: 0 }]
+      [`memora://import?slot=0&parent=${id}`, { view: "import", parentId: id, slot: 0 }],
+      // F7: a kept manual draft continued, by its uuid or T236's one key.
+      [`memora://import?draft=${id}`, { view: "import", draft: id }],
+      [`memora://import?draft=${id.toUpperCase()}`, { view: "import", draft: id }],
+      ["memora://import?draft=none", { view: "import", draft: "none" }]
     ];
     for (const [raw, view] of cases) expect(parseAddress(raw), raw).toEqual({ view });
   });
@@ -112,6 +116,9 @@ describe("parseAddress", () => {
       "memora://library?dir=up",
       "memora://library?status=lost",
       "memora://library?topic=not-a-uuid",
+      "memora://import?draft=nope",
+      `memora://import?draft=${id}&kind=Book`,
+      `memora://import?parent=${id}&draft=${id}`,
       "memora://library?topic=nobody",
       "memora://library?topic=NONE",
       "memora://library?topic=none&topic=none",

@@ -41,6 +41,7 @@ import { LibraryList, questionAddress, sourceAddress } from "./LibraryList";
 import { LibraryPeek, libraryPeekSurface, peekFrameState } from "./LibraryPeek";
 import type { RibbonPlace } from "../../PathRibbon";
 import { QuestionsTable } from "./LibraryQuestions";
+import { LibraryDrafts } from "./LibraryDrafts";
 import { DateCell, NotesCell, PlaceCell, SourceTitleCell, StateCell } from "./library-cells";
 import { slotted, slotValues } from "../home/home-text";
 import {
@@ -576,6 +577,14 @@ export function LibraryView(props: LibraryViewProps) {
             }
             expanded={expanded}
             onExpand={onExpand}
+          />
+        ) : null}
+        {onSources ? (
+          <LibraryDrafts
+            t={t}
+            text={query.text}
+            shown={query.status === undefined && query.topic === undefined}
+            onOpen={onOpen}
           />
         ) : null}
 

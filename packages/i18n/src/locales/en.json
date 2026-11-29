@@ -1604,7 +1604,8 @@
       "costSubscriptionText": "No extra cost: this text uses your ChatGPT subscription.",
       "writeToSave": "Write the text to save.",
       "draftDroppedMany": "{count} old drafts were discarded to make room for this one.",
-      "untitledDraft": "untitled"
+      "untitledDraft": "untitled",
+      "keepDraft": "Save draft"
     },
     "confirm": {
       "checking": "Looking for a similar source…",
@@ -2512,6 +2513,11 @@
       "channel": "channel",
       "host": "host",
       "contributor": "contributor"
+    },
+    "drafts": {
+      "heading": "Drafts · {count}",
+      "kept": "kept {when}",
+      "continue": "Continue"
     }
   },
   "processing": {

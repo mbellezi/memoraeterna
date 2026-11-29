@@ -79,6 +79,12 @@ export const loadStateOf = (data: Data): PanelLoadState =>
         ? "error"
         : "loading";
 
+/** The kept manual draft a new import's address continues (`memora://import?draft=<value>`, F7). */
+export function manualDraftOf(address: string): string | null {
+  const view = parseViewAddress(address);
+  return view?.view === "import" && view.draft ? view.draft : null;
+}
+
 /** The container a part composer's address writes into (`memora://import?parent=<id>`, D47). */
 export function partParentId(address: string): string | null {
   const view = parseViewAddress(address);
@@ -143,6 +149,7 @@ function NewImportHost({
   autoChooseFile?: boolean;
 }) {
   const kind = initialKind ?? composerKindOf(address);
+  const draft = manualDraftOf(address);
   const { data, retry } = useImportStart(null, active);
   const [readState, setReadState] = useState<"ready" | "empty" | "error">("ready");
   const loaded = loadStateOf(data);
@@ -194,6 +201,7 @@ function NewImportHost({
       onReadState={setReadState}
       autoChooseFile={autoChooseFile ?? false}
       {...(kind ? { initialKind: kind } : {})}
+      {...(draft ? { draft } : {})}
       {...(onCancel ? { onCancel } : {})}
       {...(onDirtyChange ? { onDirtyChange } : {})}
     />

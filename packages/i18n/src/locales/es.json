@@ -1604,7 +1604,8 @@
       "costSubscriptionText": "Sin coste extra: este texto usa tu suscripción de ChatGPT.",
       "writeToSave": "Escribe el texto para guardar.",
       "draftDroppedMany": "Se descartaron {count} borradores antiguos para que quepa este.",
-      "untitledDraft": "sin título"
+      "untitledDraft": "sin título",
+      "keepDraft": "Guardar borrador"
     },
     "confirm": {
       "checking": "Buscando una fuente parecida…",
@@ -2512,6 +2513,11 @@
       "channel": "canal",
       "host": "presentador",
       "contributor": "colaborador"
+    },
+    "drafts": {
+      "heading": "Borradores · {count}",
+      "kept": "guardado {when}",
+      "continue": "Continuar"
     }
   },
   "processing": {

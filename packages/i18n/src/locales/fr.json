@@ -1604,7 +1604,8 @@
       "costSubscriptionText": "Aucun coût supplémentaire : ce texte utilise votre abonnement ChatGPT.",
       "writeToSave": "Écrivez le texte pour enregistrer.",
       "draftDroppedMany": "{count} anciens brouillons ont été supprimés pour faire de la place à celui-ci.",
-      "untitledDraft": "sans titre"
+      "untitledDraft": "sans titre",
+      "keepDraft": "Enregistrer le brouillon"
     },
     "confirm": {
       "checking": "Recherche d’une source semblable…",
@@ -2512,6 +2513,11 @@
       "channel": "chaîne",
       "host": "animateur",
       "contributor": "contributeur"
+    },
+    "drafts": {
+      "heading": "Brouillons · {count}",
+      "kept": "gardé {when}",
+      "continue": "Reprendre"
     }
   },
   "processing": {

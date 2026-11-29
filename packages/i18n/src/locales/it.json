@@ -1604,7 +1604,8 @@
       "costSubscriptionText": "Nessun costo extra: questo testo usa il tuo abbonamento ChatGPT.",
       "writeToSave": "Scrivi il testo per salvare.",
       "draftDroppedMany": "{count} bozze vecchie sono state scartate per far posto a questa.",
-      "untitledDraft": "senza titolo"
+      "untitledDraft": "senza titolo",
+      "keepDraft": "Salva bozza"
     },
     "confirm": {
       "checking": "Ricerca di una fonte simile…",
@@ -2512,6 +2513,11 @@
       "channel": "canale",
       "host": "conduttore",
       "contributor": "collaboratore"
+    },
+    "drafts": {
+      "heading": "Bozze · {count}",
+      "kept": "conservata {when}",
+      "continue": "Continua"
     }
   },
   "processing": {

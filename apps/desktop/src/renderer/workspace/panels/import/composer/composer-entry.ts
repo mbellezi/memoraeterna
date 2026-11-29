@@ -29,7 +29,15 @@ export function composerKeyOf(address: string | undefined): string | null {
   if (!address) return null;
   const view = parseViewAddress(address);
   if (view?.view !== "import" || view.sourceId) return null;
+  // A composer opened on a kept draft (F7) is that draft's: an entry never re-kinds it, and opening
+  // the same draft again focuses it.
+  if (view.draft) return `draft:${view.draft}`;
   return view.parentId ?? noParentDraftKey;
+}
+
+/** The address that continues a kept manual draft, and the key its open composer has (F7). */
+export function draftComposerKey(param: string): string {
+  return `draft:${param}`;
 }
 
 /** Whether an address is the no-parent composer or its start page (not a part's, not an edit). */
@@ -96,6 +104,30 @@ export function composerEntryActions(
       {
         type: "open",
         address: formatView({ view: "import", kind }),
+        from: state.stacks.explore.focus,
+        mode: "push"
+      }
+    ],
+    reused: false
+  };
+}
+
+/**
+ * A kept manual draft continued (the entry's list, the Library's drafts; F7): its composer focused
+ * when it is open, else opened on `import?draft=<value>` beside Explore's focused panel.
+ */
+export function draftEntryActions(
+  state: WorkspaceState,
+  param: string
+): { actions: WorkspaceAction[]; reused: boolean } {
+  const open = openComposerPanel(state, draftComposerKey(param));
+  if (open) return { actions: focusActions(open), reused: true };
+  return {
+    actions: [
+      { type: "go", destination: "explore" },
+      {
+        type: "open",
+        address: formatView({ view: "import", draft: param }),
         from: state.stacks.explore.focus,
         mode: "push"
       }

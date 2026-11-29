@@ -39,10 +39,12 @@ import { newNoteKeyDown, newPartKeyDown } from "./workspace/add/new-note-key";
 import { openMostRecentPart } from "./workspace/add/new-part";
 import {
   composerEntryActions,
+  draftEntryActions,
   focusComposerText,
   importPanelActions,
   partEntryActions
 } from "./workspace/panels/import/composer/composer-entry";
+import { setDraftOpener } from "./workspace/panels/import/composer/draft-opener";
 import {
   pruneRecents,
   readRecents,
@@ -356,6 +358,11 @@ export function App({
     for (const action of entry.actions) dispatch(action);
     if (entry.reused && entry.target) focusComposerText(entry.target);
   });
+  // F7: a kept manual draft (the Library's drafts) opens its composer, or focuses the one open for it.
+  const openDraft = useStableCallback((param: string) => {
+    for (const action of draftEntryActions(workspace, param).actions) dispatch(action);
+  });
+  useEffect(() => setDraftOpener(openDraft), [openDraft]);
   // ⌘⌥N: the most recent container's next part, pruned first so a deleted latest book never opens
   // its "gone" page; with none, a status line and nothing opened.
   const openRecentPart = useStableCallback(() => {

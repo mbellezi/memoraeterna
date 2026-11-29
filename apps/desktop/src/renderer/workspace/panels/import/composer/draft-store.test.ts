@@ -7,6 +7,11 @@ import {
   draftStorageKey,
   draftTotalMaxTextChars,
   holdOpenDraft,
+  isManualDraftKey,
+  manualDraftKeyOf,
+  manualDraftParam,
+  manualDrafts,
+  newManualDraftKey,
   noParentDraftKey,
   readDraft,
   readDrafts,
@@ -248,5 +253,55 @@ describe("the drafts' total (they share the window's storage)", () => {
         dropped: []
       }
     );
+  });
+});
+
+describe("several manual drafts (F7, the owner's request of 11-29)", () => {
+  it("keeps one draft per new manual source, listed newest first, apart from the parts' drafts", () => {
+    const storage = memoryStorage();
+    const first = newManualDraftKey();
+    const second = newManualDraftKey();
+    expect(first).not.toBe(second);
+    expect(isManualDraftKey(first) && isManualDraftKey(noParentDraftKey)).toBe(true);
+    expect(isManualDraftKey(book)).toBe(false);
+    expect(writeDraft({ ...draft, title: "Primeiro" }, first, storage)).toBe(true);
+    expect(
+      writeDraft(
+        { ...draft, kind: "Book", title: "Segundo", savedAt: "2026-11-29T15:00:00.000Z" },
+        second,
+        storage
+      )
+    ).toBe(true);
+    expect(writeDraft(chapter, book, storage)).toBe(true);
+    // A manual key never holds a part, and a container's key never a manual source.
+    expect(writeDraft(chapter, newManualDraftKey(), storage)).toBe(false);
+    expect(manualDrafts(storage)).toEqual([
+      { key: second, kind: "Book", title: "Segundo", savedAt: "2026-11-29T15:00:00.000Z" },
+      { key: first, kind: "WebArticle", title: "Primeiro", savedAt: draft.savedAt }
+    ]);
+    expect([...partDrafts(storage).keys()]).toEqual([book]);
+    removeDraft(first, storage);
+    expect(manualDrafts(storage).map((each) => each.key)).toEqual([second]);
+  });
+
+  it("names a manual draft in an address by its uuid, or T236's `none`", () => {
+    const key = newManualDraftKey();
+    const param = manualDraftParam(key);
+    expect(param).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(manualDraftKeyOf(param)).toBe(key);
+    expect(manualDraftKeyOf(param.toUpperCase())).toBe(key);
+    expect(manualDraftParam(noParentDraftKey)).toBe("none");
+    expect(manualDraftKeyOf("none")).toBe(noParentDraftKey);
+    expect(manualDraftKeyOf("manual:x")).toBeNull();
+  });
+
+  it("lists no draft that holds nothing written", () => {
+    const storage = memoryStorage();
+    writeDraft(
+      { ...draft, title: "", titleEdited: false, text: "", url: "", fields: {} },
+      newManualDraftKey(),
+      storage
+    );
+    expect(manualDrafts(storage)).toEqual([]);
   });
 });

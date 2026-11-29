@@ -8,7 +8,14 @@ import { parseViewAddress } from "../route";
 import { knownContainerType } from "./import/composer/part-context";
 import { panelTitleKeys } from "./import/composer/PartFields";
 import { partUnitOf } from "./import/composer/part-rules";
-import { composerKindOf, editedSourceId, ImportHost, partParentId } from "./import/ImportHost";
+import { manualDraftKeyOf, readDraft } from "./import/composer/draft-store";
+import {
+  composerKindOf,
+  editedSourceId,
+  ImportHost,
+  manualDraftOf,
+  partParentId
+} from "./import/ImportHost";
 import { requestEdit } from "./source/edit/edit-intent";
 
 /**
@@ -32,11 +39,18 @@ export function match(address: string): boolean {
  * "Escrever uma nota" and ⌘⇧N, "Novo link" from "Colar link", "Novo livro" from the catalogue. The
  * old edit address is never titled: it gives way to the source's page at once (A5).
  */
+/** A kept manual draft's kind (F7): its panel is titled as the entry that wrote it ("Nova nota"). */
+function keptDraftKind(address: string) {
+  const param = manualDraftOf(address);
+  const key = param ? manualDraftKeyOf(param) : null;
+  return key ? (readDraft(key)?.kind ?? null) : null;
+}
+
 export function title(_summary: ObjectSummary | null, t: Translator, address?: string): string {
   // A part composer is titled by its part (D47): "Novo capítulo", "Nova seção", "Novo artigo".
   const parent = address ? partParentId(address) : null;
   if (parent) return t(panelTitleKeys[partUnitOf(knownContainerType(parent) ?? "Book")]);
-  switch (address ? composerKindOf(address) : null) {
+  switch (address ? (composerKindOf(address) ?? keptDraftKind(address)) : null) {
     case "PersonalNote":
     case "DailyNote":
       return t("import.composer.panelTitle");

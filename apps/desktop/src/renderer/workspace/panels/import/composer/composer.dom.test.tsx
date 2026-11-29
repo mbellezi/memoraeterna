@@ -11,7 +11,22 @@ import { ImportHost } from "../ImportHost";
 import { ImportPanelNext } from "../ImportPanelNext";
 import { pasteInto, typingField } from "./__fixtures__/textarea-dom";
 import { composerSession } from "./composer-session";
-import { draftStorageKey, readDraft } from "./draft-store";
+import {
+  draftStorageKey,
+  manualDraftParam,
+  newManualDraftKey,
+  readDraft,
+  readDrafts,
+  writeDraft
+} from "./draft-store";
+import { Component as ImportPanel } from "../../import.panel";
+
+/** The one manual draft kept (F7: each new source writes under a key of its own). */
+const onlyDraft = () => {
+  const entries = readDrafts();
+  expect(entries).toHaveLength(1);
+  return { key: entries[0]!.key, ...readDraft(entries[0]!.key)! };
+};
 import { fieldIn } from "./composer-ids";
 
 /**
@@ -342,17 +357,33 @@ describe("the draft (D46)", () => {
     expect(storage.has(draftStorageKey)).toBe(false);
     await wait(650);
     const draft = JSON.parse(storage.get(draftStorageKey)!) as Record<string, unknown>;
-    // One draft per key since T239 (`v: 2`): the no-parent composer's is `none`.
+    // One draft per key since T239 (`v: 2`); each new manual source has its own since F7.
     expect(draft).toMatchObject({
       v: 2,
-      entries: [{ key: "none", draft: { kind: "PersonalNote", text: "Rascunho da aula" } }]
+      entries: [{ draft: { kind: "PersonalNote", text: "Rascunho da aula" } }]
     });
+    const { key } = onlyDraft();
+    expect(key).toMatch(/^manual:[0-9a-f-]{36}$/u);
     expect(text()).toContain("draft kept");
     await dom.dispose();
 
     dom = createTestDom();
-    // Whatever the entry: a link entry restores the note's draft.
+    // A new entry starts empty (F7): the kept draft is continued by name, on its own kind.
     await compose({ initialKind: "WebArticle" });
+    expect(valueOf(byId("compose-text"))).not.toBe("Rascunho da aula");
+    await dom.dispose();
+    dom = createTestDom();
+    await dom.render(
+      <ImportPanelNext
+        t={en}
+        active
+        metadataEnrichmentEnabled={false}
+        onSaved={vi.fn()}
+        portal={false}
+        draft={manualDraftParam(key)}
+      />
+    );
+    await settle();
     expect(valueOf(byId("compose-text"))).toBe("Rascunho da aula");
     expect(text()).toContain("Draft restored");
     await click(button("Discard")!);
@@ -380,8 +411,96 @@ describe("the draft (D46)", () => {
     await compose();
     await type(byId("compose-text"), "Fecho logo");
     await dom.dispose();
-    expect(readDraft()).toMatchObject({ text: "Fecho logo" });
+    expect(onlyDraft()).toMatchObject({ text: "Fecho logo" });
     dom = createTestDom();
+  });
+});
+
+describe("several manual drafts (F7, the owner's request of 11-29)", () => {
+  it("“Save draft” beside the primary keeps this source's draft and closes the panel", async () => {
+    app();
+    const onCancel = vi.fn();
+    await compose({ onCancel });
+    const keep = dom.document.querySelector<HTMLButtonElement>('[data-composer-save="draft"]')!;
+    expect(keep.textContent).toBe("Save draft");
+    expect(keep.disabled, "nothing written, nothing to keep").toBe(true);
+    await type(byId("compose-text"), "Ideia para depois");
+    await click(keep);
+    await settle();
+    // Kept at once, without waiting for the debounce, and the panel left without asking.
+    expect(onlyDraft()).toMatchObject({ kind: "PersonalNote", text: "Ideia para depois" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists the kept drafts under the new book's entry, newest first, and continues the one chosen", async () => {
+    const older = newManualDraftKey();
+    const newer = newManualDraftKey();
+    const base = { titleEdited: true, fields: {} };
+    writeDraft(
+      {
+        ...base,
+        kind: "Book",
+        title: "Seth Speaks",
+        text: "Capítulo um",
+        savedAt: "2026-11-28T10:00:00.000Z"
+      },
+      older
+    );
+    writeDraft(
+      {
+        ...base,
+        kind: "PersonalNote",
+        title: "Aula 7",
+        text: "Notas da aula",
+        savedAt: "2026-11-29T10:00:00.000Z"
+      },
+      newer
+    );
+    app();
+    await compose({ initialKind: "Book" });
+    const rows = [...dom.document.querySelectorAll<HTMLButtonElement>("[data-manual-draft]")];
+    expect(rows.map((row) => row.dataset.manualDraft)).toEqual([newer, older]);
+    expect(dom.document.querySelector("[data-manual-drafts] h2")?.textContent).toBe("Drafts · 2");
+    expect(rows[1]!.textContent).toContain("Seth Speaks");
+    expect(rows[1]!.textContent).toContain("Book · kept");
+    await click(rows[1]!);
+    await settle(3);
+    // The book's composer, on what the draft held; the list is gone with the entry.
+    expect(valueOf(byId("compose-title"))).toBe("Seth Speaks");
+    expect(valueOf(byId("compose-text"))).toBe("Capítulo um");
+    expect(dom.document.querySelector("[data-manual-drafts]")).toBeNull();
+    // It goes on writing under its own key: the other draft is untouched.
+    await type(byId("compose-text"), "Capítulo um e dois");
+    await wait(650);
+    expect(readDraft(older)?.text).toBe("Capítulo um e dois");
+    expect(readDraft(newer)?.text).toBe("Notas da aula");
+  });
+
+  it("closing the panel never asks: what was written stays a draft, listed to continue (D46)", async () => {
+    app();
+    let guard: ((go: () => void) => void) | null = null;
+    const go = vi.fn();
+    await dom.render(
+      <ImportPanel
+        t={en}
+        address="memora://import?kind=PersonalNote"
+        active
+        mode="full"
+        onPlace={() => undefined}
+        onState={() => undefined}
+        onOpen={vi.fn()}
+        onLeaveGuard={(next) => {
+          guard = next;
+        }}
+      />
+    );
+    await settle(4);
+    await type(byId("compose-text"), "Fica para depois");
+    await dom.act(() => guard!(go));
+    expect(go).toHaveBeenCalledTimes(1);
+    await dom.dispose();
+    dom = createTestDom();
+    expect(onlyDraft()).toMatchObject({ text: "Fica para depois" });
   });
 });
 
@@ -582,12 +701,12 @@ describe("the save in flight and its answers (T236 round 2)", () => {
     await compose();
     await type(byId("compose-text"), "Não perca isto");
     await wait(650);
-    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
+    expect(onlyDraft()).toMatchObject({ text: "Não perca isto" });
     save();
     await settle(5);
     expect(called("ingestion.createManual")).toHaveLength(1);
     expect(valueOf(byId("compose-text"))).toBe("Não perca isto");
-    expect(readDraft()).toMatchObject({ text: "Não perca isto" });
+    expect(onlyDraft()).toMatchObject({ text: "Não perca isto" });
     expect(readOnly(byId("compose-text"))).toBe(false);
     expect(dom.document.querySelector('[aria-live="polite"]')?.textContent?.trim()).not.toBe("");
   });
@@ -689,7 +808,8 @@ describe("the focus after a confirmed Discard (T219's dialogs return it to their
       })
     );
     app();
-    await compose();
+    // T236's one draft is read as `none`, a manual draft continued by name like the others (F7).
+    await compose({ draft: "none" });
     expect(text()).toContain("Draft restored");
     const discard = button("Discard")!;
     discard.focus();

@@ -33,7 +33,9 @@ import { entryFocusOf } from "./composer/composer-model";
 import type { ComposerNotice, PartPanel, SaveIntent, SaveOutcome } from "./composer/composer-save";
 import { composerSession, panelIdOf } from "./composer/composer-session";
 import {
-  noParentDraftKey,
+  isManualDraftKey,
+  manualDraftKeyOf,
+  newManualDraftKey,
   readDraft,
   removeDraft,
   type ComposerDraftValue
@@ -147,6 +149,11 @@ export interface ImportPanelNextProps {
    * in from its book, keeps the container's draft and saves under it.
    */
   part?: PartPanel;
+  /**
+   * F7: the kept manual draft this panel continues (`import?draft=<value>`: `none` or its uuid); the
+   * composer opens on what it holds.
+   */
+  draft?: string;
 }
 
 /**
@@ -170,11 +177,25 @@ export function ImportPanelNext({
   portal = true,
   onReadState,
   autoChooseFile = false,
-  part
+  part,
+  draft: draftParam
 }: ImportPanelNextProps) {
+  // F7: a kept manual draft, named by the address, opens on what it holds.
+  const [opened] = useState(() => {
+    const key = !part && draftParam ? manualDraftKeyOf(draftParam) : null;
+    const value = key ? readDraft(key) : null;
+    return key && value ? { key, value } : null;
+  });
   // A part composer opens on its part's kind and keeps its container's draft (one per key, D47).
-  const initialKind = part?.context.kind ?? entryKind;
-  const draftKey = part?.context.container.id ?? noParentDraftKey;
+  const initialKind = part?.context.kind ?? entryKind ?? opened?.value.kind;
+  // Each new manual source keeps a draft of its own (F7); a part composer keeps its container's.
+  const [manualKey, setManualKey] = useState(() => opened?.key ?? newManualDraftKey());
+  const draftKey = part?.context.container.id ?? manualKey;
+  /** The open composer's hold on its draft: a confirmed leave stops it from writing again. */
+  const draftControl = useRef<{ settle: () => void } | null>(null);
+  const onDraftControl = useCallback((control: { settle: () => void } | null) => {
+    draftControl.current = control;
+  }, []);
   const { ready: writerRouteReady, modelId: writerModel } = useWriterRoute(active);
   const addFlow = useContext(AddFlowContext);
   const {
@@ -226,7 +247,7 @@ export function ImportPanelNext({
   const [notice, setNotice] = useState<ComposerNotice | null>(null);
   /** The stored draft the composer opens with, whatever the entry (D46 "Draft"). */
   const [restore, setRestore] = useState<ComposerDraftValue | null>(() =>
-    initialKind ? readDraft(draftKey) : null
+    part ? readDraft(draftKey) : (opened?.value ?? null)
   );
   /** The duplicate the composer was last shown, named by "Mantida a fonte existente". */
   const lastCandidate = useRef<DuplicateCandidate | null>(null);
@@ -441,7 +462,8 @@ export function ImportPanelNext({
 
   function openComposer(origin: StartOrigin) {
     remember(null);
-    setRestore(readDraft(draftKey));
+    // A new manual source starts empty under a key of its own; kept drafts are listed (F7).
+    setRestore(null);
     setNotice(null);
     setComposeKind(
       origin === "note"
@@ -475,7 +497,7 @@ export function ImportPanelNext({
         const focus = isContainerType(entry.kind) ? "catalogue" : entryFocusOf(entry.kind);
         if (current.phase.name === "start") {
           remember(null);
-          setRestore(readDraft(draftKey));
+          setRestore(null);
           setNotice(null);
           setComposeKind({ kind: entry.kind, focus });
           setPhase({ name: "compose" });
@@ -494,8 +516,6 @@ export function ImportPanelNext({
       },
       () => anchor.current
     );
-    // `draftKey` is the no-parent key whenever this listens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, isPart]);
 
   /**
@@ -641,6 +661,51 @@ export function ImportPanelNext({
     current.advance({ ...sibling, lastPage: draft.values.pageEnd?.trim() || null });
     setComposerKey((key) => key + 1);
     return { status: "saved" };
+  }
+
+  /** A kept manual draft chosen on the entry's list (F7): it opens in this composer's place. */
+  function continueDraft(key: string) {
+    const kept = readDraft(key);
+    if (!kept) return;
+    remember(null);
+    setManualKey(key);
+    setRestore(kept);
+    setNotice(null);
+    // A container continues as it was written: the catalogue's entry stays behind (Composer).
+    setComposeKind({
+      kind: kept.kind,
+      focus: isContainerType(kept.kind) ? "catalogue" : entryFocusOf(kept.kind)
+    });
+    setPhase({ name: "compose" });
+    setComposerKey((value) => value + 1);
+  }
+
+  /**
+   * "Salvar rascunho" (F7): the composer has written its draft; the panel leaves it for the lists.
+   * Opened on an entry, the panel closes; from the start page, the start page comes back and the next
+   * source gets a key of its own.
+   */
+  function keepDraft() {
+    onDirtyChange?.(false);
+    if (initialKind && onCancel) {
+      onCancel();
+      return;
+    }
+    setManualKey(newManualDraftKey());
+    setRestore(null);
+    setComposeKind(null);
+    setPhase({ name: "start" });
+  }
+
+  /**
+   * A confirmed "Descartar e sair" (the panel's own question: the entry's or a file's Cancel): what
+   * was written goes, the stored draft with it ("o que você escreveu… se perde"), so it is not listed
+   * as a draft (F7). A part's draft stays the container's (D47). Closing the panel never asks: the
+   * composer's draft is kept and listed (D46).
+   */
+  function discardOnLeave() {
+    draftControl.current?.settle();
+    if (!part && isManualDraftKey(draftKey)) removeDraft(draftKey);
   }
 
   /** "Descartar" confirmed: the draft goes, and an empty composer of the entry's kind opens. */
@@ -939,6 +1004,14 @@ export function ImportPanelNext({
           notice,
           restore,
           onDiscardDraft: discardDraft,
+          onDraftControl,
+          ...(part
+            ? {}
+            : {
+                draftKey: manualKey,
+                onKeepDraft: keepDraft,
+                onContinueDraft: continueDraft
+              }),
           ...(onOpenSource ? { onOpenSource } : {}),
           portal
         }}
@@ -1000,6 +1073,7 @@ export function ImportPanelNext({
       onConfirm={() => {
         // The host's guard hears the panel is clean first, so it does not ask a second time.
         onDirtyChange?.(false);
+        discardOnLeave();
         leaveTo?.run();
         return null;
       }}

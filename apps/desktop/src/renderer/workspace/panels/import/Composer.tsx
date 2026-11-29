@@ -84,6 +84,7 @@ import { composerSession } from "./composer/composer-session";
 import { ComposerFooter, DuplicateStrip } from "./composer/ComposerFooter";
 import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
 import { useComposerDraft } from "./composer/use-composer-draft";
+import { EntryDrafts } from "./composer/ManualDraftList";
 import type { PasteReport } from "./composer/use-editor-keys";
 import { carryFieldNames, RepeatAction } from "./composer/RepeatAction";
 import { guessTextLanguage } from "./composer/language-guess";
@@ -409,6 +410,8 @@ export function Composer({
     initialFocus === "catalogue" &&
       !file &&
       !draft &&
+      // A kept draft opens on what it holds (F7), not on the catalogue's entry again.
+      !restore &&
       (isDirect
         ? supportsEnrichment(firstKind) || isContainerEntryKind(firstKind)
         : supportsEnrichment(firstKind) && enrichmentEnabled)
@@ -502,10 +505,16 @@ export function Composer({
       ...(container ? { parts } : {})
     },
     // One draft per key (D47): a part composer keeps its container's; its prefilled fields alone
-    // keep none.
-    partContext?.container.id,
+    // keep none. A new manual source keeps its own (F7).
+    partContext?.container.id ?? direct?.draftKey,
     partContext?.values
   );
+  const onDraftControl = direct?.onDraftControl;
+  useEffect(() => {
+    if (!onDraftControl) return undefined;
+    onDraftControl({ settle: draftStore.settle });
+    return () => onDraftControl(null);
+  }, [onDraftControl, draftStore.settle]);
   const settledText = useSettled(text, composerConfig.textSettleMs);
   const link = kind === "WebArticle" || kind === "Video";
   const required = requiredDetailFields(kind);
@@ -1404,6 +1413,19 @@ export function Composer({
                 </Button>
               </SaveTip>
             )}
+            {direct?.onKeepDraft && !partContext ? (
+              // F7: the manual source stays a draft, listed under "Novo livro" and in the Library.
+              <Button
+                variant="secondary"
+                disabled={busy || saving || !dirty}
+                data-composer-save="draft"
+                onClick={() => {
+                  if (draftStore.keep()) direct.onKeepDraft?.();
+                }}
+              >
+                {t("import.composer.keepDraft")}
+              </Button>
+            ) : null}
             <SaveTip label={saveTip}>
               <FooterPrimary disabled={resting} onClick={() => void saveDirect("open")}>
                 {saveLabel}
@@ -2042,7 +2064,16 @@ export function Composer({
                   {...(onOpenSettings ? { onOpenSettings } : {})}
                   {...(initialCatalogueEntry ? { initialEntry: initialCatalogueEntry } : {})}
                 />
-              ) : (
+              ) : null}
+              {onCatalogue && isDirect && direct?.onContinueDraft && entryEmpty ? (
+                // F7: the kept manual drafts, under the empty entry, to continue one instead.
+                <EntryDrafts
+                  t={t}
+                  except={direct.draftKey ?? null}
+                  onContinue={direct.onContinueDraft}
+                />
+              ) : null}
+              {onCatalogue ? null : (
                 <>
                   <label htmlFor={idOf("compose-title")} className="sr-only">
                     {t("import.metadataFields.title")}

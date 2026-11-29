@@ -5,6 +5,7 @@ import {
   draftHasContent,
   draftTextChars,
   noParentDraftKey,
+  readDraft,
   removeDraft,
   holdOpenDraft,
   writeDraftWithin,
@@ -119,6 +120,17 @@ export function useComposerDraft(
     [flush]
   );
 
+  /**
+   * "Salvar rascunho" (F7): what the composer holds is written now; true when a draft is kept (a
+   * composer with nothing written keeps none).
+   */
+  const keep = useCallback((): boolean => {
+    pending.current = true;
+    held.current = false;
+    flush();
+    return readDraft(latest.current.key) !== null;
+  }, [flush]);
+
   /** After a save or a discard: nothing waits, and nothing is written again from this composer. */
   const settle = useCallback(() => {
     pending.current = false;
@@ -127,5 +139,5 @@ export function useComposerDraft(
     timer.current = null;
   }, []);
 
-  return { state, hold, settle };
+  return { state, hold, settle, keep };
 }

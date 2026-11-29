@@ -91,6 +91,7 @@ export type ViewAddress =
    * composer of a new part of that container (D47, spec 3.13): the part's kind follows the
    * container's type, so `parent` comes with neither `source` nor `kind`. `slot` comes only with
    * `parent`: the index of the plan row the composer opens on (a planned row's "Escrever", T240).
+   * `draft` (F7) comes alone: the manual draft the composer continues, `none` or the draft's uuid.
    */
   | {
       view: "import";
@@ -98,6 +99,7 @@ export type ViewAddress =
       kind?: SourceItemType;
       parentId?: string;
       slot?: number;
+      draft?: string;
     };
 export type ViewName = ViewAddress["view"];
 
@@ -281,8 +283,13 @@ function readView(
       return view;
     }
     case "import": {
-      const fields = readQuery(query, ["source", "kind", "parent", "slot"]);
+      const fields = readQuery(query, ["source", "kind", "parent", "slot", "draft"]);
       if (!fields) return null;
+      const draft = fields.get("draft");
+      if (draft !== undefined)
+        return fields.size === 1 && (draft === "none" || uuidPattern.test(draft))
+          ? { view: "import", draft: draft.toLowerCase() }
+          : null;
       const source = fields.get("source");
       const kind = fields.get("kind");
       const parent = fields.get("parent");
@@ -390,7 +397,8 @@ function writeView(view: ViewAddress): string {
         ["source", view.sourceId?.toLowerCase()],
         ["kind", view.kind],
         ["parent", view.parentId?.toLowerCase()],
-        ["slot", view.parentId && view.slot !== undefined ? String(view.slot) : undefined]
+        ["slot", view.parentId && view.slot !== undefined ? String(view.slot) : undefined],
+        ["draft", view.draft?.toLowerCase()]
       ])}`;
   }
 }

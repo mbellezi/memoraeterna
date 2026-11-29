@@ -26,6 +26,38 @@ export const draftStorageKey = "memora.import.draft";
 export const noParentDraftKey = "none";
 export type DraftKey = string;
 
+/**
+ * F7 (the owner's request of 11-29): a person keeps several manual sources as drafts. Each new
+ * no-parent composer writes under its own key, `manual:<uuid>`; the one key T239 knew, `none`, stays a
+ * manual draft as it is (it is listed and continued like the others), so nothing is migrated.
+ */
+const manualDraftPrefix = "manual:";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/** Whether a draft key is a manual source's (no parent): `none` or `manual:<uuid>`. */
+export function isManualDraftKey(key: DraftKey): boolean {
+  return (
+    key === noParentDraftKey ||
+    (key.startsWith(manualDraftPrefix) && uuidPattern.test(key.slice(manualDraftPrefix.length)))
+  );
+}
+
+/** A new manual draft's key. */
+export function newManualDraftKey(): DraftKey {
+  return `${manualDraftPrefix}${globalThis.crypto.randomUUID()}`;
+}
+
+/** The value an import address carries for a manual draft (`import?draft=<value>`): `none` or the uuid. */
+export function manualDraftParam(key: DraftKey): string {
+  return key === noParentDraftKey ? key : key.slice(manualDraftPrefix.length).toLowerCase();
+}
+
+/** The manual draft key an address's `draft=` value names; null for anything else. */
+export function manualDraftKeyOf(param: string): DraftKey | null {
+  if (param === noParentDraftKey) return param;
+  return uuidPattern.test(param) ? `${manualDraftPrefix}${param.toLowerCase()}` : null;
+}
+
 const draftVersion = 2;
 
 const textValue = z.string().max(20 * 1024 * 1024);
@@ -50,7 +82,11 @@ const draftShape = {
     .optional()
 };
 
-const draftKeySchema = z.union([z.literal(noParentDraftKey), z.string().uuid()]);
+const draftKeySchema = z.union([
+  z.literal(noParentDraftKey),
+  z.string().uuid(),
+  z.string().refine((key) => isManualDraftKey(key))
+]);
 
 const entrySchema = z
   .object({
@@ -60,7 +96,7 @@ const entrySchema = z
   })
   // The no-parent composer writes the kinds an import address may name; a part composer, a part.
   .refine((entry) =>
-    (entry.key === noParentDraftKey
+    (isManualDraftKey(entry.key)
       ? (importKinds as readonly string[])
       : (partKinds as readonly string[])
     ).includes(entry.draft.kind)
@@ -97,25 +133,37 @@ function windowStorage(): DraftStorage | null {
 let version = 0;
 export const draftsVersion = (): number => version;
 
-function removeKey(storage: DraftStorage | null): void {
+const listeners = new Set<() => void>();
+/** Calls `listener` after every write of the drafts (the Library's and the entry's lists). */
+export function onDraftsChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+function changed(): void {
   version += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+function removeKey(storage: DraftStorage | null): void {
   try {
     storage?.removeItem(draftStorageKey);
   } catch {
     // A storage that cannot be written keeps nothing new either.
   }
+  // After the write: a listener reads the drafts as they are now.
+  changed();
 }
 
 /** Writes the entries (none: the key goes); false when the storage refused it. */
 function store(entries: DraftEntry[], storage: DraftStorage | null): boolean {
   if (!storage) return false;
-  version += 1;
   if (entries.length === 0) {
     removeKey(storage);
     return true;
   }
   try {
     storage.setItem(draftStorageKey, JSON.stringify({ v: draftVersion, entries }));
+    changed();
     return true;
   } catch {
     return false;
@@ -169,9 +217,40 @@ export function partDrafts(
 ): Map<string, ComposerDraftValue> {
   return new Map(
     readDrafts(storage)
-      .filter((entry) => entry.key !== noParentDraftKey)
+      .filter((entry) => !isManualDraftKey(entry.key))
       .map((entry) => [entry.key, { ...entry.draft, savedAt: entry.savedAt }])
   );
+}
+
+/** One manual source kept as a draft, as the lists show it. */
+export interface ManualDraft {
+  key: DraftKey;
+  kind: SourceItemType;
+  title: string;
+  savedAt: string;
+}
+
+/** The manual drafts that hold something written, the newest first (the entry's and the Library's lists). */
+export function manualDrafts(storage: DraftStorage | null = windowStorage()): ManualDraft[] {
+  return readDrafts(storage)
+    .filter((entry) => isManualDraftKey(entry.key) && draftHasContent(entry.draft))
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+    .map((entry) => ({
+      key: entry.key,
+      kind: entry.draft.kind,
+      title: entry.draft.title.trim() || entry.draft.fields?.title?.trim() || "",
+      savedAt: entry.savedAt
+    }));
+}
+
+let listed: { version: number; drafts: ManualDraft[] } | null = null;
+/** The manual drafts now, parsed once per write (a `useSyncExternalStore` snapshot). */
+export function manualDraftsSnapshot(): ManualDraft[] {
+  if (listed?.version !== version) {
+    const drafts = manualDrafts();
+    listed = { version, drafts };
+  }
+  return listed.drafts;
 }
 
 /**
@@ -211,6 +290,9 @@ export interface DraftWrite {
  * composers side by side keep each other's text). A composer holds its key while it is mounted.
  */
 const openKeys = new Map<DraftKey, number>();
+
+/** Whether a composer holds `key` open now (a list never offers to continue it a second time). */
+export const isDraftOpen = (key: DraftKey): boolean => openKeys.has(key);
 
 /** Marks `key` open until the returned function is called. */
 export function holdOpenDraft(key: DraftKey): () => void {

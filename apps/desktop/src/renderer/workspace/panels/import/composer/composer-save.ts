@@ -68,6 +68,17 @@ export interface DirectSave {
   restore?: ComposerDraftValue | null;
   /** "Descartar" confirmed: the panel removes the draft and opens an empty composer. */
   onDiscardDraft: () => void;
+  /**
+   * The manual draft this composer writes under (F7: one per new source, `manual:<uuid>`); a part
+   * composer's is its container's. Absent: T239's one key, `none`.
+   */
+  draftKey?: string;
+  /** "Salvar rascunho" (F7): the draft was just kept; the panel leaves it for the lists. */
+  onKeepDraft?: () => void;
+  /** Lends the panel the draft's `settle` for its own leave question (null when the composer goes). */
+  onDraftControl?: (control: { settle: () => void } | null) => void;
+  /** A kept manual draft chosen on the entry's list (F7): the panel opens it in this composer's place. */
+  onContinueDraft?: (key: string) => void;
   onOpenSource?: (sourceItemId: string) => void;
   /** Tests and the screens tool render the discard question in place. */
   portal?: boolean;

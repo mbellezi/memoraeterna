@@ -6,6 +6,12 @@ import { createTranslator } from "@app/i18n";
 
 import type { LeaveGuard } from "../panel-guards";
 import { Component, title } from "./import.panel";
+import {
+  manualDraftParam,
+  newManualDraftKey,
+  removeDraft,
+  writeDraft
+} from "./import/composer/draft-store";
 import { ImportSkeleton } from "./import/page-parts";
 import { clearEdit, peekEdit } from "./source/edit/edit-intent";
 
@@ -113,6 +119,30 @@ describe("the import panel's title", () => {
     );
     expect(title(null, pt, "memora://import?kind=AcademicPaper")).toBe("Novo artigo acadêmico");
     expect(title(null, pt, "memora://import?kind=GenericDocument")).toBe("Importar");
+    // A kept manual draft's panel is titled as the entry that wrote it (F7); one gone is "Importar".
+    const key = newManualDraftKey();
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (name: string) => kept.get(name) ?? null,
+      setItem: (name: string, value: string) => void kept.set(name, value),
+      removeItem: (name: string) => void kept.delete(name)
+    };
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+    writeDraft(
+      {
+        kind: "Book",
+        title: "Seth Speaks",
+        titleEdited: true,
+        text: "",
+        fields: {},
+        savedAt: "2026-11-29T10:00:00.000Z"
+      },
+      key
+    );
+    expect(title(null, pt, `memora://import?draft=${manualDraftParam(key)}`)).toBe("Novo livro");
+    removeDraft(key);
+    expect(title(null, pt, `memora://import?draft=${manualDraftParam(key)}`)).toBe("Importar");
+    Reflect.deleteProperty(globalThis, "localStorage");
   });
 
   it("names a part composer by its part (D47)", () => {
