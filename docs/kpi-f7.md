@@ -145,6 +145,18 @@ On the owner's word ("pode atualizar"), his Memora closed:
 - **The nightly runner** stopped, its worktree at the same commit, `provision.ts --check` "ok", started again at
   01:00 with `--commit 261f95fd…`. The first F7 night, Sun 11-29 23:00, measures `261f95fd`.
 
+
+### Update point 3 (Sun 2026-11-29, 01:38 to 01:42 -03): `261f95fd` → `6422d9b7`
+
+On the owner's word ("Pode atualizar"), his Memora closed (no process of the trial worktree, no `postmaster.pid`):
+
+- **Backup of the trial profile, restore-verified** (the previous one moved to the Trash first): dump 3,781,206 bytes,
+  sha256 `aefc91534156…`, restored and compared (37 chunks, 57 notes on both sides), `pg_control` fingerprints equal
+  before, during and after (`71c473abb2e6…`), `runMigrations` on the restore 69 → 69.
+- **No migration** between the two commits (renderer and docs).
+- **The trial worktree** moved to `6422d9b7577dc714bf08493d2cece519254f1e6d`, `npx tsc -b` clean; a start through the launcher on a scratch
+  profile reached "Database status: ready" with its window and was stopped. The nightly runner stays paused.
+
 Also that night, outside the product: the owner chose the logo "Livro-árvore" (candidate 4 of five SVG candidates in
 `.cache/f7/logo/`), with "Laço" kept as the alternative; the launcher on his Desktop carries it. The app's own icon
 is not changed yet.
