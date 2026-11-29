@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyInboxCounts } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
+import { countsOf, item, page, uuid } from "../../../components/inbox/inbox-fixtures";
 import { quietFocusAttribute } from "../../../components/inbox/InboxList";
 import { quietFocus } from "../../../components/inbox/InboxScreen";
 import type { PanelProps } from "../../PanelStack";
@@ -115,5 +116,40 @@ describe("the focus the Inbox list takes when it is shown (gate U2, fifth readin
     expect(listNode.hasAttribute(quietFocusAttribute)).toBe(true);
     listNode.blur();
     expect(listNode.hasAttribute(quietFocusAttribute)).toBe(false);
+  });
+});
+
+describe("a refresh while the person reads the list (owner's trial, 2026-11-29)", () => {
+  it("does not bring the selected row back into view: only a move of the selection does", async () => {
+    const items = [1, 2, 3].map((n) => item("suggestion", { id: uuid(n) }));
+    let changed: ((event: ReturnType<typeof countsOf>) => void) | undefined;
+    (dom.window as unknown as { app: unknown }).app = {
+      inbox: {
+        // Each read answers new objects, as the bridge does: the same items are never the same array.
+        list: () => Promise.resolve(page(items.map((one) => ({ ...one })))),
+        counts: () => Promise.resolve(countsOf(items)),
+        resolved: () => Promise.resolve({ items: [], total: 0, omitted: 0 }),
+        act: vi.fn()
+      },
+      changes: { diff: () => new Promise(() => undefined) },
+      onAppEvent: (_name: string, handler: typeof changed) => {
+        changed = handler;
+        return () => undefined;
+      }
+    };
+    const scrolls = vi.fn();
+    (
+      dom.window as unknown as { Element: { prototype: { scrollIntoView: () => void } } }
+    ).Element.prototype.scrollIntoView = scrolls;
+    await dom.render(<InboxRoot {...props("memora://inbox")} />);
+    await settle();
+    expect(dom.window.document.querySelectorAll('[role="option"]').length).toBe(3);
+    const atLoad = scrolls.mock.calls.length;
+    expect(atLoad).toBeGreaterThan(0);
+    // The Gardener changed something: the list is read again, the selection is the same item.
+    expect(changed).toBeDefined();
+    await dom.act(async () => changed?.(countsOf(items)));
+    await settle();
+    expect(scrolls.mock.calls.length).toBe(atLoad);
   });
 });

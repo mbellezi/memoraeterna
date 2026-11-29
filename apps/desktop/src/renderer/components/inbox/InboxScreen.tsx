@@ -165,7 +165,9 @@ export function InboxScreen({
     (listRef.current ?? rootRef.current)?.focus({ preventScroll: true });
   }, [active, compact, listShown, state.load.status, state.selectedKey, state.undo, state.actions]);
 
-  // The selected item stays in view as the keys move through a long list.
+  // The selected item comes into view when the selection moves (the keys through a long list, a
+  // decision that selects the next item). A refresh of the same items is not a move: the list stays
+  // where the person scrolled it (owner's trial, 2026-11-29).
   useEffect(() => {
     if (!active) return;
     // The list holds risk headers between the options, so the option is found by its mark, not by
@@ -173,7 +175,7 @@ export function InboxScreen({
     listRef.current
       ?.querySelector('[role="option"][aria-selected="true"]')
       ?.scrollIntoView?.({ block: "nearest" });
-  }, [active, state.items, state.selectedKey]);
+  }, [active, state.selectedKey]);
 
   // Cmd-W closes the keyboard help when it is the thing that is open.
   useEffect(() => {

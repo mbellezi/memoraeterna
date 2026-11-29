@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createWholeRows,
   fadeCoversSelected,
+  rowInView,
   snapScroll,
   wholeRowsHeight,
   type WholeRowsElement
@@ -142,5 +143,56 @@ describe("a refit", () => {
     // The last row is selected: the window rests where it is wholly shown, and no fade covers it.
     expect(element.scrollTop + element.clientHeight).toBeGreaterThanOrEqual(500);
     expect(attributes.has("data-more")).toBe(false);
+  });
+});
+
+describe("a list the person scrolled away from its selected row (owner's trial, 2026-11-29)", () => {
+  // Twelve rows of 100 px in a 330 px window, trimmed to 300; the first row is selected, as in an
+  // Inbox just opened.
+  const heights = Array.from({ length: 12 }, () => 100);
+
+  it("rests where the wheel left it, on a row edge, and is not pulled back to the selection", () => {
+    const { element } = stand(heights, 330, 0);
+    const memory = { released: false };
+    const whole = createWholeRows(element, "li", () => 330, memory);
+    whole.fit();
+    expect(element.scrollTop).toBe(0);
+    element.scrollTop = 620;
+    whole.settle();
+    expect(element.scrollTop).toBe(600);
+    expect(memory.released).toBe(true);
+    // A refit (something changed size) and a refresh of the rows (the hook builds a new fit with
+    // the same memory) leave it there.
+    whole.fit();
+    expect(element.scrollTop).toBe(600);
+    createWholeRows(element, "li", () => 330, memory).fit();
+    expect(element.scrollTop).toBe(600);
+  });
+
+  it("holds the selected row again once it is back in the window", () => {
+    const { element } = stand(heights, 330, 0);
+    const memory = { released: true };
+    const whole = createWholeRows(element, "li", () => 330, memory);
+    whole.fit();
+    // The selection is in the window at rest (an arrow key brought it, or the person scrolled back).
+    element.scrollTop = 0;
+    whole.settle();
+    expect(memory.released).toBe(false);
+    // From here a scroll that would cut the selected row rests where it is whole.
+    element.scrollTop = 40;
+    whole.snap();
+    expect(element.scrollTop).toBe(0);
+  });
+
+  it("still brings a selection into view on a first fit: nothing was scrolled away", () => {
+    const { element } = stand(heights, 330, 11);
+    createWholeRows(element, "li", () => 330).fit();
+    expect(element.scrollTop + element.clientHeight).toBe(1200);
+  });
+
+  it("reads a row as in view only when the whole of it is", () => {
+    expect(rowInView({ top: 600, bottom: 700 }, 600, 300)).toBe(true);
+    expect(rowInView({ top: 0, bottom: 100 }, 40, 300)).toBe(false);
+    expect(rowInView({ top: 850, bottom: 950 }, 600, 300)).toBe(false);
   });
 });

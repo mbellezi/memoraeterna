@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /** The fade lies over this much of the last row's lower edge, in px (1rem). */
 export const wholeRowsFadePx = 16;
@@ -86,13 +86,34 @@ export interface WholeRowsElement {
 const selectedRow = '[aria-selected="true"]';
 
 /**
+ * What a fit remembers between two runs of the hook's effect (the rows changing rebuilds the fit).
+ * `released`: the person scrolled the selected row out of the window, so the list rests where they
+ * left it and is never pulled back to the selection, by a settle or by a refit, until the selected
+ * row is wholly in the window again (an arrow key brings it there).
+ */
+export interface WholeRowsMemory {
+  released: boolean;
+}
+
+/** Whether a row lies wholly inside the window at this scroll position. */
+export function rowInView(row: RowBox, scrollTop: number, viewport: number): boolean {
+  return row.top >= scrollTop - 0.5 && row.bottom <= scrollTop + viewport + 0.5;
+}
+
+/**
  * The fit of one scroller. `available` is the height the layout would give it, read without
  * touching the scroller (so a trim never has to be undone to measure, and the scroll position is
  * never clamped by a refit). `fit` trims it to a whole row and keeps `scrollTop`; `snap` brings a
- * scrolled list to rest on a row edge with the selected row in view; `mark` says whether there is
- * more below and keeps the fade off the selected row.
+ * scrolled list to rest on a row edge, with the selected row in view unless the person scrolled it
+ * away (`memory.released`); `settle` is the snap after a scroll came to rest, and is where that is
+ * read; `mark` says whether there is more below and keeps the fade off the selected row.
  */
-export function createWholeRows(element: WholeRowsElement, rows: string, available: () => number) {
+export function createWholeRows(
+  element: WholeRowsElement,
+  rows: string,
+  available: () => number,
+  memory: WholeRowsMemory = { released: false }
+) {
   const bottoms = () =>
     Array.from(element.querySelectorAll(rows), (row) => row.offsetTop + row.offsetHeight);
   const selected = (): RowBox | null => {
@@ -125,9 +146,22 @@ export function createWholeRows(element: WholeRowsElement, rows: string, availab
         element.clientHeight,
         element.scrollTop,
         element.scrollHeight,
-        selected()
+        memory.released ? null : selected()
       );
       if (target !== null) element.scrollTop = target;
+    },
+    settle() {
+      // A scroll came to rest. With the selected row wholly in the window the list keeps it there
+      // (an arrow key at the list's end); with it scrolled out, the person is reading elsewhere: the
+      // list rests on the nearest row edge and stays (owner's trial, 2026-11-29: a wheel scroll
+      // away from the selected first item jumped back to the start).
+      const row = selected();
+      memory.released =
+        row !== null &&
+        row.bottom - row.top <= element.clientHeight &&
+        !rowInView(row, element.scrollTop, element.clientHeight);
+      api.snap();
+      api.mark();
     }
   };
   return api;
@@ -141,7 +175,9 @@ export function createWholeRows(element: WholeRowsElement, rows: string, availab
  * scroller; `watch` names what else changes that height (the parent is always watched). The fit
  * runs when `deps` change (name what changes the rows, never the selection) and when something
  * watched changes size, a frame later; it never clears its trim, so a refit leaves `scrollTop`
- * where it is. The scroller must be `relative` (its rows are measured from it).
+ * where it is. A list the person scrolled away from its selected row stays where they left it, across
+ * refits and across `deps` changes (a refresh of the rows), until the selection is in view again.
+ * The scroller must be `relative` (its rows are measured from it).
  */
 export function useWholeRows(
   scroller: RefObject<HTMLElement | null>,
@@ -150,20 +186,18 @@ export function useWholeRows(
   available: (scroller: HTMLElement) => number,
   watch: (scroller: HTMLElement) => readonly Element[] = () => []
 ): void {
+  const memory = useRef<WholeRowsMemory>({ released: false });
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
-    const whole = createWholeRows(element, rows, () => available(element));
+    const whole = createWholeRows(element, rows, () => available(element), memory.current);
     whole.fit();
     let frame = 0;
     let settle = 0;
     const onScroll = () => {
       whole.mark();
       window.clearTimeout(settle);
-      settle = window.setTimeout(() => {
-        whole.snap();
-        whole.mark();
-      }, 120);
+      settle = window.setTimeout(() => whole.settle(), 120);
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     const observer =
