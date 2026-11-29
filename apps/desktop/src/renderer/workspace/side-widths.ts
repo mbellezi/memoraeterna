@@ -17,7 +17,9 @@ export interface ChosenWidths {
   context: number | null;
 }
 
-export const sideWidthsStorageKey = "memora.sideWidths.v1";
+const sideWidthsVersion = 1;
+/** `memora.sideWidths.v1`: a device-local layout key, not a setting (like `memora.workspace.v1`). */
+export const sideWidthsStorageKey = `memora.sideWidths.v${sideWidthsVersion}`;
 /** One arrow key's step on a focused border. */
 export const sideWidthStep = 16;
 

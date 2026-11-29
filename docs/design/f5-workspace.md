@@ -245,6 +245,15 @@ The measured result in the mockup (note prose, serif 16 / 1.75):
 | Top panel | the rest, ≥ 568 | the rest (568 at 1280 with 2 spines) | the rest | the rest (592 at 1000 with 2 spines); padding 16 |
 | Focus mode | rail + spines + sheet; content grid 600 text + 48 gap + 264 margin, centred | same | same | 560 + 32 + 224 |
 
+**Amended 2026-11-29 (the owner's trial, F7 finding 11): the sides are resized by their borders.** His words:
+"fazer drag dessas linhas para aumentar ou diminuir as áreas laterais. Deixe o tamanho atual como mínimo"; and
+"Memorize os tamanhos que o usuário escolher". The navigator's right border and the docked context panel's left
+border are 8 px handles (`role=separator`, the resize cursor, a 2 px accent line on hover, focus and drag). The
+widths above are each side's **least**; the top panel keeps its 568 floor, and when the window cannot hold both
+chosen widths the context panel gives room back first, then the navigator, never under its least, without
+forgetting the choice. A double click or Home gives the tier's width back; ←/→ move a focused border by 16 (⇧ 64).
+The chosen widths are kept on this device (`memora.sideWidths.v1`, a convenience like the workspace layout).
+
 **Destination layouts** (they share the rail and the top bar):
 - **Home:** one scroll column, max width 1136, padding 32/48. Its four sections are:
   1. The brief band, a 7fr / 5fr grid with a 48 gap.
@@ -637,6 +646,10 @@ tree's read gives a notes-only count. *(amended 2026-11-17, gate U2)*
 **Amended 2026-11-29 (the owner's trial, F7 finding 5): the fold is removed.** His words: "se clico em um tópico, não
 esconda as notas daquele tópico na árvore". The open topic lists its leaves like any other open branch (its first
 leaves and "Mostrar mais · N itens"); only the window under an open note or source remains.
+**Amended 2026-11-29 (F7 finding 10).** His words: "quando troco de nota ou elemento que já está aberto, a árvore
+não deveria ser redesenhada novamente". When the open object changes to a leaf already drawn in the same topic's
+window, the window stays where it is and only the mark moves; it is cut anew only for another topic or a leaf
+outside it. A row's name is fitted to its box before the first paint, so a row never draws one line tall and grows.
 The open object is highlighted (`--surface-selected`, the 2 px accent bar and `aria-current`), and its ancestors are
 semibold.
 
@@ -701,12 +714,16 @@ opens a list of the hidden panels ("3 painéis mais antigos").
 The context panel sits on the desk colour and follows the top panel.
 
 **Header** (40, the same line as the panel headers): one row of worded tabs (`role=tablist`), priority+.
-- Three tabs are shown: Conexões, Evidência and Perguntar.
-- "Mais ▾" holds Menções, Grafo and Histórico.
-- When a tab from "Mais" is chosen, it takes the third slot, so the selected tab is always visible.
+- *(amended 2026-11-29, the owner's trial: F7 finding 13 and his order)* The row shows as many tabs as its width
+  holds, in the order Conexões, Evidência, Menções, Grafo, Perguntar, Histórico, and drops one at a time from the
+  end into "Mais ▾" while the words do not fit (never cut). At the panel's least width it shows three: Conexões,
+  Evidência and Menções. His words: "Agora que a parte direita pode aumentar, você pode mostrar mais tabs se
+  couberem"; "Deixe a ordem dessas tabs (e os atalhos) nessa ordem". (Was: Conexões, Evidência and Perguntar shown,
+  the rest under "Mais".)
+- When a tab from "Mais" is chosen, it takes the last slot, so the selected tab is always visible.
 - The selected tab has a 2 px accent underline and primary text; the others are secondary.
-- Arrow keys move along the row, and ⌥1-⌥6 jump to a tab in the order Conexões, Evidência, Perguntar, Menções,
-  Grafo, Histórico. They are matched by key code and never fire inside a text field or editor, where Option-digit
+- Arrow keys move along the row, and ⌥1-⌥6 jump to a tab in the order Conexões, Evidência, Menções, Grafo,
+  Perguntar, Histórico (amended 2026-11-29; was Conexões, Evidência, Perguntar, Menções, Grafo, Histórico). They are matched by key code and never fire inside a text field or editor, where Option-digit
   types a character.
 - The six tabs are D31's. Histórico is D31's "Activity" tab (the object's change-sets with Undo). It is renamed so
   that "Atividade" names only the global pill and drawer (§13).
