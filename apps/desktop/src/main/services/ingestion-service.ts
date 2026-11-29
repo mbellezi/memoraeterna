@@ -90,6 +90,11 @@ export interface IngestionServiceOptions {
   workspaceRoot: string;
   isPackaged: boolean;
   youtubeService?: YouTubeService;
+  /**
+   * The person's languages, the most preferred first: a video's transcript is read from captions in
+   * one of them, then English, then any (F7).
+   */
+  captionLanguages?: () => Promise<readonly string[]>;
   hierarchicalIngestionService?: HierarchicalIngestionService;
   fetchExternalPage: ExternalPageFetch;
   /**
@@ -147,7 +152,12 @@ export class IngestionService {
   private readonly preparedFiles = new Map<string, PreparedFileImport>();
 
   public constructor(private readonly options: IngestionServiceOptions) {
-    this.youtube = options.youtubeService ?? new YouTubeService();
+    this.youtube =
+      options.youtubeService ??
+      new YouTubeService(undefined, undefined, {
+        ...(options.captionLanguages ? { preferredLanguages: options.captionLanguages } : {}),
+        fetchCaptions: options.fetchExternalPage
+      });
     this.hierarchical =
       options.hierarchicalIngestionService ??
       new HierarchicalIngestionService({ getPool: options.getPool });

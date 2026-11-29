@@ -93,8 +93,12 @@ export const NetworkConfigSchema = z
         infoTimeoutMs: ms,
         /** The bound on reading its transcript. */
         transcriptTimeoutMs: ms,
-        /** The caption tracks of a video read and recorded at most. */
-        captionTracksMax: positive(1_000)
+        /** The caption tracks of a video recorded at most. */
+        captionTracksMax: positive(1_000),
+        /** The caption tracks a transcript is chosen from at most (a talk may list dozens). */
+        captionTracksScannedMax: positive(1_000),
+        /** The caption tracks fetched at most before the capture goes without a transcript. */
+        captionFetchesMax: positive(10)
       })
       .strict(),
     captureIdentity: z
@@ -154,7 +158,13 @@ export const networkConfig: Readonly<NetworkConfig> = deepFreeze(
       followedJobsPerSessionMax: 200,
       followedJobMissesMax: 2
     },
-    youtube: { infoTimeoutMs: 15_000, transcriptTimeoutMs: 15_000, captionTracksMax: 20 },
+    youtube: {
+      infoTimeoutMs: 15_000,
+      transcriptTimeoutMs: 15_000,
+      captionTracksMax: 20,
+      captionTracksScannedMax: 200,
+      captionFetchesMax: 3
+    },
     captureIdentity: {
       droppedQueryParameters: ["fbclid", "gclid", "mc_cid", "mc_eid"],
       droppedQueryPrefixes: ["utm_"]

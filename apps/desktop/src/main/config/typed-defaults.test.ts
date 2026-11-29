@@ -478,6 +478,20 @@ const constants: Constant[] = [
     reads: ["networkConfig.youtube", "this.limits.captionTracksMax"],
     literal: /const captionTracksMax/u
   },
+  {
+    name: "YouTube caption tracks a transcript is chosen from",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.captionTracksScannedMax",
+    value: 200,
+    reads: ["networkConfig.youtube", "this.limits.captionTracksScannedMax"]
+  },
+  {
+    name: "YouTube caption tracks fetched",
+    file: `${services}youtube-service.ts`,
+    key: "network.youtube.captionFetchesMax",
+    value: 3,
+    reads: ["networkConfig.youtube", "this.limits.captionFetchesMax"]
+  },
 
   // Group 4: knowledge and Obsidian.
   {

@@ -709,7 +709,12 @@ void app.whenReady().then(() => {
     // CHX-1: a capture is made searchable only by a local embedding model that is ready.
     captureEmbeddingReady: () => aiService?.localEmbeddingReady() ?? Promise.resolve(false),
     fetchExternalPage: (url, init) =>
-      net.fetch(url, { ...init, bypassCustomProtocolHandlers: true })
+      net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
+    // A video's transcript: captions in the content language, then the interface's (F7).
+    captionLanguages: async () => {
+      const settings = await settingsService!.getApp();
+      return [settings.contentLanguage, settings.language];
+    }
   });
   metadataEnrichmentService = new MetadataEnrichmentService({
     credentials: new CredentialService(app.getPath("userData")),
