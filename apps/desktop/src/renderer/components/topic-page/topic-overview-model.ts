@@ -357,3 +357,20 @@ export function citationLabel(t: Translator, citation: TopicOverviewCitation): s
     }
   });
 }
+
+/**
+ * How far a citation's card moves sideways to stay inside the area that shows it (F7 finding 9: a
+ * marker near the right edge opened its card past the panel). Negative moves it left; it never
+ * moves past the area's left edge, and a card wider than the area keeps its left edge in view.
+ */
+export function citationCardShift(
+  card: { left: number; right: number },
+  area: { left: number; right: number },
+  margin = 8
+): number {
+  const over = card.right - (area.right - margin);
+  if (over <= 0) return 0;
+  const room = card.left - (area.left + margin);
+  const move = Math.max(0, Math.min(over, room));
+  return move === 0 ? 0 : -move;
+}

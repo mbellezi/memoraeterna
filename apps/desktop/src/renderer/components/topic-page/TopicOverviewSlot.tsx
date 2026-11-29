@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FocusEvent, KeyboardEvent } from "react";
 import { CircleAlert, CircleCheck, LoaderCircle, RefreshCw, Sparkles, X } from "lucide-react";
 import type { TopicOverviewCitation, TopicOverviewState } from "@app/domain";
@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { ErrorState } from "../ui/error-state";
 import { TopicOverviewController } from "./topic-overview-controller";
 import {
+  citationCardShift,
   citationLabel,
   citationAddress,
   overviewHint,
@@ -342,6 +343,29 @@ function CitationMarker({
 }) {
   const [open, setOpen] = useState(false);
   const cardId = useId();
+  // The card opens to the right of its marker and moves left as far as it must to stay inside the
+  // panel that clips it and the window (F7 finding 9).
+  const cardRef = useRef<HTMLSpanElement | null>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!open || !card) {
+      setShift(0);
+      return;
+    }
+    const box = card.getBoundingClientRect();
+    const area = { left: 0, right: window.innerWidth };
+    for (let at = card.parentElement; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const clip = at.getBoundingClientRect();
+      area.left = Math.max(area.left, clip.left);
+      area.right = Math.min(area.right, clip.right);
+      break;
+    }
+    // A closed card left the shift at 0, so the card is measured where it opens by itself.
+    setShift(citationCardShift(box, area));
+  }, [open]);
   const address = citationAddress(citation);
   const openPassage = () => {
     if (address) actions.openAddress(address);
@@ -375,6 +399,8 @@ function CitationMarker({
       {open ? (
         <span
           id={cardId}
+          ref={cardRef}
+          style={shift === 0 ? undefined : { transform: `translateX(${shift}px)` }}
           className={[
             "absolute left-0 top-full z-20 mt-1 flex w-80 max-w-[80vw] flex-col gap-2 rounded-lg",
             "border border-border-strong bg-surface p-3 text-left text-sm font-normal leading-5",

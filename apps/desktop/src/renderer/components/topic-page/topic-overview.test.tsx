@@ -6,6 +6,7 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 import { TopicOverviewSection, type TopicOverviewSectionProps } from "./TopicOverviewSlot";
 import { TopicOverviewController, type TopicOverviewApi } from "./topic-overview-controller";
 import {
+  citationCardShift,
   citationAddress,
   citedSourceCount,
   overviewAnswered,
@@ -579,5 +580,20 @@ describe("the overview controller", () => {
     controller.show(topicId, ready(), true);
     await settle();
     expect(fake.calls).toHaveLength(1);
+  });
+});
+
+describe("a citation's card stays inside the panel that shows it (F7 finding 9)", () => {
+  const area = { left: 100, right: 700 };
+  it("stays where it opens when it fits", () => {
+    expect(citationCardShift({ left: 200, right: 520 }, area)).toBe(0);
+    expect(citationCardShift({ left: 372, right: 692 }, area)).toBe(0);
+  });
+  it("moves left by what passes the right edge, a margin kept", () => {
+    expect(citationCardShift({ left: 410, right: 730 }, area)).toBe(-38);
+  });
+  it("never passes the left edge: a card wider than the area keeps its start in view", () => {
+    expect(citationCardShift({ left: 150, right: 950 }, area)).toBe(-42);
+    expect(citationCardShift({ left: 108, right: 900 }, area)).toBe(0);
   });
 });
