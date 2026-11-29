@@ -309,7 +309,11 @@ export function ImportTextEditor({
           <MarkdownPreview markdown={value} emptyLabel={t("markdown.emptyPreview")} />
         </div>
       )}
-      {after}
+      {after ? (
+        // The text box reaches 6 px under its column and its focus ring 4 px past that: the line under
+        // it starts clear of the ring (F7: a notice glued to the ring).
+        <div className="mt-3">{after}</div>
+      ) : null}
     </div>
   );
 }

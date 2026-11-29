@@ -2347,7 +2347,8 @@ export function Composer({
                         )}
                         after={
                           container && !content.trim() ? (
-                            <p className="m-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
+                            // The box spans the text box's own edges (6 px past the text's column).
+                            <p className="-mx-1.5 my-0 flex items-start gap-2 rounded-lg bg-soft px-3 py-2.5 text-sm text-secondary-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
                               <Info aria-hidden="true" />
                               {t(`import.composer.noTextOk.${unitLabel}` as MessageKey)}
                             </p>
