@@ -57,6 +57,16 @@ Its pid is in `.cache/f7/nightly/runner.pid`. `provision.ts --check` read "ok" b
 2026-11-29. A night the Mac sleeps through, or one with the owner's Memora open at 23:00, is skipped or refused and
 neither counts nor breaks the three consecutive green nights of F7's exit.
 
+**Paused on the owner's word (Sun 2026-11-29, 01:16 -03).** Asked whether each fix voids the earlier nights (it does
+for the exit: the three green runs are read on the last fixed build), the owner ruled: "Deixe as rodadas noturnas por
+enquanto desprogramadas. Quando estabilizarem as correções que estou pedindo peço para você começar a fazer." The
+runner was stopped at 01:16 (SIGTERM, "the runner ends on SIGTERM") before any F7 night ran; nothing is scheduled.
+While it is paused there is no quiet time at 23:00, and an update point moves only the trial worktree (the runner
+worktree is checked out and the runner started again on his word, with the command above at the build then under
+trial). Each fix keeps its own proof (its test, `check:changed`, the journeys of the changed surface); what the
+pause gives up is the nightly regression reading between fixes. The exit's three runs and the first run stay owed on
+the final fixed build.
+
 ### Housekeeping before the trial (D41; the owner's word of the same evening)
 
 The owner asked for the disk space that gate T and F7 do not need. Moved to `~/.Trash/memora-limpeza-20261128/`

@@ -1099,7 +1099,8 @@ only if the owner approved it. The final build is the commit gate T tests.
       owner re-checks only what they flagged. A regression stops the line (decision 23). A severity-1 or
       severity-2 finding whose fix needs a model, quantization or runtime change goes to the owner as a
       decision-26 exception or is re-scoped.
-- [ ] The nightly KPI runner keeps running through F7, on each fixed build.
+- [ ] The nightly KPI runner keeps running through F7, on each fixed build. (Paused by the owner on 2026-11-29
+      while his fixes come in; it starts again on his word, `docs/kpi-f7.md`.)
 - [ ] Recalibration of bands, thresholds and the typer from the real Keep and Remove export (decision 29),
       recorded.
 - [ ] X2 revisited with real verdicts (decision 31d).
