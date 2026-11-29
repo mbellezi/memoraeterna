@@ -209,6 +209,29 @@ export function hoistArea(tree: ArvNode, ...keys: readonly (string | null)[]): A
   );
 }
 
+/**
+ * The topic the person has chosen in the Árvore, which the Ramo and the Grafo open on (F7 finding 8):
+ * the selected part's topic (a direct part stands for its topic), else the branch opened alone in the
+ * page, else the branch zoomed into. The root of the whole tree and its notes with no place are no
+ * topic, and a hoist the view made by itself is no choice: null then.
+ */
+export function arvChosenTopic(
+  tree: ArvNode | null,
+  selectedKey: string | null,
+  viewKey: string | null,
+  zoomed: boolean
+): string | null {
+  if (!tree) return null;
+  const topicOf = (key: string | null): string | null => {
+    const node = key === null ? null : findArvNode(tree, key);
+    if (!node || node.unsorted) return null;
+    // The whole tree's root is the library, not a topic of it.
+    if (node === tree && !zoomed) return null;
+    return node.topicId;
+  };
+  return topicOf(selectedKey) ?? topicOf(viewKey) ?? (zoomed ? tree.topicId : null);
+}
+
 /** Every topic below a node, at any depth (the node excluded). */
 export function countTopicsBelow(node: ArvNode): number {
   let count = 0;

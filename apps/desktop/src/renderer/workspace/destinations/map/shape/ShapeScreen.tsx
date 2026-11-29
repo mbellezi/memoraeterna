@@ -22,6 +22,8 @@ export interface ShapeScreenProps {
   currentTopicId?: string | null;
   /** Tells the host how the lens is doing, as the four states of a surface. */
   onState?: (state: PanelLoadState) => void;
+  /** Hears the topic chosen in the tree: the Ramo and the Grafo open on it (F7 finding 8). */
+  onChosenTopic?: (topicId: string | null) => void;
 }
 
 /** The state a snapshot is in, as the frame names it: nothing to show is empty, not an error. */
@@ -47,7 +49,8 @@ export function ShapeScreen({
   onBack,
   compact,
   currentTopicId,
-  onState
+  onState,
+  onChosenTopic
 }: ShapeScreenProps) {
   const [controller] = useState(() => new ShapeController({ api: () => window.app.topics }));
   const snapshot = useSyncExternalStore(
@@ -81,6 +84,7 @@ export function ShapeScreen({
       onDisplay={setDisplay}
       onRetry={() => controller.retry()}
       onSelect={(key) => controller.select(key)}
+      onChosenTopic={onChosenTopic}
       onZoomInto={(topicId, title, depth) => controller.zoomInto(topicId, title, depth)}
       onZoomTo={(index) => controller.zoomTo(index)}
       onOpenTopic={(topicId) => onNavigate({ type: "topic", topicId })}

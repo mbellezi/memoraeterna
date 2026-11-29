@@ -58,6 +58,7 @@ export { arvoreHoistNodes, arvoreHoistWidth, tableFooter, zoomBand } from "./zoo
 import { ReadoutScroll } from "./ReadoutScroll";
 import { useHostBottom } from "./use-host-bottom";
 import {
+  arvChosenTopic,
   arvoreLoudShare,
   arvPath,
   buildArvTree,
@@ -119,6 +120,8 @@ export interface ShapeViewProps {
   onDisplay: (display: ShapeDisplay) => void;
   onRetry: () => void;
   onSelect: (key: string) => void;
+  /** Hears the topic the person has chosen in the tree (`arvChosenTopic`), for the other lenses. */
+  onChosenTopic?: ((topicId: string | null) => void) | undefined;
   /** Shows a branch alone (a new read); `depth` is the topic's absolute level. */
   onZoomInto: (topicId: string, title: string | null, depth: number) => void;
   /** Goes back up the zoom path to a step (0 is the whole tree). */
@@ -575,6 +578,12 @@ function ShapeArvore(props: ShapeViewProps & { shape: TopicShape | null }) {
         ? area
         : tree;
   const atRoot = viewRoot === tree;
+  const chosenTopic = arvChosenTopic(tree, selectedKey, viewKey, zoomed);
+  const onChosenTopic = props.onChosenTopic;
+  // Nothing is said before the tree is read: a choice carried in from elsewhere stays until then.
+  useEffect(() => {
+    if (tree) onChosenTopic?.(chosenTopic);
+  }, [tree, chosenTopic, onChosenTopic]);
   const viewPath = tree && viewRoot ? arvPath(tree, viewRoot.key) : [];
   const pathKeys = useMemo(() => {
     const root = data?.tree;

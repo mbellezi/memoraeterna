@@ -7,6 +7,7 @@ import type { PanelProps } from "../../PanelStack";
 import { formatView } from "../../route";
 import { MapRoot, readMapAddress } from "./MapRoot";
 import { branchNotes, branchTopics, sampleBranch } from "./relations/branch-fixtures";
+import { sample, sampleShape, shapeId } from "./shape/shape-fixtures";
 
 // Without WebGL the Grafo is its table alone: the branch picks are plain buttons.
 vi.mock("../../../components/graph/webgl", () => ({ isWebGLAvailable: () => false }));
@@ -208,5 +209,49 @@ describe("where the Map lands (gate U2)", () => {
   it("reads an address with no Map view as the tree, the first tab, never the denser graph", () => {
     expect(readMapAddress(formatView({ view: "home" })).lens).toBe("shape");
     expect(readMapAddress(formatView({ view: "map", lens: "relations" })).lens).toBe("relations");
+  });
+});
+
+describe("the Ramo and the Grafo open on the topic chosen in the Árvore (F7 finding 8)", () => {
+  it("carries the Árvore's choice to the lens, and gives the Árvore back its own scope", async () => {
+    const pending = () => new Promise(() => undefined);
+    (dom.window as unknown as { app: Record<string, unknown> }).app = {
+      ...(dom.window as unknown as { app: Record<string, unknown> }).app,
+      topics: {
+        shape: () => Promise.resolve(sampleShape()),
+        history: () => Promise.resolve({ days: [], topics: [] }),
+        notes: pending,
+        tree: () => Promise.resolve({ nodes: [] })
+      },
+      objects: { resolveMany: () => Promise.resolve({ items: {} }), neighborhood: pending }
+    };
+    const shape = formatView({ view: "map", lens: "shape" });
+    await dom.render(<MapRoot {...props(shape)} />);
+    for (let turn = 0; turn < 6; turn += 1) await dom.act(() => Promise.resolve());
+    const literature = shapeId(sample.literature);
+    const row = dom.document.querySelector(`button[data-row="topic:${literature}"]`);
+    expect(row).toBeTruthy();
+    await dom.act(() => void (row as HTMLButtonElement).click());
+    const tab = (index: number) =>
+      dom.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
+    // Ramo: on "Literature", not on the largest area ("Memory and learning").
+    await dom.act(() => void tab(1).click());
+    expect(opened.at(-1)).toEqual({
+      address: formatView({
+        view: "map",
+        lens: "branch",
+        scope: { kind: "topic", id: literature }
+      }),
+      options: { replace: true }
+    });
+    // The Ramo's address lands; its Grafo tab keeps the branch, and the Árvore gets back the scope
+    // it had (none: it marks no "aqui" on a topic the person did not come from).
+    await dom.render(<MapRoot {...props(opened.at(-1)!.address)} />);
+    await dom.act(() => void tab(2).click());
+    expect(opened.at(-1)!.address).toBe(
+      formatView({ view: "map", lens: "relations", scope: { kind: "topic", id: literature } })
+    );
+    await dom.act(() => void tab(0).click());
+    expect(opened.at(-1)!.address).toBe(shape);
   });
 });

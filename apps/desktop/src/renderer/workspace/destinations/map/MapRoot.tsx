@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 
 import type { PanelLoadState } from "../../PanelFrame";
@@ -103,17 +103,35 @@ export function MapRoot({
     onState(state);
   }, [onState, state]);
 
+  // The topic chosen in the Árvore: the Ramo and the Grafo open on it, not on the largest area (F7
+  // finding 8). The Árvore's own scope (where the person came from, its "aqui") is kept aside while
+  // another lens carries the choice, and comes back with the Árvore.
+  const chosenInTree = useRef<string | null>(null);
+  const treeScope = useRef<string | null | undefined>(undefined);
+  const hearChosenTopic = useCallback((topicId: string | null) => {
+    chosenInTree.current = topicId;
+  }, []);
   const openLens = useCallback(
-    (next: MapLens) =>
+    (next: MapLens) => {
+      let to = scope;
+      if (lens === "shape" && next !== "shape") {
+        treeScope.current = scope;
+        if (chosenInTree.current !== null)
+          to = formatObjectAddress({ kind: "topic", id: chosenInTree.current });
+      } else if (next === "shape" && treeScope.current !== undefined) {
+        to = treeScope.current;
+        treeScope.current = undefined;
+      }
       onOpen(
         formatView({
           view: "map",
           lens: next,
-          ...(scope ? { scope: parseObjectAddress(scope)! } : {})
+          ...(to ? { scope: parseObjectAddress(to)! } : {})
         }),
         { replace: true }
-      ),
-    [onOpen, scope]
+      );
+    },
+    [onOpen, scope, lens]
   );
   const origin = originTopic
     ? { topicId: parseObjectAddress(originTopic)!.id, title: originTitle }
@@ -171,6 +189,7 @@ export function MapRoot({
             currentTopicId={current ? (readTopicId(current) ?? null) : null}
             origin={origin}
             onState={setShapeState}
+            onChosenTopic={hearChosenTopic}
             onNavigate={(navigation) => {
               if (navigation.type === "topic")
                 onOpen(formatObjectAddress({ kind: "topic", id: navigation.topicId }));

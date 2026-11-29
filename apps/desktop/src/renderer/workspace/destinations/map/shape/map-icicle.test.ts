@@ -4,6 +4,7 @@ import { createTranslator, supportedLanguageCodes } from "@app/i18n";
 
 import { tableMeasure } from "../../../../components/viz";
 import {
+  arvChosenTopic,
   arvoreMove,
   arvoreRowMin,
   arvPath,
@@ -584,5 +585,61 @@ describe("the growth read", () => {
       const daily = subtreeDaily(nodes, fx.daily, area.topicId);
       expect(daily.slice(-7).reduce((sum, value) => sum + value, 0)).toBe(area.grow);
     }
+  });
+});
+
+describe("the topic chosen in the Árvore, which the Ramo and the Grafo open on (F7 finding 8)", () => {
+  const t = createTranslator("en");
+  const tree = buildArvTree(sampleNodes(), (node) => nodeName(t, node, true), { wholeTree: true })!;
+  const id = (n: number) => shapeId(n);
+
+  it("is the selected part's topic, a direct part standing for its own topic", () => {
+    expect(arvChosenTopic(tree, topicKey(id(sample.machado)), null, false)).toBe(
+      id(sample.machado)
+    );
+    expect(arvChosenTopic(tree, `direct:${id(sample.forgetting)}`, null, false)).toBe(
+      id(sample.forgetting)
+    );
+    // The selection wins over the branch opened alone.
+    expect(
+      arvChosenTopic(tree, topicKey(id(sample.decay)), topicKey(id(sample.memory)), false)
+    ).toBe(id(sample.decay));
+  });
+
+  it("is the branch opened alone, else the branch zoomed into, when nothing is selected", () => {
+    expect(arvChosenTopic(tree, null, topicKey(id(sample.literature)), false)).toBe(
+      id(sample.literature)
+    );
+    // A zoomed read is rooted at the branch ("Memory and learning" and what is under it).
+    const memory: string[] = [
+      sample.memory,
+      sample.forgetting,
+      sample.retrieval,
+      sample.testing,
+      sample.spacing,
+      sample.language,
+      sample.social,
+      sample.decay,
+      sample.replications
+    ].map(id);
+    const zoomed = buildArvTree(
+      sampleNodes()
+        .filter((node) => memory.includes(node.id))
+        .map((node) => (node.id === id(sample.memory) ? { ...node, parentId: null } : node)),
+      (node) => nodeName(t, node, false),
+      { wholeTree: false, baseDepth: 1 }
+    )!;
+    expect(zoomed.topicId).toBe(id(sample.memory));
+    // With nothing selected the branch is the choice; its root is a topic here, not the library.
+    expect(arvChosenTopic(zoomed, null, null, true)).toBe(id(sample.memory));
+    expect(arvChosenTopic(zoomed, zoomed.key, null, true)).toBe(id(sample.memory));
+  });
+
+  it("is none for the library's root, its notes with no place, a key the tree lacks or no tree", () => {
+    expect(arvChosenTopic(tree, null, null, false)).toBeNull();
+    expect(arvChosenTopic(tree, tree.key, tree.key, false)).toBeNull();
+    expect(arvChosenTopic(tree, "unsorted", null, false)).toBeNull();
+    expect(arvChosenTopic(tree, topicKey("gone"), null, false)).toBeNull();
+    expect(arvChosenTopic(null, topicKey(id(sample.machado)), null, false)).toBeNull();
   });
 });
