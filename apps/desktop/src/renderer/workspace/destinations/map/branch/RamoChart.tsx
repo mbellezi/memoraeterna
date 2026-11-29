@@ -468,6 +468,9 @@ export function ramoMove(
   }
 }
 
+/** How long a pick holds its row in place while the drawings its read brings land (F7 finding 7). */
+export const ramoHoldMs = 2500;
+
 export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
   function RamoChart(props, ref) {
     const { layout, selectedKey } = props;
@@ -510,7 +513,36 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
     // whole rows again when the drawing changes under it (its neighbourhood arrives, the viewport
     // is measured) while it is in view.
     const shownFor = useRef<{ key: string; stamp: string } | null>(null);
+    // A pick on a row keeps that row where the pointer left it on the screen (F7 finding 7: "não
+    // deveria mudar de posição"), across the drawings its read brings (the connections, the
+    // phrases, the words above the chart), until the person scrolls or the moment has passed.
+    const held = useRef<{ key: string; screenY: number } | null>(null);
+    const holdInPlace = (key: string) => {
+      const box = scroller.current;
+      const entry = layout.byKey.get(key);
+      if (!box || !entry) {
+        held.current = null;
+        return;
+      }
+      const hold = { key, screenY: box.getBoundingClientRect().top + entry.y - box.scrollTop };
+      held.current = hold;
+      setTimeout(() => {
+        if (held.current === hold) held.current = null;
+      }, ramoHoldMs);
+    };
     useLayoutEffect(() => {
+      const hold = held.current;
+      const box = scroller.current;
+      const heldEntry = hold ? layout.byKey.get(hold.key) : undefined;
+      if (hold && box && heldEntry) {
+        const wanted = box.getBoundingClientRect().top + heldEntry.y - hold.screenY;
+        const next = Math.min(Math.max(0, wanted), Math.max(0, layout.height - height));
+        if (box.scrollTop !== next) box.scrollTop = next;
+        setScrollTop(next);
+        if (selectedKey)
+          shownFor.current = { key: selectedKey, stamp: `${layout.height}|${height}` };
+        return;
+      }
       if (!selectedKey) return;
       const stamp = `${layout.height}|${height}`;
       const last = shownFor.current;
@@ -571,7 +603,10 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
       if (!row) return;
       if (row.kind === "note") {
         if (how === "enter") props.onOpenNote(row.id);
-        else props.onPick(row.id);
+        else {
+          holdInPlace(key);
+          props.onPick(row.id);
+        }
       } else if (row.kind === "more") {
         if (row.load && how !== "enter" && props.onLoad) props.onLoad(row.id);
         else props.onOpenTopic(row.id);
@@ -782,6 +817,10 @@ export const RamoChart = forwardRef<RamoChartHandle, RamoChartProps>(
             className="h-full overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             data-ramo-scroll=""
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+            // The person's own scroll ends a pick's hold.
+            onWheel={() => {
+              held.current = null;
+            }}
           >
             <svg
               ref={svgRef}

@@ -60,6 +60,7 @@ import {
   columnHead,
   defaultOpen,
   drawnRootOf,
+  keptListing,
   mixBreakdown,
   mixWords,
   phraseRuns,
@@ -75,6 +76,7 @@ import {
   suggestionWords,
   type PhraseRun,
   type RamoModel,
+  type RamoNoteLeaf,
   type RamoRow,
   type RamoSelected,
   type RamoTarget,
@@ -398,6 +400,14 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const [open, setOpen] = useState<Set<string> | null>(() =>
     frame?.open ? new Set(frame.open) : null
   );
+  // What a pick keeps still (F7 finding 7): the listing and the drawn root on screen when the person
+  // picked, until the library changes under it (a pushed change draws the branch afresh).
+  const [kept, setKept] = useState<{
+    listing: ReadonlyMap<string, readonly RamoNoteLeaf[]>;
+    root: string;
+    revision: number;
+  } | null>(null);
+  const keptNow = kept && kept.revision === refresh.revision ? kept : null;
   // A picked note's path opens when the person had opened topics by hand, once per pick (the
   // person may close a topic on the path afterwards); the default rule opens it by itself.
   const [pathOpenedFor, setPathOpenedFor] = useState<string | null>(null);
@@ -405,7 +415,8 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
     setPathOpenedFor(selected.id);
     if (open !== null) {
       const below = selected.place?.pathIds ?? [];
-      const at = below.indexOf(drawnRootOf(topics, rootId, selected));
+      const keptAt = keptNow ? below.indexOf(keptNow.root) : -1;
+      const at = keptAt >= 0 ? keptAt : below.indexOf(drawnRootOf(topics, rootId, selected));
       const path = at >= 0 ? below.slice(at + 1) : [];
       if (!path.every((id) => open.has(id))) setOpen(new Set([...open, ...path]));
     }
@@ -426,9 +437,10 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
       open,
       untitled,
       locale: t.locale,
-      capped: pages.capped
+      capped: pages.capped,
+      ...(keptNow ? { kept: keptNow.listing, keptRoot: keptNow.root } : {})
     });
-  }, [topics, rootId, selected, dial, pages.pages, pages.capped, open, untitled, t]);
+  }, [topics, rootId, selected, dial, pages.pages, pages.capped, open, untitled, t, keptNow]);
 
   // An open topic that lists fewer notes than it has reads a short page of its own notes; the
   // wanted list is the open topics' only (a closed one is forgotten, its page kept). A render that
@@ -484,11 +496,25 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
         if (hood.load.status === "error") retryHood();
         return;
       }
-      // The person's open topics stay open; the new note's path opens with them (below).
+      // The outline on screen stays as it is (F7 finding 7): its open topics, its listed notes and
+      // its drawn root; the new note's path opens with them (above) when it was closed.
+      if (model) {
+        setKept({
+          listing: keptListing(model),
+          root: model.drawnRootId,
+          revision: refresh.revision
+        });
+        if (open === null)
+          setOpen(
+            new Set(
+              model.flat.filter((row) => row.kind === "topic" && row.open).map((row) => row.id)
+            )
+          );
+      }
       setSelectedId(noteId);
       setAnnounceFor(noteId);
     },
-    [selectedId, hood.load.status, retryHood]
+    [selectedId, hood.load.status, retryHood, model, open, refresh.revision]
   );
 
   const measure = useVizMeasure(tableMeasure);
@@ -765,7 +791,11 @@ function RamoScoped(props: RamoLensProps & { fallback: RefObject<HTMLDivElement 
   const chart =
     layout && model ? (
       <div ref={chartTopRef} className="min-w-0">
-        {model.selected ? <RamoRailLegend t={t} layout={layout} /> : null}
+        {/* The kinds' line keeps its room before a pick too, so a pick never moves the drawing
+            down under the pointer (F7 finding 7). */}
+        <div className="min-h-5" data-ramo-rail-slot="">
+          {model.selected ? <RamoRailLegend t={t} layout={layout} /> : null}
+        </div>
         <RamoChart
           ref={chartRef}
           layout={layout}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
 import { tableMeasure } from "../../../../components/viz";
-import type { DialNeighbour } from "../../../../components/viz/dial/dial-model";
+import { buildDialModel, type DialNeighbour } from "../../../../components/viz/dial/dial-model";
 import { generatedBranch, ramoModelOf } from "./__fixtures__/ramo-seeded-fixtures";
 import { ramoFrame40, toRamoReads, type RamoFixtureInput } from "./__fixtures__/ramo-fixtures";
 import { sample, sampleNodes, shapeId } from "../shape/shape-fixtures";
@@ -12,6 +12,8 @@ import {
   columnHead,
   defaultOpen,
   drawnRootOf,
+  keptListing,
+  keptNotes,
   listedNotes,
   mixBreakdown,
   mixWords,
@@ -774,5 +776,96 @@ describe("round 3", () => {
       text: ` · ${pt("map.ramo.rows.load")}`,
       tone: "accent"
     });
+  });
+});
+
+describe("a pick keeps the outline still (F7 finding 7)", () => {
+  // The 40-topic frame before any pick, then with its note picked: the same open topics and pages.
+  const topics = ramoTopicsOf(frame.shape.nodes);
+  const dial = buildDialModel(frame.neighbourhood, pt("map.grafo.center.untitled"));
+  const pages = new Map<string, readonly RamoNoteLeaf[]>();
+  for (const [topicId, page] of frame.notes)
+    pages.set(
+      topicId,
+      page.slice(0, 12).map((item) => ({ id: item.id, title: item.title }))
+    );
+  const base = {
+    topics,
+    rootId: frame.areaId,
+    pages,
+    open: new Set(frame.open),
+    untitled: pt("map.grafo.center.untitled"),
+    locale: pt.locale
+  };
+  const rest = buildRamoModel({ ...base, selected: null, neighbours: [], neighbourTotal: 0 });
+  const selected: RamoSelected = {
+    id: dial.focus.id,
+    title: dial.focus.title,
+    place: dial.focus.place
+  };
+  const picking = { ...base, selected, neighbours: dial.neighbours, neighbourTotal: dial.total };
+  const fresh = buildRamoModel(picking);
+  const kept = buildRamoModel({
+    ...picking,
+    kept: keptListing(rest),
+    keptRoot: rest.drawnRootId
+  });
+  const notes = (m: typeof rest) =>
+    m.flat.filter((row) => row.kind === "note").map((row) => row.key);
+
+  it("lists the notes it listed, in their order, the picked note after them only when it was not one", () => {
+    const before = notes(rest);
+    const after = notes(kept);
+    const pickedKey = `note:${selected.id}`;
+    expect(after.filter((key) => key !== pickedKey)).toEqual(
+      before.filter((key) => key !== pickedKey)
+    );
+    expect(after).toContain(pickedKey);
+    expect(kept.drawnRootId).toBe(rest.drawnRootId);
+    // Every row is where it stood: the same rows in the same order, but the picked note's.
+    expect(kept.flat.map((row) => row.key).filter((key) => key !== pickedKey)).toEqual(
+      rest.flat.map((row) => row.key).filter((key) => key !== pickedKey)
+    );
+    // The rule without the kept listing adds the connected notes: the test tells them apart.
+    expect(notes(fresh)).not.toEqual(after);
+  });
+
+  it("draws every connection all the same: one to a note not listed ends on its topic's remainder row", () => {
+    expect(kept.counts.total).toBe(fresh.counts.total);
+    expect(kept.counts.outside).toBe(fresh.counts.outside);
+    const ended = kept.targets.reduce((sum, row) => sum + row.target!.members.length, 0);
+    expect(ended + kept.counts.outside).toBe(kept.counts.total);
+    expect(kept.counts.unlisted).toBeGreaterThan(fresh.counts.unlisted);
+  });
+
+  it("keeps every row's column: only the words' right edge steps in for the lanes", () => {
+    for (let width = 560; width <= 1440; width += 8) {
+      const draw = (m: typeof rest) =>
+        layoutRamo({
+          model: m,
+          width,
+          t: pt,
+          measure: tableMeasure,
+          head: (d) => columnHead(pt, d)
+        });
+      const before = draw(rest);
+      const after = draw(kept);
+      expect(after.mode).toBe(before.mode);
+      for (const entry of before.rows) {
+        const now = after.rows.find((each) => each.key === entry.key);
+        if (!now) continue;
+        expect(now.x, `${entry.key} at ${width}`).toBe(entry.x);
+        expect(now.lines[0]?.x, `${entry.key} at ${width}`).toBe(entry.lines[0]?.x);
+      }
+    }
+  });
+
+  it("fills a listing caught before its page arrived, after the kept notes, up to the floor", () => {
+    const a = { id: "a", title: "A" };
+    const b = { id: "b", title: "B" };
+    const c = { id: "c", title: "C" };
+    expect(keptNotes([b], null, [a, b, c], 2)).toEqual([b, a]);
+    expect(keptNotes([b], c, [a], 2)).toEqual([b, c]);
+    expect(keptNotes([b, a], a, [c], 2)).toEqual([b, a]);
   });
 });

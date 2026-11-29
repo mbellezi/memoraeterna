@@ -435,10 +435,14 @@ export function layoutRamo(input: RamoLayoutInput): RamoLayout {
       )
     : { lanes: 0, merged: false, widest: 0 };
   // Before a note is picked no connection is drawn: the lanes' gutter goes back to the notes
-  // (T233 round 3b item 4), leaving the scroll thumb its clear edge.
-  const drawnCols = model.selected
-    ? columnsOf(width, model.levels, gutterOf(plan))
-    : columnsOf(width, model.levels, ramoThumbClear, false);
+  // (T233 round 3b item 4), leaving the scroll thumb its clear edge. The columns stand where they
+  // stood before the pick (F7 finding 7: a pick moves no row): only the words' right edge steps in
+  // for the lanes and the phrases.
+  const restCols = columnsOf(width, model.levels, ramoThumbClear, false);
+  const pickedCols = model.selected ? columnsOf(width, model.levels, gutterOf(plan)) : null;
+  const drawnCols: Columns = pickedCols
+    ? { ...restCols, wordRight: pickedCols.wordRight, arcX: pickedCols.arcX }
+    : restCols;
   // A leaf drawn as the branch has no topic column: its notes hang close to the crumb's spine and
   // the titles take the room an empty column held (T233 round 4 item 3).
   const leafBranch = !model.flat.some((row) => row.kind === "topic");

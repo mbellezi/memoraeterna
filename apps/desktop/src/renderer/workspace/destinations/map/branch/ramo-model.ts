@@ -37,6 +37,12 @@ import { isSingular } from "../../../../lib/plural";
  *   the first notes of its own page; the rest is one row ("+k notas ›" for a topic without
  *   subtopics, the dashed "notas diretas k" box for one with them). A topic of the last column
  *   with subtopics adds "+N notas em subtópicos ›" for the notes below them.
+ * - **A pick keeps the outline still** (F7 finding 7: "ao clicar na nota, não
+ *   deveria mudar de posição"): the notes an open topic listed when a note was picked (`kept`) stay
+ *   listed, in their order; no connected note is added above them (a connection to a note not
+ *   listed ends on the topic's remainder row), the picked note is added after them only when it
+ *   was not listed, and the page fills after them up to the floor. The drawn root of the pick is
+ *   kept too (`keptRoot`) while the picked note is placed under it.
  * - **One row per note.** A note is listed once, under its primary placement (`home`), and counted
  *   once; a page note placed elsewhere is skipped (secondary placements, round 2 item D).
  * - **Where a connection ends** (`targetKeyOf`): on the deepest drawn row of the neighbour's path:
@@ -262,6 +268,10 @@ export interface RamoModelInput {
   locale: string;
   /** Topics whose page the cap left unread (`useTopicPages`): their "+k" row offers "carregar". */
   capped?: ReadonlySet<string>;
+  /** The notes each topic listed when the person picked a note, in their order (`keptListing`). */
+  kept?: ReadonlyMap<string, readonly RamoNoteLeaf[]>;
+  /** The drawn root when the person picked a note: kept while the picked note is placed under it. */
+  keptRoot?: string;
 }
 
 /** The ids from `ancestor` (excluded) down to `id` (included), or null when `id` is not below it. */
@@ -382,6 +392,47 @@ export function listedNotes(
 }
 
 /**
+ * The notes a topic lists after a pick (`kept`): the ones it listed, in their order; then the picked
+ * note when it was not one of them; then its own first notes until `floor` are listed.
+ */
+export function keptNotes(
+  kept: readonly RamoNoteLeaf[],
+  picked: RamoNoteLeaf | null,
+  page: readonly RamoNoteLeaf[],
+  floor: number
+): RamoNoteLeaf[] {
+  const listed = [...kept];
+  const seen = new Set(listed.map((note) => note.id));
+  if (picked && !seen.has(picked.id)) {
+    seen.add(picked.id);
+    listed.push(picked);
+  }
+  for (const note of page) {
+    if (listed.length >= floor) break;
+    if (seen.has(note.id)) continue;
+    seen.add(note.id);
+    listed.push(note);
+  }
+  return listed;
+}
+
+/**
+ * The listing a pick keeps (`kept`): the notes each open topic of the drawn branch lists, and the
+ * drawn root's own, in reading order.
+ */
+export function keptListing(
+  model: Pick<RamoModel, "flat" | "rows" | "drawnRootId">
+): Map<string, RamoNoteLeaf[]> {
+  const kept = new Map<string, RamoNoteLeaf[]>();
+  const noteLeaves = (rows: readonly RamoRow[]) =>
+    rows.filter((row) => row.kind === "note").map((row) => ({ id: row.id, title: row.title }));
+  for (const row of model.flat)
+    if (row.kind === "topic" && row.open) kept.set(row.id, noteLeaves(row.children));
+  kept.set(model.drawnRootId, noteLeaves(model.rows));
+  return kept;
+}
+
+/**
  * A mixed row's kinds, most frequent first (then in the dial's sector order): "⊕ 2 · ⟋ 1 · ⊂⊃ 1"
  * (round 3 item 2).
  */
@@ -443,7 +494,12 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
   const neighbours = input.neighbours.map((neighbour) =>
     neighbour.title.trim() === "" ? { ...neighbour, title: input.untitled } : neighbour
   );
-  const drawnRootId = drawnRootOf(topics, rootId, selected);
+  const drawnRootId =
+    input.keptRoot !== undefined &&
+    topics.has(input.keptRoot) &&
+    (selected === null || placeBelow(topics, input.keptRoot, selected.place) !== null)
+      ? input.keptRoot
+      : drawnRootOf(topics, rootId, selected);
   const drawnRoot = topics.get(drawnRootId);
   const open = input.open ?? defaultOpen(topics, drawnRootId, selected);
   const openKids = (drawnRoot?.children ?? []).filter((id) => open.has(id));
@@ -488,12 +544,19 @@ export function buildRamoModel(input: RamoModelInput): RamoModel {
     const page = (input.pages.get(topicId) ?? [])
       .filter((note) => (home.get(note.id) ?? topicId) === topicId && !listedIds.has(note.id))
       .map((note) => ({ id: note.id, title: named(note.title) }));
-    const listed = listedNotes(
-      notesOn.get(topicId) ?? [],
-      page,
-      topic.directNotes,
-      locale,
-      ramoListedFloor(topic, drawnRootId, firstView)
+    const floor = ramoListedFloor(topic, drawnRootId, firstView);
+    const kept = input.kept?.get(topicId);
+    const listed = (
+      kept
+        ? keptNotes(
+            kept.map((note) => ({ id: note.id, title: named(note.title) })),
+            selected && home.get(selected.id) === topicId
+              ? { id: selected.id, title: selected.title }
+              : null,
+            page,
+            floor
+          )
+        : listedNotes(notesOn.get(topicId) ?? [], page, topic.directNotes, locale, floor)
     ).filter((note) => !listedIds.has(note.id));
     for (const note of listed) listedIds.add(note.id);
     const rows: RamoRow[] = listed.map((note) => ({

@@ -1060,7 +1060,14 @@ dark and light, 960 and 1440).
   strip, the fade or the bottom cover and the picked note is whole (`5a0fd1ee`, merged `e215abf1`). An empty library
   has its own state: the
   `topics.shape` read answers null when there is no tree, and the lens used to show it as an error ("Não foi possível
-  carregar o mapa").
+  carregar o mapa"). *(amended 2026-11-29, F7 finding 7)* A pick moves no row: the open topics, the notes each lists
+  (in their order) and the drawn root stay as they were; a connection to a note not listed ends on its topic's
+  "+k notas" row; the picked note is added after its topic's notes only when it was not listed; the columns keep
+  their pre-pick x; the kinds' line above the drawing keeps its room before a pick; and the picked row stays at its
+  screen position (this replaces the whole-row rest after a pick by the pointer). *(amended 2026-11-29, F7 finding
+  8)* Ramo and Grafo open on the topic chosen in the Árvore (its selected part, else the branch opened alone or
+  zoomed into); the Árvore gets its own scope back. *(amended 2026-11-29, F7 finding 6)* The Grafo's key keeps the
+  room of its taller state (rest or emphasised), so a hover never resizes the canvas and refits the picture.
 - **The dial.** The key draws state by stroke in neutral ink and kind in colour, the confidence steps are visible as a
   slice, the kicker names the note's topic ("nota do tópico X"), and the small dial shows its cut: a "+N" tag on the
   ring (moved 6 px lower so it clears the ring, `49387d3c`) and "12 de 14 no desenho · ver todas" (`c032debf`, merged

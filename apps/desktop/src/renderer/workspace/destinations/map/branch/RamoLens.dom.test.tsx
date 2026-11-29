@@ -623,3 +623,44 @@ describe("Ramo on a library with nothing imported yet (T233 round 3b item 3)", (
     expect(state()).toBe("error");
   });
 });
+
+describe("a pick moves no row (F7 finding 7)", () => {
+  it("keeps the notes listed, in their order, and the picked row where it was on the screen", async () => {
+    const success = topicScreenFixtures.success!;
+    const answer = (name: string) => (input: unknown) =>
+      Promise.resolve((success[name] as (input: unknown) => unknown)(input));
+    (dom.window as unknown as { app: unknown }).app = {
+      topics: { shape: answer("topics.shape"), notes: answer("topics.notes") },
+      objects: { neighborhood: answer("objects.neighborhood") },
+      onAppEvent: () => () => undefined
+    };
+    await dom.render(renderTopicScreen());
+    await settle();
+    const rows = () =>
+      [...dom.document.querySelectorAll('[data-row][role="treeitem"]')].map((node) =>
+        node.getAttribute("data-row")!
+      );
+    const scroller = () => dom.document.querySelector("[data-ramo-scroll]") as HTMLElement;
+    // Where a row is on the screen: its drawn top less the scroll (the scroller's own top is 0 here).
+    const onScreen = (key: string) =>
+      Number(dom.document.querySelector(`[data-row="${key}"] rect`)!.getAttribute("y")) -
+      scroller().scrollTop;
+    const before = rows();
+    const notes = before.filter((key) => key.startsWith("note:"));
+    expect(notes.length).toBe(ramoFirstViewListed);
+    const picked = notes[2]!;
+    const at = onScreen(picked);
+    const row = dom.document.querySelector(`[data-row="${picked}"]`) as SVGGElement;
+    await dom.act(() => {
+      row.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+    });
+    await settle();
+    await settle();
+    expect(
+      dom.document.querySelector(`[data-row="${picked}"]`)?.hasAttribute("data-selected")
+    ).toBe(true);
+    // The same rows, in the same order: no connected note pushed in above, none of the six dropped.
+    expect(rows()).toEqual(before);
+    expect(onScreen(picked)).toBe(at);
+  });
+});
