@@ -94,11 +94,11 @@ describe("the tab row (priority+, A5)", () => {
     expect(tabRow(all, "history").visible).toContain("history");
   });
 
-  it("works with the tabs that exist today (no Ask or History yet)", () => {
+  it("fills its slots with the next tabs when A5's three are not all there", () => {
     const built = ["connections", "evidence", "mentions", "graph"] as const;
     expect(tabRow(built, "connections")).toEqual({
-      visible: ["connections", "evidence"],
-      more: ["mentions", "graph"]
+      visible: ["connections", "evidence", "mentions"],
+      more: ["graph"]
     });
     expect(tabRow(built, "mentions")).toEqual({
       visible: ["connections", "evidence", "mentions"],
@@ -114,6 +114,14 @@ describe("the tab row (priority+, A5)", () => {
     expect(tabRow(all, "connections", tabSlots.least).visible).toEqual(["connections"]);
     expect(tabRow(all, "graph", tabSlots.least).visible).toEqual(["graph"]);
     expect(tabRow(all, "graph", tabSlots.narrow).visible).toEqual(["connections", "graph"]);
+  });
+
+  it("shows every tab when the panel holds them all (F7 finding 13)", () => {
+    expect(tabRow(all, "connections", all.length)).toEqual({ visible: [...all], more: [] });
+    expect(tabRow(all, "history", 5)).toEqual({
+      visible: ["connections", "evidence", "ask", "mentions", "history"],
+      more: ["graph"]
+    });
   });
 
   it("keeps every tab in exactly one place", () => {

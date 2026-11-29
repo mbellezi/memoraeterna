@@ -66,10 +66,19 @@ export function focusedObject(
 // ---------------------------------------------------------------------------
 // Tabs (priority+)
 
-/** The tabs the row shows before any other, in A5's order; the rest sit under "Mais". */
+/** The tabs the row shows before any other, in A5's order; the rest follow when there is room. */
 export const shownTabIds: readonly ContextTabId[] = ["connections", "evidence", "ask"];
 
-/** How many tabs the row may show: three, then fewer when the words do not fit the panel. */
+/**
+ * The order the row fills its slots in: A5's three first, then the others in the menu's order. A
+ * panel widened by its border (F7 finding 13) shows as many as fit; the rest sit under "Mais".
+ */
+const tabPriority: readonly ContextTabId[] = [
+  ...shownTabIds,
+  ...contextTabIds.filter((tab) => !shownTabIds.includes(tab))
+];
+
+/** Tab counts for the tests and the default: three at the panel's least width, fewer when narrower. */
 export const tabSlots = { full: 3, narrow: 2, least: 1 } as const;
 
 export interface TabRow {
@@ -80,10 +89,10 @@ export interface TabRow {
 }
 
 /**
- * The row for the tabs that exist (`available`, any order) with `active` selected. The shown tabs
- * take the slots; a selected tab that is not among them takes the last slot (design record §5.6:
- * "a chosen Mais tab takes the third slot"), so the selected tab is always visible. With fewer
- * shown tabs than slots (a tab that is not built yet), the selected one is added instead.
+ * The row for the tabs that exist (`available`, any order) with `active` selected, in `slots` slots.
+ * The tabs take the slots in priority order (A5's three, then the others); a selected tab that is
+ * not among them takes the last slot (design record §5.6: "a chosen Mais tab takes the third
+ * slot"), so the selected tab is always visible.
  */
 export function tabRow(
   available: readonly ContextTabId[],
@@ -92,7 +101,7 @@ export function tabRow(
 ): TabRow {
   const exists = (tab: ContextTabId) => available.includes(tab);
   const room = Math.max(1, Math.floor(slots));
-  let visible = shownTabIds.filter(exists).slice(0, room);
+  let visible = tabPriority.filter(exists).slice(0, room);
   if (exists(active) && !visible.includes(active)) {
     visible =
       visible.length >= room ? [...visible.slice(0, room - 1), active] : [...visible, active];

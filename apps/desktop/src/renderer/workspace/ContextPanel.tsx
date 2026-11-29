@@ -33,7 +33,6 @@ import {
   tabLabelKeys,
   tabRow,
   tabShortcut,
-  tabSlots,
   type FocusedObject,
   type StripCount
 } from "./context-model";
@@ -47,8 +46,8 @@ import { SideResizeHandle } from "./SideResizeHandle";
 
 /**
  * The context panel (design record §5.6; D31 as amended by A2, A3, A5): what surrounds the object
- * in the focused panel. A row of worded tabs (three shown, the rest under "Mais", a chosen "Mais"
- * tab taking the third slot), a locate header that says where the object is and what cites it, and
+ * in the focused panel. A row of worded tabs (as many as the panel's width holds, three at its
+ * least, the rest under "Mais", a chosen "Mais" tab taking the last slot), a locate header that says where the object is and what cites it, and
  * the tab's body. Docked from 1280 px; below that a 40 px strip with "Contexto · Conexões · 5"
  * written top to bottom, which opens a 304 px overlay over the top panel's right edge.
  *
@@ -148,7 +147,10 @@ export function focusWhenDrawn(
 // ---------------------------------------------------------------------------
 // The tab row
 
-/** The row's tabs and "Mais"; fewer tabs show when the words do not fit the panel (never cut). */
+/**
+ * The row's tabs and "Mais": every tab when the panel holds their words, one fewer at a time when it
+ * does not (never cut); a panel widened by its border shows more (F7 finding 13).
+ */
 export function ContextTabs({
   t,
   available,
@@ -163,8 +165,9 @@ export function ContextTabs({
   panelId: string;
 }) {
   const key = `${t.locale}|${available.join(",")}|${active}`;
-  const { box, content, level } = useOverflowLevel<HTMLDivElement, HTMLDivElement>(3, key);
-  const row = tabRow(available, active, tabSlots.full - level);
+  const slots = Math.max(1, available.length);
+  const { box, content, level } = useOverflowLevel<HTMLDivElement, HTMLDivElement>(slots, key);
+  const row = tabRow(available, active, slots - level);
   const refs = useRef(new Map<ContextTabId, HTMLButtonElement>());
   const onKeyDown = (event: KeyboardEvent) => {
     const next = tabForKey(row.visible, active, event.key);

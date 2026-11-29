@@ -147,22 +147,20 @@ describe("the tab row", () => {
       />
     );
 
-  it("is a tablist of worded tabs with the selected one marked, and Mais holding the rest", () => {
+  it("is a tablist of worded tabs with the selected one marked, every one drawn before a width is known", () => {
+    // Every tab first (F7 finding 13): the panel's measured width then takes them off one at a time
+    // into "Mais" (`useOverflowLevel`; `tabRow` with fewer slots in context-model.test.ts).
     const html = row("connections");
     expect(html).toContain('role="tablist"');
-    expect(html.match(/role="tab"/g)).toHaveLength(3);
-    expect(html).toContain("Conexões");
-    expect(html).toContain("Evidência");
-    expect(html).toContain("Perguntar");
+    expect(html.match(/role="tab"/g)).toHaveLength(6);
+    for (const word of ["Conexões", "Evidência", "Perguntar", "Menções", "Grafo", "Histórico"])
+      expect(html).toContain(word);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(html).toContain("Mais");
-    expect(html).not.toContain("Histórico");
+    expect(html).not.toContain(">Mais<");
   });
 
-  it("shows a tab chosen under Mais in the third slot", () => {
-    const html = row("graph");
-    expect(html).toContain("Grafo");
-    expect(html).not.toContain("Perguntar</button>");
+  it("marks a tab past A5's three as selected in the row", () => {
+    expect(row("graph")).toMatch(/aria-selected="true"[^>]*>Grafo</);
   });
 
   it("names the Option-digit of each tab", () => {
