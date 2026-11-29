@@ -80,3 +80,35 @@ The plan's trial defaults (the guide, "Dois cuidados para o começo do teste") w
   first week. Nothing is changed in his profile. The cap meters only the Gardener's background calls on a
   subscription route; work he starts (an import, a question) is never refused by it.
 - **The nightly run's hour:** 23:00 stays ("está bom").
+
+## Findings and update points
+
+Each finding of the trial, its severity (the plan's scale: 1 data loss, crash or a blocked journey; 2 a main journey
+wrong with no workaround; 3 a workaround exists; 4 cosmetic), its fix and the update point that carried it to the
+trial.
+
+| # | Found | Finding (the owner's words) | Severity | Cause | Fix | Proof |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Sun 2026-11-29 | "Na Caixa de entrada, quando faço scrolling da lista ele pula de volta para o início da lista" | 2 (he could not triage a long list with the mouse; the arrow keys still worked) | the whole-rows snap offered only rest positions that keep the selected row in view, so 120 ms after a wheel scroll away from the selected first item the list returned to it; and the Inbox brought the selected row into view at every refresh of its items | `a87fb290`: a settle reads whether the selected row was scrolled out and the list stays released until the selection is wholly in view again, across refits and refreshes; the Inbox scrolls to the selection only when the selection moves. The Palette and "Resolvidas hoje" use the same hook | four tests of the settle and its memory; a DOM test that a refresh does not scroll (red with the old dependency list); J5 and `cmdk-latency` green on the built app, 0 misses. Not driven by a real wheel in a real window before the update: the owner's use confirms it |
+| 2 | Sun 2026-11-29 | in Explore, over the topics and subtopics of the tree the cursor "continua com o de edição de texto" | 4 | the tree row is a `div` that a click opens and named no cursor, so the name's text gave the I-beam | `7b8d6c35`: `cursor-pointer` on a row that opens something, the default arrow on a status line | a class test on the row; a sweep of the renderer for other clickable non-button elements without a cursor class found none |
+
+### Update point 1 (Sun 2026-11-29, 00:08 to 00:11 -03): `7e3dcc86` → `7b8d6c35`
+
+On the owner's word ("pode atualizar"), with his Memora closed (no process of the trial worktree, no
+`postmaster.pid` in the profile):
+
+- **Backup of the trial profile, restore-verified:** `scripts/legacy/backup-references.ts --base memora-teste
+  --profiles-root /Users/marcosbellezi` (the volume is case-insensitive; the tool takes lowercase names): an APFS
+  clone, a dump (`database.dump`, 3,655,885 bytes, sha256 `dfda6abefe4b…`), the dump restored into a scratch cluster
+  and compared (0 differences, 0 problems; 5 sources, 37 chunks, 57 notes), `pg_control` fingerprints equal before
+  and after (`304c500f6c97…`), a cold copy, `runMigrations` on the restore 69 → 69. Files under
+  `.cache/f6/scratch/backup/memora-teste/` and `.cache/f0/scratch-f6-backup-memora-teste/` (left stopped). No remote
+  call is made by the tool.
+- **No migration** between the two commits (six renderer files), so no gate M rehearsal.
+- **The trial worktree** moved to `7b8d6c355bfcd9e8373108fb94caed3fb3e85d9b` (`git checkout --detach`, `npx tsc -b`
+  clean). A start through the launcher on a scratch profile showed the window and stopped cleanly.
+- **The nightly runner** was stopped (SIGTERM, "the runner ends on SIGTERM"), its worktree checked out at the same
+  commit, `provision.ts --check` "ok" (no lockfile, `native/` or cassette change: no re-provisioning), and started
+  again at 00:11 with `--commit 7b8d6c35…`. No night had run on `7e3dcc86` in F7; the first F7 night, Sun 11-29
+  23:00, measures `7b8d6c35`.
+- The owner opened the app on the fixed build at 00:11.
