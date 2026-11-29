@@ -1394,9 +1394,227 @@ such change (a defect card's step fix with its test, or a calibration).
 
 ### Exit section (T234)
 
-*To fill:* the exit runs' table with the informational runs beside it, the E1-E9 results, the final commit and, if
-T232 merged in the exit tail, the exit commit (T232's, same code; `exit-runs.md` 1), and the F7 runner command
-(`exit-runs.md` 9) — T234 at gate X (Sat 12-05 aggressive, Sun 12-06 likely; no later than Fri 12-11 [I], F5 having closed on Fri 11-20).
+**F6 closed on Sat 2026-11-28 at gate X (D89).** Final commit: `7e3dcc86e9e06f2d017cf073dd86ad4fb1d5de37` (the last
+commit before the exit proof; on `origin/refactoring`). Exit commit: the commit that writes this section, documents
+only after the final commit (`exit-runs.md` 1). Everything below was measured on the final commit unless a row names
+another.
+
+#### The runs (E1)
+
+Every run of the runner, from `.cache/f6/nightly/runs.jsonl`; the two exit runs are the last two lines. Each built its
+commit in the runner worktree and ran the 19 steps of `scripts/nightly/plan.json` on fresh clones with the F6
+cassettes.
+
+| Run | Kind | Commit | Start → end (-03) | Length | Verdict | Reasons | Record sha256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| I-01 | informational | `85a6cb4c` | Thu 11-26 20:13 → 11-26 20:29 | 0 h 15 min | red (rule 1) (recovered) | recovered: the run died after step soak started | `031d9d66c67f…` |
+| I-02 | informational | `e2fa207e` | Thu 11-26 20:34 → 11-27 00:16 | 3 h 41 min | red (rule 3) | s0-evaluate: U7 fail at 2026-11-27T00:57:25.983Z; soak-report: U7 fail at 2026-11-27T03:00:12.602Z | `134f64281c33…` |
+| I-03 | informational | `3289b457` | Fri 11-27 00:28 → 11-27 04:10 | 3 h 41 min | green (rule 5) | every gating unit passed, the tally is 0, no host event | `a60f521ad1c4…` |
+| I-04 | informational | `32786d47` | Fri 11-27 04:19 → 11-27 08:01 | 3 h 41 min | green (rule 5) | every gating unit passed, the tally is 0, no host event | `bccfeeaa4bb3…` |
+| **X-01** | exit | `7e3dcc86` | Sat 11-28 14:43 → 11-28 18:25 | 3 h 41 min | **green** (rule 5) | every gating unit passed, the tally is 0, no host event | `a9a7706e85d0…` |
+| **X-02** | exit | `7e3dcc86` | Sat 11-28 18:25 → 11-28 22:07 | 3 h 41 min | **green** (rule 5) | every gating unit passed, the tally is 0, no host event | `174ebc34213f…` |
+
+The two exit runs ran back to back by day on a Saturday, started at 14:43 -03 with `--runs 2 --hard-end 23:30`, on the
+owner's word of that day that the Mac stayed idle all weekend (D89; `exit-runs.md` 5.2 plans night windows for working
+days). In both: 19 steps started and ended, every gating unit passed, the tally is 0 (no cassette miss, no live local
+call, no remote token, no real remote row, no dollar; nothing unmeasured), no host event, no stall, on mains power, 3
+h 41 min. The two share one provisioning. No test, build or measured run of the orchestrator ran beside them. macOS's
+Time Machine backup copied through both runs and through the exit proof (phase "Copying" from 10:44 -03, about one
+core; read with `tmutil status` at 19:37 and 22:07): the runner does not count it as a host event, the load at each
+run's start read 4.7 against `startLoadThreshold` 8, and every timed KPI of X-01 and X-02 sits beside I-03's and
+I-04's below.
+
+The gating KPIs of the green runs (each value against its registered bar; an exit run is green only when all of them
+are within):
+
+| KPI | Profile (step) | Bar | I-03 | I-04 | X-01 | X-02 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `reachability.tree` | env-c (envc) | =100% | 100 | 100 | 100 | 100 |
+| `topicsOnPath.tree` | env-c (envc) | =0 | 0 | 0 | 0 | 0 |
+| `pollers` | tree (ratchet) | =0 | 0 | 0 | 0 | 0 |
+| `rawPaletteClasses` | tree (ratchet) | <=200 | 0 | 0 | 0 | 0 |
+| `unsorted.replay` | replay (replay) | <=2% | 0.03 | 0.03 | 0.03 | 0.03 |
+| `shape.replay.meanDepth` | replay (replay) | <=4.5 | 3.54 | 3.54 | 3.54 | 3.54 |
+| `shape.replay.fanOutInTarget` | replay (replay) | >=80% | 85.64 | 85.64 | 85.64 | 85.64 |
+| `shape.replay.fanOutLowestSeed` | replay (replay) | >=75% | 78.72 | 78.72 | 78.72 | 78.72 |
+| `shape.replay.singleChildChains` | replay (replay) | =0 | 0 | 0 | 0 | 0 |
+| `churn.replay` | replay (replay) | <=3% | 2.55 | 2.55 | 2.55 | 2.55 |
+| `firstrun.replay1.minutes` | fr2 (firstrun) | <=10 | 6.39 | 6.47 | 6.47 | 6.11 |
+| `firstrun.replay2.minutes` | fr2 (firstrun) | <=10 | 6.06 | 6.12 | 6.13 | 6.1 |
+| `reachability.tree` | env-f (s0) | =100% | 100 | 100 | 100 | 100 |
+| `topicsOnPath.tree` | env-f (s0) | =0 | 0 | 0 | 0 | 0 |
+| `matching.heldOutFound` | env-f (s0-evaluate) | >=27 | 27 | 27 | 27 | 27 |
+| `matching.forbiddenFound` | env-f (s0-evaluate) | =0 | 0 | 0 | 0 | 0 |
+| `tpg.minutes` | env-g (tpg) | <=4 | 2.75 | 2.76 | 2.76 | 2.76 |
+| `reachability.tree` | env-g (tpg) | =100% | 100 | 100 | 100 | 100 |
+| `topicsOnPath.tree` | env-g (tpg) | =0 | 0 | 0 | 0 | 0 |
+| `reachability.tree` | soak-style (soak) | =100% | 100 | 100 | 100 | 100 |
+| `topicsOnPath.tree` | soak-style (soak) | =0 | 0 | 0 | 0 | 0 |
+| `undoDrill` | soak-style (soak-report) | pass | pass | pass | pass | pass |
+| `e1.blocked` | soak-style (soak-report) | =0 | 0 | 0 | 0 | 0 |
+| `jobs.stuck` | soak-style (soak-report) | =0 | 0 | 0 | 0 | 0 |
+| `quarantine.share` | soak-style (soak-report) | <=1% | 0 | 0 | 0 | 0 |
+| `import.gestures` | base-j (j2) | <=2 | 2 | 2 | 2 | 2 |
+| `j5.verdict` | base-j (j5) | pass | pass | pass | pass | pass |
+| `jidle.uncaused` | base-j (jidle) | =0 | 0 | 0 | 0 | 0 |
+
+The reported KPIs of the same runs:
+
+| KPI | Profile (step) | Bar | I-03 | I-04 | X-01 | X-02 |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `unsorted.tree` | env-c (envc) | <=2% | 0.06 | 0.06 | 0.06 | 0.06 |
+| `shape.tree.meanDepth` | env-c (envc) | <=4.5 | 3.68 | 3.68 | 3.68 | 3.68 |
+| `jobs.stuck.db` | env-c (envc) | =0 | 0 | 0 | 0 | 0 |
+| `inbox.countMs` | env-c (envc) | reported ms | 0.78 | 0.72 | 0.76 | 0.71 |
+| `ratchet.exitCode` | tree (ratchet) | reported | 0 | 0 | 0 | 0 |
+| `reachability.replay` | replay (replay) | =100% | 100 | 100 | 100 | 100 |
+| `undoDrill.exactShare` | soak-style (soak-report) | reported % | 100 | 100 | 100 | 100 |
+| `e1.exposure` | soak-style (soak-report) | reported | 105 | 109 | 108 | 107 |
+| `unsorted.soak` | soak-style (soak-report) | <=2% | 0.53 | 0 | 1.6 | 1.18 |
+| `shape.soak.meanDepth` | soak-style (soak-report) | <=4.5 | 1.75 | 2.18 | 1.81 | 1.78 |
+| `shape.soak.fanOutInTarget` | soak-style (soak-report) | >=80% | 60 | 80 | 100 | 60 |
+| `shape.soak.singleChildChains` | soak-style (soak-report) | =0 | 0 | 0 | 0 | 0 |
+| `soakStyle.hostSleeps` | soak-style (soak-report) | reported | 0 | 0 | 0 | 0 |
+| `undo.replay.exactShare` | replay (replay-undo) | reported % | 100 | 100 | 100 | 100 |
+| `renameDrift.replay` | replay (replay-undo) | reported % | 3.56 | 3.56 | 3.56 | 3.56 |
+| `omni.question.p95` | env-c (omni) | reported ms | missing | missing | missing | missing |
+| `omni.search.worstKind.p95` | env-c (omni) | reported ms | 34.4 | 34.3 | 34.28 | 33.99 |
+| `cmdk.p95` | base-j (cmdk) | reported ms | 54.1 | 52.4 | 54.8 | 55.1 |
+| `cmdk.longestInterKeyWait` | base-j (cmdk) | reported ms | 399.7 | 390.8 | 333.5 | 415.4 |
+| `cmdk.keysWaitedOver1s` | base-j (cmdk) | reported | 0 | 0 | 0 | 0 |
+
+The reported KPIs carry no bar that gates (`soakStyleShapeGating` is false since I-03, the table of calibrated values
+above): the soak-style tree of five internal nodes read 60 %, 80 %, 100 % and 60 % of them at 4-9 children in the four
+green runs of the same plan. `omni.question.p95` reads "missing" in every run by construction (the bench has no
+question queries; its reason line says so); the search line beside it is the reading.
+
+#### Gate X's reading (`exit-runs.md` 6)
+
+`npx tsx scripts/nightly/run.ts gate-x --commit 7e3dcc86e9e06f2d017cf073dd86ad4fb1d5de37`, from the runner worktree,
+on Sat 2026-11-28 at 22:07:53 -03, after X-02's line was in the run log and the runner had ended:
+
+```text
+(a) ok   greens X-01, X-02
+(b) ok
+(c) ok
+(d) ok   one provisioning: X-01, X-02
+(e) ok
+(f) ok
+(g) ok
+gate X: passed
+```
+
+Exit code 0. (a) both exit runs passed; (b) each verdict recomputed from its record; (c) both greens built the final
+commit and (d) share one provisioning; (e) every exit run folder of the commit has its line; (f) no line of any kind
+is red on it; (g) the registered part of `plan.json` equals I-01's commit's.
+
+The orchestrator's part of the checklist:
+
+- Each red informational run's fix is an ancestor of the final commit: `e2fa207e` (I-01), `2b9d9535` and `3289b457`
+  (I-02), by `git merge-base --is-ancestor`.
+- The exit proof's records name the final commit: `.cache/f6/exit/20261128T143347Z-proof/EXIT.md` ("commit:
+  7e3dcc86…; tree clean at the start"; its TREE and GUIDE items print the same hash).
+- `git diff --name-only 7e3dcc86 refactoring` lists only T234's documents (`docs/kpi-f6.md`, `docs/plan.md`,
+  `docs/f6-decisions.md`, `docs/index.md` and `docs/f7-guia-do-teste.pt-BR.md`). T232 merged before the final commit
+  (`85ef69fb`, D87), so no `npm run check` on a later commit of its own is owed.
+- The registered part of `scripts/nightly/plan.json` equals that of I-01's commit `85a6cb4c` (gate X's line (g)); the
+  step changes after I-01 are the four rows of "Step changes after I-01" above.
+- The two exit runs share one provisioning record (`provisionedAt` 2026-11-28T17:40:53.581Z, the provisioning of
+  14:38-14:43 -03 at the final commit); nothing was provisioned between them.
+
+#### E1-E9 at the exit
+
+Every "proof" reading is an item of the exit proof `.cache/f6/exit/20261128T143347Z-proof` (Sat 11-28, 11:33:47 to
+14:37:00 -03 on the final commit, clean tree, 39 items, none skipped, its heartbeat with no gap, HEAD unmoved;
+`EXIT.md`, `exit-results.json` and one log per item). Its last lines: "red among the E-bar items: none; red among the
+reported rows (D35): TOPICREAD".
+
+| Id | Result | Reading at the exit | Evidence |
+| --- | --- | --- | --- |
+| E1 two green exit runs | **met** | X-01 and X-02 green (rule 5) on the final commit, no red between them, one provisioning; gate X's lines above. The runner's negative controls: 471 tests passed, 6 skipped (`tally-sql` and `ranker-revalidation-real`, the two files that need their gated real data); the two real-run controls read red as a control must (J1 on a cassette copy missing one entry: 1 miss, the spec failed; one first-run replay on such a copy: exit 1, 1 miss) | `.cache/f6/nightly/runs.jsonl`, `X-01/run.json`, `X-02/run.json`; proof items NEGCTL, CTLJ1, CTLFR |
+| E2 ≤15 generative calls per chapter | **not met at 15, re-based (D16) at R30 23.01** | run OAB-1121 (section 4): both window sizes hold the calls bar (R30 10.78 and 13.76) and fail E3; the best step that holds E3 is L1 alone, computed R30 23.01, which T211 ships as the default. By the automatic resolution the owner signed on 2026-11-14 the exit is not held; his confirmation (keep 23.01 or restore 15) is an F7 item | section 4, "Result: run OAB-1121"; D55 |
+| E3 quality within 5 % | **met at the shipped step** (L1 alone) | the summary panel passes for both windowed arms against the control (26 items, three blind judges); the windowed extraction fails recall (0.5112 and 0.5749 against 0.6058) and precision on a low floor (0.6558 against the registered 0.85) and stays off behind the DEV knob | the same |
+| E4 lenses ship with their design | **not met at V2; written as it reads by the owner's ruling** | gate V2 after the escalation, on palette B's last scored pass (a craft critic and a first-time reader, lowest axis of each): the dial 4 / 4 and Explore 4 / 4; Árvore, Ramo, the Grafo's branch scope, the side panel and the coexistence of topic and relation colours 3 / 3; Home's strip 3 / 3, then rebuilt and not scored again. Both critics: "V2 at the bar: no". The A-bars that are numbers hold: 0 contrast failures on the five screens items (468 captures each, 0 failures) and on the live captures of the two real libraries (48 of 48 and 51 of 51). The registered consequence ("F6 slips") is set aside by the owner's words of 2026-11-27, "Se ainda não passar anota e continuamos", and by his choice of palette B on 2026-11-28; what is left is D88's list, for the review after his tests | D84, D86, D87, D88; proof items SCRPD960, SCRPD1440, SCRPL960, SCRPL1440, SCRED960 |
+| E5 legacy removed | **met** | `npx vitest run scripts/legacy`: 54 passed, 4 skipped (the four cases that exist only before the scope is frozen); `db:f6-drop:verify`: ok on a sidecar and on an ENV-G clone, 69 migrations; `npx tsc -b` and `typecheck:scripts` clean | proof items LEGACY, F6DROP, F6DROPP, TSC, TSCSCRIPTS |
+| E6 full check and e2e | **met** | `npm run check` exit 0: 1,223 test files and 17,262 tests passed in the parallel suite (3 files, 17 tests skipped), the timed file 3 of 3 alone after it, contrast passed; the build with the sandbox preload line; journeys twice: 20 passed, 1 skipped (`live-screens`, which runs only with a list file), 0 unexpected, 0 flaky, `retries: 0`, 0 misses each, Cmd-K p95 from key to paint 54.6 and 55.6 ms against 100; `firstrun:e2e --replays 2`: E6 PASSED twice, 5:40 + D 0:25 = 6:05 and 5:41 + D 0:25 = 6:06 against 10:00, 0 misses; `topics:e2e`: E6 PASSED, 843 served, 0 misses; the five screens items; `db:seed:verify`: 69 migrations; the read-back spec twice (E8) | proof items CHECK, BUILD, TSCE2E, JOURNEYS1, JOURNEYS2, FR, TE, SEEDVERIFY |
+| E7 design system | **met** (after `7e3dcc86`) | the ratchet: `rawPaletteClasses` 0 (bar ≤200; 1,854 at the metric's first record), `rawColourClassesAll` 0, `arbitraryFontSizes` 0, `windowDialogs` 0; `packages/i18n`: 78 of 78, identical-to-English values pt-BR 77, es 63, fr 221, it 87, none off the allowlist; `npm run contrast`: 500 AA pairs (250 per theme) plus 8 registered exceptions, tightest margin 7.05:1, 0 runtime-opacity uses left. The first proof of the day read this bar green with `arbitraryFontSizes` at 4 and is void (D89) | proof items RATCHET, I18N, CONTRAST |
+| E8 calibration | **met** | the read-back spec green twice, each on its own journeys run's J5 clone, and inside both journeys runs; `labels:export` wrote the three exports (ENV-G 21,218 bytes, ENV-F 70,554, ENV-C 76,177); `recal:dry-run` wrote its report (`memora-recal/v2`, no proposal: reported, decision 29) | proof items READBACK1, READBACK2, LABELS, RECAL; section 11 |
+| E9 typed config and the guide | **met** | the config tests: 114 of 114 (`untypedTunables` 26, reported); the guide's command on the final commit with a fresh folder outside the repository: the window seen in 6.0 s, the profile created under that folder, no download line in the app's log | proof items CONFIG, GUIDE |
+
+E4 is the one bar F6 leaves unmet with nothing put in its place. E2's re-base is the registered resolution. Both go
+to F7 as items (below).
+
+The ratchet at the exit, for the record: `rawPaletteClasses` 0, `rawColourClassesAll` 0, `arbitraryFontSizes` 0,
+`windowDialogs` 0, `rendererSetIntervals` 0, `rendererPollLoops` 0, `productLinesOver200` 118, `untypedTunables` 26,
+`ruleLines` 847 of 900.
+
+#### F5's benches as reported rows (D35)
+
+No E-bar reads these. Each is the exit proof's reading beside F5's exit (`docs/kpi-f5.md`, `81283b1c`).
+
+| Bench | F5's bar | F5's exit | F6's exit (proof of 11-28) | Reads |
+| --- | --- | --- | --- | --- |
+| OMNI, Cmd-K service p95 | ≤60 ms on ENV-C and ENV-G | 25.3 and 2.4 ms; SEED30K 122.1 ms with its EXPLAIN gate failed, reported only | 25.2 and 2.3 ms, EXPLAIN passed on both; SEED30K 121.5 ms, EXPLAIN failed, reported only (F5's decision of 2026-11-16) | as F5 |
+| C3, Ask candidates p95 | SOAKDB ≤176 ms, CORP ≤500 ms | 32.67 and 160.36 ms | 32.77 and 157.11 ms, 69 migrations on both | within |
+| S4A, `notes.page` and neighbourhood on SEED30K | ≤5 ms; depth 1 ≤20, depth 2 ≤50 ms | 3.44; 1.77 / 2.49 ms | 3.55; 1.85 / 2.58 ms | within |
+| S4B, `objects.locate` on SEED30K | ≤50 ms | 0.75 ms | 0.71 ms | within |
+| BRANCH, `relations.branch` p95 | ≤150 ms expected | root 71.8 ms ENV-C, 4.4 ms ENV-G | root 70.2 and 4.0 ms, EXPLAIN passed on both | within |
+| WEBGL, canvas frame p95 | ≤33 ms expected | 12.9 ms | 11.8 ms over 120 frames | within |
+| TOPICREAD, topic reads on the 30,000-note seed | tree ≤20, page ≤50, shape ≤100 ms, three arms | tree 4.4 / 4.0 / 3.9; page 20.6 / 20.8 / 20.4; shape 49.7 / 44.3 / 13.2 ms | tree 6.03 / 5.97 / 5.49; page 22.55 / 23.79 / 23.30; **shape 97.92 / 102.5 / 71.85 ms** (all-new / rebuild week / stable) | **over on one arm of the shape read** (below) |
+
+**`topics.shape` since the Map counts notes.** The shape read's p95 was read four times on 11-28, on four commits
+that do not differ in this read:
+
+| Reading | Commit | all-new | rebuild week | stable |
+| --- | --- | ---: | ---: | ---: |
+| F5's exit (2026-11-20) | `81283b1c` | 49.73 | 44.26 | 13.19 |
+| rehearsal 2 | `71b330df` | 98.42 | 101.05 | 70.44 |
+| rehearsal piece | `57f27632` | 97.05 | 101.11 | 73.06 |
+| proof 1 (void for E7's miss, D89) | `efa0a332` | 100.34 | 115.44 | 74.01 |
+| proof 2 (the exit proof) | `7e3dcc86` | 97.92 | 102.5 | 71.85 |
+
+The cause is `b2f893cc` (merged `0a9f231f`, 2026-11-26, D84): `topics.shape` counts notes under the predicate Home and
+the Grafo use, not placed items, which costs one more set-based statement per shape read; the cost was registered
+then. The bench makes 21 shape calls per arm, so this p95 sits next to the slowest call (proof 2's rebuild week: p50
+29.5 ms, max 102.7 ms). `topics.tree` and `topics.page` keep their bars in every reading (at most 6.1 ms against 20
+and 23.8 ms against 50), and the bench's check "no sequential scan of topic_placements, atomic_notes or
+atomic_note_relations" passes in every arm of every reading. A cheaper plan needs an index on `supersession_status`,
+which is a migration: a new migration at the exit would have cost BASE-J, the cassettes' bases and the runner's
+provisioning, so none was made. **The owner on 2026-11-28, shown proof 1's and proof 2's numbers: "102 contra 100 pode
+passar".** The row is reported as it reads, the 115 included; the index is a candidate for the review stage after his
+tests.
+
+#### What F6 hands to F7 (gate T inputs, spec 1.2)
+
+| Gate T needs | From F6 |
+| --- | --- |
+| F6's exit met and legacy removed | this section: E1 and E5-E9 met, E3 met at the shipped step, E2 re-based by D16, E4 not met at V2 and written by the owner's ruling |
+| Two consecutive green exit runs on the final build | X-01 and X-02 on `7e3dcc86e9e06f2d017cf073dd86ad4fb1d5de37` |
+| Full check and e2e green | E6 above |
+| The clean-install first run green on the final build | the proof's two replays (6:05 and 6:06 against 10:00) and both exit runs' `firstrun.replay1.minutes` and `firstrun.replay2.minutes` |
+| A restore-verified backup of the reference profiles | "Backups and the tag (D32)" above: the four bases under `.cache/f6/scratch/backup/`, each restored and compared; the tag `f6-pre-legacy-removal` on `7b45c9bb` (local, kept until F7 closes) |
+| The trial guide, its start command proven on a scratch path | `docs/f7-guia-do-teste.pt-BR.md` with the final commit's hash written in; E9's proof on the final commit. Its second reserved line, the trial worktree's folder, is gate T's to fill when it cuts that worktree. The exit commit carries the same code as the final commit, so the worktree may be cut at either |
+| The optional final soak | not run (owner, 2026-11-14: "Por enquanto não") |
+| The rule-line net (D40) | `ruleLines` 847 against 802, net +45: "F7 exit: cut 2 + 45 = 47 rule lines" |
+| E2 re-based | the owner confirms R30 23.01 or restores 15 (D16); the windowed lever's direct entity-quality judgment is the candidate measurement (section 4) |
+| E4 below the bar | D88's "left, as facts" list, for the review after his tests |
+| Reported rows | the `supersession_status` index for `topics.shape` (a migration), for the same review |
+
+#### The runner in F7 (`exit-runs.md` 9)
+
+From the runner worktree `/Users/marcosbellezi/Projetos/memoraeterna-f6-nightly`, detached as in `exit-runs.md` 7
+duty 2 but without `caffeinate` (each run holds its own from its lock to its log line; the Mac sleeps between runs):
+
+```sh
+npx tsx scripts/nightly/run.ts --kind f7 --nightly --at 23:00 --commit <trial sha> \
+  --log-dir /Users/marcosbellezi/Projetos/memoraeterna/.cache/f7/nightly
+```
+
+`<trial sha>` is the trial worktree's commit. One run each night at 23:00 on scratch clones, never the owner's
+library, hard end 08:00 (his default hour of 2026-11-16, confirmed again at F7's start). The orchestrator starts it
+on F7's first night and restarts it at each update point, after a provisioning when `exit-runs.md` 7 duty 1's
+triggers apply. The owner's Memora open at 23:00 refuses that night's run (inconclusive); a skipped night neither
+counts nor breaks F7's three consecutive green nights.
 
 ## 11. Recalibration (reported)
 

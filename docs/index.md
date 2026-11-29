@@ -72,7 +72,7 @@ binding decision records of F2 to F5. The measurements are dated, not rules.
   11-16 to 11-18 (gate J, LIVE-R1, the removal chain, gate U2's readings), the SOAK24B repairs R0-R7 and the exit
   batch of 11-20 (gate U2 passed, BRANCHNULL, BGWIN, the official exit run on 81283b1c).
 - [kpi-f5.md](kpi-f5.md) — F5 measurements: gate X (X1-X12), gates D/M/J/U, the non-regression list, R1, Atlas and the close.
-- [f6-decisions.md](f6-decisions.md) — the binding F6 decisions (D1-D88), the owner answers of 2026-11-14,
+- [f6-decisions.md](f6-decisions.md) — the binding F6 decisions (D1-D89), the owner answers of 2026-11-14,
   2026-11-15 (two exit runs replace the seven nights) and 2026-11-20 (the 3D map spike), the
   gates, the exit bars E1-E9, the slot plan, the budget and the dated records of T233's rounds and the nightly
   runner's first real runs.

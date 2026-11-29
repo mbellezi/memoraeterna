@@ -1,8 +1,8 @@
 # Memora Eterna 2.0 refactoring plan
 
-**Current phase: F6 (F5 closed on 2026-11-20, gate X in `docs/kpi-f5.md`; F4 closed on 2026-11-16). Sequence:
-F4 → F5 → F6 → F7; the owner tests only in F7, the complete app after legacy removal (decision 34).** Branch: `refactoring`
-(from tag `pre-strangler`). This document holds the target architecture and the roadmap. Durable invariants live
+**Current phase: F7, gate T next (F6 closed on 2026-11-28, gate X in `docs/kpi-f6.md`; F5 closed on 2026-11-20).
+Sequence: F4 → F5 → F6 → F7; the owner tests only in F7, the complete app after legacy removal (decision 34).**
+Branch: `refactoring` (from tag `pre-strangler`). This document holds the target architecture and the roadmap. Durable invariants live
 in `RULES.md` and `rules/`; numbers here are starting points unless marked measured.
 
 ## 1. Goal and owner complaints
@@ -1022,7 +1022,7 @@ F6 started 2026-11-20 (`docs/f6-decisions.md`).
 - [x] Windowed ingestion under A/B on a golden-small clone.
 - [x] Finish the design system (primitives, raw-class codemod, pt-BR accents); sigma 4 migration spike with
       go/no-go (record only; adoption after F7, since it changes the lockfile).
-- [ ] Nightly KPI runner (today only `scripts/kpi/kpi.ts` exists) on scratch profiles only, never the owner's
+- [x] Nightly KPI runner (today only `scripts/kpi/kpi.ts` exists) on scratch profiles only, never the owner's
       profiles: the reference profiles are ENV-G (the golden-small clone), ENV-F (the matching fixture), the
       ENV-C corpus clone and a soak-style synthetic profile, plus the first-run profile built empty and the
       journeys profile cloned from the re-records' journeys base. Before the first measurement run, `docs/kpi-f6.md` pre-registers the profile list, which section-8
@@ -1046,8 +1046,8 @@ F6 started 2026-11-20 (`docs/f6-decisions.md`).
       `fallback_policy`), by migration with readers removed first. Removal needs a restore-verified backup
       (dump plus APFS cold copy of every reference profile) and the rollback tag `f6-pre-legacy-removal`,
       created just before removal and kept until F7 closes (owner request, 2026-11-11, per `RULES.md`).
-- [ ] Full `npm run check` and e2e on the post-removal code.
-- [ ] Clean-install first-run e2e on the final build (the commit gate T tests, which is also the trial
+- [x] Full `npm run check` and e2e on the post-removal code.
+- [x] Clean-install first-run e2e on the final build (the commit gate T tests, which is also the trial
       worktree's commit), with F4 E6's bar: `npm run firstrun:e2e`, each of two replays plus D ≤ 10:00.
 - [ ] Optional final Hybrid soak on the F6 build (about 1.4M Codex tokens for 72 h): not run in F6 (owner,
       2026-11-14: "Por enquanto não"); it would run only on a later owner yes and gates F7 only if it runs; green means
