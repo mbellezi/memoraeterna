@@ -124,6 +124,8 @@ export function AtlasCells(props: AtlasCellsProps) {
     let frame = 0;
     let tween: { from: number; duration: number; step: (t: number) => void } | null = null;
     let level: AtlasLevel | null = null;
+    let drawnLinks: readonly AtlasLink[] | null = null;
+    let grownFrom: number | null = null;
 
     const [bx0, by0, bx1, by1] = cells.bounds;
     const fit = () => ({
@@ -370,19 +372,31 @@ export function AtlasCells(props: AtlasCellsProps) {
       stroke(cells.coast, marks.border, 2);
       const chosen = latest.current.selected;
       if (chosen) stroke(cells.outlineOf(chosen.id), rgbToHex(inks.accent), 2.5);
-      for (const link of latest.current.links) {
+      // The arcs of a new selection are drawn out from the chosen end, all together.
+      const arcs = latest.current.links;
+      if (arcs !== drawnLinks) {
+        drawnLinks = arcs;
+        grownFrom = reduced || arcs.length === 0 ? null : now;
+      }
+      const linear = grownFrom === null ? 1 : Math.min(1, (now - grownFrom) / 650);
+      const grown = 1 - (1 - linear) ** 3;
+      if (linear >= 1) grownFrom = null;
+      else request();
+      for (const link of arcs) {
         const [ax, ay] = toScreen(link.from[0], link.from[1]);
         const [bx, by] = toScreen(link.to[0], link.to[1]);
         // A gentle bow, so two relations between near notes do not lie on one line.
         const bend = 0.16;
+        const cx = (ax + bx) / 2 + (by - ay) * bend;
+        const cy = (ay + by) / 2 - (bx - ax) * bend;
+        // The first `grown` of the curve: its control point and its end, by de Casteljau.
+        const mx = ax + (cx - ax) * grown;
+        const my = ay + (cy - ay) * grown;
+        const ex = mx + (cx + (bx - cx) * grown - mx) * grown;
+        const ey = my + (cy + (by - cy) * grown - my) * grown;
         context.beginPath();
         context.moveTo(ax, ay);
-        context.quadraticCurveTo(
-          (ax + bx) / 2 + (by - ay) * bend,
-          (ay + by) / 2 - (bx - ax) * bend,
-          bx,
-          by
-        );
+        context.quadraticCurveTo(mx, my, ex, ey);
         context.strokeStyle = rgbToHex(link.colour);
         context.lineWidth = 2;
         context.stroke();

@@ -258,3 +258,14 @@ and "A versão 3D também está diferente, não mostrando as conexões quando se
   `map-atlas-note`, `map-atlas-topic` dark at 960 and 1440 in both modes, and the journey on a BASE-J clone in the
   built app (run `20261130T042513Z-f7atlas`: flat with its scale and table, an area chosen, a central note chosen
   with its relations, the topic opened). The journey found the lens's colours not following a theme change (fixed).
+
+**The Atlas, two findings of Mon 2026-11-30, 19:15 -03.** (1) "No mapa 3D, algumas notas são difíceis de clicar,
+você passa o mouse sobre elas mas não acha a hit box." The pointer read a note by the land under it: a ray settled
+on the land by a few level-plane steps (not always its first meeting with a slope), then the nearest note within a
+reach measured at the camera's target, so a note on a slope, near the camera or in a turned view was missed. A note
+is now read on the screen, where its dot is drawn (`AtlasScene.noteAt`: every dot projected, its own drawn radius
+plus 6 px of grace), and the land under the pointer by a real march along the ray. The journey points at every
+accent dot it finds on the canvas's picture in three views (whole, near, turned): on the old code 20 of 138 were
+not read as notes (all in the near and turned views), on the new one none (run `20261130T222045Z-f7atlas`).
+(2) The arcs of a chosen note or topic are drawn out from the chosen end, all together, in 650 ms (the mockup's
+motion; none under reduced motion), on the relief and on the flat map.

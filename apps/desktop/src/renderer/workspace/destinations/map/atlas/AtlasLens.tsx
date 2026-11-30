@@ -347,20 +347,25 @@ function AtlasCanvas(props: CanvasProps) {
 
     const reading = (event: PointerEvent | MouseEvent) => {
       const bounds = canvas.getBoundingClientRect();
-      const point = scene.pick(event.clientX - bounds.left, event.clientY - bounds.top);
-      if (!point) return { topic: null, note: null, x: 0, y: 0 };
-      const reach = (7 * scene.view().unitsPerPixel) / world.scale;
+      const x = event.clientX - bounds.left;
+      const y = event.clientY - bounds.top;
+      // A note is read where its dot is drawn, with a few px of grace around it; the territory is
+      // the land under the pointer.
+      const dot = scene.noteAt(x, y, 6);
+      const point = scene.pick(x, y);
       return {
-        topic: index.topicAt(point.x, point.y),
-        note: index.noteNear(point.x, point.y, reach),
-        x: event.clientX - bounds.left,
-        y: event.clientY - bounds.top
+        topic: point ? index.topicAt(point.x, point.y) : null,
+        note: dot === null ? null : (atlas.notes[dot] ?? null),
+        x,
+        y
       };
     };
     const onMove = (event: PointerEvent) => {
       if (event.buttons !== 0) return;
       const read = reading(event);
       canvas.style.cursor = read.note || read.topic ? "pointer" : "grab";
+      // What the pointer is on, for a test to read: a note's dot, a territory, or the sea.
+      host.dataset.atlasHover = read.note ? "note" : read.topic ? "topic" : "";
       const tip = tipRef.current;
       if (tip) {
         const words = read.note?.title ?? read.topic?.title ?? "";
@@ -370,6 +375,7 @@ function AtlasCanvas(props: CanvasProps) {
       }
     };
     const onLeave = () => {
+      host.dataset.atlasHover = "";
       if (tipRef.current) tipRef.current.hidden = true;
     };
     // A click is a press and a release in one place: a drag moves the map and picks nothing.
@@ -419,7 +425,7 @@ function AtlasCanvas(props: CanvasProps) {
   }, [selected, sceneRef, atlas, theme]);
 
   useEffect(() => {
-    sceneRef.current?.links(links);
+    sceneRef.current?.links(links, true);
     replace.current?.();
   }, [links, pins, sceneRef, atlas, theme]);
 

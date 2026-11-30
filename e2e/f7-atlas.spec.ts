@@ -4,12 +4,68 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { openClone, setContentSize, waitForDatabase } from "./support/app.js";
 import { journeysRun } from "./support/profile.js";
 import { pressShortcut } from "./support/shortcuts.js";
 import { StepLog, surface } from "./support/workspace-steps.js";
+
+/**
+ * The middles of the accent-coloured discs on a canvas, in page coordinates: the canvas's own shot,
+ * its pixels near the accent grouped by touch, each group of a disc's size a dot.
+ */
+async function accentDots(page: Page, canvas: Locator): Promise<Array<{ x: number; y: number }>> {
+  const box = (await canvas.boundingBox())!;
+  const shot = (await canvas.screenshot()).toString("base64");
+  const found = await page.evaluate(async (data) => {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    const wanted = [1, 3, 5].map((at) => Number.parseInt(accent.slice(at, at + 2), 16));
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const board = document.createElement("canvas");
+    board.width = image.width;
+    board.height = image.height;
+    const context = board.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    const { width, height } = image;
+    const hit = new Uint8Array(width * height);
+    for (let at = 0; at < width * height; at += 1)
+      hit[at] = [0, 1, 2].every((c) => Math.abs(pixels[at * 4 + c]! - wanted[c]!) < 26) ? 1 : 0;
+    const dots: { x: number; y: number; size: number }[] = [];
+    for (let start = 0; start < hit.length; start += 1) {
+      if (hit[start] !== 1) continue;
+      const stack = [start];
+      hit[start] = 2;
+      let sx = 0;
+      let sy = 0;
+      let size = 0;
+      while (stack.length > 0) {
+        const at = stack.pop()!;
+        const x = at % width;
+        const y = (at - x) / width;
+        sx += x;
+        sy += y;
+        size += 1;
+        for (const next of [at - 1, at + 1, at - width, at + width])
+          if (next >= 0 && next < hit.length && hit[next] === 1) {
+            hit[next] = 2;
+            stack.push(next);
+          }
+      }
+      dots.push({ x: sx / size, y: sy / size, size });
+    }
+    return {
+      dots,
+      scale: image.width / document.querySelector("[data-atlas-drawing] canvas")!.clientWidth
+    };
+  }, shot);
+  return found.dots
+    .filter((dot) => dot.size >= 12 * found.scale ** 2 && dot.size <= 400 * found.scale ** 2)
+    .map((dot) => ({ x: box.x + dot.x / found.scale, y: box.y + dot.y / found.scale }));
+}
 
 test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen and its topic opened", async () => {
   test.setTimeout(10 * 60_000);
@@ -49,6 +105,58 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
     });
     await page.screenshot({ path: join(shots, "1-relief.png") });
     await steps.step("relief");
+
+    // Every note can be pointed at (the owner's finding of 11-30: some dots had no hit box). The
+    // dots are found on the canvas's own picture (this base's notes are all new: accent discs),
+    // and the pointer on each one's middle reads a note, on a slope or far from the camera alike.
+    const zoomIn = lens.getByRole("button", { name: /^(Aproximar|Zoom in)$/u });
+    const box = (await drawing.boundingBox())!;
+    const views: [string, () => Promise<void>][] = [
+      ["whole", async () => undefined],
+      [
+        "near",
+        async () => {
+          await zoomIn.click();
+          await zoomIn.click();
+        }
+      ],
+      [
+        "turned",
+        async () => {
+          // Shift + drag turns and tilts the map.
+          await page.keyboard.down("Shift");
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width / 2 + 260, box.y + box.height / 2 - 70, {
+            steps: 8
+          });
+          await page.mouse.up();
+          await page.keyboard.up("Shift");
+        }
+      ]
+    ];
+    const missed: string[] = [];
+    let pointed = 0;
+    for (const [name, go] of views) {
+      await go();
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(900);
+      const dots = await accentDots(page, drawing.locator("canvas"));
+      expect(dots.length, `no note dot found on the canvas (${name})`).toBeGreaterThan(8);
+      await page.screenshot({ path: join(shots, `0-dots-${name}.png`) });
+      for (const dot of dots) {
+        await page.mouse.move(dot.x, dot.y);
+        const on = await drawing.getAttribute("data-atlas-hover");
+        pointed += 1;
+        if (on !== "note")
+          missed.push(`${name} ${Math.round(dot.x)},${Math.round(dot.y)} (${on || "sea"})`);
+      }
+    }
+    console.log(`[f7atlas] dots pointed at: ${pointed}, missed: ${missed.length}`);
+    expect(missed, "dots the pointer could not read as notes").toEqual([]);
+    await lens.getByRole("button", { name: /Ver o mapa inteiro|See the whole map/u }).click();
+    await page.waitForTimeout(900);
+    await page.mouse.move(5, 5);
 
     // The panel says the library in words: every area with its notes.
     const areas = lens.locator("[data-atlas-areas] button");
@@ -96,6 +204,9 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
       await expect(
         lens.getByRole("heading", { name: /^(Relações|Relations)( \(\d+\))?$/u })
       ).toBeVisible({ timeout: 30_000 });
+      // The arcs are drawn out from the note: this shot is taken while they grow.
+      await page.waitForTimeout(120);
+      await page.screenshot({ path: join(shots, "4a-note-growing.png") });
       await page.waitForTimeout(900);
       await page.screenshot({ path: join(shots, "4-note.png") });
       await lens

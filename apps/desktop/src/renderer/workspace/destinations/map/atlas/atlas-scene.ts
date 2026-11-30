@@ -13,6 +13,7 @@ import {
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -75,7 +76,13 @@ export interface AtlasScene {
   /** The territory drawn with the accent outline; null for none. */
   outline(topic: TopicsAtlasTopic | null): void;
   /** The arcs drawn over the land (a chosen note's relations, a chosen topic's neighbours). */
-  links(list: readonly AtlasLink[]): void;
+  links(list: readonly AtlasLink[], animate: boolean): void;
+  /**
+   * The note whose dot is under a pointer position (CSS px inside the canvas), as its place in the
+   * read's `notes`; null when no dot is within `reach` px of its edge. Read on the screen, where the
+   * dots are drawn, so a note on a slope or far from the camera is as easy to point at as any other.
+   */
+  noteAt(px: number, py: number, reach: number): number | null;
   /** A map point on the land as CSS px inside the canvas; null when it is behind the camera. */
   project(x: number, y: number): { x: number; y: number } | null;
   /** The map point under a pointer position (CSS px inside the canvas); null in the sky. */
@@ -203,6 +210,8 @@ function drape(world: AtlasWorld, polygon: readonly number[], step: number, into
   }
 }
 
+/** The pieces an arc is drawn in. */
+const arcPieces = 28;
 const contourStep = 9;
 const contourFragment = `
   if (vLandHeight > uContourStep * 0.6) {
@@ -213,6 +222,9 @@ const contourFragment = `
     float strength = mix(0.1, 0.24, fifth) * (1.0 - smoothstep(0.3, 0.7, width));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, uContourInk, line * strength);
   }`;
+
+/** A note's dot is this many px wide at one world unit from the camera (clamped by the shader). */
+const noteSize = 2600;
 
 const notesVertex = `
   uniform float uSize;
@@ -420,7 +432,7 @@ export function createAtlasScene(input: {
   const notesMaterial = keep(
     new ShaderMaterial({
       uniforms: {
-        uSize: { value: 2600 },
+        uSize: { value: noteSize },
         uPixelRatio: { value: pixelRatio },
         uAccent: { value: colourOf(inks.accent) },
         uGround: { value: colourOf(inks.canvas) }
@@ -449,6 +461,8 @@ export function createAtlasScene(input: {
   let settle = 0;
   let tween: { from: number; step: (t: number) => void; duration: number } | null = null;
   let lastKey = "";
+  // The arcs of a new selection are drawn out from the chosen end, all together.
+  let growth: { from: number; duration: number; arcs: number } | null = null;
 
   // The distance from which the whole map fits: by its width, and by its height, which a tilted
   // view shows shorter.
@@ -483,6 +497,13 @@ export function createAtlasScene(input: {
       tween.step(ease(t));
       if (t >= 1) tween = null;
     } else if (controls.update()) settle = 12;
+    if (growth) {
+      const t = Math.min(1, (now - growth.from) / growth.duration);
+      // Fast at first, slowing as the arcs arrive.
+      const shown = Math.ceil((1 - (1 - t) ** 3) * arcPieces);
+      arcGeometry.instanceCount = t >= 1 ? Infinity : shown * growth.arcs;
+      if (t >= 1) growth = null;
+    }
     renderer.render(scene, camera);
     const key = `${camera.position.toArray().join(",")}|${controls.target.toArray().join(",")}|${rise}`;
     if (key !== lastKey) {
@@ -491,7 +512,7 @@ export function createAtlasScene(input: {
       deepLines.visible = units < 1.1;
       listener?.();
     }
-    if (tween || settle > 0) {
+    if (tween || growth || settle > 0) {
       settle = Math.max(0, settle - 1);
       request();
     }
@@ -540,6 +561,8 @@ export function createAtlasScene(input: {
 
   const ray = new Vector3();
   const origin = new Vector3();
+  const point = new Vector3();
+  const projection = new Matrix4();
   return {
     setMode(mode, animated) {
       const from = readSpherical();
@@ -637,32 +660,41 @@ export function createAtlasScene(input: {
         );
       });
     },
-    links(list) {
+    links(list, animated) {
       arcs.visible = list.length > 0;
+      growth = null;
       if (list.length > 0) {
         const positions: number[] = [];
         const colours: number[] = [];
-        const pieces = 28;
-        for (const link of list) {
+        const arc = list.map((link) => {
           const [ax, az] = toWorld(world, link.from[0], link.from[1]);
           const [bx, bz] = toWorld(world, link.to[0], link.to[1]);
           const ay = heightAt(world, ax, az);
           const by = heightAt(world, bx, bz);
           // An arc rises with its length, so a long relation clears the hills between its ends.
-          const lift = Math.min(170, 12 + 0.3 * Math.hypot(bx - ax, bz - az));
-          const colour = colourOf(link.colour);
-          const at = (t: number): [number, number, number] => [
-            ax + (bx - ax) * t,
-            ay + (by - ay) * t + lift * Math.sin(Math.PI * t),
-            az + (bz - az) * t
-          ];
-          for (let i = 0; i < pieces; i += 1) {
-            positions.push(...at(i / pieces), ...at((i + 1) / pieces));
+          const rises = Math.min(170, 12 + 0.3 * Math.hypot(bx - ax, bz - az));
+          return {
+            colour: colourOf(link.colour),
+            at: (t: number): [number, number, number] => [
+              ax + (bx - ax) * t,
+              ay + (by - ay) * t + rises * Math.sin(Math.PI * t),
+              az + (bz - az) * t
+            ]
+          };
+        });
+        // Piece by piece across every arc, so drawing the first pieces grows them all together
+        // from the chosen end.
+        for (let i = 0; i < arcPieces; i += 1) {
+          for (const { colour, at } of arc) {
+            positions.push(...at(i / arcPieces), ...at((i + 1) / arcPieces));
             colours.push(colour.r, colour.g, colour.b, colour.r, colour.g, colour.b);
           }
         }
         arcGeometry.setPositions(positions);
         arcGeometry.setColors(colours);
+        arcGeometry.instanceCount = animated && !reducedMotion ? 0 : Infinity;
+        if (animated && !reducedMotion)
+          growth = { from: performance.now(), duration: 650, arcs: list.length };
       }
       request();
     },
@@ -692,19 +724,57 @@ export function createAtlasScene(input: {
         .sub(origin)
         .normalize();
       if (ray.y >= -1e-6) return null;
-      // The ray against the land: its meeting with a level plane, the plane then moved to the
-      // land's height there, a few times (the land is gentle, so this settles at once).
-      let level = 0;
-      let wx = 0;
-      let wz = 0;
-      for (let i = 0; i < 6; i += 1) {
-        const t = (level - origin.y) / ray.y;
-        wx = origin.x + ray.x * t;
-        wz = origin.z + ray.z * t;
-        level = heightAt(world, wx, wz) * rise;
+      // The ray is walked from where it comes under the highest land down to the sea's level, a few
+      // world units at a time; the first step that is under the land is refined by halving. So the
+      // land read is the first the ray meets (a hill in front hides what is behind it).
+      const over = (t: number) =>
+        origin.y + ray.y * t - heightAt(world, origin.x + ray.x * t, origin.z + ray.z * t) * rise;
+      const enter = Math.max(0, (reliefHeight * rise - origin.y) / ray.y);
+      const leave = -origin.y / ray.y;
+      let before = enter;
+      let after = leave;
+      for (let t = enter; t <= leave; t += 3) {
+        if (over(t) <= 0) {
+          after = t;
+          break;
+        }
+        before = t;
       }
-      const [x, y] = toMap(world, wx, wz);
+      for (let i = 0; i < 10; i += 1) {
+        const middle = (before + after) / 2;
+        if (over(middle) <= 0) after = middle;
+        else before = middle;
+      }
+      const [x, y] = toMap(world, origin.x + ray.x * after, origin.z + ray.z * after);
       return { x, y };
+    },
+    noteAt(px, py, reach) {
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const eye = origin.setFromMatrixPosition(camera.matrixWorld);
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      let best: number | null = null;
+      let nearest = Infinity;
+      for (let i = 0; i < count; i += 1) {
+        const wx = notePosition[i * 3]!;
+        const wy = lift + notePosition[i * 3 + 1]! * rise;
+        const wz = notePosition[i * 3 + 2]!;
+        point.set(wx, wy, wz).applyMatrix4(projection);
+        if (point.z < -1 || point.z > 1) continue;
+        const dx = ((point.x + 1) / 2) * width - px;
+        const dy = ((1 - point.y) / 2) * height - py;
+        // Out of reach of even the largest dot: most notes end here.
+        if (Math.abs(dx) > reach + 12 || Math.abs(dy) > reach + 12) continue;
+        // The dot's own radius on screen, as the shader sizes it.
+        const far = Math.hypot(wx - eye.x, wy - eye.y, wz - eye.z);
+        const size = Math.min(7.5, Math.max(2.2, noteSize / far)) * (noteNew[i] ? 2.6 : 1);
+        const distance = Math.hypot(dx, dy) - size / 2;
+        if (distance <= reach && distance < nearest) {
+          nearest = distance;
+          best = i;
+        }
+      }
+      return best;
     },
     view,
     onView(next) {
