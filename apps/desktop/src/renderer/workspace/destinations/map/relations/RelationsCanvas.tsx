@@ -991,6 +991,9 @@ export function RelationsCanvas({
       const drawLabels = () => {
         const context = labelLayer?.getContext("2d");
         if (!context) return;
+        // A hidden canvas (a note opened from the Grafo) places nothing: a plan made for its empty
+        // frame would be remembered and move the names when the Grafo is shown again.
+        if (container.clientWidth === 0 || container.clientHeight === 0) return;
         if (currentView === "topics") {
           drawBands([]);
           drawTopicsView(context);
