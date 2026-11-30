@@ -56,6 +56,13 @@ export interface AtlasView {
   rise: number;
 }
 
+/** An arc between two map points, in one colour. */
+export interface AtlasLink {
+  from: readonly [number, number];
+  to: readonly [number, number];
+  colour: Rgb;
+}
+
 export interface AtlasScene {
   setMode(mode: AtlasMode, animate: boolean): void;
   /** Flies to a territory, or to the whole map for null. */
@@ -63,8 +70,12 @@ export interface AtlasScene {
   zoomBy(factor: number): void;
   /** Moves the view by a share of what it shows: (1, 0) a whole view to the right. */
   panBy(right: number, down: number): void;
+  /** Flies to a map point, seen from `span` map units across (the tilt and the turn kept). */
+  flyToPoint(x: number, y: number, span: number, animate: boolean): void;
   /** The territory drawn with the accent outline; null for none. */
   outline(topic: TopicsAtlasTopic | null): void;
+  /** The arcs drawn over the land (a chosen note's relations, a chosen topic's neighbours). */
+  links(list: readonly AtlasLink[]): void;
   /** A map point on the land as CSS px inside the canvas; null when it is behind the camera. */
   project(x: number, y: number): { x: number; y: number } | null;
   /** The map point under a pointer position (CSS px inside the canvas); null in the sky. */
@@ -376,6 +387,17 @@ export function createAtlasScene(input: {
   const chosen = fat([0, 0, 0, 0, 0, 0], inks.accent, 2.6);
   chosen.line.visible = false;
   chosen.line.renderOrder = 3;
+  // The arcs of the selection: each its own colour, above everything draped on the land.
+  const arcGeometry = keep(new LineSegmentsGeometry());
+  arcGeometry.setPositions([0, 0, 0, 0, 0, 0]);
+  arcGeometry.setColors([0, 0, 0, 0, 0, 0]);
+  const arcMaterial = keep(new LineMaterial({ vertexColors: true, linewidth: 2.2 }));
+  arcMaterial.resolution = size;
+  const arcs = new LineSegments2(arcGeometry, arcMaterial);
+  arcs.frustumCulled = false;
+  arcs.visible = false;
+  arcs.renderOrder = 4;
+  marks.add(arcs);
 
   // Notes: one draw call.
   const hues = new Map(atlas.topics.filter((t) => t.depth === 1).map((t) => [t.id, t.hue]));
@@ -595,6 +617,54 @@ export function createAtlasScene(input: {
       const limit = world.coast;
       if (end.length() > limit) end.setLength(limit);
       animate(180, (t) => place(start.clone().lerp(end, t), from));
+    },
+    flyToPoint(x, y, span, animated) {
+      const from = readSpherical();
+      const start = controls.target.clone();
+      const [wx, wz] = toWorld(world, x, y);
+      const end = new Vector3(wx, 0, wz);
+      const distance = Math.min(
+        fitDistance(),
+        Math.max(
+          controls.minDistance,
+          (span * world.scale) / (2 * Math.tan((fieldOfView * Math.PI) / 360))
+        )
+      );
+      animate(animated ? 700 : 0, (t) => {
+        place(
+          start.clone().lerp(end, t),
+          new Spherical(from.radius + (distance - from.radius) * t, from.phi, from.theta)
+        );
+      });
+    },
+    links(list) {
+      arcs.visible = list.length > 0;
+      if (list.length > 0) {
+        const positions: number[] = [];
+        const colours: number[] = [];
+        const pieces = 28;
+        for (const link of list) {
+          const [ax, az] = toWorld(world, link.from[0], link.from[1]);
+          const [bx, bz] = toWorld(world, link.to[0], link.to[1]);
+          const ay = heightAt(world, ax, az);
+          const by = heightAt(world, bx, bz);
+          // An arc rises with its length, so a long relation clears the hills between its ends.
+          const lift = Math.min(170, 12 + 0.3 * Math.hypot(bx - ax, bz - az));
+          const colour = colourOf(link.colour);
+          const at = (t: number): [number, number, number] => [
+            ax + (bx - ax) * t,
+            ay + (by - ay) * t + lift * Math.sin(Math.PI * t),
+            az + (bz - az) * t
+          ];
+          for (let i = 0; i < pieces; i += 1) {
+            positions.push(...at(i / pieces), ...at((i + 1) / pieces));
+            colours.push(colour.r, colour.g, colour.b, colour.r, colour.g, colour.b);
+          }
+        }
+        arcGeometry.setPositions(positions);
+        arcGeometry.setColors(colours);
+      }
+      request();
     },
     outline(topic) {
       chosen.line.visible = topic !== null;

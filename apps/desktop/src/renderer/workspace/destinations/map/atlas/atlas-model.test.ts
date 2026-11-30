@@ -92,7 +92,9 @@ describe("the land's colours", () => {
     label: hexToRgb("#e4eaf2"),
     accent: hexToRgb("#65d6e8"),
     tint: ["#4f2d19", "#2e3c19"].map(hexToRgb),
-    ink: ["#d16306", "#688f16"].map(hexToRgb)
+    ink: ["#d16306", "#688f16"].map(hexToRgb),
+    stance: {},
+    quiet: hexToRgb("#9daabd")
   };
 
   it("keep an area's hue for its topics, a step lighter or darker", () => {

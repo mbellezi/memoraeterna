@@ -72,13 +72,35 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
       .click();
     await page.waitForTimeout(1_300);
 
-    // An area chosen in the list is read out and can be opened.
+    // An area chosen in the list: the panel reads it out (its size, its relations with others).
     const first = areas.first();
     const name = ((await first.locator("span").nth(1).textContent()) ?? "").trim();
     await first.click();
-    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await expect(lens.getByRole("heading", { level: 2, name })).toBeVisible();
+    await expect(
+      lens.getByRole("heading", {
+        name: /Relações com outros tópicos|Relations with other topics/u
+      })
+    ).toBeVisible();
     await page.waitForTimeout(900);
     await page.screenshot({ path: join(shots, "3-area.png") });
+
+    // A note chosen from the topic's central notes: its relations in the panel, arcs on the map.
+    const central = lens.getByRole("heading", { name: /Notas centrais|Central notes/u });
+    if ((await central.count()) > 0) {
+      await central.locator("xpath=following-sibling::ul[1]//button").first().click();
+      await expect(lens.locator("[data-atlas-relations]")).toBeAttached();
+      await expect(
+        lens.getByRole("heading", { name: /^(Relações|Relations)( \(\d+\))?$/u })
+      ).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: join(shots, "4-note.png") });
+      await lens
+        .getByRole("button", { name: /Biblioteca|Library/u })
+        .first()
+        .click();
+      await first.click();
+    }
     await lens.getByRole("button", { name: /Abrir o tópico|Open the topic/u }).click();
     await expect(
       page.locator('[data-surface="topic"][data-panel-top]'),

@@ -267,6 +267,25 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // Map › Atlas with a note chosen, and with a topic chosen: the selection's arcs and panel.
+  withStanding(
+    entry(
+      "map-atlas-note",
+      "destination",
+      "workspace/destinations/map/atlas/atlas-selection.ts",
+      "workspace/destinations/map/atlas/atlas-note.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "map-atlas-topic",
+      "destination",
+      "workspace/destinations/map/atlas/atlas-panel.tsx",
+      "workspace/destinations/map/atlas/atlas-topic.screen.tsx"
+    ),
+    openLayer
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),

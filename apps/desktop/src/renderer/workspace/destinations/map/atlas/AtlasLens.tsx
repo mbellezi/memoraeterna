@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,8 @@ import {
   type RefObject
 } from "react";
 import { createPortal } from "react-dom";
-import { Minus, Mountain, Plus, RefreshCw, ScanSearch, Square, X } from "lucide-react";
+import { Minus, Mountain, Plus, ScanSearch, Search, Square } from "lucide-react";
+import type { ObjectNeighborhood, TopicPage } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
 import type {
@@ -19,6 +21,7 @@ import type {
   TopicsAtlasTopic
 } from "../../../../../shared/ipc-topics-atlas";
 import { Button } from "../../../../components/ui/button";
+import { Input } from "../../../../components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
 import { readGraphPalette, type TokenStyleReader } from "../../../../components/graph/graph-tokens";
 import {
@@ -36,13 +39,19 @@ import {
   hexToRgb,
   placeLabels,
   rgbToHex,
-  landColour,
   type AtlasIndex,
   type AtlasInks,
   type AtlasWorld,
   type LabelBox
 } from "./atlas-model";
-import { createAtlasScene, type AtlasMode, type AtlasScene } from "./atlas-scene";
+import { LibraryPanel, NotePanel, TopicPanel, type Read } from "./atlas-panel";
+import { createAtlasScene, type AtlasLink, type AtlasMode, type AtlasScene } from "./atlas-scene";
+import {
+  noteRelationRows,
+  topicNeighbours,
+  type AtlasSelection,
+  type NoteRelationRow
+} from "./atlas-selection";
 
 /**
  * The Map's "Atlas" lens (F7, the owner's request of 2026-11-30): the whole library as a land of
@@ -62,8 +71,11 @@ export interface AtlasLensProps {
   onState?: (state: PanelLoadState) => void;
   /** The screens tool and the tests: the read in place of `window.app.topics.atlas`. */
   read?: () => Promise<TopicsAtlasAnswer>;
-  /** The screens tool: the surface id and the mode the lens opens in. */
-  frame?: { surface?: string; mode?: AtlasMode };
+  /** The same for a chosen note's relations (`objects.neighborhood`) and a chosen topic's page. */
+  readNeighborhood?: (noteId: string) => Promise<ObjectNeighborhood | null>;
+  readPage?: (topicId: string) => Promise<TopicPage | null>;
+  /** The screens tool: the surface id, the mode the lens opens in and what is chosen at first. */
+  frame?: { surface?: string; mode?: AtlasMode; selection?: AtlasSelection };
 }
 
 type Load =
@@ -81,17 +93,6 @@ function storedMode(): AtlasMode {
     return "relief";
   }
 }
-
-type Key = Parameters<Translator>[0];
-const counted = {
-  areas: ["map.atlas.areas", "map.atlas.areasOne"],
-  topics: ["map.atlas.topics", "map.atlas.topicsOne"],
-  notes: ["map.atlas.notes", "map.atlas.notesOne"],
-  newNotes: ["map.atlas.newNotes", "map.atlas.newNotesOne"]
-} as const satisfies Record<string, readonly [Key, Key]>;
-
-const plural = (t: Translator, what: keyof typeof counted, count: number) =>
-  t(counted[what][count === 1 ? 1 : 0], { values: { count: count.toLocaleString() } });
 
 /** The display control in the Map's header row (as the Árvore's and the Ramo's). */
 function HeaderSlot({ from, children }: { from: HTMLElement | null; children: ReactNode }) {
@@ -136,7 +137,11 @@ function readInks(element: Element): AtlasInks {
     label: hexToRgb(palette.label),
     accent: hexToRgb(palette.accent),
     tint: palette.topic.map(hexToRgb),
-    ink: palette.topicInk.map(hexToRgb)
+    ink: palette.topicInk.map(hexToRgb),
+    stance: Object.fromEntries(
+      Object.entries(palette.stance).map(([stance, colour]) => [stance, hexToRgb(colour)])
+    ),
+    quiet: hexToRgb(palette.labelMuted)
   };
 }
 
@@ -150,17 +155,35 @@ interface CanvasProps {
   world: AtlasWorld;
   index: AtlasIndex;
   mode: AtlasMode;
+  /** The territory outlined: the chosen topic, or the chosen note's own. */
   selected: TopicsAtlasTopic | null;
+  /** The arcs of the selection and the names it pins on the map. */
+  links: readonly AtlasLink[];
+  pins: readonly AtlasPin[];
   sceneRef: RefObject<AtlasScene | null>;
-  onHover: (hover: { topic: TopicsAtlasTopic | null; note: TopicsAtlasNote | null }) => void;
   onPick: (pick: { topic: TopicsAtlasTopic | null; note: TopicsAtlasNote | null }) => void;
-  onOpenTopic: (topicId: string) => void;
+  onOpen: (pick: { topic: TopicsAtlasTopic | null; note: TopicsAtlasNote | null }) => void;
   onFailed: () => void;
 }
 
+/** A name the selection pins on the map: the chosen note's, and its related notes'. */
+export interface AtlasPin {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  kind: "focus" | "related";
+}
+
+const pinBase = "absolute left-0 top-0 whitespace-nowrap text-xs";
+const focusPin = `${pinBase} rounded-sm border border-accent bg-surface px-1.5 font-semibold text-foreground`;
+const relatedPin = `${pinBase} font-medium text-foreground`;
+const focusRing = "absolute left-0 top-0 size-3.5 rounded-full border-2 border-accent";
+
 /** The drawing: the WebGL canvas, the names over it and the pointer's reading of it. */
 function AtlasCanvas(props: CanvasProps) {
-  const { atlas, world, index, mode, selected, sceneRef } = props;
+  const { atlas, world, index, mode, selected, links, pins, sceneRef } = props;
+  const replace = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const labelsRef = useRef<HTMLDivElement | null>(null);
   const tipRef = useRef<HTMLDivElement | null>(null);
@@ -221,9 +244,40 @@ function AtlasCanvas(props: CanvasProps) {
       return label;
     };
     const ordered = [...named].sort((a, b) => a.depth - b.depth || b.notes - a.notes);
+    // The selection's own names: the chosen note in a chip beside its ring, then its related
+    // notes. They are placed before the territories' names and are rebuilt when they change.
+    const pinLayer = document.createElement("div");
+    layer.appendChild(pinLayer);
+    let pinned: { pin: AtlasPin; element: HTMLSpanElement; width: number }[] = [];
+    let pinnedFor: readonly AtlasPin[] | null = null;
+    const ring = document.createElement("span");
+    ring.className = focusRing;
     const place = () => {
       const { unitsPerPixel } = scene.view();
       const boxes: LabelBox[] = [];
+      const wanted = latest.current.pins;
+      if (wanted !== pinnedFor) {
+        pinnedFor = wanted;
+        pinLayer.replaceChildren();
+        pinned = wanted.map((pin) => {
+          const element = document.createElement("span");
+          element.textContent = pin.text;
+          element.className = pin.kind === "focus" ? focusPin : relatedPin;
+          if (pin.kind === "related") element.style.textShadow = halo;
+          element.style.visibility = "hidden";
+          pinLayer.appendChild(element);
+          return { pin, element, width: element.offsetWidth + 4 };
+        });
+        if (wanted.some((pin) => pin.kind === "focus")) pinLayer.appendChild(ring);
+      }
+      const pinAt = new Map<string, { x: number; y: number }>();
+      for (const { pin, width } of pinned) {
+        const at = scene.project(pin.x, pin.y);
+        if (!at) continue;
+        pinAt.set(pin.id, at);
+        // The name stands to the right of its dot.
+        boxes.push({ id: `pin:${pin.id}`, x: at.x + 12 + width / 2, y: at.y, width, height: 18 });
+      }
       for (const topic of ordered) {
         const reach = (topic.reach * world.scale) / unitsPerPixel;
         // An area is always named; a deeper topic once its land can hold most of its name (a rough
@@ -243,7 +297,22 @@ function AtlasCanvas(props: CanvasProps) {
         if (box)
           label.element.style.transform = `translate(${Math.round(box.x - (box.width - 4) / 2)}px, ${Math.round(box.y - 9)}px)`;
       }
+      for (const { pin, element } of pinned) {
+        const box = shown.has(`pin:${pin.id}`) ? at.get(`pin:${pin.id}`) : undefined;
+        // The chosen note's own name is always drawn, whatever it covers.
+        const point = pinAt.get(pin.id);
+        const drawn = box ?? (pin.kind === "focus" && point ? { x: point.x + 12, width: 4 } : null);
+        element.style.visibility = drawn && point ? "visible" : "hidden";
+        if (drawn && point)
+          element.style.transform = `translate(${Math.round(box ? box.x - (box.width - 4) / 2 : drawn.x)}px, ${Math.round(point.y - 9)}px)`;
+        if (pin.kind === "focus") {
+          ring.style.visibility = point ? "visible" : "hidden";
+          if (point)
+            ring.style.transform = `translate(${Math.round(point.x - 7)}px, ${Math.round(point.y - 7)}px)`;
+        }
+      }
     };
+    replace.current = place;
     scene.onView(place);
     // Widths read before the fonts arrived are read again with them.
     void (document.fonts?.ready ?? Promise.resolve()).then(() => {
@@ -263,11 +332,9 @@ function AtlasCanvas(props: CanvasProps) {
         y: event.clientY - bounds.top
       };
     };
-    let hovered = "";
     const onMove = (event: PointerEvent) => {
       if (event.buttons !== 0) return;
       const read = reading(event);
-      const key = `${read.topic?.id ?? ""}|${read.note?.id ?? ""}`;
       canvas.style.cursor = read.note || read.topic ? "pointer" : "grab";
       const tip = tipRef.current;
       if (tip) {
@@ -276,14 +343,9 @@ function AtlasCanvas(props: CanvasProps) {
         tip.textContent = words;
         tip.style.transform = `translate(${Math.round(read.x + 14)}px, ${Math.round(read.y + 14)}px)`;
       }
-      if (key === hovered) return;
-      hovered = key;
-      latest.current.onHover({ topic: read.topic, note: read.note });
     };
     const onLeave = () => {
-      hovered = "";
       if (tipRef.current) tipRef.current.hidden = true;
-      latest.current.onHover({ topic: null, note: null });
     };
     // A click is a press and a release in one place: a drag moves the map and picks nothing.
     let down: { x: number; y: number } | null = null;
@@ -300,7 +362,7 @@ function AtlasCanvas(props: CanvasProps) {
     };
     const onDouble = (event: MouseEvent) => {
       const read = reading(event);
-      if (read.topic) latest.current.onOpenTopic(read.topic.id);
+      latest.current.onOpen({ topic: read.topic, note: read.note });
     };
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerleave", onLeave);
@@ -314,6 +376,7 @@ function AtlasCanvas(props: CanvasProps) {
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("dblclick", onDouble);
       sceneRef.current = null;
+      replace.current = null;
       scene.dispose();
       canvas.remove();
       layer.replaceChildren();
@@ -329,6 +392,11 @@ function AtlasCanvas(props: CanvasProps) {
   useEffect(() => {
     sceneRef.current?.outline(selected);
   }, [selected, sceneRef, atlas, theme]);
+
+  useEffect(() => {
+    sceneRef.current?.links(links);
+    replace.current?.();
+  }, [links, pins, sceneRef, atlas, theme]);
 
   return (
     <div
@@ -370,6 +438,28 @@ function AtlasCanvas(props: CanvasProps) {
   );
 }
 
+/** An answer kept with the question it answers: another question is "loading" until its own. */
+function useKeyed<T>(key: string | null, ask: (() => Promise<T>) | null): Read<T> | null {
+  const [got, setGot] = useState<{ key: string; read: Read<T> } | null>(null);
+  const pending = key !== null && got?.key !== key;
+  useEffect(() => {
+    if (key === null || !pending || !ask) return undefined;
+    let live = true;
+    ask()
+      .then((value) => {
+        if (live) setGot({ key, read: { status: "ready", value } });
+      })
+      .catch(() => {
+        if (live) setGot({ key, read: { status: "error" } });
+      });
+    return () => {
+      live = false;
+    };
+  }, [key, pending, ask]);
+  if (key === null) return null;
+  return got?.key === key ? got.read : { status: "loading" };
+}
+
 export function AtlasLens({
   t,
   active,
@@ -377,6 +467,8 @@ export function AtlasLens({
   onOpenNote,
   onState,
   read,
+  readNeighborhood,
+  readPage,
   frame
 }: AtlasLensProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -388,12 +480,10 @@ export function AtlasLens({
   const load: Load = answer?.attempt === attempt ? answer.load : { status: "loading" };
   const pending = load.status === "loading";
   const [mode, setMode] = useState<AtlasMode>(() => frame?.mode ?? storedMode());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [hover, setHover] = useState<{
-    topic: TopicsAtlasTopic | null;
-    note: TopicsAtlasNote | null;
-  }>({ topic: null, note: null });
+  const [selection, setSelection] = useState<AtlasSelection | null>(frame?.selection ?? null);
+  const [query, setQuery] = useState("");
   const reduced = useReducedMotion();
+  const searchId = useId();
 
   // A hidden lens reads nothing; shown again it keeps the map it has.
   useEffect(() => {
@@ -421,16 +511,119 @@ export function AtlasLens({
   const atlas = load.status === "ready" ? load.atlas : null;
   const world = useMemo(() => (atlas ? buildWorld(atlas) : null), [atlas]);
   const index = useMemo(() => (atlas ? buildIndex(atlas) : null), [atlas]);
-  const selected = (selectedId && index?.byId.get(selectedId)) || null;
   const full = useFullWindow(chartPhase(load.status === "ready" ? "ready" : load.status));
 
-  const choose = useCallback(
-    (topic: TopicsAtlasTopic | null) => {
-      setSelectedId(topic?.id ?? null);
+  // What is chosen, as the map knows it: a selection the map no longer holds is none.
+  const chosenNote = (selection?.kind === "note" && index?.notes.get(selection.id)) || null;
+  const chosenTopic = (selection?.kind === "topic" && index?.byId.get(selection.id)) || null;
+  const outlined = chosenTopic ?? (chosenNote && index?.byId.get(chosenNote.topicId)) ?? null;
+
+  // The chosen note's relations and the chosen topic's page: read once per choice.
+  const noteId = chosenNote?.id ?? null;
+  const topicId = chosenTopic?.id ?? null;
+  const askNeighborhood = useMemo(
+    () =>
+      noteId === null
+        ? null
+        : () =>
+            readNeighborhood
+              ? readNeighborhood(noteId)
+              : window.app.objects.neighborhood({ objectId: noteId, depth: 1 }),
+    [noteId, readNeighborhood]
+  );
+  const askPage = useMemo(
+    () =>
+      topicId === null
+        ? null
+        : () => (readPage ? readPage(topicId) : window.app.topics.page({ id: topicId })),
+    [topicId, readPage]
+  );
+  const neighborhood = useKeyed(noteId, askNeighborhood);
+  const page = useKeyed(topicId, askPage);
+  const relations = useMemo((): Read<NoteRelationRow[]> | null => {
+    if (!neighborhood || !index) return null;
+    if (neighborhood.status !== "ready") return neighborhood;
+    return {
+      status: "ready",
+      value: neighborhood.value ? noteRelationRows(neighborhood.value, index) : []
+    };
+  }, [neighborhood, index]);
+
+  const inks = useMemo(() => (root && atlas ? readInks(root) : null), [root, atlas]);
+  const { links, pins } = useMemo((): { links: AtlasLink[]; pins: AtlasPin[] } => {
+    if (!index || !inks) return { links: [], pins: [] };
+    if (chosenNote) {
+      const rows = relations?.status === "ready" ? relations.value : [];
+      const shown = rows.flatMap((row) => {
+        const other = index.notes.get(row.noteId);
+        return other ? [{ row, other }] : [];
+      });
+      return {
+        links: shown.map(({ row, other }) => ({
+          from: [chosenNote.x, chosenNote.y] as const,
+          to: [other.x, other.y] as const,
+          colour: inks.stance[row.stance] ?? inks.quiet
+        })),
+        pins: [
+          {
+            id: chosenNote.id,
+            x: chosenNote.x,
+            y: chosenNote.y,
+            text: chosenNote.title,
+            kind: "focus"
+          },
+          ...shown.map(({ other }): AtlasPin => ({
+            id: other.id,
+            x: other.x,
+            y: other.y,
+            text: other.title,
+            kind: "related"
+          }))
+        ]
+      };
+    }
+    if (chosenTopic && page?.status === "ready" && page.value) {
+      // A topic's arcs carry no kind: they are the selection's own colour, and each neighbour is named.
+      const neighbours = topicNeighbours(page.value, index);
+      return {
+        links: neighbours.map((neighbour) => ({
+          from: chosenTopic.anchor,
+          to: neighbour.topic.anchor,
+          colour: inks.accent
+        })),
+        pins: neighbours.map(({ topic }): AtlasPin => ({
+          id: topic.id,
+          x: topic.anchor[0],
+          y: topic.anchor[1],
+          text: topic.title ?? "",
+          kind: "related"
+        }))
+      };
+    }
+    return { links: [], pins: [] };
+  }, [index, inks, chosenNote, chosenTopic, relations, page]);
+
+  const chooseTopic = useCallback(
+    (topic: TopicsAtlasTopic) => {
+      setSelection({ kind: "topic", id: topic.id });
       sceneRef.current?.flyTo(topic, !reduced);
     },
     [reduced]
   );
+  const chooseNote = useCallback(
+    (id: string) => {
+      const note = index?.notes.get(id);
+      if (!note || !atlas) return;
+      setSelection({ kind: "note", id });
+      // Near enough to read the notes around it: a third of the map across.
+      sceneRef.current?.flyToPoint(note.x, note.y, atlas.frame[2] * 0.34, !reduced);
+    },
+    [index, atlas, reduced]
+  );
+  const clear = useCallback(() => {
+    setSelection(null);
+    sceneRef.current?.flyTo(null, !reduced);
+  }, [reduced]);
   const changeMode = (next: string) => {
     if (next !== "flat" && next !== "relief") return;
     setMode(next);
@@ -456,15 +649,21 @@ export function AtlasLens({
       topics: atlas.topics.length - index.areas.length
     };
   }, [atlas, index]);
-  const inks = useMemo(() => (root && atlas ? readInks(root) : null), [root, atlas]);
-  const shown = hover.topic ?? selected;
-  const path = useMemo(() => {
-    if (!shown || !index) return [];
-    const list: TopicsAtlasTopic[] = [];
-    for (let at: TopicsAtlasTopic | undefined = shown; at;)
-      at = (list.unshift(at), at.parentId ? index.byId.get(at.parentId) : undefined);
-    return list;
-  }, [shown, index]);
+  // The search: a topic's name typed whole (or picked from the list) chooses it.
+  const named = useMemo(
+    () => (atlas ? atlas.topics.filter((topic) => (topic.title ?? "").trim() !== "") : []),
+    [atlas]
+  );
+  const search = (value: string) => {
+    setQuery(value);
+    const wanted = value.trim().toLocaleLowerCase();
+    if (wanted === "") return;
+    const found = named.find((topic) => (topic.title ?? "").toLocaleLowerCase() === wanted);
+    if (found) {
+      chooseTopic(found);
+      setQuery("");
+    }
+  };
 
   return (
     <section
@@ -475,21 +674,44 @@ export function AtlasLens({
       className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-4"
     >
       <HeaderSlot from={root}>
-        <ToggleGroup
-          label={t("map.atlas.mode.label")}
-          value={mode}
-          disabled={load.status !== "ready"}
-          onValueChange={changeMode}
-        >
-          <ToggleGroupItem value="flat">
-            <Square aria-hidden="true" />
-            {t("map.atlas.mode.flat")}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="relief">
-            <Mountain aria-hidden="true" />
-            {t("map.atlas.mode.relief")}
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <div className="relative w-56">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              list={searchId}
+              value={query}
+              disabled={load.status !== "ready"}
+              aria-label={t("map.atlas.search.label")}
+              placeholder={t("map.atlas.search.placeholder")}
+              className="pl-8"
+              onChange={(event) => search(event.target.value)}
+            />
+            <datalist id={searchId}>
+              {named.map((topic) => (
+                <option key={topic.id} value={topic.title ?? ""} />
+              ))}
+            </datalist>
+          </div>
+          <ToggleGroup
+            label={t("map.atlas.mode.label")}
+            value={mode}
+            disabled={load.status !== "ready"}
+            onValueChange={changeMode}
+          >
+            <ToggleGroupItem value="flat">
+              <Square aria-hidden="true" />
+              {t("map.atlas.mode.flat")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="relief">
+              <Mountain aria-hidden="true" />
+              {t("map.atlas.mode.relief")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </HeaderSlot>
       <FullWindow
         t={t}
@@ -497,12 +719,12 @@ export function AtlasLens({
         fallbackFocus={fallback}
         title={t("map.atlas.chart.label")}
         className="@container"
-        onEscape={() => (selectedId ? (choose(null), true) : false)}
+        onEscape={() => (selection ? (clear(), true) : false)}
       >
         <div
           ref={fallback}
           tabIndex={-1}
-          className="grid min-h-0 min-w-0 flex-1 gap-4 outline-none @3xl:grid-cols-[minmax(0,1fr)_17rem]"
+          className="grid min-h-0 min-w-0 flex-1 gap-4 outline-none @3xl:grid-cols-[minmax(0,1fr)_18rem]"
         >
           <div className="relative flex min-h-[22rem] min-w-0 flex-col rounded-lg border border-border bg-surface p-2">
             {full.corner ? (
@@ -518,11 +740,24 @@ export function AtlasLens({
                   world={world}
                   index={index}
                   mode={mode}
-                  selected={selected}
+                  selected={outlined}
+                  links={links}
+                  pins={pins}
                   sceneRef={sceneRef}
-                  onHover={setHover}
-                  onPick={(pick) => (pick.note ? openNote(pick.note.id) : choose(pick.topic))}
-                  onOpenTopic={openTopic}
+                  onPick={(pick) =>
+                    pick.note
+                      ? chooseNote(pick.note.id)
+                      : pick.topic
+                        ? chooseTopic(pick.topic)
+                        : setSelection(null)
+                  }
+                  onOpen={(pick) =>
+                    pick.note
+                      ? openNote(pick.note.id)
+                      : pick.topic
+                        ? openTopic(pick.topic.id)
+                        : null
+                  }
                   onFailed={failed}
                 />
                 <div className="absolute bottom-3 left-3 flex flex-col gap-1">
@@ -549,7 +784,7 @@ export function AtlasLens({
                     size="icon"
                     aria-label={t("map.atlas.whole")}
                     title={t("map.atlas.whole")}
-                    onClick={() => choose(null)}
+                    onClick={() => sceneRef.current?.flyTo(null, !reduced)}
                   >
                     <ScanSearch aria-hidden="true" />
                   </Button>
@@ -588,107 +823,43 @@ export function AtlasLens({
             )}
           </div>
           {atlas && index && totals ? (
-            <aside className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4">
-              <div>
-                <p className="m-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t("map.atlas.library")}
-                </p>
-                <p className="m-0 mt-1 font-reading text-lg font-semibold text-foreground">
-                  {plural(t, "areas", totals.areas)}
-                  {totals.topics > 0 ? `, ${plural(t, "topics", totals.topics)}` : ""}
-                </p>
-                <p className="m-0 text-sm text-muted-foreground">
-                  {plural(t, "notes", totals.notes)}
-                  {totals.fresh > 0 ? ` · ${plural(t, "newNotes", totals.fresh)}` : ""}
-                </p>
-              </div>
-              <div
-                aria-live="polite"
-                className="min-h-[4.5rem] rounded-md border border-border p-2 text-sm"
-              >
-                {shown ? (
-                  <>
-                    <p className="m-0 text-xs text-muted-foreground">
-                      {path
-                        .slice(0, -1)
-                        .map((topic) => topic.title ?? "")
-                        .join(" › ")}
-                    </p>
-                    <p className="m-0 font-semibold text-foreground">{shown.title}</p>
-                    <p className="m-0 text-xs text-muted-foreground">
-                      {plural(t, "notes", shown.notes)}
-                      {shown.newNotes > 0 ? ` · ${plural(t, "newNotes", shown.newNotes)}` : ""}
-                    </p>
-                    {selected && selected.id === shown.id ? (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openTopic(selected.id)}
-                        >
-                          {t("map.atlas.openTopic")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={t("map.atlas.clear")}
-                          title={t("map.atlas.clear")}
-                          onClick={() => choose(null)}
-                        >
-                          <X aria-hidden="true" />
-                        </Button>
-                      </div>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.hint")}</p>
-                )}
-              </div>
-              <ul
-                aria-label={t("map.atlas.areasList")}
-                data-atlas-areas=""
-                className="m-0 flex list-none flex-col p-0"
-              >
-                {[...index.areas]
-                  .sort((a, b) => b.notes - a.notes)
-                  .map((area) => (
-                    <li key={area.id}>
-                      <button
-                        type="button"
-                        aria-pressed={selectedId === area.id}
-                        onClick={() => choose(selectedId === area.id ? null : area)}
-                        className="focus-ring flex w-full cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-left text-sm text-foreground hover:bg-surface-hover aria-pressed:bg-surface-hover"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={
-                            inks
-                              ? { background: rgbToHex(landColour(inks, area.hue, 1, 0)) }
-                              : undefined
-                          }
-                        />
-                        <span className="min-w-0 flex-1 truncate">{area.title}</span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {area.notes.toLocaleString()}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-              <p className="m-0 border-t border-border pt-3 text-xs text-muted-foreground">
-                {t("map.atlas.legend")}
-              </p>
-              <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.changes")}</p>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                <RefreshCw aria-hidden="true" />
-                {t("map.atlas.refresh")}
-              </Button>
+            <aside
+              aria-live="polite"
+              className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4"
+            >
+              {chosenNote && relations ? (
+                <NotePanel
+                  t={t}
+                  index={index}
+                  note={chosenNote}
+                  relations={relations}
+                  onNote={chooseNote}
+                  onTopic={chooseTopic}
+                  onOpen={() => openNote(chosenNote.id)}
+                  onClear={clear}
+                />
+              ) : chosenTopic && page ? (
+                <TopicPanel
+                  t={t}
+                  index={index}
+                  inks={inks}
+                  topic={chosenTopic}
+                  page={page}
+                  onNote={chooseNote}
+                  onTopic={chooseTopic}
+                  onOpen={() => openTopic(chosenTopic.id)}
+                  onClear={clear}
+                />
+              ) : (
+                <LibraryPanel
+                  t={t}
+                  index={index}
+                  inks={inks}
+                  totals={totals}
+                  onTopic={chooseTopic}
+                  onRefresh={() => setAttempt((value) => value + 1)}
+                />
+              )}
             </aside>
           ) : null}
         </div>

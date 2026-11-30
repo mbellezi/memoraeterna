@@ -201,6 +201,7 @@ function inside(polygon: readonly number[], x: number, y: number): boolean {
 
 export interface AtlasIndex {
   byId: ReadonlyMap<string, TopicsAtlasTopic>;
+  notes: ReadonlyMap<string, TopicsAtlasNote>;
   areas: readonly TopicsAtlasTopic[];
   children: ReadonlyMap<string, readonly TopicsAtlasTopic[]>;
   /** The deepest territory that holds a map point; null in the sea. */
@@ -249,6 +250,7 @@ export function buildIndex(atlas: TopicsAtlas): AtlasIndex {
   }
   return {
     byId,
+    notes: new Map(atlas.notes.map((note) => [note.id, note])),
     areas,
     children,
     topicAt(x, y) {
@@ -292,6 +294,10 @@ export interface AtlasInks {
   tint: readonly Rgb[];
   /** `--graph-topic-1..6-ink`: the same hue at mark strength. */
   ink: readonly Rgb[];
+  /** `--stance-*`: the hue of each relation kind, for the arcs of a selection. */
+  stance: Readonly<Record<string, Rgb>>;
+  /** `--text-secondary`: an arc that carries no kind (a topic's neighbour). */
+  quiet: Rgb;
 }
 
 /**
