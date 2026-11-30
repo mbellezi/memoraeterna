@@ -60,6 +60,7 @@ files executed directly by Node.
 | Interactive graph rendering | `sigma` `3.0.3` with `graphology` `0.26.0` |
 | Graph communities and layout | `graphology-communities-louvain` `2.0.2`; `d3-force` `3.0.0` in a renderer Web Worker; `@types/d3-force` `3.0.10` |
 | Shape icicle layout | `d3-hierarchy` `3.1.2` (ISC) with `@types/d3-hierarchy` `3.1.7` (MIT); the layout only, rendered as DOM controls; also orders Ramo's outline, drawn with its SVG elbows (F6 T216) |
+| Atlas relief map | `three` `0.187.0` (MIT; no dependencies) with `@types/three` `0.187.0` (MIT, dev): the Map's Atlas lens only (F7, the owner's request of 2026-11-30), the renderer core plus `MapControls` and the fat lines from `three/addons`; no react-three-fiber, drei or troika; the layout is first-party (`apps/desktop/src/main/services/atlas/layout/`), computed in a worker thread of the main process |
 | Desktop packaging | `electron-builder` `26.15.3` |
 
 The product is an Electron desktop application. Do not introduce Next.js or a
@@ -135,11 +136,11 @@ Add exact versions here when the owning phase adopts them (see `docs/plan.md`).
 - bge-reranker-v2-m3 Q8_0 GGUF (gpustack), pinned by SHA-256 (F0 spike): Spike A
   rejected it for matching and F3 retired it as decision 3's second fallback
   (Q18; a bake-off control only), so it is not in the catalog.
-- No Atlas lens in F6 (F6 D12): F5's UMAP spike was a no-go, and so were F6's
-  record-only spikes, a deterministic tree-order layout (`docs/spikes/atlas-f6.md`)
-  and the 3D map's stage 1 (`docs/spikes/map3d-f6.md`). A lens comes only after F7,
-  on a go and the owner's call. `umap-js` `1.4.0` stays a dev dependency of the F5
-  spike until after F7 (removing it changes `package-lock.json`).
+- The Atlas lens entered in F7 on the owner's request (2026-11-30, `docs/kpi-f7.md`): the layout
+  of the 3D map's stage 1 (`docs/spikes/map3d-f6.md`), laid out whole on each opening, drawn with
+  `three`. The spike's stability verdict stands (the map changes when the tree does; the owner
+  accepted that for now), and the Cidade is not built. `umap-js` `1.4.0` stays a dev dependency of
+  the F5 spike until after F7 (removing it changes `package-lock.json`).
   Stay on `sigma` `3.0.3`: the sigma 4 spike (`docs/spikes/sigma4-f6.md`) passed its
   rule with named costs, and adopting `sigma` 4 is the owner's call after F7.
 

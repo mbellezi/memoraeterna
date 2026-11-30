@@ -11,7 +11,8 @@ export const workerTaskSchema = z
       "atomic-note-generation",
       "obsidian-sync",
       "asset-storage",
-      "topic-clustering"
+      "topic-clustering",
+      "atlas-layout"
     ]),
     payload: z.record(z.string(), z.unknown())
   })

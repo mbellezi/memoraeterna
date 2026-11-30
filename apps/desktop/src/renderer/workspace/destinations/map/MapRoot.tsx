@@ -6,6 +6,7 @@ import { subscribeWindowNavigation } from "../../../lib/window-navigation";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
 import { formatView, parseViewAddress, type MapLens } from "../../route";
+import { AtlasLens } from "./atlas/AtlasLens";
 import { RamoLens, type RamoScope } from "./branch/RamoLens";
 import type { BranchScope } from "./relations/branch-model";
 import type { BranchLayoutFactory } from "./relations/RelationsCanvas";
@@ -94,13 +95,16 @@ export function MapRoot({
   const [shapeState, setShapeState] = useState<PanelLoadState>("loading");
   const [relationsState, setRelationsState] = useState<PanelLoadState>("loading");
   const [branchState, setBranchState] = useState<PanelLoadState>("loading");
+  const [atlasState, setAtlasState] = useState<PanelLoadState>("loading");
   const compact = mode === "compact";
   const showsTree = lens === "shape" || compact;
   const state: PanelLoadState = showsTree
     ? shapeState
     : lens === "branch"
       ? branchState
-      : relationsState;
+      : lens === "atlas"
+        ? atlasState
+        : relationsState;
   useEffect(() => {
     onState(state);
   }, [onState, state]);
@@ -214,7 +218,8 @@ export function MapRoot({
             items={[
               { id: "shape", label: t("map.lens.shape") },
               { id: "branch", label: t("map.lens.branch") },
-              { id: "relations", label: t("map.lens.relations") }
+              { id: "relations", label: t("map.lens.relations") },
+              { id: "atlas", label: t("map.lens.atlas") }
             ]}
             onChange={openLens}
           />
@@ -268,6 +273,14 @@ export function MapRoot({
               onOpen(formatView({ view: "map", lens: "branch", scope: next }), { replace: true })
             }
             onState={setBranchState}
+          />
+        ) : lens === "atlas" ? (
+          <AtlasLens
+            t={t}
+            active={active}
+            onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+            onOpenTopic={(topicId) => onOpen(formatObjectAddress({ kind: "topic", id: topicId }))}
+            onState={setAtlasState}
           />
         ) : null}
         {/* The Grafo stays mounted while a note opened from it folds the Map to its compact list,

@@ -126,7 +126,7 @@ describe("parseAddress", () => {
       "memora://library?q=%E0%A4%A",
       "memora://inbox?kind=nothing",
       "memora://map",
-      "memora://map/atlas",
+      "memora://map/terrain",
       "memora://map/relations/extra",
       "memora://map/branch/extra",
       "memora://map/ramo",

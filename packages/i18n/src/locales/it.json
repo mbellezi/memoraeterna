@@ -6277,6 +6277,47 @@
     }
   },
   "map": {
+    "atlas": {
+      "areas": "{count} aree",
+      "areasList": "Aree",
+      "areasOne": "1 area",
+      "changes": "La mappa viene ridisegnata a ogni apertura: quando l’albero cambia, i territori cambiano posto.",
+      "chart": {
+        "label": "La biblioteca come una mappa delle sue aree"
+      },
+      "clear": "Togli la selezione",
+      "empty": {
+        "body": "Compare quando la biblioteca ha argomenti con note.",
+        "title": "L’Atlante non ha ancora nulla da mostrare"
+      },
+      "error": {
+        "retry": "Riprova",
+        "title": "Non è stato possibile disegnare l’Atlante",
+        "webgl": "Questo computer non ha offerto l’accelerazione grafica (WebGL) per la mappa."
+      },
+      "hint": "Trascina per spostare. Scorri per ingrandire. Maiusc + trascina ruota e inclina.",
+      "legend": "Il colore è l’area. Il rilievo è quanto le note di un argomento parlano della stessa cosa. I punti sono note; quelle con l’anello sono arrivate questa settimana.",
+      "library": "Biblioteca",
+      "loading": "Disegno della mappa…",
+      "mode": {
+        "flat": "Piano",
+        "label": "Vista",
+        "relief": "Rilievo"
+      },
+      "newNotes": "{count} nuove questa settimana",
+      "newNotesOne": "1 nuova questa settimana",
+      "notes": "{count} note",
+      "notesOne": "1 nota",
+      "openNote": "Apri la nota",
+      "openTopic": "Apri l’argomento",
+      "refresh": "Ridisegna",
+      "sea": "Fuori dalla mappa",
+      "topics": "{count} argomenti",
+      "topicsOne": "1 argomento",
+      "whole": "Vedi tutta la mappa",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci"
+    },
     "band": {
       "action": "Indietro"
     },
@@ -6471,6 +6512,7 @@
       "table": "Gli stessi numeri in tabella"
     },
     "lens": {
+      "atlas": "Atlante",
       "branch": "Ramo",
       "label": "Viste della mappa",
       "relations": "Grafo",

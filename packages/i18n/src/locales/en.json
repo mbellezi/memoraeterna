@@ -6277,6 +6277,47 @@
     }
   },
   "map": {
+    "atlas": {
+      "areas": "{count} areas",
+      "areasList": "Areas",
+      "areasOne": "1 area",
+      "changes": "The map is drawn again each time it opens: when the tree changes, the territories move.",
+      "chart": {
+        "label": "The library as a map of its areas"
+      },
+      "clear": "Clear the selection",
+      "empty": {
+        "body": "It appears when the library has topics with notes.",
+        "title": "The Atlas has nothing to show yet"
+      },
+      "error": {
+        "retry": "Try again",
+        "title": "The Atlas could not be drawn",
+        "webgl": "This computer offered no graphics acceleration (WebGL) for the map."
+      },
+      "hint": "Drag to move. Scroll to zoom. Shift + drag turns and tilts.",
+      "legend": "Colour is the area. Relief is how closely a topic's notes speak of the same thing. Dots are notes; the ringed ones arrived this week.",
+      "library": "Library",
+      "loading": "Drawing the map…",
+      "mode": {
+        "flat": "Flat",
+        "label": "View",
+        "relief": "Relief"
+      },
+      "newNotes": "{count} new this week",
+      "newNotesOne": "1 new this week",
+      "notes": "{count} notes",
+      "notesOne": "1 note",
+      "openNote": "Open the note",
+      "openTopic": "Open the topic",
+      "refresh": "Draw again",
+      "sea": "Outside the map",
+      "topics": "{count} topics",
+      "topicsOne": "1 topic",
+      "whole": "See the whole map",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
+    },
     "band": {
       "action": "Back"
     },
@@ -6471,6 +6512,7 @@
       "table": "The same numbers as a table"
     },
     "lens": {
+      "atlas": "Atlas",
       "branch": "Branch",
       "label": "Map views",
       "relations": "Graph",

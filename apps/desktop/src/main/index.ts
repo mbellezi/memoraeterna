@@ -123,7 +123,9 @@ import { explainProbeRequested, runExplainProbe } from "./services/dev/explain-p
 import { prepareSoak, type SoakPreparation } from "./services/dev/soak-startup.js";
 import { readSoakSetupKnob, runSoakSetup } from "./services/dev/soak-setup.js";
 import { createRematchJobSlot } from "./services/dev/relations-rematch-slot.js";
+import { WorkerSupervisor } from "./services/worker-supervisor.js";
 import { resolveWorkspaceRoot } from "./services/workspace-paths.js";
+import type { AtlasLayoutResult } from "./workers/atlas-layout.worker.js";
 import { LibraryResetService } from "./services/library-reset-service.js";
 import { SimilarityDebugService } from "./services/similarity-debug-service.js";
 import { MetadataEnrichmentService } from "./services/metadata-enrichment-service.js";
@@ -184,6 +186,11 @@ import {
   createTopicsHistoryService,
   registerTopicsHistoryIpc
 } from "./services/topics-history-ipc.js";
+import {
+  atlasLayoutTimeoutMs,
+  createTopicsAtlasService,
+  registerTopicsAtlasIpc
+} from "./services/topics-atlas-ipc.js";
 import { createTopicsHuesService, registerTopicsHuesIpc } from "./services/topics-hues-ipc.js";
 
 // F5 T137 (spec 3.14): the IPC trace wraps `ipcMain.handle` before any handler registers, so this
@@ -735,6 +742,23 @@ void app.whenReady().then(() => {
   registerRelationsBranchIpc(ipcMain, relationsBranchReader(readPool));
   registerTopicsHistoryIpc(ipcMain, createTopicsHistoryService({ getPool: readPool }));
   registerTopicsHuesIpc(ipcMain, createTopicsHuesService({ getPool: readPool }));
+  // The Atlas lays the whole tree out in a worker thread of its own on each read (F7).
+  const atlasWorkers = new WorkerSupervisor();
+  registerTopicsAtlasIpc(
+    ipcMain,
+    createTopicsAtlasService({
+      getPool: readPool,
+      layout: async (payload, notes) =>
+        (await atlasWorkers.execute(
+          "atlas-layout",
+          { ...payload },
+          {
+            timeoutMs: atlasLayoutTimeoutMs(notes),
+            transferList: [payload.vectors.buffer as ArrayBuffer]
+          }
+        )) as unknown as AtlasLayoutResult
+    })
+  );
   // Who writes a relation's explanation now (the prompt and the writer model): the key of a cached
   // explanation includes it, and the Note page judges explanations by it (F3 D22).
   const explanationWriter = createRelationExplanationWriterResolver(

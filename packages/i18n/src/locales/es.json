@@ -6277,6 +6277,47 @@
     }
   },
   "map": {
+    "atlas": {
+      "areas": "{count} áreas",
+      "areasList": "Áreas",
+      "areasOne": "1 área",
+      "changes": "El mapa se dibuja de nuevo cada vez que se abre: cuando el árbol cambia, los territorios cambian de lugar.",
+      "chart": {
+        "label": "La biblioteca como un mapa de sus áreas"
+      },
+      "clear": "Quitar la selección",
+      "empty": {
+        "body": "Aparece cuando la biblioteca tenga temas con notas.",
+        "title": "El Atlas todavía no tiene qué mostrar"
+      },
+      "error": {
+        "retry": "Intentar de nuevo",
+        "title": "No se pudo dibujar el Atlas",
+        "webgl": "Este equipo no ofreció aceleración gráfica (WebGL) para el mapa."
+      },
+      "hint": "Arrastra para mover. Desplaza para acercar. Mayús + arrastrar gira e inclina.",
+      "legend": "El color es el área. El relieve es cuánto hablan de lo mismo las notas de un tema. Los puntos son notas; las que llevan anillo llegaron esta semana.",
+      "library": "Biblioteca",
+      "loading": "Dibujando el mapa…",
+      "mode": {
+        "flat": "Plano",
+        "label": "Vista",
+        "relief": "Relieve"
+      },
+      "newNotes": "{count} nuevas esta semana",
+      "newNotesOne": "1 nueva esta semana",
+      "notes": "{count} notas",
+      "notesOne": "1 nota",
+      "openNote": "Abrir la nota",
+      "openTopic": "Abrir el tema",
+      "refresh": "Dibujar de nuevo",
+      "sea": "Fuera del mapa",
+      "topics": "{count} temas",
+      "topicsOne": "1 tema",
+      "whole": "Ver el mapa entero",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar"
+    },
     "band": {
       "action": "Volver"
     },
@@ -6471,6 +6512,7 @@
       "table": "Los mismos números en tabla"
     },
     "lens": {
+      "atlas": "Atlas",
       "branch": "Rama",
       "label": "Vistas del mapa",
       "relations": "Grafo",

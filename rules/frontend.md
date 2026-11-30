@@ -88,7 +88,7 @@ accessibility, visualizations or user-visible backend messages.
   defaulting to a global hairball; global views stay bounded. A relation graph
   draws a suggestion (suggest band, not kept) dashed and softer than an applied
   or kept one, and an arrow only where the owner or a decider gave the direction.
-- Every chart (the Grafo, its dial and the context panel's and Note page's, the Ramo, the Árvore) shows, while it is
+- Every chart (the Grafo, its dial and the context panel's and Note page's, the Ramo, the Árvore, the Atlas) shows, while it is
   on screen, the same icon button that fills the app window (a layer inside it, never the OS full screen): at the top
   right of the outer card that carries its headline, and for the small dial at the right end of its links row (the Note
   page's, in the "Lista | Grafo" row) (`components/viz/full-window.tsx`). In the layer there is one exit, the layer's

@@ -49,6 +49,7 @@ import { relationsBranchChannels, type RelationsBranchApi } from "./ipc-relation
 import { searchIpcChannels, type SearchApi } from "./ipc-search.js";
 import { settingsDescribeChannels, type SettingsDescribeApi } from "./ipc-settings-describe.js";
 import { topicsHistoryChannels, type TopicsHistoryApi } from "./ipc-topics-history.js";
+import { topicsAtlasChannels, type TopicsAtlasApi } from "./ipc-topics-atlas.js";
 import { topicsHuesChannels, type TopicsHuesApi } from "./ipc-topics-hues.js";
 import type {
   ViewHistoryEntry,
@@ -181,6 +182,7 @@ export const ipcChannels = {
   relationsBranch: relationsBranchChannels.branch,
   topicsHistory: topicsHistoryChannels.topicsHistory,
   topicsHues: topicsHuesChannels.topicsHues,
+  topicsAtlas: topicsAtlasChannels.topicsAtlas,
   changesForObject: changesObjectChannels.forObject,
   settingsDescribe: settingsDescribeChannels.describe,
   settingsReset: settingsDescribeChannels.reset,
@@ -1785,6 +1787,8 @@ export interface DesktopApi {
     history: TopicsHistoryApi["history"];
     /** Every live topic's hue index (T233 round 3): one source of a topic's hue for every lens. */
     hues: TopicsHuesApi["hues"];
+    /** The whole tree as a map with relief (the Atlas lens, F7); read-only, computed on each read. */
+    atlas: TopicsAtlasApi["atlas"];
   };
   /**
    * Change-sets of every store (F4 D10): the topic engine's, relation passes and overview writes,

@@ -33,3 +33,6 @@ native/
 apps/desktop/build/
 apps/desktop/build-resources/
 apps/desktop/release/
+
+# The Atlas lens's fixture is written by scripts/fixtures/atlas-lens.ts and stays as written.
+apps/desktop/src/renderer/workspace/destinations/map/atlas/__fixtures__/*.json

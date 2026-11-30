@@ -257,6 +257,16 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // Map › Atlas (F7): the whole library as a land of its areas, with relief.
+  withStanding(
+    entry(
+      "map-atlas",
+      "destination",
+      "workspace/destinations/map/atlas/AtlasLens.tsx",
+      "workspace/destinations/map/atlas/atlas.screen.tsx"
+    ),
+    openLayer
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),

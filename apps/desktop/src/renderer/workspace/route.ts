@@ -48,8 +48,11 @@ export const libraryStatuses = ["processing", "ready", "failed", "needsYou", "st
 export type LibraryStatus = (typeof libraryStatuses)[number];
 export const libraryTabs = ["sources", "questions"] as const;
 export type LibraryTab = (typeof libraryTabs)[number];
-/** The Map's lenses: "Grafo" (`relations`), "Árvore" (`shape`) and "Ramo" (`branch`, F6 T216). */
-export const mapLenses = ["relations", "shape", "branch"] as const;
+/**
+ * The Map's lenses: "Grafo" (`relations`), "Árvore" (`shape`), "Ramo" (`branch`, F6 T216) and
+ * "Atlas" (`atlas`, F7: the whole library as a land with relief).
+ */
+export const mapLenses = ["relations", "shape", "branch", "atlas"] as const;
 export type MapLens = (typeof mapLenses)[number];
 
 /**

@@ -32,7 +32,10 @@ const runners: Record<WorkerTask["type"], WorkerRunner> = {
   "asset-storage": runAssetStorage,
   // Loaded on demand: graphology and the Louvain detector stay out of every other worker thread.
   "topic-clustering": async (payload) =>
-    (await import("./topic-clustering.worker.js")).runTopicClustering(payload)
+    (await import("./topic-clustering.worker.js")).runTopicClustering(payload),
+  // Loaded on demand, as the clustering is: the Atlas layout stays out of every other worker thread.
+  "atlas-layout": async (payload) =>
+    (await import("./atlas-layout.worker.js")).runAtlasLayout(payload)
 };
 
 async function run(): Promise<void> {

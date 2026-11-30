@@ -196,3 +196,40 @@ On the owner's word ("Pode atualizar"), his Memora closed (no process of the tri
 Also that night, outside the product: the owner chose the logo "Livro-árvore" (candidate 4 of five SVG candidates in
 `.cache/f7/logo/`), with "Laço" kept as the alternative; the launcher on his Desktop carries it. The app's own icon
 is not changed yet.
+
+### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
+
+The owner, with the F6 design page's flat Atlas preview and the 3D mockup's relief beside each other: "Vamos voltar a
+implementação do Atlas, na versão terreno com a versão 3D de relevo. Não implemente a cidade. Não acho problemático
+por enquanto que ele fique mudando muito como você justificou." So the Map has a fourth lens, **Atlas**, in the build
+under trial. What it is and what it is not:
+
+- **The layout is the 3D map spike's** (`map3d-atlas/v1`, `docs/spikes/map3d-f6.md` §2.2): territories from the topic
+  tree (a weighted Voronoi treemap), each note inside its own topic's territory by its embedding. Its nine modules
+  moved from `scripts/spikes/map3d/layout/` to `apps/desktop/src/main/services/atlas/layout/` (the spike's files
+  re-export them, its tests still run on them). **The spike's NO-GO on stability stands and is not solved:** the
+  product computes a full layout on every opening and stores none, so the map is the same for the same tree and
+  changes when the tree does. No update path (`U`), no stored layout, no Cidade.
+- **The read** `topics.atlas` (`app:topics:atlas`, `shared/ipc-topics-atlas.ts`): read only, no AI, no migration.
+  Main reads the live topics, their hues, the current notes at their primary placement and their stored vectors
+  (`packages/db/src/repositories/topicAtlasRepository.ts`), lays them out in a worker thread (`atlas-layout`, the
+  vectors transferred) and answers polygons, note positions, each note's density and a 256 × 256 height field.
+- **The lens** (`workspace/destinations/map/atlas/`, `three` `0.187.0`, the one new dependency, MIT): the land as a
+  lit height mesh painted with the territories, contour lines, borders draped on it, one dot per note (a new one
+  larger, in the accent colour), names placed without overlap, "Plano" and "Relevo" as one geography (the relief
+  rises and the camera tilts), a panel that says the library in words (areas with their counts, the territory under
+  the pointer, "Abrir o tópico"), the full-window layer, the arrows, + and - on the keyboard. A click on a territory
+  chooses it and flies to it, a double click opens its topic, a click on a note opens the note.
+- **The relief in the lens is the spike's variable shown at two scales** (my choice, not the spike's registered
+  drawing): the read's broad field stretched between its 10th and 95th centile, plus a hill per note as high as the
+  note's density, on a low base inside the coast, 0.15 of the map's side at most (the spike registered 0.08).
+- **Proof:** the layout's own tests (26) through the re-exports; the read and its assembly on a synthetic tree
+  (`topics-atlas-ipc.test.ts`); the lens's arithmetic and states (`atlas-model.test.ts`, `AtlasLens.dom.test.tsx`);
+  the screens tool's `map-atlas` at 960 and 1440, dark, with the layer check; and the journey `e2e/f7-atlas.spec.ts`
+  on a BASE-J clone in the built app (run `20261130T033455Z-f7atlas`: the read through the worker, the WebGL
+  drawing, flat and back, an area chosen, its topic opened). That journey found one defect before delivery: a
+  theme change rebuilt the scene on a canvas whose context had been given up; each scene now has its own canvas.
+- **Not done, owed with the settle batch:** `check:changed` over the batch, the light theme judged on captures, a
+  critic's pass on the design (the owner judges it in use first), the 30,000-note cost in the app (the spike measured
+  2.9 s for the layout alone), a design record entry beside §7.5 of `docs/design/f5-workspace.md`. The nightly
+  runner's worktree needs `npm ci` before its next start: `package-lock.json` changed.

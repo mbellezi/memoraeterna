@@ -120,6 +120,7 @@ import { createRelationsBranchApi } from "./relations-branch-api.js";
 import { createSearchApi } from "./search-api.js";
 import { createSettingsDescribeApi } from "./settings-describe-api.js";
 import { createTopicsHistoryApi } from "./topics-history-api.js";
+import { createTopicsAtlasApi } from "./topics-atlas-api.js";
 import { createTopicsHuesApi } from "./topics-hues-api.js";
 import type {
   AiProfileCreate,
@@ -422,7 +423,8 @@ const api: DesktopApi = {
           )
         ),
     ...createTopicsHistoryApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
-    ...createTopicsHuesApi((channel, ...args) => ipcRenderer.invoke(channel, ...args))
+    ...createTopicsHuesApi((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
+    ...createTopicsAtlasApi((channel, ...args) => ipcRenderer.invoke(channel, ...args))
   },
   changes: {
     list: async (input) =>

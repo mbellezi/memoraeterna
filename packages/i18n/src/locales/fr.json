@@ -6277,6 +6277,47 @@
     }
   },
   "map": {
+    "atlas": {
+      "areas": "{count} domaines",
+      "areasList": "Domaines",
+      "areasOne": "1 domaine",
+      "changes": "La carte est redessinée à chaque ouverture : quand l’arbre change, les territoires se déplacent.",
+      "chart": {
+        "label": "La bibliothèque comme une carte de ses domaines"
+      },
+      "clear": "Effacer la sélection",
+      "empty": {
+        "body": "Il apparaît quand la bibliothèque a des sujets avec des notes.",
+        "title": "L’Atlas n’a encore rien à montrer"
+      },
+      "error": {
+        "retry": "Réessayer",
+        "title": "L’Atlas n’a pas pu être dessiné",
+        "webgl": "Cet ordinateur n’a pas fourni d’accélération graphique (WebGL) pour la carte."
+      },
+      "hint": "Faites glisser pour déplacer. Faites défiler pour zoomer. Maj + glisser tourne et incline.",
+      "legend": "La couleur est le domaine. Le relief montre à quel point les notes d’un sujet parlent de la même chose. Les points sont des notes ; celles avec un anneau sont arrivées cette semaine.",
+      "library": "Bibliothèque",
+      "loading": "Dessin de la carte…",
+      "mode": {
+        "flat": "À plat",
+        "label": "Vue",
+        "relief": "Relief"
+      },
+      "newNotes": "{count} nouvelles cette semaine",
+      "newNotesOne": "1 nouvelle cette semaine",
+      "notes": "{count} notes",
+      "notesOne": "1 note",
+      "openNote": "Ouvrir la note",
+      "openTopic": "Ouvrir le sujet",
+      "refresh": "Redessiner",
+      "sea": "Hors de la carte",
+      "topics": "{count} sujets",
+      "topicsOne": "1 sujet",
+      "whole": "Voir toute la carte",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer"
+    },
     "band": {
       "action": "Retour"
     },
@@ -6471,6 +6512,7 @@
       "table": "Les mêmes chiffres en tableau"
     },
     "lens": {
+      "atlas": "Atlas",
       "branch": "Branche",
       "label": "Vues de la carte",
       "relations": "Graphe",

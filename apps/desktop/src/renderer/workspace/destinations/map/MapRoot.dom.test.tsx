@@ -102,8 +102,8 @@ describe("the Árvore is bounded by its page (F6 OVF)", () => {
   });
 });
 
-describe("the Map's three lenses (F6 T216)", () => {
-  it("names them in the mock's order, Árvore · Ramo · Grafo, and opens Ramo by its address", async () => {
+describe("the Map's lenses (F6 T216; the Atlas, F7)", () => {
+  it("names them in the mock's order, Árvore · Ramo · Grafo, then the Atlas, and opens Ramo by its address", async () => {
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
     await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
     const en = createTranslator("en");
@@ -111,7 +111,8 @@ describe("the Map's three lenses (F6 T216)", () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       en("map.lens.shape"),
       en("map.lens.branch"),
-      en("map.lens.relations")
+      en("map.lens.relations"),
+      en("map.lens.atlas")
     ]);
     expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
     expect(dom.document.querySelector('[data-surface="map-ramo"]')).toBeTruthy();
