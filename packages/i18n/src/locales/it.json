@@ -7033,6 +7033,7 @@
       "linesSuggested": "i numeri sulle linee contano solo i suggerimenti (tratteggiati)",
       "rim": "puntino = nota senza connessioni in questo ramo",
       "shift": "Maiusc premuto: il nome di tutte le note",
+      "shortcuts": "Scorciatoie",
       "shown": "i dischi contano le note mostrate",
       "size": "dimensione del punto = numero di connessioni",
       "topicLine": "linea tra i dischi: spessore e numero sulla linea = connessioni decise tra i due argomenti (tratteggiata: solo suggerimenti, e il numero li conta); quelle dentro ogni argomento sono nel pannello",

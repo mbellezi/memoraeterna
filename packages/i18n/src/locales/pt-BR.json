@@ -7033,6 +7033,7 @@
       "linesSuggested": "os números das linhas contam só as sugestões (tracejadas)",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
       "shift": "Shift pressionado: o nome de todas as notas",
+      "shortcuts": "Atalhos",
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
       "topicLine": "linha entre discos: espessura e número na linha = conexões decididas entre os dois tópicos (tracejada: só sugestões, e o número conta as sugestões); as de dentro de cada tópico estão no painel",

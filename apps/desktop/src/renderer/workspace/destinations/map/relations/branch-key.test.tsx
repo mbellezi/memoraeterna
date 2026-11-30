@@ -5,7 +5,14 @@ import { relationTypeView } from "../../../../lib/relation-stance";
 
 import { branchTopics, largeBranch, sampleBranch } from "./branch-fixtures";
 import { branchUnplacedId, buildBranchModel } from "./branch-model";
-import { BranchKey, TopicKey, branchKeyItems, packKeyLines, type KeyItemWidth } from "./branch-key";
+import {
+  BranchKey,
+  KindKey,
+  TopicKey,
+  branchKeyItems,
+  packKeyLines,
+  type KeyItemWidth
+} from "./branch-key";
 
 const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
@@ -70,14 +77,16 @@ describe("packing a key into lines", () => {
 });
 
 describe("the Grafo's key", () => {
-  it("draws the line at rest, each kind's glyph and word, the dashed suggestion and the zoom note, in one run", () => {
+  it("draws the line at rest and the notes' own marks in one run; the kinds stand in their own group", () => {
     const model = built(en, largeBranch());
     const items = branchKeyItems(en, model, null, true, "notes");
     const words = items.map((item) => item.text);
     expect(words).toContain(en("mapRelations.key.line"));
+    // Each kind's glyph and word and the dashed suggestion are said once, in "Tipos de conexão".
+    const kinds = renderToStaticMarkup(<KindKey t={en} model={model} />);
     for (const stance of model.stances)
-      expect(words).toContain(en(`notePage.stance.${stance}` as never));
-    expect(words).toContain(en("mapRelations.legend.suggested"));
+      expect(kinds).toContain(en(`notePage.stance.${stance}` as never));
+    expect(kinds).toContain(en("mapRelations.key.dashed"));
     // The notes view's own marks: the arrowhead, the size of a dot (B3, B5), and the one clause that
     // says the colour systems take turns (A4).
     expect(words).toContain(en("mapRelations.key.arrow"));
@@ -90,7 +99,8 @@ describe("the Grafo's key", () => {
     expect(html).toContain("data-branch-topic-key");
     // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
     const marks = renderToStaticMarkup(<>{items.map((item) => item.mark)}</>);
-    expect(marks).toContain("var(--stance-supports)");
+    expect(kinds).toContain("var(--stance-supports)");
+    expect(marks).not.toContain("var(--stance-supports)");
     expect(marks).toContain("var(--border-strong)");
   });
 
@@ -267,29 +277,48 @@ describe("the key follows the state (round 4, item 3)", () => {
   it("says what a number in brackets is, only while a label with one is on screen (R7)", () => {
     const model = built(en, largeBranch());
     const words = (twins: boolean) =>
-      branchKeyItems(en, model, null, true, "notes", { glyphs: true, twins }).map(
-        (item) => item.text
-      );
+      branchKeyItems(en, model, null, true, "notes", { twins }).map((item) => item.text);
     expect(words(true)).toContain(en("mapRelations.key.twin"));
     expect(words(false)).not.toContain(en("mapRelations.key.twin"));
     expect(en("mapRelations.key.twin")).toBe("a number in brackets = notes with the same title");
   });
 });
 
-describe("the key says only what is drawn (R2)", () => {
-  it("lists the kind glyphs only where they are drawn: a small branch at rest, or any emphasis", () => {
-    const model = built(en, largeBranch());
-    const words = (glyphs: boolean) =>
-      branchKeyItems(en, model, null, true, "notes", { glyphs, twins: false }).map(
-        (item) => item.text
-      );
+describe("the key says each thing once (the owner's finding of 2026-11-30)", () => {
+  const model = built(en, largeBranch());
+  const marks = (emphasised: boolean) =>
+    branchKeyItems(en, model, null, true, "notes", { twins: false, emphasised }).map(
+      (item) => item.text
+    );
+
+  it("keeps the kinds and the dashed line out of the marks' key: they are the kinds group's", () => {
     for (const stance of model.stances)
-      expect(words(true)).toContain(en(`notePage.stance.${stance}` as never));
+      expect(marks(false)).not.toContain(en(`notePage.stance.${stance}` as never));
+    expect(marks(false)).not.toContain(en("mapRelations.legend.suggested"));
+    const kinds = renderToStaticMarkup(<KindKey t={en} model={model} />);
     for (const stance of model.stances)
-      expect(words(false)).not.toContain(en(`notePage.stance.${stance}` as never));
-    // The line and the colour clause stay either way.
-    expect(words(false)).toContain(en("mapRelations.key.line"));
-    expect(words(false)).toContain(en("mapRelations.key.colours"));
+      expect(kinds).toContain(en(`notePage.stance.${stance}` as never));
+    // The line stays a mark of the picture.
+    expect(marks(false)).toContain(en("mapRelations.key.line"));
+  });
+
+  it("says what a choice does at rest, and what it shows once made, never both", () => {
+    expect(marks(false)).toContain(en("mapRelations.key.colours"));
+    expect(marks(true)).not.toContain(en("mapRelations.key.colours"));
+    expect(marks(true)).not.toContain(en("mapRelations.key.emphasis"));
+    const chosen = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} emphasised />);
+    expect(chosen).toContain(en("mapRelations.key.emphasis"));
+  });
+
+  it("reminds of Shift and of the right click in a group of their own, on the notes view only", () => {
+    const key = (view: "notes" | "topics") =>
+      renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} view={view} />);
+    expect(marks(false)).not.toContain(en("mapRelations.key.shift"));
+    // Twice in the markup: the key lays its other state out unseen in the same cell.
+    expect(key("notes").split("data-branch-shortcut-key").length - 1).toBe(2);
+    expect(key("notes").split(en("mapRelations.key.centre")).length - 1).toBe(2);
+    expect(key("notes")).toContain("Shift held");
+    expect(key("topics")).not.toContain("data-branch-shortcut-key");
   });
 });
 
@@ -298,7 +327,7 @@ describe("the key says which lines and which notes are drawn (V8c, V10)", () => 
 
   it("says what the topic view's numbers count while a kind or the suggestions are toggled", () => {
     const words = (lines: { type: "kind" | "suggested"; key: string } | null) =>
-      branchKeyItems(en, model, null, true, "topics", { glyphs: true, twins: false, lines }).map(
+      branchKeyItems(en, model, null, true, "topics", { twins: false, lines }).map(
         (item) => item.text
       );
     expect(words(null).some((text) => text.startsWith("the numbers on the lines"))).toBe(false);
@@ -312,7 +341,6 @@ describe("the key says which lines and which notes are drawn (V8c, V10)", () => 
 
   it("says in one topic's notes view that only its notes are drawn and how many connections reach out of it", () => {
     const words = branchKeyItems(en, model, null, true, "notes", {
-      glyphs: true,
       twins: false,
       drill: { topic: "Fermentação", others: 1234 }
     }).map((item) => item.text);
@@ -322,7 +350,6 @@ describe("the key says which lines and which notes are drawn (V8c, V10)", () => 
     // Not in the topic view, where every topic is drawn.
     expect(
       branchKeyItems(en, model, null, true, "topics", {
-        glyphs: true,
         twins: false,
         drill: { topic: "Fermentação", others: 1 }
       }).some((item) => item.text.includes("only the notes of"))

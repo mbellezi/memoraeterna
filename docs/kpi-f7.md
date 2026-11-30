@@ -295,3 +295,16 @@ mapa?"
   `20261130T223501Z-f7atlas`). Found on the way: `screens.test.tsx` had been red since `1c515624` (the two Atlas
   selection screens named an implementation they did not import); I had run the workspace folder's tests and not
   the renderer's. Fixed here.
+
+**The Grafo's key says each thing once (the owner, Mon 2026-11-30, 19:41 -03: "Tem legenda duplicada.
+reorganize").** With "Como ler" open, the kinds and the dashed line stood twice (in "Como ler" and in "Tipos de
+conexão"), and so did the colour clause beside the choice's line. Now: "Como ler" holds the picture's marks only
+(the line, the arrow, the dot's size, the tiny dot, and at rest the clause that says what a choice does); the kinds
+with their glyphs and the dashed suggestion are in "Tipos de conexão" alone; with a choice made, only the line in
+view above the topics says what the canvas shows; Shift and the right click are a titled group of their own,
+"Atalhos", in view on the notes view (they had been two more items of "Como ler"). `KeyShows.glyphs` is gone (the
+kinds group lists every kind of the branch). Also: the charts' keyboard mark is now the app's own reading of the
+last input (`focusedByKeyboard`: a key that is not a lone modifier, until the pointer is used), so a canvas focused
+by a click, or by the app after one, while Shift is held shows neither the ring nor the keyboard hint. Proof:
+`branch-key.test.tsx` (each thing once), the renderer's tests (6,235), the screens capture of `map-relations` dark
+at 1440; the journey could not run (the owner's Memora was open).

@@ -7033,6 +7033,7 @@
       "linesSuggested": "les nombres sur les lignes ne comptent que les suggestions (en pointillé)",
       "rim": "tout petit point = note sans connexion dans cette branche",
       "shift": "Maj maintenue : le nom de toutes les notes",
+      "shortcuts": "Raccourcis",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
       "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes (en pointillés : suggestions seulement, et le nombre les compte) ; celles à l’intérieur de chaque thème sont dans le panneau",

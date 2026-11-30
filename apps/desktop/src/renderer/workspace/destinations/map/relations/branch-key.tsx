@@ -15,7 +15,6 @@ import {
 } from "../../../../components/viz";
 import { KeyDisclosure } from "../branch/RamoLens";
 import { pluralize } from "../../../../components/viz/headline";
-import { branchConfig } from "./branch-config";
 import { linksOutOf, type BranchModel } from "./branch-model";
 import type { BranchView } from "./RelationsCanvas";
 
@@ -124,8 +123,8 @@ function DiscMark() {
 /** The key of the view on screen (B5, A1): every mark the picture uses, said once. */
 /** What the picture draws now, so the key says only what a person can see (R2, R7). */
 export interface KeyShows {
-  /** The kind glyphs at the middle of the lines are drawn (at rest in a small branch, always on an emphasised line). */
-  glyphs: boolean;
+  /** A note or a kind is chosen: the dots and lines show the choice (the notes view). */
+  emphasised?: boolean;
   /** A label with a number in brackets (a shared title) is on screen. */
   twins: boolean;
   /** The topic view's lines count one kind or the suggestions only (V10). */
@@ -138,7 +137,7 @@ function kindEntries(
   t: Translator,
   model: BranchModel,
   view: BranchView,
-  shows: KeyShows = { glyphs: true, twins: false }
+  shows: KeyShows = { twins: false }
 ): KeyEntry[] {
   const entries: KeyEntry[] = [];
   const add = (id: string, mark: ReactNode | undefined, markWidth: number, text: string) =>
@@ -195,39 +194,18 @@ function kindEntries(
     32,
     t("mapRelations.key.line")
   );
-  for (const stance of shows.glyphs ? model.stances : []) {
-    const scale = kindScale(stance);
-    add(
-      `kind:${stance}`,
-      <span style={{ color: scale.color }}>
-        <StanceGlyph stance={stance} size={12} />
-      </span>,
-      12,
-      t(relationTypeView(stance).wordKey)
-    );
-  }
-  if (model.hasSuggestions)
-    add(
-      "suggested",
-      <span style={{ color: "var(--border-strong)" }}>
-        <LineSample suggested />
-      </span>,
-      32,
-      t("mapRelations.legend.suggested")
-    );
   if (model.edges.some((edge) => edge.directed))
     add("arrow", <ArrowMark />, 22, t("mapRelations.key.arrow"));
   add("size", <SizeMark />, 22, t("mapRelations.key.size"));
   // A label with a number in brackets is on screen: say what the number is (R7).
   if (shows.twins) add("twin", undefined, 0, t("mapRelations.key.twin"));
-  // The two colour systems take turns on this canvas (D6 amended): said once, in one clause.
-  add("colours", undefined, 0, t("mapRelations.key.colours"));
+  // The two colour systems take turns on this canvas (D6 amended): said once. At rest, here, what a
+  // choice will do; with a choice made, the line in view above the topics says what the canvas
+  // shows now (`TopicKey`), and this clause goes.
+  if (!shows.emphasised) add("colours", undefined, 0, t("mapRelations.key.colours"));
   // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
   if (model.nodes.some((node) => node.degree === 0))
     add("rim", undefined, 0, t("mapRelations.key.rim"));
-  // What the pointer's two quiet moves do (the owner's request of 2026-11-30).
-  add("shift", undefined, 0, t("mapRelations.key.shift"));
-  add("centre", undefined, 0, t("mapRelations.key.centre"));
   return entries;
 }
 
@@ -238,7 +216,7 @@ export function branchKeyItems(
   width: number | null,
   lead = true,
   view: BranchView = "notes",
-  shows: KeyShows = { glyphs: true, twins: false }
+  shows: KeyShows = { twins: false }
 ): HowToReadItem[] {
   const entries = kindEntries(t, model, view, shows);
   if (width === null) return entries.map((entry) => entry.item);
@@ -364,13 +342,14 @@ export function TopicKey({
   );
 }
 
-/** The two groups' titles share one column, so their swatches and glyphs start at one x. */
+/** The groups' titles share one column, so their swatches, glyphs and words start at one x. */
 function groupLeadWidth(t: Translator): number {
   const bold = { ...keyFont, weight: 650 } as const;
   return (
     Math.max(
       tableMeasure(t("mapRelations.key.topicsTitle"), bold),
-      tableMeasure(t("mapRelations.key.kinds"), bold)
+      tableMeasure(t("mapRelations.key.kinds"), bold),
+      tableMeasure(t("mapRelations.key.shortcuts"), bold)
     ) +
     markGap * 2
   );
@@ -417,6 +396,32 @@ export function KindKey({ t, model }: { t: Translator; model: BranchModel }) {
             {t("mapRelations.key.dashed")}
           </span>
         ) : null}
+      </span>
+    </section>
+  );
+}
+
+/**
+ * "Atalhos": what the pointer's quiet moves do on the notes view, said once and apart from the
+ * marks (the owner's requests of 2026-11-30): Shift held names every note, a right click centres.
+ */
+export function ShortcutKey({ t }: { t: Translator }) {
+  const lead = t("mapRelations.key.shortcuts");
+  return (
+    <section
+      aria-label={lead}
+      data-branch-shortcut-key=""
+      className="flex min-w-0 items-start gap-x-4 border-t border-border pt-2 text-xs text-muted-foreground"
+    >
+      <span
+        className="shrink-0 font-semibold text-secondary-foreground"
+        style={{ width: groupLeadWidth(t) - markGap * 2 }}
+      >
+        {lead}
+      </span>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <span>{t("mapRelations.key.shift")}</span>
+        <span>{t("mapRelations.key.centre")}</span>
       </span>
     </section>
   );
@@ -492,7 +497,7 @@ export function BranchKey({
   // The key of one state: at rest (`on` false) or with connections emphasised (`on` true).
   const keyOf = (on: boolean) => {
     const shows: KeyShows = {
-      glyphs: model.edges.length <= branchConfig.glyphsAtRestMax || on,
+      emphasised: on && view === "notes",
       // Said in the visible lines below, not inside the disclosure (round 6, G8).
       twins: false,
       lines: view === "topics" ? lines : null,
@@ -506,7 +511,13 @@ export function BranchKey({
       <TopicKey t={t} model={model} width={width} emphasised={on && view === "notes"} />
     );
     // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics, apart.
-    const kinds = view === "notes" ? <KindKey t={t} model={model} /> : null;
+    const kinds =
+      view === "notes" ? (
+        <>
+          <KindKey t={t} model={model} />
+          <ShortcutKey t={t} />
+        </>
+      ) : null;
     // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
     // number after a shared title (G8), each only while it is on screen.
     const visible = [

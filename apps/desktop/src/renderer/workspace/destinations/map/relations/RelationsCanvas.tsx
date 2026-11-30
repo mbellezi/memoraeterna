@@ -4,7 +4,7 @@ import { LocateFixed, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
-import { keyboardRing } from "../../../../lib/keyboard-ring";
+import { focusedByKeyboard, keyboardRing } from "../../../../lib/keyboard-ring";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
@@ -187,13 +187,6 @@ export interface RelationsCanvasProps {
 type Failure = "layout" | "context";
 
 /** Whether the focus came by keyboard (or cannot be told): the canvas's key hint is for the keyboard, not for a layer a click opened. */
-const keyboardFocus = (target: Element) => {
-  try {
-    return target.matches(":focus-visible");
-  } catch {
-    return true;
-  }
-};
 
 /** A camera the person had, to give back when the full window closes. */
 interface CameraSave {
@@ -1946,7 +1939,7 @@ export function RelationsCanvas({
         onPointerDown={keyboardRing.onPointerDown}
         onFocus={(event) => {
           keyboardRing.onFocus(event);
-          setFocused(keyboardFocus(event.currentTarget));
+          setFocused(focusedByKeyboard());
         }}
         onBlur={(event) => {
           keyboardRing.onBlur(event);

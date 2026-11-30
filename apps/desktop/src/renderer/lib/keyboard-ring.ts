@@ -11,18 +11,34 @@ import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
  */
 const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
-function arrivedByKeyboard(target: Element): boolean {
-  try {
-    return target.matches(":focus-visible");
-  } catch {
-    return true;
-  }
+// Whether the last thing the person did was press a key that is not a lone modifier (true) or use
+// the pointer (false). The browser's own reading (`:focus-visible`) counts a lone Shift as keyboard
+// use, and so marks a chart focused by a click, or by the app after one, while Shift is held.
+let byKeys = false;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (!modifiers.has(event.key)) byKeys = true;
+    },
+    true
+  );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      byKeys = false;
+    },
+    true
+  );
 }
+
+/** Whether the focus that just arrived came by the keyboard (Tab, an arrow), not by the pointer. */
+export const focusedByKeyboard = (): boolean => byKeys;
 
 export const keyboardRing = {
   onFocus(event: FocusEvent<HTMLElement>) {
     if (event.target !== event.currentTarget) return;
-    if (arrivedByKeyboard(event.currentTarget)) event.currentTarget.dataset.keyboard = "";
+    if (focusedByKeyboard()) event.currentTarget.dataset.keyboard = "";
     else delete event.currentTarget.dataset.keyboard;
   },
   onBlur(event: FocusEvent<HTMLElement>) {

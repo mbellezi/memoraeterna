@@ -7033,6 +7033,7 @@
       "linesSuggested": "the numbers on the lines count only the suggestions (dashed)",
       "rim": "tiny dot = a note with no connection in this branch",
       "shift": "Shift held: every note's name",
+      "shortcuts": "Shortcuts",
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
       "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics (dashed: suggestions only, and the number counts them); those inside each topic are in the panel",

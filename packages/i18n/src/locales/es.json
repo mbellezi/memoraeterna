@@ -7033,6 +7033,7 @@
       "linesSuggested": "los números de las líneas cuentan solo las sugerencias (a trazos)",
       "rim": "punto diminuto = nota sin conexión en esta rama",
       "shift": "Mayús pulsada: el nombre de todas las notas",
+      "shortcuts": "Atajos",
       "shown": "los discos cuentan las notas mostradas",
       "size": "tamaño del punto = número de conexiones",
       "topicLine": "línea entre discos: grosor y número en la línea = conexiones decididas entre los dos temas (discontinua: solo sugerencias, y el número las cuenta); las de dentro de cada tema están en el panel",
