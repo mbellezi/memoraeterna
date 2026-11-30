@@ -20,7 +20,8 @@ import {
   type JobRecord,
   type JsonObject,
   type PgPool,
-  type Queryable
+  type Queryable,
+  unmatchedSweepPayloadFlag
 } from "@app/db";
 import {
   gardenerFingerprint,
@@ -47,6 +48,8 @@ export { relationMatchJobType };
 export const relationMatchDedupeKey = (noteId: string) => `relation-match:${noteId}`;
 /** A backlog's request is its own job: a queued edit request must not swallow its flag (D16). */
 export const relationMatchBacklogDedupeKey = (noteId: string) => `relation-match:backlog:${noteId}`;
+/** The unmatched sweep's request (F7): a backlog job whose flag counts it as one sweep attempt. */
+export const relationMatchSweepDedupeKey = (noteId: string) => `relation-match:sweep:${noteId}`;
 
 /** The queue priority of a backlog's jobs: below every ordinary request, so edits go first. */
 const backlogJobPriority = -1;
@@ -59,23 +62,37 @@ const isCurrentNote = (note: AtomicNoteRecord | null): note is AtomicNoteRecord 
 
 // --- queueing -------------------------------------------------------------------------------------
 
-/** Queues the MATCH job of one note whose root is known; a queued job of the note absorbs it. */
+/**
+ * Queues the MATCH job of one note whose root is known; a queued job of the note absorbs it. A
+ * sweep's job (F7) is a backlog job (no fingerprint skip, the lowest priority) flagged as one of the
+ * unmatched sweep's attempts on the note.
+ */
 export async function enqueueMatchJob(
   db: Queryable,
-  input: { noteId: string; rootId: string; backlog: boolean; debounce: JobDebounce }
+  input: {
+    noteId: string;
+    rootId: string;
+    backlog: boolean;
+    debounce: JobDebounce;
+    sweep?: boolean;
+  }
 ): Promise<JobRecord> {
+  const backlog = input.backlog || input.sweep === true;
   const { job } = await createJobRepository(db).enqueueDeduped({
     type: relationMatchJobType,
     lane: "light",
-    dedupeKey: input.backlog
-      ? relationMatchBacklogDedupeKey(input.noteId)
-      : relationMatchDedupeKey(input.noteId),
+    dedupeKey: input.sweep
+      ? relationMatchSweepDedupeKey(input.noteId)
+      : backlog
+        ? relationMatchBacklogDedupeKey(input.noteId)
+        : relationMatchDedupeKey(input.noteId),
     payload: {
       noteId: input.noteId,
       rootId: input.rootId,
-      ...(input.backlog ? { backlog: true } : {})
+      ...(backlog ? { backlog: true } : {}),
+      ...(input.sweep ? { [unmatchedSweepPayloadFlag]: true } : {})
     },
-    priority: input.backlog ? backlogJobPriority : 0,
+    priority: backlog ? backlogJobPriority : 0,
     maxAttempts: 3,
     debounce: input.debounce
   });

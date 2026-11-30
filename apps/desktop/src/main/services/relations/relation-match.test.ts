@@ -129,7 +129,8 @@ describe("queueing MATCH for a note a person edited or accepted", () => {
     await enqueueRelationMatches(pool as never, [noteId], {
       debounceMs: 5_000,
       maxDebounceMs: 9_000,
-      backlogPageSize: 10
+      backlogPageSize: 10,
+      unmatchedSweep: relationsConfig.match.unmatchedSweep
     });
     expect(mocks.jobs.enqueueDeduped.mock.calls[0]![0].debounce).toEqual({
       delayMs: 5_000,

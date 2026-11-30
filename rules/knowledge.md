@@ -72,7 +72,9 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   (below), and cached. Filters after retrieval are lossless (they drop only candidates no decider score could accept);
   retrieval limits are calibrated to lose no tuning recall. A required decider that fails or decides nothing fails
   visibly, before its checkpoint; a generative pair it cannot decide after its repair stays undecided and counted, is
-  never checkpointed as decided, and is asked again by a later run.
+  never checkpointed as decided, and is asked again by a later run. A current note left with no match state in the
+  active tree's space (a failed or skipped matching) is queued again by an idle sweep, never while its import runs or
+  no decider can decide, and a bounded number of times per version of the note.
 - Decisions keep each direction's raw score, AI run and time apart from calibration, keyed by the exact decider input
   of both notes and the decider; calibration maps raw scores to bands without deciding again. A decided direction is
   reused only by the decider that decided it. A ranker scores both directions; a generative decider judges each

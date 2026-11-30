@@ -152,7 +152,22 @@ const MatchSchema = z
     /** The longest a stream of edits can postpone the decision of one note (cal.). */
     maxDebounceMs: z.number().int().min(0).max(86_400_000).default(300_000),
     /** Notes one statement of an accepted backlog queues. */
-    backlogPageSize: int(1, 5_000).default(500)
+    backlogPageSize: int(1, 5_000).default(500),
+    /**
+     * The sweep of current notes with no match state in the active tree's space (F7): their MATCH
+     * failed, waited for a decider or met no vector, and nothing asked again. It runs when the
+     * heavy lane is idle, at most every `intervalMs`; a note is queued at most `maxAttempts` times
+     * per version of the note, `retryBaseMs` x 2^(attempts - 1) after the last one ended (cal.).
+     */
+    unmatchedSweep: z
+      .object({
+        intervalMs: int(60_000, 86_400_000).default(600_000),
+        maxAttempts: int(1, 20).default(3),
+        retryBaseMs: int(60_000, 86_400_000).default(3_600_000),
+        pageSize: int(1, 5_000).default(200)
+      })
+      .strict()
+      .prefault({})
   })
   .strict()
   .refine((value) => value.maxDebounceMs >= value.debounceMs, {

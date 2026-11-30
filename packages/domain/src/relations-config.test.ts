@@ -40,7 +40,13 @@ describe("relations config", () => {
     expect(relationsConfig.match).toEqual({
       debounceMs: 60_000,
       maxDebounceMs: 300_000,
-      backlogPageSize: 500
+      backlogPageSize: 500,
+      unmatchedSweep: {
+        intervalMs: 600_000,
+        maxAttempts: 3,
+        retryBaseMs: 3_600_000,
+        pageSize: 200
+      }
     });
     // The longest wait cannot be shorter than the wait itself.
     expect(RelationsConfigSchema.safeParse({ match: { debounceMs: 400_000 } }).success).toBe(false);

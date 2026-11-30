@@ -146,6 +146,7 @@ import {
 } from "./services/relations/link-runtime.js";
 import { createNoteMatchRequests } from "./services/relations/relation-match.js";
 import { RelationMatchBacklog } from "./services/relations/relation-match-backlog.js";
+import { RelationMatchSweep } from "./services/relations/relation-match-sweep.js";
 import { createRouteSpaceResolver } from "./services/topic-tree/topic-space.js";
 import { immediateDebounce } from "./services/topic-tree/topic-triggers.js";
 import { goldenRecordLanes, goldenRecordLanesName } from "./services/topics-e2e/record-retry.js";
@@ -888,6 +889,13 @@ void app.whenReady().then(() => {
     knowledgeService,
     obsidianSyncService,
     ...createJobEmbeddingGenerators(aiService!),
+    // F7: MATCH for current notes left with no match state (a failed or skipped matching).
+    unmatchedMatchSweep: new RelationMatchSweep({
+      getPool: () => databaseService!.getPool()!,
+      deciderAvailable: () => knowledgeService!.noteDeciderAvailable(),
+      spaceKey: () => aiService!.embeddingRouteSpaceKey(),
+      wake: () => jobSupervisor?.wake("light")
+    }),
     releaseAiRuntime: async () =>
       aiService!.releaseLocalRuntime(
         false,

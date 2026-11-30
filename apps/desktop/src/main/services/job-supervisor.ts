@@ -198,6 +198,11 @@ export interface JobSupervisorOptions {
     wiki?: ObsidianSyncService["wiki"];
   };
   releaseAiRuntime?: () => Promise<void>;
+  /**
+   * The unmatched sweep (F7, `relation-match-sweep.ts`): MATCH for current notes with no match
+   * state, offered on each relation maintenance; it keeps its own interval.
+   */
+  unmatchedMatchSweep?: { maybeSweep: () => Promise<unknown> };
   /** Light-lane job types; a worker runs only when it has a type (D33). */
   lightJobs?: LightJobRegistry;
   /** DEV-only heavy job types (the relation re-match harness); never a built-in or a light type. */
@@ -1232,9 +1237,10 @@ export class JobSupervisor {
 
   /**
    * Relation work no job asks for, at most every 30 s: runs whose matching was skipped to wait for
-   * a validated ranker (C7) re-run through the stage-level retry once a decider is ready, and the
-   * day's untyped re-typing sweep is queued once (D20). Golden and re-match runs (drain mode)
-   * queue no sweep: their work is the runs they drain.
+   * a validated ranker (C7) re-run through the stage-level retry once a decider is ready, the
+   * day's untyped re-typing sweep is queued once (D20), and the unmatched sweep (F7) queues MATCH
+   * for current notes left with no match state. Golden and re-match runs (drain mode) queue no
+   * sweep: their work is the runs they drain.
    */
   private async relationMaintenance(): Promise<void> {
     const knowledge = this.options.knowledgeService;
@@ -1254,6 +1260,8 @@ export class JobSupervisor {
       if ((await hasUntypedRelations(pool)) && (await enqueueRelationRetypeSweep(pool)))
         this.wakeLoops("light");
     }
+    // After the waiting runs' retry above, so a run's own notes are matched by it, not twice.
+    if (!relationLinkRuntime().drain) await this.options.unmatchedMatchSweep?.maybeSweep();
   }
 
   /** Local models are released only when no loop of either lane runs or has just run a job. */

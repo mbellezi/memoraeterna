@@ -105,6 +105,64 @@ const listNotesSql = (affected: string, after: string, limit: string) => `
 
 const pageLimit = (limit: number) => Math.max(1, Math.min(5_000, Math.trunc(limit)));
 
+/**
+ * The payload flag of the MATCH jobs the unmatched sweep queues: the jobs that count as its
+ * attempts on a note (`relation-match.ts` writes it).
+ */
+export const unmatchedSweepPayloadFlag = "sweep";
+
+/**
+ * The current notes the unmatched sweep (F7) queues: no match state in the active tree's space (the
+ * "Conexões verificadas" share counts them unmatched, `gardenerStatusSql.matched`), whose source
+ * carries no unfinished job of the import ($1, the import's stages a new note passes: that job
+ * matches it), with no MATCH job ($2) queued or running, and inside the sweep's attempts: fewer than
+ * $3 of its jobs ended since the note last changed, the last one at least $4 x 2^(n - 1) seconds
+ * ago. A note that changes (`updated_at`) starts its attempts again.
+ */
+const unmatchedFrom = `
+  from atomic_notes n
+  where n.status not in ('rejected', 'archived') and n.supersession_status = 'current'
+    and exists (select 1 from topic_trees t where t.status = 'active')
+    and not exists (
+      select 1 from note_match_state m
+        join topic_trees t on t.status = 'active' and t.space_key = m.space_key
+       where m.note_id = n.id)
+    and not exists (
+      select 1 from jobs f
+       where f.type = any($1::text[]) and f.status in ('queued', 'running')
+         and f.payload ->> 'sourceItemId' in (
+           n.created_from_source_item_id::text, n.owning_source_item_id::text))
+    and not exists (
+      select 1 from jobs q
+       where q.type = $2 and q.status in ('queued', 'running')
+         and q.subject_key = 'note:' || n.id::text)
+    and (
+      select count(*) = 0 or (
+        count(*) < $3 and max(coalesce(a.finished_at, a.updated_at))
+          + make_interval(secs => $4::float8 * power(2, count(*) - 1)) <= now())
+        from jobs a
+       where a.type = $2 and a.subject_key = 'note:' || n.id::text
+         and a.payload ->> '${unmatchedSweepPayloadFlag}' = 'true'
+         and a.status in ('succeeded', 'failed', 'canceled')
+         and a.created_at >= n.updated_at)`;
+
+/** What bounds the unmatched sweep's attempts on one note (`relations.match.unmatchedSweep`). */
+export interface UnmatchedSweepBounds {
+  /** The import's job types a new note passes before its check (`noteFlowKinds`). */
+  flowTypes: readonly string[];
+  /** The MATCH job type. */
+  matchType: string;
+  maxAttempts: number;
+  retryBaseMs: number;
+}
+
+const unmatchedParams = (bounds: UnmatchedSweepBounds) => [
+  [...bounds.flowTypes],
+  bounds.matchType,
+  Math.max(1, Math.trunc(bounds.maxAttempts)),
+  Math.max(0, bounds.retryBaseMs) / 1_000
+];
+
 /** The spans as the two arrays of bounds a query takes. */
 const rangeBounds = (ranges: readonly MatchBacklogRange[]) => [
   ranges.map((range) => range.from?.toISOString() ?? null),
@@ -132,6 +190,29 @@ export function createRelationMatchBacklogRepository(db: Queryable) {
       const result = await db.query<MatchBacklogNote>(listNotesSql(otherDecider, "$3", "$4"), [
         input.deciderKey,
         input.spaceKey,
+        input.afterNoteId,
+        pageLimit(input.limit)
+      ]);
+      return result.rows;
+    },
+
+    /** The embedding space of the active topic tree; null while there is none. */
+    async activeTreeSpaceKey(): Promise<string | null> {
+      const result = await db.query<{ spaceKey: string }>(
+        `select space_key as "spaceKey" from topic_trees where status = 'active' limit 1`
+      );
+      return result.rows[0]?.spaceKey ?? null;
+    },
+
+    /**
+     * A page of the current notes the unmatched sweep queues (see `unmatchedFrom`), in ID order
+     * after `afterNoteId`, each with its hierarchy root.
+     */
+    async listUnmatched(
+      input: UnmatchedSweepBounds & { afterNoteId: string | null; limit: number }
+    ): Promise<MatchBacklogNote[]> {
+      const result = await db.query<MatchBacklogNote>(listNotesSql(unmatchedFrom, "$5", "$6"), [
+        ...unmatchedParams(input),
         input.afterNoteId,
         pageLimit(input.limit)
       ]);
