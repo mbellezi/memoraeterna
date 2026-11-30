@@ -6295,7 +6295,25 @@
         "title": "The Atlas could not be drawn",
         "webgl": "This computer offered no graphics acceleration (WebGL) for the map."
       },
+      "headline": {
+        "grew": "{area} grew the most: {count} of the week's {total} new notes",
+        "plain": "{notes} in {areas}"
+      },
+      "here": "you are here",
       "hint": "Drag to move. Scroll to zoom. Shift + drag turns and tilts.",
+      "hintFlat": "Drag to move. Scroll to zoom: each step of the scale names one level more.",
+      "key": {
+        "area": "an area's border",
+        "cell": "one cell, one note",
+        "copy": "The areas sit where they sit in Relief, and a topic's notes stay together. The distance between areas does not measure likeness; the colours only tell neighbours apart, and the name is always written.",
+        "fresh": "a note new this week",
+        "title": "How to read",
+        "topic": "a topic's border"
+      },
+      "kicker": {
+        "cells": "Atlas · {notes} in {areas} · each cell is a note",
+        "relief": "Atlas · {notes} in {areas} · height is how close the notes are"
+      },
       "legend": "Colour is the area. Relief is how closely a topic's notes speak of the same thing. Dots are notes; the ringed ones arrived this week.",
       "library": "Library",
       "loading": "Drawing the map…",
@@ -6324,10 +6342,25 @@
       "readFailed": "This could not be read.",
       "reading": "Reading…",
       "refresh": "Draw again",
+      "scale": {
+        "areas": "Areas",
+        "areasSays": "the areas and the largest topics",
+        "hint": "+ and − change the step",
+        "notes": "Notes",
+        "notesSays": "the notes' titles and their connections",
+        "subtopics": "Subtopics",
+        "subtopicsSays": "the subtopics",
+        "title": "Scale",
+        "topics": "Topics",
+        "topicsSays": "every topic"
+      },
       "sea": "Outside the map",
       "search": {
         "label": "Find a topic on the map",
         "placeholder": "Find a topic…"
+      },
+      "table": {
+        "fresh": "new"
       },
       "topic": {
         "alone": "No connection to another topic yet.",
@@ -6347,6 +6380,7 @@
       "topics": "{count} topics",
       "topicsOne": "1 topic",
       "whole": "See the whole map",
+      "whole2": "The whole library",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
     },

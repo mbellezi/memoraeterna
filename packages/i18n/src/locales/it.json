@@ -6295,7 +6295,25 @@
         "title": "Non è stato possibile disegnare l’Atlante",
         "webgl": "Questo computer non ha offerto l’accelerazione grafica (WebGL) per la mappa."
       },
+      "headline": {
+        "grew": "{area} è l’area cresciuta di più: {count} delle {total} note nuove della settimana",
+        "plain": "{notes} in {areas}"
+      },
+      "here": "sei qui",
       "hint": "Trascina per spostare. Scorri per ingrandire. Maiusc + trascina ruota e inclina.",
+      "hintFlat": "Trascina per spostare. Scorri per ingrandire: ogni passo della scala nomina un livello in più.",
+      "key": {
+        "area": "confine di area",
+        "cell": "una cella, una nota",
+        "copy": "Le aree stanno dove stanno nel Rilievo e le note di un argomento restano insieme. La distanza tra aree non misura la somiglianza; i colori separano solo le vicine, e il nome è sempre scritto.",
+        "fresh": "nota nuova della settimana",
+        "title": "Come leggere",
+        "topic": "confine di argomento"
+      },
+      "kicker": {
+        "cells": "Atlante · {notes} in {areas} · ogni cella è una nota",
+        "relief": "Atlante · {notes} in {areas} · l’altezza è la vicinanza delle note"
+      },
       "legend": "Il colore è l’area. Il rilievo è quanto le note di un argomento parlano della stessa cosa. I punti sono note; quelle con l’anello sono arrivate questa settimana.",
       "library": "Biblioteca",
       "loading": "Disegno della mappa…",
@@ -6324,10 +6342,25 @@
       "readFailed": "Non è stato possibile leggere questo.",
       "reading": "Lettura…",
       "refresh": "Ridisegna",
+      "scale": {
+        "areas": "Aree",
+        "areasSays": "le aree e gli argomenti più grandi",
+        "hint": "+ e − cambiano il livello",
+        "notes": "Note",
+        "notesSays": "i titoli delle note e le connessioni",
+        "subtopics": "Sottoargomenti",
+        "subtopicsSays": "i sottoargomenti",
+        "title": "Scala",
+        "topics": "Argomenti",
+        "topicsSays": "tutti gli argomenti"
+      },
       "sea": "Fuori dalla mappa",
       "search": {
         "label": "Cerca un argomento sulla mappa",
         "placeholder": "Cerca argomento…"
+      },
+      "table": {
+        "fresh": "nuove"
       },
       "topic": {
         "alone": "Ancora nessuna connessione con un altro argomento.",
@@ -6347,6 +6380,7 @@
       "topics": "{count} argomenti",
       "topicsOne": "1 argomento",
       "whole": "Vedi tutta la mappa",
+      "whole2": "Tutta la biblioteca",
       "zoomIn": "Ingrandisci",
       "zoomOut": "Riduci"
     },

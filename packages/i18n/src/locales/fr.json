@@ -6295,7 +6295,25 @@
         "title": "L’Atlas n’a pas pu être dessiné",
         "webgl": "Cet ordinateur n’a pas fourni d’accélération graphique (WebGL) pour la carte."
       },
+      "headline": {
+        "grew": "{area} est le domaine qui a le plus grandi : {count} des {total} nouvelles notes de la semaine",
+        "plain": "{notes} dans {areas}"
+      },
+      "here": "vous êtes ici",
       "hint": "Faites glisser pour déplacer. Faites défiler pour zoomer. Maj + glisser tourne et incline.",
+      "hintFlat": "Faites glisser pour déplacer. Faites défiler pour zoomer : chaque palier de l’échelle nomme un niveau de plus.",
+      "key": {
+        "area": "frontière de domaine",
+        "cell": "une cellule, une note",
+        "copy": "Les domaines sont là où ils sont dans le Relief, et les notes d’un sujet restent ensemble. La distance entre domaines ne mesure pas la ressemblance ; les couleurs ne font que séparer les voisins, et le nom est toujours écrit.",
+        "fresh": "note nouvelle cette semaine",
+        "title": "Comment lire",
+        "topic": "frontière de sujet"
+      },
+      "kicker": {
+        "cells": "Atlas · {notes} dans {areas} · chaque cellule est une note",
+        "relief": "Atlas · {notes} dans {areas} · la hauteur est la proximité des notes"
+      },
       "legend": "La couleur est le domaine. Le relief montre à quel point les notes d’un sujet parlent de la même chose. Les points sont des notes ; celles avec un anneau sont arrivées cette semaine.",
       "library": "Bibliothèque",
       "loading": "Dessin de la carte…",
@@ -6324,10 +6342,25 @@
       "readFailed": "Impossible de lire ceci.",
       "reading": "Lecture…",
       "refresh": "Redessiner",
+      "scale": {
+        "areas": "Domaines",
+        "areasSays": "les domaines et les plus grands sujets",
+        "hint": "+ et − changent le palier",
+        "notes": "Notes",
+        "notesSays": "les titres des notes et leurs connexions",
+        "subtopics": "Sous-sujets",
+        "subtopicsSays": "les sous-sujets",
+        "title": "Échelle",
+        "topics": "Sujets",
+        "topicsSays": "tous les sujets"
+      },
       "sea": "Hors de la carte",
       "search": {
         "label": "Chercher un sujet sur la carte",
         "placeholder": "Chercher un sujet…"
+      },
+      "table": {
+        "fresh": "nouvelles"
       },
       "topic": {
         "alone": "Pas encore de connexion avec un autre sujet.",
@@ -6347,6 +6380,7 @@
       "topics": "{count} sujets",
       "topicsOne": "1 sujet",
       "whole": "Voir toute la carte",
+      "whole2": "Toute la bibliothèque",
       "zoomIn": "Zoomer",
       "zoomOut": "Dézoomer"
     },

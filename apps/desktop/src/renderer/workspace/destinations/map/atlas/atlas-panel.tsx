@@ -7,6 +7,7 @@ import type { TopicsAtlasNote, TopicsAtlasTopic } from "../../../../../shared/ip
 import { relationKindTokenName } from "../../../../components/graph/graph-tokens";
 import { Button } from "../../../../components/ui/button";
 import { relationTypeView, type Stance } from "../../../../lib/relation-stance";
+import { atlasLevels, type AtlasLevel } from "./atlas-cells";
 import { landColour, rgbToHex, type AtlasIndex, type AtlasInks } from "./atlas-model";
 import {
   stanceCounts,
@@ -473,6 +474,191 @@ export function TopicPanel({
           </>
         ) : null}
       </div>
+    </>
+  );
+}
+
+const levelName: Record<AtlasLevel, Key> = {
+  1: "map.atlas.scale.areas",
+  2: "map.atlas.scale.topics",
+  3: "map.atlas.scale.subtopics",
+  4: "map.atlas.scale.notes"
+};
+const levelSays: Record<AtlasLevel, Key> = {
+  1: "map.atlas.scale.areasSays",
+  2: "map.atlas.scale.topicsSays",
+  3: "map.atlas.scale.subtopicsSays",
+  4: "map.atlas.scale.notesSays"
+};
+
+/** A hexagon as the map draws a cell, for the key. */
+function CellSwatch({ colour, inside }: { colour: string; inside?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 14 14" className="size-3.5 shrink-0">
+      <path d="M7 0.6 12.5 3.8v6.4L7 13.4 1.5 10.2V3.8Z" fill={colour} />
+      {inside ? <path d="M7 3.4 10.1 5.2v3.6L7 10.6 3.9 8.8V5.2Z" fill={inside} /> : null}
+    </svg>
+  );
+}
+
+/**
+ * The flat map's panel while nothing is chosen (the F6 preview's, design record §5.4): the whole
+ * library in a line, the scale's four steps, how to read the map, and the areas as a table with
+ * what they hold and what arrived this week.
+ */
+export function CellsPanel({
+  t,
+  index,
+  inks,
+  marks,
+  totals,
+  level,
+  onLevel,
+  onTopic,
+  onRefresh
+}: {
+  t: Translator;
+  index: AtlasIndex;
+  inks: AtlasInks | null;
+  marks: { fresh: string; border: string; hairline: string } | null;
+  totals: { notes: number; fresh: number; areas: number; topics: number };
+  level: AtlasLevel;
+  onLevel: (level: AtlasLevel) => void;
+  onTopic: (topic: TopicsAtlasTopic) => void;
+  onRefresh: () => void;
+}) {
+  const areas = [...index.areas].sort((a, b) => b.notes - a.notes);
+  const most = Math.max(1, areas[0]?.notes ?? 1);
+  const land = inks ? rgbToHex(landColour(inks, areas[0]?.hue ?? 0, 1, 0)) : "currentColor";
+  return (
+    <>
+      <div>
+        <p className={eyebrow}>{t("map.lens.atlas")}</p>
+        <h2 className={heading}>{t("map.atlas.whole2")}</h2>
+        <p className="m-0 text-sm text-muted-foreground">
+          {[
+            plural(t, "notes", totals.notes),
+            plural(t, "areas", totals.areas),
+            ...(totals.topics > 0 ? [plural(t, "topics", totals.topics)] : [])
+          ].join(" · ")}
+        </p>
+      </div>
+      <div>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="m-0 text-xs font-semibold text-foreground">
+            {t("map.atlas.scale.title")}
+          </h3>
+          <span className="text-xs text-muted-foreground">{t("map.atlas.scale.hint")}</span>
+        </div>
+        <ol data-atlas-scale="" className="m-0 mt-1 flex list-none flex-col p-0">
+          {atlasLevels.map((step) => (
+            <li key={step}>
+              <button
+                type="button"
+                aria-current={step === level ? "step" : undefined}
+                onClick={() => onLevel(step)}
+                className={`${rowButton} aria-[current=step]:bg-surface-hover aria-[current=step]:font-semibold`}
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border-strong text-xs tabular-nums">
+                  {step}
+                </span>
+                <span className="shrink-0">{t(levelName[step])}</span>
+                <span className="min-w-0 flex-1 truncate text-xs font-normal text-muted-foreground">
+                  {t(levelSays[step])}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h3 className="m-0 text-xs font-semibold text-foreground">{t("map.atlas.key.title")}</h3>
+        <ul className="m-0 mt-1 grid list-none grid-cols-2 gap-x-3 gap-y-1 p-0 text-xs text-muted-foreground">
+          <li className="flex items-center gap-2">
+            <CellSwatch colour={land} />
+            {t("map.atlas.key.cell")}
+          </li>
+          <li className="flex items-center gap-2">
+            <CellSwatch colour={land} inside={marks?.fresh ?? "currentColor"} />
+            {t("map.atlas.key.fresh")}
+          </li>
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-0.5 w-3.5 shrink-0"
+              style={{ background: marks?.border ?? "currentColor" }}
+            />
+            {t("map.atlas.key.area")}
+          </li>
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-px w-3.5 shrink-0"
+              style={{ background: marks?.hairline ?? "currentColor" }}
+            />
+            {t("map.atlas.key.topic")}
+          </li>
+        </ul>
+        <p className="m-0 mt-2 text-xs text-muted-foreground">{t("map.atlas.key.copy")}</p>
+      </div>
+      <table data-atlas-areas="" className="w-full table-fixed border-t border-border pt-2 text-sm">
+        <colgroup>
+          <col />
+          <col className="w-9" />
+          <col className="w-10" />
+          <col className="w-10" />
+        </colgroup>
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th scope="col" className="py-1 text-left font-medium">
+              {t("map.atlas.areasList")}
+            </th>
+            <th scope="col" className="py-1 text-right font-medium">
+              {t("map.atlas.topic.notes")}
+            </th>
+            <th scope="col" aria-hidden="true" />
+            <th scope="col" className="py-1 text-right font-medium">
+              {t("map.atlas.table.fresh")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {areas.map((area) => (
+            <tr key={area.id}>
+              <th scope="row" className="py-0.5 text-left font-normal">
+                <button
+                  type="button"
+                  onClick={() => onTopic(area)}
+                  className="focus-ring block w-full cursor-pointer truncate rounded-sm text-left text-foreground hover:underline"
+                >
+                  {area.title}
+                </button>
+              </th>
+              <td className="py-0.5 pl-2 text-right tabular-nums text-muted-foreground">
+                {area.notes.toLocaleString()}
+              </td>
+              <td aria-hidden="true" className="px-2">
+                <span
+                  className="block h-1 rounded-full"
+                  style={{
+                    width: `${Math.max(4, Math.round((area.notes / most) * 100))}%`,
+                    background: inks ? rgbToHex(landColour(inks, area.hue, 1, 0)) : "currentColor"
+                  }}
+                />
+              </td>
+              <td className="py-0.5 text-right tabular-nums text-muted-foreground">
+                {area.newNotes > 0 ? `+${area.newNotes.toLocaleString()}` : "–"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.hintFlat")}</p>
+      <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.changes")}</p>
+      <Button variant="ghost" size="sm" className="self-start" onClick={onRefresh}>
+        <RefreshCw aria-hidden="true" />
+        {t("map.atlas.refresh")}
+      </Button>
     </>
   );
 }

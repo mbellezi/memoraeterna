@@ -281,6 +281,7 @@ export function MapRoot({
             onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
             onOpenTopic={(topicId) => onOpen(formatObjectAddress({ kind: "topic", id: topicId }))}
             onState={setAtlasState}
+            currentTopicId={current ? readTopicId(current) : null}
           />
         ) : null}
         {/* The Grafo stays mounted while a note opened from it folds the Map to its compact list,

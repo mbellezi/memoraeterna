@@ -64,7 +64,10 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
       .page()
       .getByRole("button", { name: /^(Plano|Flat)$/u })
       .click();
-    await page.waitForTimeout(1_300);
+    await expect(lens.locator("[data-atlas-cells] canvas")).toBeVisible();
+    await expect(lens.locator("[data-atlas-scale] button")).toHaveCount(4);
+    await expect(lens.locator("[data-atlas-areas] tbody tr").first()).toBeVisible();
+    await page.waitForTimeout(600);
     await page.screenshot({ path: join(shots, "2-flat.png") });
     await lens
       .page()
@@ -76,7 +79,7 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
     const first = areas.first();
     const name = ((await first.locator("span").nth(1).textContent()) ?? "").trim();
     await first.click();
-    await expect(lens.getByRole("heading", { level: 2, name })).toBeVisible();
+    await expect(lens.getByRole("heading", { level: 2, name, exact: true })).toBeVisible();
     await expect(
       lens.getByRole("heading", {
         name: /Relações com outros tópicos|Relations with other topics/u

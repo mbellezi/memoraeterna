@@ -6295,7 +6295,25 @@
         "title": "Não foi possível desenhar o Atlas",
         "webgl": "Este computador não ofereceu aceleração gráfica (WebGL) para o mapa."
       },
+      "headline": {
+        "grew": "{area} foi a área que mais cresceu: {count} das {total} notas novas da semana",
+        "plain": "{notes} em {areas}"
+      },
+      "here": "você está aqui",
       "hint": "Arraste para mover. Role para aproximar. Shift + arrastar gira e inclina.",
+      "hintFlat": "Arraste para mover. Role para aproximar: cada passo da escala nomeia um nível a mais.",
+      "key": {
+        "area": "borda de área",
+        "cell": "uma célula, uma nota",
+        "copy": "As áreas ficam onde ficam no Relevo e as notas de um tópico ficam juntas. A distância entre áreas não mede semelhança; as cores só separam vizinhas, e o nome está sempre escrito.",
+        "fresh": "nota nova da semana",
+        "title": "Como ler",
+        "topic": "borda de tópico"
+      },
+      "kicker": {
+        "cells": "Atlas · {notes} em {areas} · cada célula é uma nota",
+        "relief": "Atlas · {notes} em {areas} · a altura é a proximidade das notas"
+      },
       "legend": "Cor é a área. Relevo é o quanto as notas de um tópico falam da mesma coisa. Pontos são notas; os com anel entraram esta semana.",
       "library": "Biblioteca",
       "loading": "Desenhando o mapa…",
@@ -6324,10 +6342,25 @@
       "readFailed": "Não foi possível ler isto.",
       "reading": "Lendo…",
       "refresh": "Redesenhar",
+      "scale": {
+        "areas": "Áreas",
+        "areasSays": "as áreas e os maiores tópicos",
+        "hint": "+ e − mudam o nível",
+        "notes": "Notas",
+        "notesSays": "os títulos das notas e as conexões",
+        "subtopics": "Subtópicos",
+        "subtopicsSays": "os subtópicos",
+        "title": "Escala",
+        "topics": "Tópicos",
+        "topicsSays": "todos os tópicos"
+      },
       "sea": "Fora do mapa",
       "search": {
         "label": "Buscar um tópico no mapa",
         "placeholder": "Buscar tópico…"
+      },
+      "table": {
+        "fresh": "novas"
       },
       "topic": {
         "alone": "Ainda sem conexão com outro tópico.",
@@ -6347,6 +6380,7 @@
       "topics": "{count} tópicos",
       "topicsOne": "1 tópico",
       "whole": "Ver o mapa inteiro",
+      "whole2": "Biblioteca inteira",
       "zoomIn": "Aproximar",
       "zoomOut": "Afastar"
     },

@@ -233,3 +233,28 @@ under trial. What it is and what it is not:
   critic's pass on the design (the owner judges it in use first), the 30,000-note cost in the app (the spike measured
   2.9 s for the layout alone), a design record entry beside §7.5 of `docs/design/f5-workspace.md`. The nightly
   runner's worktree needs `npm ci` before its next start: `package-lock.json` changed.
+
+**The Atlas after the owner's first look (Mon 2026-11-30, about 01:00 -03).** Two findings against the two
+references he approved: "A versão 2D não está como nessa tela" (the F6 design page's cell map, design record §5.4)
+and "A versão 3D também está diferente, não mostrando as conexões quando seleciono uma nota" (the 3D mockup).
+
+- **A choice on the map** (`1c515624`): a click chooses, a double click opens the page. A chosen note shows its
+  relations (`objects.neighborhood`) as arcs in each kind's colour to the related notes that are on the map, their
+  titles pinned beside them, and as rows in the panel with the kinds counted; a chosen topic shows its size, its
+  largest topics (or its central notes), its neighbours (`topics.page`) as arcs and bars. A topic search is in the
+  Map's header row. My first build opened the note on a click and drew no relation: I had built from the still
+  image and not read the mockup's behaviour.
+- **"Plano" is the cell map** (`atlas-cells.ts`, `AtlasCells.tsx`): one hexagonal cell per note on a 2D canvas, the
+  areas' and topics' borders, a coast with its halo, the scale's four steps (each names one level more; + and −
+  change it), the key, the areas as a table with their notes and the week's arrivals, the headline naming the area
+  that grew most. **The cells are laid on the relief's geography, not on the preview's Gosper curve:** each note
+  takes the free cell nearest to its own place, topic by topic, and gaps the land closes in are filled from its
+  shore, so an area sits where it sits in "Relevo" and the two views are one map. A note new this week is a smaller
+  accent cell inside its own (the preview filled the whole cell): a library that is all new, as the owner's is in
+  its first week, would otherwise be one colour. Not built: the session's numbered trail, the notes near "you are
+  here" at step 4 (the pin itself is drawn when a topic is open beside the Map).
+- **Proof:** `atlas-cells.test.ts` (one cell per note, deterministic, no gap, borders, the scale's steps),
+  `atlas-selection.test.ts`, `AtlasLens.dom.test.tsx` (the flat panel's words), screens `map-atlas`,
+  `map-atlas-note`, `map-atlas-topic` dark at 960 and 1440 in both modes, and the journey on a BASE-J clone in the
+  built app (run `20261130T042513Z-f7atlas`: flat with its scale and table, an area chosen, a central note chosen
+  with its relations, the topic opened). The journey found the lens's colours not following a theme change (fixed).
