@@ -227,6 +227,11 @@ export interface BranchLabelFrame {
   softLines?: readonly Segment[];
   /** Last frame's places by mark ID, kept while they still hold (no flicker while the camera moves). */
   previous?: ReadonlyMap<string, { anchor: string; form: number }> | null;
+  /**
+   * Every note on screen is asked a name, as many as find a place (the person holds Shift): no
+   * candidate limit, and a title may be cut as under a hover.
+   */
+  all?: boolean;
 }
 
 export interface BranchLabelResult {
@@ -559,10 +564,8 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
   frame.zones?.forEach((zone, index) => board.addZone(`zone:${index}`, zone));
   frame.lines?.forEach((line, index) => board.addLine(`line:${index}`, line));
   if (!dropSoft) frame.softLines?.forEach((line, index) => board.addLine(`soft:${index}`, line));
-  const asked = rankMarks(onScreen.filter((mark) => mark.quiet !== true)).slice(
-    0,
-    branchLabelCandidates
-  );
+  const named = rankMarks(onScreen.filter((mark) => mark.quiet !== true));
+  const asked = frame.all ? named : named.slice(0, branchLabelCandidates);
   const texts = distinctTexts(asked, frame);
   let notes = 0;
   const requests: LabelRequest[] = [];
@@ -587,17 +590,20 @@ function layoutPass(frame: BranchLabelFrame, dropSoft = false): BranchLabelResul
     });
     if (label.leader) board.addLine(`leader:${label.id}`, label.leader, label.id);
   }
-  // At rest (nothing emphasised) the canvas names the clusters and only the few most connected notes,
-  // each whole or not at all (T233 round 3c: a dozen titles cut with "…" read as noise); a hover or a
-  // choice names the rest, as before.
-  const atRest = !onScreen.some((mark) => mark.focus === true || mark.near === true);
+  // At rest (nothing emphasised) the canvas names the clusters and the most connected fifth of the
+  // notes, each whole or not at all (T233 round 3c: a dozen titles cut with "…" read as noise); a
+  // hover or a choice names the rest, as before, and Shift held asks a name of every note.
+  const atRest =
+    frame.all !== true && !onScreen.some((mark) => mark.focus === true || mark.near === true);
+  // A fifth of the notes on screen, the most connected first; a lone note is named too.
+  const restLimit = Math.max(1, Math.ceil(named.length * branchConfig.restShare));
   let resting = 0;
   asked.forEach((mark, index) => {
     const text = texts.get(mark.id);
     if (text === null || text === undefined) return;
     if (atRest) {
       // The most connected notes in rank order, skipping a title that would be cut, up to the few.
-      if (resting >= branchConfig.restLabels || !fitsWhole(text, frame)) return;
+      if (resting >= restLimit || !fitsWhole(text, frame)) return;
       resting += 1;
     }
     const focus = mark.focus === true;

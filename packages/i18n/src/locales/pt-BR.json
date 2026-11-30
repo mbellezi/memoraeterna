@@ -6302,6 +6302,7 @@
       "here": "você está aqui",
       "hint": "Arraste para mover. Role para aproximar. Shift + arrastar gira e inclina.",
       "hintFlat": "Arraste para mover. Role para aproximar: cada passo da escala nomeia um nível a mais.",
+      "hintNames": "Segure Shift para ver o nome de todas as notas na tela.",
       "key": {
         "area": "borda de área",
         "cell": "uma célula, uma nota",
@@ -7019,6 +7020,7 @@
       "bandsCountedOne": "{count} de {total} linhas entre tópicos tem número",
       "bandsCountedOther": "{count} de {total} linhas entre tópicos têm número",
       "bandsUncounted": "os números estão em Tópicos",
+      "centre": "clique direito: centra na nota",
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "dashed": "linha tracejada = sugestão",
       "disc": "disco = tópico, área = número de notas",
@@ -7030,6 +7032,7 @@
       "linesKind": "os números das linhas contam só as conexões de {kind}",
       "linesSuggested": "os números das linhas contam só as sugestões (tracejadas)",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
+      "shift": "Shift pressionado: o nome de todas as notas",
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
       "topicLine": "linha entre discos: espessura e número na linha = conexões decididas entre os dois tópicos (tracejada: só sugestões, e o número conta as sugestões); as de dentro de cada tópico estão no painel",

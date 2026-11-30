@@ -6302,6 +6302,7 @@
       "here": "vous êtes ici",
       "hint": "Faites glisser pour déplacer. Faites défiler pour zoomer. Maj + glisser tourne et incline.",
       "hintFlat": "Faites glisser pour déplacer. Faites défiler pour zoomer : chaque palier de l’échelle nomme un niveau de plus.",
+      "hintNames": "Maintenez Maj pour voir le nom de toutes les notes à l’écran.",
       "key": {
         "area": "frontière de domaine",
         "cell": "une cellule, une note",
@@ -7019,6 +7020,7 @@
       "bandsCountedOne": "{count} trait sur {total} entre thèmes porte un nombre",
       "bandsCountedOther": "{count} traits sur {total} entre thèmes portent un nombre",
       "bandsUncounted": "les nombres sont dans Thèmes",
+      "centre": "clic droit : centre sur la note",
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "dashed": "ligne en tirets = suggestion",
       "disc": "disque = thème, aire = nombre de notes",
@@ -7030,6 +7032,7 @@
       "linesKind": "les nombres sur les lignes ne comptent que les connexions de {kind}",
       "linesSuggested": "les nombres sur les lignes ne comptent que les suggestions (en pointillé)",
       "rim": "tout petit point = note sans connexion dans cette branche",
+      "shift": "Maj maintenue : le nom de toutes les notes",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
       "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes (en pointillés : suggestions seulement, et le nombre les compte) ; celles à l’intérieur de chaque thème sont dans le panneau",

@@ -7,6 +7,7 @@ import type {
   TopicsAtlasTopic
 } from "../../../../../shared/ipc-topics-atlas";
 import { useReducedMotion } from "../../../../components/viz/motion";
+import { keyboardRing } from "../../../../lib/keyboard-ring";
 import {
   levelOf,
   noteLevelPitch,
@@ -124,6 +125,7 @@ export function AtlasCells(props: AtlasCellsProps) {
     let frame = 0;
     let tween: { from: number; duration: number; step: (t: number) => void } | null = null;
     let level: AtlasLevel | null = null;
+    let namesAll = false;
     let drawnLinks: readonly AtlasLink[] | null = null;
     let grownFrom: number | null = null;
 
@@ -245,7 +247,7 @@ export function AtlasCells(props: AtlasCellsProps) {
     let pinKeys = new Set<string>();
 
     const placeNames = (now: AtlasLevel) => {
-      const boxes: (LabelBox & { left: number })[] = [];
+      const boxes: LabelBox[] = [];
       const add = (
         id: string,
         text: string,
@@ -264,8 +266,8 @@ export function AtlasCells(props: AtlasCellsProps) {
           x: centre,
           y: py,
           width: label.width,
-          height: 18,
-          left: centre - (label.width - 4) / 2
+          height: kind === "note" ? 16 : 18,
+          ...(side && kind === "note" ? { beside: { x: px, y: py, gap: 12 } } : {})
         });
       };
       // The selection's own names come first, then "you are here", then the territories.
@@ -300,15 +302,16 @@ export function AtlasCells(props: AtlasCellsProps) {
           false
         );
       }
-      if (now === 4) {
+      if (now === 4 || namesAll) {
         const [x0, y0] = toMap(0, 0);
         const [x1, y1] = toMap(width, height);
         const inView = cells.cells.filter(
           (cell) => cell.x >= x0 && cell.x <= x1 && cell.y >= y0 && cell.y <= y1
         );
         // Titles only where the view holds few enough notes to read them.
-        if (inView.length <= 160)
-          for (const cell of inView) {
+        // (Shift held asks every note in view, whatever the step, as many as find a place.)
+        if (namesAll ? true : inView.length <= 160)
+          for (const cell of namesAll ? inView.slice(0, 900) : inView) {
             const note = index.notes.get(cell.noteId);
             if (
               !note ||
@@ -316,18 +319,18 @@ export function AtlasCells(props: AtlasCellsProps) {
               pinKeys.has(`pin:related:${note.id}`)
             )
               continue;
-            const title = note.title.length > 34 ? `${note.title.slice(0, 33)}…` : note.title;
+            const title = note.title.length > 28 ? `${note.title.slice(0, 27)}…` : note.title;
             add(`note:${note.id}`, title, "note", cell.x, cell.y, true);
           }
       }
-      const shown = placeLabels(boxes, { width, height });
-      const at = new Map(boxes.map((box) => [box.id, box]));
+      const shown = placeLabels(boxes, { width, height }, namesAll ? 3 : 6);
+      const asked = new Map(boxes.map((box) => [box.id, box]));
       for (const [id, label] of elements) {
-        const box = at.get(id);
-        const drawn = box && (shown.has(id) || id.startsWith("pin:focus:"));
-        label.element.style.visibility = drawn ? "visible" : "hidden";
-        if (drawn)
-          label.element.style.transform = `translate(${Math.round(box.left)}px, ${Math.round(box.y - 9)}px)`;
+        // The chosen note's own name is always drawn, whatever it covers.
+        const box = shown.get(id) ?? (id.startsWith("pin:focus:") ? asked.get(id) : undefined);
+        label.element.style.visibility = box ? "visible" : "hidden";
+        if (box)
+          label.element.style.transform = `translate(${Math.round(box.x - (box.width - 4) / 2)}px, ${Math.round(box.y - 9)}px)`;
       }
       ring.style.visibility = focus ? "visible" : "hidden";
       if (focus)
@@ -559,6 +562,21 @@ export function AtlasCells(props: AtlasCellsProps) {
       clamp();
       request();
     };
+    const onShift = (event: KeyboardEvent) => {
+      if (event.key !== "Shift" || latest.current.hidden) return;
+      const held = event.type === "keydown";
+      if (held === namesAll) return;
+      namesAll = held;
+      request();
+    };
+    const onWindowBlur = () => {
+      if (!namesAll) return;
+      namesAll = false;
+      request();
+    };
+    window.addEventListener("keydown", onShift);
+    window.addEventListener("keyup", onShift);
+    window.addEventListener("blur", onWindowBlur);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
@@ -568,6 +586,9 @@ export function AtlasCells(props: AtlasCellsProps) {
     return () => {
       if (frame) cancelAnimationFrame(frame);
       observer.disconnect();
+      window.removeEventListener("keydown", onShift);
+      window.removeEventListener("keyup", onShift);
+      window.removeEventListener("blur", onWindowBlur);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
@@ -589,7 +610,10 @@ export function AtlasCells(props: AtlasCellsProps) {
   return (
     <div
       ref={hostRef}
-      className="focus-ring relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md"
+      className="focus-ring-keys relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md"
+      onFocus={keyboardRing.onFocus}
+      onBlur={keyboardRing.onBlur}
+      onPointerDown={keyboardRing.onPointerDown}
       data-atlas-cells=""
       {...(hidden ? {} : { "data-full-window-first": "" })}
       role="group"
@@ -597,6 +621,7 @@ export function AtlasCells(props: AtlasCellsProps) {
       aria-label={props.t("map.atlas.chart.label")}
       onKeyDown={(event) => {
         // The arrows move the map; + and - change the scale's step; 0 shows the whole map.
+        keyboardRing.onKeyDown(event);
         const view = handleRef.current;
         if (!view || event.metaKey || event.ctrlKey || event.altKey) return;
         const step = 0.18;

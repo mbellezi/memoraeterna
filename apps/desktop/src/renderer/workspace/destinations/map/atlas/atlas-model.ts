@@ -327,32 +327,47 @@ export interface LabelBox {
   y: number;
   width: number;
   height: number;
+  /** The mark the name stands beside (its screen point and the gap to keep): it may take another side. */
+  beside?: { x: number; y: number; gap: number };
 }
 
 /**
- * Which names are drawn: in the order given (the caller's priority), each one that overlaps none
+ * Which names are drawn, and where: in the order given (the caller's priority), each one that overlaps none
  * already drawn, with `gap` px between boxes, inside the view.
  */
 export function placeLabels(
   boxes: readonly LabelBox[],
   view: { width: number; height: number },
   gap = 6
-): Set<string> {
+): Map<string, LabelBox> {
   const shown: LabelBox[] = [];
-  const ids = new Set<string>();
-  for (const box of boxes) {
+  const placed = new Map<string, LabelBox>();
+  const fits = (box: LabelBox) => {
     const left = box.x - box.width / 2;
     const top = box.y - box.height / 2;
     if (left < 0 || top < 0 || left + box.width > view.width || top + box.height > view.height)
-      continue;
-    const clash = shown.some(
+      return false;
+    return !shown.some(
       (other) =>
         Math.abs(other.x - box.x) < (other.width + box.width) / 2 + gap &&
         Math.abs(other.y - box.y) < (other.height + box.height) / 2 + gap
     );
-    if (clash) continue;
-    shown.push(box);
-    ids.add(box.id);
+  };
+  for (const box of boxes) {
+    // A name beside a mark may stand on its other sides when its own is taken: left, above, below.
+    const mark = box.beside;
+    const tries: LabelBox[] = mark
+      ? [
+          box,
+          { ...box, x: mark.x - mark.gap - box.width / 2 },
+          { ...box, x: mark.x, y: mark.y - mark.gap - box.height / 2 },
+          { ...box, x: mark.x, y: mark.y + mark.gap + box.height / 2 }
+        ]
+      : [box];
+    const place = tries.find(fits);
+    if (!place) continue;
+    shown.push(place);
+    placed.set(box.id, place);
   }
-  return ids;
+  return placed;
 }

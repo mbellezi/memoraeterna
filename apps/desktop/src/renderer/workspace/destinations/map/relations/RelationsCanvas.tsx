@@ -4,6 +4,7 @@ import { LocateFixed, Minus, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
+import { keyboardRing } from "../../../../lib/keyboard-ring";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
@@ -686,6 +687,7 @@ export function RelationsCanvas({
       // The topics' names, placed once for a camera, a layout and a frame: a hover, a choice or a
       // toggle changes none of those, so none re-plans a name (round 6, W7).
       let layoutTicks = 0;
+      let namesAll = false;
       let bandSession: BandSession | null = null;
       let namesPlan: { key: string; placed: PlacedLabel[]; clusters: BranchClusterMark[] } | null =
         null;
@@ -1104,7 +1106,7 @@ export function RelationsCanvas({
           }
         }
         const countBoxes = bands.flatMap((band) => (band.countLabel ? [band.countLabel.box] : []));
-        const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}|${bands.length}`;
+        const key = `${target?.type ?? ""}:${target?.key ?? ""}|${width}x${height}|${model.nodes.length}|${bands.length}|${namesAll ? "all" : ""}`;
         let placed: ReturnType<typeof layoutBranchLabels>["placed"];
         if (session !== null && session.key === key && moving()) {
           // The camera is moving: each name follows its mark, the board is not run.
@@ -1155,7 +1157,8 @@ export function RelationsCanvas({
             zones: [...controlZones(), ...bandZones(bands)],
             lines,
             softLines,
-            previous: places
+            previous: places,
+            all: namesAll
           });
           places = rememberPlaces(result.placed);
           placed = result.placed;
@@ -1270,6 +1273,28 @@ export function RelationsCanvas({
         }
       };
       renderer.on("afterRender", drawLabels);
+      // Shift held names every note on screen (the owner's request of 2026-11-30); released, the
+      // names are the frame's own again. A window that loses the focus lets the key go.
+      const onShift = (event: KeyboardEvent) => {
+        if (event.key !== "Shift") return;
+        const held = event.type === "keydown";
+        if (held === namesAll || container.clientWidth === 0) return;
+        namesAll = held;
+        renderer.scheduleRefresh();
+      };
+      const onWindowBlur = () => {
+        if (!namesAll) return;
+        namesAll = false;
+        renderer.scheduleRefresh();
+      };
+      window.addEventListener("keydown", onShift);
+      window.addEventListener("keyup", onShift);
+      window.addEventListener("blur", onWindowBlur);
+      disposer.add(() => {
+        window.removeEventListener("keydown", onShift);
+        window.removeEventListener("keyup", onShift);
+        window.removeEventListener("blur", onWindowBlur);
+      });
 
       const radius =
         carried?.radius ?? graphLayoutRadius(graph.order, branchForces.linkDistance) * 1.4;
@@ -1911,14 +1936,20 @@ export function RelationsCanvas({
     >
       <div
         ref={containerRef}
-        className="focus-ring-inset absolute inset-0"
+        className="focus-ring-keys-inset absolute inset-0"
         data-full-window-first=""
         role="application"
         aria-label={canvasLabel}
         aria-describedby={hintId}
         tabIndex={0}
-        onFocus={(event) => setFocused(keyboardFocus(event.currentTarget))}
-        onBlur={() => {
+        onKeyDown={keyboardRing.onKeyDown}
+        onPointerDown={keyboardRing.onPointerDown}
+        onFocus={(event) => {
+          keyboardRing.onFocus(event);
+          setFocused(keyboardFocus(event.currentTarget));
+        }}
+        onBlur={(event) => {
+          keyboardRing.onBlur(event);
           setFocused(false);
           if (cursor !== null) stand(null);
           if (topicCursor !== null) standTopic(null);

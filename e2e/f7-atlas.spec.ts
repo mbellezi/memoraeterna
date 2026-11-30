@@ -158,6 +158,37 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
     await page.waitForTimeout(900);
     await page.mouse.move(5, 5);
 
+    // Shift held names every note on screen, and draws no focus ring around the map (the owner's
+    // requests of 11-30): the names come with the key and go with it.
+    const noteNames = () =>
+      drawing.evaluate(
+        (host) =>
+          [...host.querySelectorAll<HTMLElement>("span")].filter(
+            (span) => span.style.visibility === "visible"
+          ).length
+      );
+    const outline = (target: Locator) =>
+      target.evaluate((host) => getComputedStyle(host).outlineStyle);
+    const centre = (await drawing.boundingBox())!;
+    await page.mouse.click(centre.x + 30, centre.y + 30);
+    await lens
+      .getByRole("button", { name: /Biblioteca|Library/u })
+      .first()
+      .click({ timeout: 1_500 })
+      .catch(() => {});
+    await page.waitForTimeout(900);
+    const namesAtRest = await noteNames();
+    await page.keyboard.down("Shift");
+    await page.waitForTimeout(200);
+    const namesHeld = await noteNames();
+    await page.screenshot({ path: join(shots, "0-shift-names.png") });
+    await drawing.focus();
+    expect(await outline(drawing), "Shift drew a focus ring around the relief").toBe("none");
+    await page.keyboard.up("Shift");
+    await page.waitForTimeout(200);
+    expect(namesHeld, "Shift named no more notes on the relief").toBeGreaterThan(namesAtRest + 5);
+    expect(await noteNames()).toBe(namesAtRest);
+
     // The panel says the library in words: every area with its notes.
     const areas = lens.locator("[data-atlas-areas] button");
     expect(await areas.count(), "no area listed beside the map").toBeGreaterThan(0);
@@ -177,6 +208,8 @@ test("F7 Atlas: the tree drawn as a land with relief, laid flat, an area chosen 
     await expect(lens.locator("[data-atlas-areas] tbody tr").first()).toBeVisible();
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(shots, "2-flat.png") });
+    // The reminder of the key is in the panel, on both drawings.
+    await expect(lens.getByText(/Segure Shift|Hold Shift/u)).toBeVisible();
     await lens
       .page()
       .getByRole("button", { name: /^(Relevo|Relief)$/u })

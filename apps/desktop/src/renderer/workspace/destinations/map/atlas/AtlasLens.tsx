@@ -32,6 +32,7 @@ import {
   useFullWindow
 } from "../../../../components/viz/full-window";
 import { useReducedMotion } from "../../../../components/viz/motion";
+import { keyboardRing } from "../../../../lib/keyboard-ring";
 import type { PanelLoadState } from "../../../PanelFrame";
 import {
   buildIndex,
@@ -277,6 +278,11 @@ function AtlasCanvas(props: CanvasProps) {
     let pinnedFor: readonly AtlasPin[] | null = null;
     const ring = document.createElement("span");
     ring.className = focusRing;
+    // The notes' own names, drawn while Shift is held.
+    const noteLayer = document.createElement("div");
+    layer.appendChild(noteLayer);
+    const noteNames = new Map<string, { element: HTMLSpanElement; width: number }>();
+    let namesAll = false;
     const place = () => {
       const { unitsPerPixel } = scene.view();
       const boxes: LabelBox[] = [];
@@ -303,6 +309,48 @@ function AtlasCanvas(props: CanvasProps) {
         // The name stands to the right of its dot.
         boxes.push({ id: `pin:${pin.id}`, x: at.x + 12 + width / 2, y: at.y, width, height: 18 });
       }
+      // Shift held: every note on screen is asked a name, after the selection's own and before
+      // the territories' (as many as find a place).
+      const noteBoxes: LabelBox[] = [];
+      if (namesAll) {
+        let asked = 0;
+        for (const note of atlas.notes) {
+          if (pinAt.has(note.id)) continue;
+          const at = scene.project(note.x, note.y);
+          if (
+            !at ||
+            at.x < 0 ||
+            at.y < 0 ||
+            at.x > canvas.clientWidth ||
+            at.y > canvas.clientHeight
+          )
+            continue;
+          let label = noteNames.get(note.id);
+          if (!label) {
+            const element = document.createElement("span");
+            element.textContent =
+              note.title.length > 28 ? `${note.title.slice(0, 27)}…` : note.title;
+            element.className = relatedPin;
+            element.style.textShadow = halo;
+            element.style.visibility = "hidden";
+            noteLayer.appendChild(element);
+            label = { element, width: element.offsetWidth + 4 };
+            noteNames.set(note.id, label);
+          }
+          noteBoxes.push({
+            id: `note:${note.id}`,
+            x: at.x + 10 + label.width / 2,
+            y: at.y,
+            width: label.width,
+            height: 16,
+            beside: { x: at.x, y: at.y, gap: 10 }
+          });
+          asked += 1;
+          // A crowded view is asked the first of its notes only: the rest would find no place.
+          if (asked >= 900) break;
+        }
+      }
+      const deeper: LabelBox[] = [];
       for (const topic of ordered) {
         const reach = (topic.reach * world.scale) / unitsPerPixel;
         // An area is always named; a deeper topic once its land can hold most of its name (a rough
@@ -312,18 +360,34 @@ function AtlasCanvas(props: CanvasProps) {
         if (topic.depth > 1 && reach * 2.4 < width) continue;
         const at = scene.project(topic.anchor[0], topic.anchor[1]);
         if (!at) continue;
-        boxes.push({ id: topic.id, x: at.x, y: at.y, width, height: 18 });
+        (topic.depth === 1 ? boxes : deeper).push({
+          id: topic.id,
+          x: at.x,
+          y: at.y,
+          width,
+          height: 18
+        });
       }
-      const shown = placeLabels(boxes, { width: canvas.clientWidth, height: canvas.clientHeight });
-      const at = new Map(boxes.map((box) => [box.id, box]));
+      // The selection's names, the areas', then (Shift held) every note's, then the topics'.
+      const shown = placeLabels(
+        [...boxes, ...noteBoxes, ...deeper],
+        { width: canvas.clientWidth, height: canvas.clientHeight },
+        namesAll ? 3 : 6
+      );
       for (const [id, label] of elements) {
-        const box = shown.has(id) ? at.get(id) : undefined;
+        const box = shown.get(id);
+        label.element.style.visibility = box ? "visible" : "hidden";
+        if (box)
+          label.element.style.transform = `translate(${Math.round(box.x - (box.width - 4) / 2)}px, ${Math.round(box.y - 9)}px)`;
+      }
+      for (const [id, label] of noteNames) {
+        const box = namesAll ? shown.get(`note:${id}`) : undefined;
         label.element.style.visibility = box ? "visible" : "hidden";
         if (box)
           label.element.style.transform = `translate(${Math.round(box.x - (box.width - 4) / 2)}px, ${Math.round(box.y - 9)}px)`;
       }
       for (const { pin, element } of pinned) {
-        const box = shown.has(`pin:${pin.id}`) ? at.get(`pin:${pin.id}`) : undefined;
+        const box = shown.get(`pin:${pin.id}`);
         // The chosen note's own name is always drawn, whatever it covers.
         const point = pinAt.get(pin.id);
         const drawn = box ?? (pin.kind === "focus" && point ? { x: point.x + 12, width: 4 } : null);
@@ -395,12 +459,30 @@ function AtlasCanvas(props: CanvasProps) {
       const read = reading(event);
       latest.current.onOpen({ topic: read.topic, note: read.note });
     };
+    const onShift = (event: KeyboardEvent) => {
+      if (event.key !== "Shift" || host.clientWidth === 0) return;
+      const held = event.type === "keydown";
+      if (held === namesAll) return;
+      namesAll = held;
+      place();
+    };
+    const onWindowBlur = () => {
+      if (!namesAll) return;
+      namesAll = false;
+      place();
+    };
+    window.addEventListener("keydown", onShift);
+    window.addEventListener("keyup", onShift);
+    window.addEventListener("blur", onWindowBlur);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerleave", onLeave);
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
     canvas.addEventListener("dblclick", onDouble);
     return () => {
+      window.removeEventListener("keydown", onShift);
+      window.removeEventListener("keyup", onShift);
+      window.removeEventListener("blur", onWindowBlur);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("pointerdown", onDown);
@@ -431,8 +513,11 @@ function AtlasCanvas(props: CanvasProps) {
 
   return (
     <div
-      className="focus-ring relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md"
+      className="focus-ring-keys relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md"
       ref={hostRef}
+      onFocus={keyboardRing.onFocus}
+      onBlur={keyboardRing.onBlur}
+      onPointerDown={keyboardRing.onPointerDown}
       data-atlas-drawing=""
       {...(props.shown ? { "data-full-window-first": "" } : {})}
       role="group"
@@ -440,6 +525,7 @@ function AtlasCanvas(props: CanvasProps) {
       aria-label={props.t("map.atlas.chart.label")}
       onKeyDown={(event) => {
         // The arrows move the map, + and - zoom, 0 shows it whole (the pointer's moves, by key).
+        keyboardRing.onKeyDown(event);
         const scene = sceneRef.current;
         if (!scene || event.metaKey || event.ctrlKey || event.altKey) return;
         const step = 0.18;

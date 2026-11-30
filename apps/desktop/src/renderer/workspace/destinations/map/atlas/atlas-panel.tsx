@@ -234,7 +234,9 @@ export function LibraryPanel({
       <p className="m-0 border-t border-border pt-3 text-xs text-muted-foreground">
         {t("map.atlas.legend")}
       </p>
-      <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.hint")}</p>
+      <p className="m-0 text-xs text-muted-foreground">
+        {t("map.atlas.hint")} {t("map.atlas.hintNames")}
+      </p>
       <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.changes")}</p>
       <Button variant="ghost" size="sm" className="self-start" onClick={onRefresh}>
         <RefreshCw aria-hidden="true" />
@@ -653,7 +655,9 @@ export function CellsPanel({
           ))}
         </tbody>
       </table>
-      <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.hintFlat")}</p>
+      <p className="m-0 text-xs text-muted-foreground">
+        {t("map.atlas.hintFlat")} {t("map.atlas.hintNames")}
+      </p>
       <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.changes")}</p>
       <Button variant="ghost" size="sm" className="self-start" onClick={onRefresh}>
         <RefreshCw aria-hidden="true" />

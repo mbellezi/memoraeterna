@@ -191,10 +191,19 @@ describe("the Grafo's labels on the density fixtures (FU-13)", () => {
       // The board names what it can and says what it could not: nothing is lost silently.
       expect(result.placed.length + result.refused.length).toBe(result.asked);
       expect(result.asked).toBeLessThanOrEqual(branchLabelCandidates);
-      // At rest only the few most connected notes are named, each whole or not at all (T233 round 3c).
+      // At rest the most connected fifth of the notes is named, each whole or not at all (T233 round
+      // 3c; a fifth by the owner's rule of 2026-11-30).
       const notesNamed = result.placed.filter((label) => !label.id.startsWith("cluster:"));
-      expect(notesNamed.length).toBeLessThanOrEqual(branchConfig.restLabels);
+      const fifth = Math.max(1, Math.ceil(marks.length * branchConfig.restShare));
+      expect(notesNamed.length).toBeLessThanOrEqual(fifth);
       if (variant === "density-10") expect(notesNamed.length).toBeGreaterThan(0);
+      // Shift held asks a name of every note, cut where it must be: more are named than at rest,
+      // under the same rules (no overlap, no cut inside a word).
+      const all = layoutBranchLabels({ ...frame(marks, language), all: true });
+      expect(all.asked).toBeGreaterThanOrEqual(result.asked);
+      expect(all.placed.length + all.refused.length).toBe(all.asked);
+      expect(all.placed.length).toBeGreaterThanOrEqual(result.placed.length);
+      expect(defects(marks, language, all, insisted(marks))).toEqual([]);
       // Two frames of the same marks are the same labels, byte for byte.
       expect(JSON.stringify(layoutBranchLabels(frame(marks, language)).placed)).toBe(
         JSON.stringify(result.placed)

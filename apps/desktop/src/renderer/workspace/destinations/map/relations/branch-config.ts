@@ -11,8 +11,12 @@ export const branchConfig = {
   topicsFirstAbove: branchTopicsFirstAbove,
   /** The most connected notes of a frame are named at rest, wherever they can be read (B2). */
   hubLabels: 8,
-  /** At rest (nothing emphasised) only this many of the most connected notes are named, and only a title that fits whole (T233 round 3c: no "…" at rest). */
-  restLabels: 3,
+  /**
+   * At rest (nothing emphasised) this share of the notes on screen is named, the most connected
+   * first, and only a title that fits whole (T233 round 3c: no "…" at rest). The owner's rule of
+   * 2026-11-30 ("deixe as 20% com mais conexões"; it was the three most connected).
+   */
+  restShare: 0.2,
   /** A cut label keeps at least this many words, so no two-word stub stands where a third fits. */
   minCutWords: 3,
   /** Both views fit their content to at least this share of the frame's limiting dimension (A3). */

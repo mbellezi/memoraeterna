@@ -6302,6 +6302,7 @@
       "here": "you are here",
       "hint": "Drag to move. Scroll to zoom. Shift + drag turns and tilts.",
       "hintFlat": "Drag to move. Scroll to zoom: each step of the scale names one level more.",
+      "hintNames": "Hold Shift to see the name of every note on screen.",
       "key": {
         "area": "an area's border",
         "cell": "one cell, one note",
@@ -7019,6 +7020,7 @@
       "bandsCountedOne": "{count} of {total} lines between topics has a number",
       "bandsCountedOther": "{count} of {total} lines between topics have a number",
       "bandsUncounted": "the numbers are in Topics",
+      "centre": "right click: centres on the note",
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "dashed": "dashed line = suggestion",
       "disc": "disc = topic, area = number of notes",
@@ -7030,6 +7032,7 @@
       "linesKind": "the numbers on the lines count only the {kind} connections",
       "linesSuggested": "the numbers on the lines count only the suggestions (dashed)",
       "rim": "tiny dot = a note with no connection in this branch",
+      "shift": "Shift held: every note's name",
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
       "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics (dashed: suggestions only, and the number counts them); those inside each topic are in the panel",

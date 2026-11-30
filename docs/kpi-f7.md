@@ -269,3 +269,29 @@ accent dot it finds on the canvas's picture in three views (whole, near, turned)
 not read as notes (all in the near and turned views), on the new one none (run `20261130T222045Z-f7atlas`).
 (2) The arcs of a chosen note or topic are drawn out from the chosen end, all together, in 650 ms (the mockup's
 motion; none under reduced motion), on the relief and on the flat map.
+
+**The Grafo's and the Atlas's names (the owner, Mon 2026-11-30, 19:26 -03).** "Em repouso, deixe as 20% com mais
+conexões. Se segurar a tecla shift, mostra o nome de todas as notas visíveis na tela (coloque lembrete da tecla,
+assim como o clique com botão direito que centra a nota). No mapa (Atlas) 3D e 2D, faça o shift também mostrar. Se
+clico shift no grafo, ele cria uma borda azul em volta do grafo. Dá para desligar esse comportamento no grafo e no
+mapa?"
+
+- **At rest the Grafo names a fifth of the notes on screen**, the most connected first (`branchConfig.restShare`
+  0.2; it was the three most connected, `restLabels`), each title still whole or not drawn (T233 round 3c stands).
+- **Shift held asks a name of every note on screen** (`BranchLabelFrame.all`; the Atlas's relief and cells the
+  same): as many as find a place without covering a dot or another name, a title cut where it must be. On the Atlas
+  a note's name may stand on any of the four sides of its dot (`placeLabels`, `beside`). It is "every note that
+  fits", not every note: 13 of 17 on the journey's branch.
+- **The reminders:** the Grafo's key says "Shift pressionado: o nome de todas as notas" and "clique direito:
+  centra na nota"; the Atlas's panels say the Shift line under their hint.
+- **The blue edge was the focus ring:** `:focus-visible` turns on with any key pressed on a clicked chart, a lone
+  Shift included. The Grafo's canvas and the Atlas's two drawings now draw their ring by `data-keyboard`
+  (`lib/keyboard-ring.ts`, `focus-ring-keys`, `focus-ring-keys-inset`): set when the focus arrives by the keyboard
+  or a key that is not a lone modifier is pressed on the chart, cleared by the pointer. Tab and the arrows still
+  show the ring (the journey reads both).
+- **Proof:** `branch-labels.test.ts` (the fifth at rest; Shift names at least as many, under the same no-overlap
+  rules, on the density fixtures), `atlas-model.test.ts` (a name takes another side), journeys
+  `e2e/f7-grafo-names.spec.ts` and `e2e/f7-atlas.spec.ts` on a BASE-J clone in the built app (run
+  `20261130T223501Z-f7atlas`). Found on the way: `screens.test.tsx` had been red since `1c515624` (the two Atlas
+  selection screens named an implementation they did not import); I had run the workspace folder's tests and not
+  the renderer's. Fixed here.

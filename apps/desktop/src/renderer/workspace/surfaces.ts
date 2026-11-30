@@ -281,7 +281,7 @@ export const surfaces: readonly SurfaceEntry[] = [
     entry(
       "map-atlas-topic",
       "destination",
-      "workspace/destinations/map/atlas/atlas-panel.tsx",
+      "workspace/destinations/map/atlas/__fixtures__/atlas-screen-fixtures.tsx",
       "workspace/destinations/map/atlas/atlas-topic.screen.tsx"
     ),
     openLayer

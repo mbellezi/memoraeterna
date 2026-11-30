@@ -115,6 +115,12 @@ describe("the names drawn", () => {
       [box("area", 200, 100), box("over", 230, 104), box("clear", 400, 100), box("cut", 20, 100)],
       { width: 600, height: 300 }
     );
-    expect([...shown]).toEqual(["area", "clear"]);
+    expect([...shown.keys()]).toEqual(["area", "clear"]);
+    // A name beside a mark (at 200, 100) takes its other side when a name stands on its right.
+    const beside = placeLabels(
+      [box("taken", 290, 100), { ...box("note", 252, 100), beside: { x: 200, y: 100, gap: 12 } }],
+      { width: 600, height: 300 }
+    );
+    expect(beside.get("note")).toMatchObject({ x: 200 - 12 - 40, y: 100 });
   });
 });

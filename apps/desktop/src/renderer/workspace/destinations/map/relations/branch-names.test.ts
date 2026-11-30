@@ -327,8 +327,10 @@ describe("the bands at rest: labels keep off their strokes, the counts, the hair
                 ).toBeGreaterThanOrEqual(disc.r);
           }
         }
-        // At rest only the few most connected notes whose titles fit whole are named (T233 round 3c).
-        expect(labels.length).toBeLessThanOrEqual(branchConfig.restLabels);
+        // At rest only the most connected fifth of the notes is named, each title whole (T233 round 3c).
+        expect(labels.length).toBeLessThanOrEqual(
+          Math.max(1, Math.ceil(marks.length * branchConfig.restShare))
+        );
       }, 60_000);
 });
 

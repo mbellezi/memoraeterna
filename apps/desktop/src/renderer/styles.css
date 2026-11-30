@@ -167,6 +167,30 @@
   }
 }
 
+/*
+ * A chart whose pointer uses Shift (the Map's Grafo and Atlas) draws the same ring by its own
+ * `data-keyboard` (lib/keyboard-ring.ts): a lone modifier pressed after a click is not keyboard use.
+ */
+@utility focus-ring-keys {
+  &:focus {
+    outline: none;
+  }
+  &[data-keyboard]:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility focus-ring-keys-inset {
+  &:focus {
+    outline: none;
+  }
+  &[data-keyboard]:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
 @utility focus-ring-within {
   &:has(:focus-visible) {
     outline: 2px solid var(--accent);

@@ -225,6 +225,9 @@ function kindEntries(
   // A note with no connection in this branch is a tiny dot; say so only where one is drawn.
   if (model.nodes.some((node) => node.degree === 0))
     add("rim", undefined, 0, t("mapRelations.key.rim"));
+  // What the pointer's two quiet moves do (the owner's request of 2026-11-30).
+  add("shift", undefined, 0, t("mapRelations.key.shift"));
+  add("centre", undefined, 0, t("mapRelations.key.centre"));
   return entries;
 }
 
