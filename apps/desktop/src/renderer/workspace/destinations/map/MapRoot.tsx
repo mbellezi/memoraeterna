@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 
+import { anyLayerOpen } from "../../../lib/page-layers";
+import { subscribeWindowNavigation } from "../../../lib/window-navigation";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
 import { formatView, parseViewAddress, type MapLens } from "../../route";
@@ -137,6 +139,58 @@ export function MapRoot({
     ? { topicId: parseObjectAddress(originTopic)!.id, title: originTitle }
     : null;
 
+  // The Grafo centred on a note from a branch (a right click, "Centrar nesta nota") remembers where
+  // it came from: Back (the mouse's button, the shortcut) and Esc go there again, to the branch's
+  // picture as it was, which stays mounted beneath (F7, the owner's request of 11-29). A trail that
+  // no longer leads to the address on screen (another lens, a scope picked, the Map opened anew) is over.
+  const [trail, setTrail] = useState<ReadonlyArray<{ from: string; to: string }>>([]);
+  // The steps that lead to the address on screen: a step back leaves the later ones behind, and
+  // they are dropped by the next centring.
+  const steps = useMemo(
+    () => trail.slice(0, trail.findLastIndex((step) => step.to === address) + 1),
+    [trail, address]
+  );
+  const centre = useCallback(
+    (noteId: string) => {
+      const to = formatView({
+        view: "map",
+        lens: "relations",
+        scope: { kind: "note", id: noteId }
+      });
+      if (to === address) return;
+      setTrail([...steps, { from: address, to }]);
+      onOpen(to);
+    },
+    [address, steps, onOpen]
+  );
+  const stepBack = useCallback((): boolean => {
+    const last = steps.at(-1);
+    if (!last) return false;
+    onOpen(last.from);
+    return true;
+  }, [steps, onOpen]);
+  const canStepBack = steps.length > 0 && active && !compact;
+  useEffect(() => {
+    if (!canStepBack) return undefined;
+    // Beneath the stack's own Back: a panel in focus goes back first; the root falls through to here.
+    return subscribeWindowNavigation((direction) => direction === "back" && stepBack());
+  }, [canStepBack, stepBack]);
+  useEffect(() => {
+    if (!canStepBack) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      // What took Esc first (the dial's choice, a menu, a dialog, the full window) keeps it.
+      if (event.key !== "Escape" || event.defaultPrevented || anyLayerOpen()) return;
+      if (stepBack()) event.preventDefault();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [canStepBack, stepBack]);
+  // The branch the centred note was reached from stays drawn beneath it, hidden, as it was left.
+  const reachedFrom = steps[0] ? readMapAddress(steps[0].from) : null;
+  const keepsBranch =
+    !center || (reachedFrom?.lens === "relations" && reachedFrom.center === undefined);
+  const branchShown = branchScope(center ? (reachedFrom?.scope ?? null) : scope);
+
   return (
     <section
       data-surface={compact ? compactSurfaceId : surface}
@@ -216,28 +270,47 @@ export function MapRoot({
             onState={setBranchState}
           />
         ) : null}
-        {/* The Grafo stays mounted while a note opened from it folds the Map to its compact list: on
-            the way back it is the picture the person left, with its layout, zoom and choice, not a
-            new one drawn again (F7, the owner's request of 11-29). */}
-        {lens === "relations" ? (
+        {/* The Grafo stays mounted while a note opened from it folds the Map to its compact list,
+            and the branch stays mounted while a note is centred on top of it: on the way back it is
+            the picture the person left, with its layout, zoom and choice, not a new one drawn
+            again (F7, the owner's requests of 11-29). */}
+        {lens === "relations" && keepsBranch ? (
           <div
+            key="branch"
+            hidden={compact || center !== undefined}
+            className={
+              compact || center !== undefined ? undefined : "flex min-h-0 min-w-0 flex-1 flex-col"
+            }
+          >
+            <RelationsLens
+              scope={branchShown}
+              t={t}
+              active={active}
+              onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+              onCenter={centre}
+              onShowTree={() => openLens("shape")}
+              onScopeChange={(next) =>
+                onOpen(formatView({ view: "map", lens: "relations", scope: next }), {
+                  replace: true
+                })
+              }
+              onState={setRelationsState}
+              {...(relationsLayout ? { createLayout: relationsLayout } : {})}
+            />
+          </div>
+        ) : null}
+        {lens === "relations" && center !== undefined ? (
+          <div
+            key="center"
             hidden={compact}
             className={compact ? undefined : "flex min-h-0 min-w-0 flex-1 flex-col"}
           >
             <RelationsLens
+              scope={{ kind: "note", id: center }}
               t={t}
               active={active}
-              scope={center ? { kind: "note", id: center } : branchScope(scope)}
               onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
-              onCenter={(noteId) =>
-                onOpen(
-                  formatView({
-                    view: "map",
-                    lens: "relations",
-                    scope: { kind: "note", id: noteId }
-                  })
-                )
-              }
+              onCenter={centre}
               onShowTree={() => openLens("shape")}
               onScopeChange={(next) =>
                 onOpen(formatView({ view: "map", lens: "relations", scope: next }), {

@@ -144,6 +144,74 @@ describe("the Map's three lenses (F6 T216)", () => {
   });
 });
 
+describe("a note centred from the Grafo's branch (F7, the owner's request of 11-29)", () => {
+  it("keeps the branch mounted beneath the centred note, and Esc or Back go to it again", async () => {
+    let navigate: ((direction: "back" | "forward") => void) | null = null;
+    const app = dom.window as unknown as { app: Record<string, Record<string, unknown>> };
+    app.app.objects = {
+      ...app.app.objects,
+      neighborhood: () => new Promise(() => undefined),
+      locate: () => new Promise(() => undefined)
+    };
+    app.app.system = {
+      subscribeNavigation: (listener: (direction: "back" | "forward") => void) => {
+        navigate = listener;
+        return () => undefined;
+      }
+    };
+    const branch = formatView({
+      view: "map",
+      lens: "relations",
+      scope: { kind: "topic", id: branchTopics.fermentation }
+    });
+    await dom.render(<MapRoot {...props(branch)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-relations"]');
+    expect(lens).toBeTruthy();
+    // A note chosen in the readout's lists, then "Centre on this note".
+    const noteButton = [...dom.document.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes(branchNotes.acid.title)
+    );
+    await dom.act(() => void noteButton!.click());
+    const centreButton = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Centre on this note"
+    );
+    await dom.act(() => void centreButton!.click());
+    const centred = formatView({
+      view: "map",
+      lens: "relations",
+      scope: { kind: "note", id: branchNotes.acid.id }
+    });
+    expect(opened.at(-1)?.address).toBe(centred);
+    await dom.render(<MapRoot {...props(centred)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    // The branch's lens is the same element, hidden beneath the centred note's.
+    expect(dom.document.querySelector('[data-surface="map-relations"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(true);
+    expect(dom.document.querySelectorAll('[data-surface="map-relations"]').length).toBe(2);
+    // Esc goes back to the branch.
+    await dom.act(() => void dom.key(dom.document.body, "Escape"));
+    expect(opened.at(-1)?.address).toBe(branch);
+    // Centred again, the mouse's Back goes back too.
+    await dom.render(<MapRoot {...props(branch)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const buttons = () => [...dom.document.querySelectorAll("button")];
+    // The note chosen before centring is still chosen: its readout still offers to centre on it.
+    await dom.act(
+      () =>
+        void buttons()
+          .find((button) => button.textContent === "Centre on this note")!
+          .click()
+    );
+    expect(opened.at(-1)?.address).toBe(centred);
+    await dom.render(<MapRoot {...props(centred)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    opened.length = 0;
+    await dom.act(() => void navigate?.("back"));
+    expect(opened.at(-1)?.address).toBe(branch);
+  });
+});
+
 describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
   const tokens = (node: Element | null | undefined) =>
     new Set((node?.getAttribute("class") ?? "").split(/\s+/u).filter(Boolean));

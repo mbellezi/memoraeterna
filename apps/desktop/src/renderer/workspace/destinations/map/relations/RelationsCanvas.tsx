@@ -143,6 +143,8 @@ export interface RelationsCanvasProps {
   wheelZoomSensitivity: number;
   /** A double click, or Enter on the keyboard cursor, opens a note beside the Map. */
   onOpenNote: (noteId: string) => void;
+  /** A right click on a note centres the Grafo on it (F7, the owner's choice of 11-29); absent, nothing. */
+  onCentreNote?: ((noteId: string) => void) | undefined;
   /** This window cannot draw WebGL: the host says so, and the table carries the connections. */
   onUnavailable: () => void;
   /** The note or relation chosen elsewhere (the table, T152); the canvas emphasises it. */
@@ -234,6 +236,7 @@ export function RelationsCanvas({
   model,
   wheelZoomSensitivity,
   onOpenNote,
+  onCentreNote,
   onUnavailable,
   selected = null,
   onSelect,
@@ -281,6 +284,7 @@ export function RelationsCanvas({
   const [focused, setFocused] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const openNote = useStableCallback(onOpenNote);
+  const centreNote = useStableCallback((noteId: string) => onCentreNote?.(noteId));
   const unavailable = useStableCallback(onUnavailable);
   const select = useStableCallback((item: BranchCursorItem | null) => onSelect?.(item));
   const inspect = useStableCallback((item: BranchCursorItem | null) => onInspect?.(item));
@@ -1529,6 +1533,13 @@ export function RelationsCanvas({
       renderer.on("doubleClickNode", ({ node, event }) => {
         event.preventSigmaDefault();
         openNote(node);
+      });
+      // A right click on a note centres the Grafo on it, the menu of the page left closed.
+      renderer.on("rightClickNode", ({ node, event }) => {
+        event.preventSigmaDefault();
+        event.original.preventDefault();
+        hoverIntent.clear();
+        centreNote(node);
       });
       renderer.on("clickEdge", ({ edge }) => {
         hoverIntent.clear();

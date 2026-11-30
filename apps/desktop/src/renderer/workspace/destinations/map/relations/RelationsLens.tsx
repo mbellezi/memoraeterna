@@ -712,6 +712,7 @@ function BranchLens({
       model={model}
       wheelZoomSensitivity={sensitivity}
       onOpenNote={onOpenNote}
+      onCentreNote={onCenter}
       onUnavailable={() => setUnavailable(true)}
       selected={selected}
       onSelect={chooseItem}
