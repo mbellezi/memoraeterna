@@ -1429,6 +1429,8 @@ export function RelationsCanvas({
       };
       const allNotes = graph.nodes();
       const fit = () => {
+        // A hidden canvas has no frame to fit to: its camera waits as it was until it is shown.
+        if (container.clientWidth === 0 || container.clientHeight === 0) return;
         fitTo(allNotes, 96, false, hasTopics);
         fitRatio = camera.ratio;
         // Q4 item 2: at this scale two dots of one topic stand at least the larger's diameter and
@@ -1600,7 +1602,21 @@ export function RelationsCanvas({
         container.removeEventListener("dblclick", onTopicDouble);
       });
 
+      // The frame the picture was last fitted to: a hidden canvas (a note opened beside the Map, a
+      // spine) has none, and one shown again at the size it had keeps its picture and camera.
+      let frameSize = "";
       const resizeObserver = new ResizeObserver(() => {
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (width === 0 || height === 0) return;
+        const size = `${width}x${height}`;
+        if (size === frameSize) {
+          // Drawn again as it was: a render while hidden shrank the canvas, and the browser may have
+          // dropped its pixels. Nothing is placed or fitted again.
+          renderer.refresh();
+          return;
+        }
+        frameSize = size;
         renderer.resize();
         fittedFor = "";
         // A new size is a new fit (A3), unless the person has moved the camera.

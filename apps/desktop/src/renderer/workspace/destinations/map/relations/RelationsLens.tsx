@@ -385,10 +385,19 @@ function BranchLens({
   const rereads = useMemo(() => new LiveRereads(reread, refreshDelayMs), [reread]);
   useEffect(() => () => rereads.dispose(), [rereads]);
 
+  // The answer on screen, for a read that starts while it is still the one wanted.
+  // (Set before the read below runs: effects run in their order.)
+  const shownReady = useRef(false);
+  useEffect(() => {
+    shownReady.current = load.status === "ready";
+  });
   useEffect(() => {
     if (!active) return undefined;
     let live = true;
-    const quiet = silent.current && lastOk.current === `${wantedKey}|${depth}`;
+    // A pushed change, or the lens shown again (the Map back from a spine or another destination),
+    // reads the branch on screen in place: the picture stays until an answer differs.
+    const quiet =
+      (silent.current || shownReady.current) && lastOk.current === `${wantedKey}|${depth}`;
     silent.current = false;
     if (!quiet) setLoad({ status: "loading" });
     void (async () => {

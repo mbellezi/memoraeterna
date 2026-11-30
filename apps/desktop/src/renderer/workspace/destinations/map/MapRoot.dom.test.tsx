@@ -163,13 +163,16 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
     const lens = dom.document.querySelector('[data-surface="map-relations"]');
     expect(lens).toBeTruthy();
-    const panel = lens?.parentElement;
+    // The Grafo's own holder (kept mounted while a note folds the Map) sits between it and the tab panel.
+    const holder = lens?.parentElement;
+    const panel = holder?.parentElement;
     const page = panel?.parentElement;
     expect(panel?.getAttribute("role")).toBe("tabpanel");
     for (const name of ["h-full", "min-h-0", "flex", "flex-col"])
       expect(tokens(page)).toContain(name);
-    for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
-      expect(tokens(panel)).toContain(name);
+    for (const element of [panel, holder])
+      for (const name of ["flex", "flex-1", "min-h-0", "flex-col"])
+        expect(tokens(element)).toContain(name);
     for (const name of ["flex-1", "min-h-0", "flex-col"]) expect(tokens(lens)).toContain(name);
     // The grid has one row as tall as the host; the readout is bounded and scrolls its own lists.
     const host = dom.document.querySelector("[data-branch-host]");
@@ -178,6 +181,30 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
     const aside = dom.document.querySelector("aside");
     expect(tokens(aside)).toContain("min-h-0");
     expect(aside?.querySelector("[data-readout-scroll]")).toBeTruthy();
+  });
+
+  it("keeps the Grafo mounted, hidden, while a note opened from it folds the Map to its list", async () => {
+    // The folded Map reads the Árvore's list; it never answers here.
+    const app = (dom.window as unknown as { app: { topics: Record<string, unknown> } }).app;
+    app.topics = { ...app.topics, shape: () => new Promise(() => undefined) };
+    const address = formatView({
+      view: "map",
+      lens: "relations",
+      scope: { kind: "topic", id: branchTopics.fermentation }
+    });
+    await dom.render(<MapRoot {...props(address)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-relations"]');
+    expect(lens).toBeTruthy();
+    await dom.render(<MapRoot {...props(address)} mode="compact" />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    // The same element, not one built again; its holder is hidden while the list shows.
+    expect(dom.document.querySelector('[data-surface="map-relations"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(true);
+    await dom.render(<MapRoot {...props(address)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(dom.document.querySelector('[data-surface="map-relations"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(false);
   });
 
   it("bounds the dial's page too: a note scope scrolls its card inside", async () => {

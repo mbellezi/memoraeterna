@@ -215,27 +215,40 @@ export function MapRoot({
             }
             onState={setBranchState}
           />
-        ) : (
-          <RelationsLens
-            t={t}
-            active={active}
-            scope={center ? { kind: "note", id: center } : branchScope(scope)}
-            onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
-            onCenter={(noteId) =>
-              onOpen(
-                formatView({ view: "map", lens: "relations", scope: { kind: "note", id: noteId } })
-              )
-            }
-            onShowTree={() => openLens("shape")}
-            onScopeChange={(next) =>
-              onOpen(formatView({ view: "map", lens: "relations", scope: next }), {
-                replace: true
-              })
-            }
-            onState={setRelationsState}
-            {...(relationsLayout ? { createLayout: relationsLayout } : {})}
-          />
-        )}
+        ) : null}
+        {/* The Grafo stays mounted while a note opened from it folds the Map to its compact list: on
+            the way back it is the picture the person left, with its layout, zoom and choice, not a
+            new one drawn again (F7, the owner's request of 11-29). */}
+        {lens === "relations" ? (
+          <div
+            hidden={compact}
+            className={compact ? undefined : "flex min-h-0 min-w-0 flex-1 flex-col"}
+          >
+            <RelationsLens
+              t={t}
+              active={active}
+              scope={center ? { kind: "note", id: center } : branchScope(scope)}
+              onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+              onCenter={(noteId) =>
+                onOpen(
+                  formatView({
+                    view: "map",
+                    lens: "relations",
+                    scope: { kind: "note", id: noteId }
+                  })
+                )
+              }
+              onShowTree={() => openLens("shape")}
+              onScopeChange={(next) =>
+                onOpen(formatView({ view: "map", lens: "relations", scope: next }), {
+                  replace: true
+                })
+              }
+              onState={setRelationsState}
+              {...(relationsLayout ? { createLayout: relationsLayout } : {})}
+            />
+          </div>
+        ) : null}
       </div>
     </section>
   );
