@@ -170,6 +170,8 @@
   "gardener": {
     "status": {
       "idle": "Sua biblioteca está em dia.",
+      "awaitingMatchOne": "Importação em andamento: {count} nota nova aguarda a verificação de conexões.",
+      "awaitingMatchOther": "Importação em andamento: {count} notas novas aguardam a verificação de conexões.",
       "running": "Organizando sua biblioteca em segundo plano.",
       "paused": {
         "user_pause": "A organização automática está pausada. Retome-a para manter sua biblioteca em ordem.",

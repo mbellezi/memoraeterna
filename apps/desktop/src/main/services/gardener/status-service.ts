@@ -24,6 +24,7 @@ import {
   fullGardenerCoverage,
   gardenerBlockerKey,
   gardenerStatusKinds,
+  noteFlowKinds,
   idleGardenerStatus,
   relationExplainBackfillJobType,
   relationMatchJobType,
@@ -260,7 +261,14 @@ export class GardenerStatusService {
   private readonly sampler = new JobDurationSampler();
   private readonly downloads = new Map<string, { status: string; etaSeconds: number | null }>();
   private embeddingLoadingSince: number | null = null;
-  private coverageCache: { at: number; value: GardenerStatusCoverage } | null = null;
+  private coverageCache: {
+    at: number;
+    value: GardenerStatusCoverage;
+    /** The current notes whose connections are not checked yet. */
+    awaitingMatch: number;
+  } | null = null;
+  /** The import tasks a new note passes before its check, at the last read (`noteFlowKinds`). */
+  private noteFlowTasks = 0;
   private last: GardenerStatusSnapshot | null = null;
   private lastAt = 0;
   private reading: Promise<GardenerStatusSnapshot> | null = null;
@@ -403,17 +411,21 @@ export class GardenerStatusService {
   private async coverage(
     store: GardenerStatusStore,
     nowMs: number
-  ): Promise<GardenerStatusCoverage> {
+  ): Promise<{ value: GardenerStatusCoverage; awaitingMatch: number }> {
     if (this.coverageCache && nowMs - this.coverageCache.at < this.config.coverageTtlMs)
-      return this.coverageCache.value;
+      return this.coverageCache;
     const counts = await store.coverage();
     const value: GardenerStatusCoverage = {
       placed: coverageShare(counts.placedNotes, counts.notes),
       matched: coverageShare(counts.matchedNotes, counts.notes),
       overviewsFresh: coverageShare(counts.freshOverviews, counts.overviews)
     };
-    this.coverageCache = { at: nowMs, value };
-    return value;
+    this.coverageCache = {
+      at: nowMs,
+      value,
+      awaitingMatch: Math.max(0, counts.notes - counts.matchedNotes)
+    };
+    return this.coverageCache;
   }
 
   /**
@@ -487,17 +499,26 @@ export class GardenerStatusService {
       this.coverageCache = null;
       return { ...idleGardenerStatus, params: {}, coverage: { ...fullGardenerCoverage } };
     }
-    const [tasks, blocked, running, budget, models] = await Promise.all([
+    const [tasks, flow, blocked, running, budget, models] = await Promise.all([
       // The same horizon splits `job.progress`'s queued from its scheduled jobs (the job activity
       // read, default `scheduledWithinMs`): a custom one here must be passed there too.
       store.taskCounts(gardenerStatusKinds, this.config.scheduledWithinMs / 1_000),
+      store.taskCounts(noteFlowKinds, this.config.scheduledWithinMs / 1_000),
       store.blockedGroups(),
       store.runningJobs(gardenerStatusKinds),
       this.options.budget().catch(() => null),
       this.options.models().catch(() => [])
     ]);
     await this.sampler.observe(running, nowMs, (ids) => store.jobEnds(ids));
-    const coverage = await this.coverage(store, nowMs);
+    const flowTasks = flow.reduce(
+      (sum, task) =>
+        sum + task.running + task.ready + task.sameScope + task.retrying + task.scheduled,
+      0
+    );
+    // An import that starts or ends changes the notes and their checks: the shares are read anew.
+    if (flowTasks !== this.noteFlowTasks) this.coverageCache = null;
+    this.noteFlowTasks = flowTasks;
+    const { value: coverage, awaitingMatch } = await this.coverage(store, nowMs);
     const kindLanes = await this.kindLanes(tasks, blocked);
     const etas = [...this.downloads.values()]
       .map((download) => download.etaSeconds)
@@ -529,7 +550,8 @@ export class GardenerStatusService {
       },
       budget: budget ? { spentUsd: budget.money.spentUsd, capUsd: budget.money.capUsd } : null,
       durations: this.sampler.durations(),
-      coverage
+      coverage,
+      noteFlow: { tasks: flowTasks, awaitingMatch }
     };
     return composeGardenerStatus(facts, this.config);
   }

@@ -16,6 +16,7 @@ import {
   gardenerStatusActionOf,
   gardenerStatusKinds,
   gardenerStatusNeedsPerson,
+  noteFlowKinds,
   quantizeEtaSeconds,
   sameGardenerStatus,
   stableGardenerStatus,
@@ -960,5 +961,46 @@ describe("the time left (D27)", () => {
     for (const forbidden of ["count", "calls", "tasks", "queued"])
       expect(text, forbidden).not.toContain(forbidden);
     expect(Object.keys(snapshot.params)).toEqual([]);
+  });
+});
+
+describe("new notes an import still carries to their connection check (F7, 11-29)", () => {
+  it("is not up to date while the import's stages run and notes wait for their check", () => {
+    const status = composeGardenerStatus(
+      facts({
+        noteFlow: { tasks: 2, awaitingMatch: 8 },
+        coverage: { ...fullGardenerCoverage, matched: 0.89 }
+      })
+    );
+    expect(status).toMatchObject({ state: "running", params: { awaitingMatch: 8 } });
+    expect(status.class).toBeUndefined();
+    expect(GardenerStatusSnapshotSchema.safeParse(status).success).toBe(true);
+    expect(noteFlowKinds).toEqual(
+      expect.arrayContaining(["ingestion", "knowledge-graph-generation", "atomic-note-matching"])
+    );
+    expect(noteFlowKinds.some((kind) => gardenerStatusKinds.includes(kind))).toBe(false);
+  });
+
+  it("is up to date with no import running, or with every note checked", () => {
+    expect(
+      composeGardenerStatus(facts({ noteFlow: { tasks: 0, awaitingMatch: 8 } }))
+    ).toMatchObject({
+      state: "idle",
+      params: {}
+    });
+    expect(
+      composeGardenerStatus(facts({ noteFlow: { tasks: 3, awaitingMatch: 0 } }))
+    ).toMatchObject({
+      state: "idle",
+      params: {}
+    });
+  });
+
+  it("leaves a reason that holds the Gardener's own work in front", () => {
+    const status = composeGardenerStatus(
+      facts({ gateHolds: [hold("paused.user_pause")], noteFlow: { tasks: 1, awaitingMatch: 4 } })
+    );
+    expect(status).toMatchObject({ class: "paused", reason: "user_pause" });
+    expect(status.params).not.toHaveProperty("awaitingMatch");
   });
 });

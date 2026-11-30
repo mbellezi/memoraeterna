@@ -76,13 +76,23 @@ export const gardenerStatusDetailKeys = {
   etaAt: "gardener.status.eta.at"
 } as const satisfies Record<string, MessageKey>;
 
+/**
+ * The message of a status whose new notes an import is still carrying to their connection check
+ * (`params.awaitingMatch`), by plural form.
+ */
+export const gardenerStatusAwaitingMatchKeys = {
+  one: "gardener.status.awaitingMatchOne",
+  other: "gardener.status.awaitingMatchOther"
+} as const satisfies Record<"one" | "other", MessageKey>;
+
 /** Every message of the status, for the exhaustive test of the five locales. */
 export const gardenerStatusAllMessageKeys: readonly MessageKey[] = [
   ...Object.values(gardenerStatusMessageKeys),
   ...Object.values(gardenerStatusStateKeys),
   ...Object.values(gardenerStatusRouteClassKeys),
   ...Object.values(gardenerStatusActionKeys),
-  ...Object.values(gardenerStatusDetailKeys)
+  ...Object.values(gardenerStatusDetailKeys),
+  ...Object.values(gardenerStatusAwaitingMatchKeys)
 ];
 
 export interface GardenerStatusSentence {
@@ -154,6 +164,9 @@ export function statusSentence(
 
   const reasonKey = snapshot.class !== undefined ? `${snapshot.class}.${snapshot.reason}` : null;
   const known = reasonKey !== null && isMessageKeyOfReason(reasonKey) ? reasonKey : null;
+  const { awaitingMatch: awaiting } = snapshot.params;
+  const awaitingMatch =
+    snapshot.state === "running" && typeof awaiting === "number" && awaiting > 0 ? awaiting : 0;
   const headline = known
     ? say(
         gardenerStatusMessageKeys[known],
@@ -167,9 +180,16 @@ export function statusSentence(
             }
           : undefined
       )
-    : say(
-        snapshot.state === "idle" ? gardenerStatusStateKeys.idle : gardenerStatusStateKeys.running
-      );
+    : awaitingMatch > 0
+      ? say(
+          gardenerStatusAwaitingMatchKeys[
+            new Intl.PluralRules(locale).select(awaitingMatch) === "one" ? "one" : "other"
+          ],
+          { count: new Intl.NumberFormat(locale).format(awaitingMatch) }
+        )
+      : say(
+          snapshot.state === "idle" ? gardenerStatusStateKeys.idle : gardenerStatusStateKeys.running
+        );
 
   const { spentUsd, capUsd } = snapshot.params;
   const detail =

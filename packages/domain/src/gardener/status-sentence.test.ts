@@ -63,7 +63,7 @@ const at = (key: GardenerBlockerKey): Partial<GardenerStatusSnapshot> => {
 };
 
 /** The parameters a message may take: what varies is a name, a place in time or an amount. */
-const allowedPlaceholders = ["cap", "duration", "routeClass", "spent", "time"];
+const allowedPlaceholders = ["cap", "count", "duration", "routeClass", "spent", "time"];
 
 describe("the status messages: every (class, reason) in all five locales", () => {
   it("lists one literal message key per reason of the blocker table, named gardener.status.<class>.<reason>", () => {
@@ -152,6 +152,22 @@ describe("the idle and running sentences", () => {
       );
     }
     expect(statusSentence(snapshot({ state: "idle" }), "en").action).toBeNull();
+  });
+
+  it("says how many new notes an import still carries to their connection check", () => {
+    const running = (awaitingMatch: number) =>
+      snapshot({ state: "running", params: { awaitingMatch } });
+    expect(statusSentence(running(8), "pt-BR").text).toBe(
+      "Importação em andamento: 8 notas novas aguardam a verificação de conexões."
+    );
+    expect(statusSentence(running(1), "pt-BR").text).toBe(
+      "Importação em andamento: 1 nota nova aguarda a verificação de conexões."
+    );
+    expect(statusSentence(running(1_200), "en").text).toBe(
+      "Import in progress: 1,200 new notes are waiting for their connections to be checked."
+    );
+    for (const locale of supportedLanguageCodes)
+      expect(statusSentence(running(3), locale).text, locale).not.toMatch(/[{}]/);
   });
 });
 

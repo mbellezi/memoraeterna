@@ -105,7 +105,9 @@ function setup(
     budget: null as Awaited<ReturnType<GardenerStatusServiceOptions["budget"]>>
   };
   const store: GardenerStatusStore = {
-    taskCounts: vi.fn(async () => state.tasks),
+    taskCounts: vi.fn(async (types: readonly string[]) =>
+      state.tasks.filter((task) => types.includes(task.type))
+    ),
     blockedGroups: vi.fn(async () => state.blocked),
     runningJobs: vi.fn(async () => state.running),
     jobEnds: vi.fn(async () => state.ends),
@@ -184,6 +186,29 @@ describe("the status read from the database and the ports", () => {
     expect(store.taskCounts).toHaveBeenCalledWith(gardenerStatusKinds, 300);
     expect(gardenerStatusKinds).toContain("topic-name");
     expect(gardenerStatusKinds).not.toContain("ingestion");
+  });
+
+  it("says the notes an import still carries to their connection check, and reads the shares again when it ends", async () => {
+    const { service, state } = setup();
+    state.tasks = [
+      task("ingestion", { running: 1 }),
+      task("knowledge-graph-generation", { running: 1 })
+    ];
+    state.coverage = {
+      notes: 74,
+      placedNotes: 74,
+      matchedNotes: 66,
+      overviews: 3,
+      freshOverviews: 3
+    };
+    const during = await service.refresh();
+    expect(during).toMatchObject({ state: "running", params: { awaitingMatch: 8 } });
+    // The check ran and the import ended inside the shares' cache time: no stale share is shown.
+    state.tasks = [];
+    state.coverage = { ...state.coverage, matchedNotes: 74 };
+    const after = await service.refresh();
+    expect(after).toMatchObject({ state: "idle", params: {} });
+    expect(after.coverage.matched).toBe(1);
   });
 
   it("turns the counts of the library into shares rounded down", async () => {
@@ -728,17 +753,17 @@ describe("publishing", () => {
     const { service, store, time } = setup();
     await service.snapshot();
     await service.snapshot();
-    expect(store.taskCounts).toHaveBeenCalledTimes(1);
+    expect(store.runningJobs).toHaveBeenCalledTimes(1);
     await time.advance(defaultGardenerStatusConfig.refreshWindowMs + 1);
     await service.snapshot();
-    expect(store.taskCounts).toHaveBeenCalledTimes(2);
+    expect(store.runningJobs).toHaveBeenCalledTimes(2);
   });
 
   it("reads once for any number of readers at the same time, and once more if something changed meanwhile", async () => {
     const { service, store } = setup();
     const reads = await Promise.all([service.refresh(), service.refresh(), service.refresh()]);
     expect(reads[0]).toBe(reads[1]);
-    expect(store.taskCounts).toHaveBeenCalledTimes(2);
+    expect(store.runningJobs).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -747,7 +772,7 @@ describe("following changes", () => {
     const { service, store, emit, signals, time } = setup();
     service.start();
     await time.advance(defaultGardenerStatusConfig.refreshWindowMs);
-    const initial = vi.mocked(store.taskCounts).mock.calls.length;
+    const initial = vi.mocked(store.runningJobs).mock.calls.length;
     for (let index = 0; index < 10; index += 1) {
       emit({
         type: "job.progress",
@@ -777,9 +802,9 @@ describe("following changes", () => {
       for (const signal of signals) signal();
     }
     service.touch();
-    expect(store.taskCounts).toHaveBeenCalledTimes(initial);
+    expect(store.runningJobs).toHaveBeenCalledTimes(initial);
     await time.advance(defaultGardenerStatusConfig.refreshWindowMs);
-    expect(store.taskCounts).toHaveBeenCalledTimes(initial + 1);
+    expect(store.runningJobs).toHaveBeenCalledTimes(initial + 1);
   });
 
   it("follows the controls and the budget the instant they change", async () => {
@@ -820,9 +845,9 @@ describe("following changes", () => {
     state.holds = [gardenerBlocker("paused", "user_pause")];
     await service.refresh();
     expect(time.pending()).toBe(1);
-    const reads = vi.mocked(store.taskCounts).mock.calls.length;
+    const reads = vi.mocked(store.runningJobs).mock.calls.length;
     await time.advance(defaultGardenerStatusConfig.heartbeatMs);
-    expect(store.taskCounts).toHaveBeenCalledTimes(reads + 1);
+    expect(store.runningJobs).toHaveBeenCalledTimes(reads + 1);
   });
 
   it("looks again just after a hold clears by itself, and the status then lets go", async () => {
@@ -842,7 +867,7 @@ describe("following changes", () => {
     service.start();
     await time.advance(defaultGardenerStatusConfig.refreshWindowMs);
     service.stop();
-    const reads = vi.mocked(store.taskCounts).mock.calls.length;
+    const reads = vi.mocked(store.runningJobs).mock.calls.length;
     const sent = published.length;
     emit({
       type: "model.download",
@@ -859,7 +884,7 @@ describe("following changes", () => {
     expect(signals.size).toBe(0);
     service.touch();
     await time.advance(120_000);
-    expect(store.taskCounts).toHaveBeenCalledTimes(reads);
+    expect(store.runningJobs).toHaveBeenCalledTimes(reads);
     expect(published).toHaveLength(sent);
     expect(time.pending()).toBe(0);
   });

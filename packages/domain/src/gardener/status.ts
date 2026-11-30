@@ -310,7 +310,25 @@ export interface GardenerStatusFacts {
   /** Durations of finished tasks in milliseconds per kind, oldest first. */
   readonly durations: Readonly<Record<string, readonly number[]>>;
   readonly coverage: GardenerStatusCoverage;
+  /**
+   * The import's work a new note passes before its connections are checked
+   * ({@link noteFlowKinds}): its unfinished tasks no blocker holds, and the current notes whose
+   * connections are not checked yet. While both are above zero the library is not "up to date",
+   * though no Gardener task runs (F7, the owner's question of 11-29).
+   */
+  readonly noteFlow?: { readonly tasks: number; readonly awaitingMatch: number };
 }
+
+/**
+ * The import's stages a new note passes before its connections are checked: the import itself,
+ * the notes' writing, the knowledge graph the check waits for, and the check.
+ */
+export const noteFlowKinds: readonly string[] = [
+  "atomic-note-generation",
+  "atomic-note-matching",
+  "ingestion",
+  "knowledge-graph-generation"
+];
 
 /** The Gardener kinds whose tasks the status counts. */
 export const gardenerStatusKinds: readonly string[] = Object.values(gardenerTaskKinds)
@@ -619,8 +637,20 @@ export function composeGardenerStatus(
   else if (pending > 0) state = top ? "blocked" : "running";
   else state = "idle";
 
+  // New notes an import is still carrying to their connection check: the library is not up to
+  // date yet, though no Gardener task runs; the sentence says how many notes wait.
+  const awaitingMatch =
+    state === "idle" && facts.noteFlow && facts.noteFlow.tasks > 0
+      ? Math.max(0, Math.trunc(facts.noteFlow.awaitingMatch))
+      : 0;
+  if (awaitingMatch > 0) state = "running";
+
   const coverage = GardenerStatusCoverageSchema.parse(facts.coverage);
-  const snapshot: GardenerStatusSnapshot = { state, params: {}, coverage };
+  const snapshot: GardenerStatusSnapshot = {
+    state,
+    params: awaitingMatch > 0 ? { awaitingMatch } : {},
+    coverage
+  };
 
   if (top) {
     const [blockerClass, reason] = top.key.split(".") as [GardenerBlockerClass, string];
