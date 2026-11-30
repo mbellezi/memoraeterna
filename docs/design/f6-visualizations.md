@@ -540,6 +540,22 @@ Ramo's "Como ler ›" disclosure. The table reads De before Para as the subject 
 column of its own when wide, under the title beside the drawing), and stacks De over Para under 1180 px; "Agrupar por"
 offers only the levels the branch has and is absent on a one-level tree.
 
+*Amended 2026-11-29 (the owner's trial, F7 findings 24 and 25): the picture is kept, and a right click centres.*
+His words: "se cancelo para voltar o grafo ele faz reset e se redesenha novamente … para não ficar piscando nem
+mexendo nem mudando de zoom ou posição"; then, of the mouse: "Fica como está mas se clico com o botão direito na nota
+ele centra na nota", with Back and Esc going back "sem perder o contexto do grafo".
+- A click chooses and a double click opens the note beside the Map, as before; **a right click on a note centres
+  the Grafo on it** ("Centro: uma nota"), with no menu.
+- A note opened beside the Map folds it to its compact list; the branch's Grafo stays mounted beneath, hidden, and
+  its canvas does nothing while it has no frame (no fit, no respacing). Shown again at the size it had, it is only
+  drawn again: the same layout, zoom, position and chosen note. A lens shown again reads its branch in place, so the
+  picture changes only if the answer did.
+- Centring from the branch, or from a centred note to another, leaves a trail in the Map. The mouse's Back button,
+  the Back shortcut and Esc step back along it (Esc only when nothing in the dial takes it first, and a panel in
+  focus goes back first); the branch is mounted beneath the centred note all the while, so the way back is the
+  picture left. The trail ends when the Map's address is changed another way (another lens, a branch picked, the Map
+  opened anew).
+
 *Rounds 3-5 (T214, 2026-11-21), what the scope is now.*
 
 - **One colour system at a time (D6 amended).** At rest a dot is its topic's hue and a line is `--border-strong`;

@@ -713,6 +713,13 @@ opens a list of the hidden panels ("3 painéis mais antigos").
 
 The context panel sits on the desk colour and follows the top panel.
 
+**Amended 2026-11-29 (the owner's trial, F7 finding 23): left out on a Map with nothing open.** His words: "Na
+tela de Mapa, no grafo, o painel direito ficou sem função. Poderia ser escondido, não?" The Map's lenses never put
+an object in focus (a dot's or a cell's details show in the Map's own readout), so beside them the panel could only
+say "Nada em foco". While the Map's stack holds no panel with an object, the panel is not drawn and the Map takes its
+width; a note or a source opened from the Map brings it back, and closing it leaves the panel out again. Its keys
+(⌘⇧\, ⌥1-⌥6) do nothing there. Every other destination keeps the panel as before.
+
 **Header** (40, the same line as the panel headers): one row of worded tabs (`role=tablist`), priority+.
 - *(amended 2026-11-29, the owner's trial: F7 finding 13 and his order)* The row shows as many tabs as its width
   holds, in the order Conexões, Evidência, Menções, Grafo, Perguntar, Histórico, and drops one at a time from the
@@ -842,6 +849,17 @@ o que o Memora faz em segundo plano" with ×. The sections use the existing i18n
 
 **Behaviour:** Esc closes the drawer and focus returns to the pill. Links inside navigate, and the drawer closes when
 the user changes destination.
+
+**Amended 2026-11-29 (the owner's trial, F7 finding 22): an import's notes waiting for their check.** His question:
+"É normal ficar em 90%?", with "Conexões verificadas" at 90 %, "Sua biblioteca está em dia" and nothing running. The
+drawer counted only the Gardener's kinds, so while an import's knowledge graph ran (minutes per video) its new notes
+waited for their connection check under an "up to date" status. While the import's stages a new note passes before
+its check (the import, the notes' writing, the knowledge graph, the check) have unfinished work and current notes
+wait, the status is running and its sentence says "Importação em andamento: N notas novas aguardam a verificação de
+conexões." (one and many forms, five locales); the coverage shares are read again when that work starts or ends. A
+current note left with no check at all (a failed check, a stage that waited for a decider, a note with no vector) is
+queued again by the relation maintenance's sweep on the idle heavy lane, at most every ten minutes and at most three
+times per version of the note, so the share does not stay below 100 % for good.
 
 ### 5.9 Cmd-K
 

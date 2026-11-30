@@ -13,7 +13,8 @@
 //   - ⌘⇧K in the editor inserts a link and does not open the palette (⌘K is the menu's);
 //   - a 1 MB text (built here from `lecture.txt`, never a committed 1 MB file) pasted, and the next
 //     keystroke's echo, reported (calibrated, no bar yet);
-//   - save and write another; the draft restored after the panel closes and reopens;
+//   - save and write another; two drafts kept ("Salvar rascunho", and Cmd-W), a new composer empty,
+//     both listed in the Library, one continued from there (F7, the owner's request of 11-29);
 //   - one "Repetir da anterior" step: save, ⌘⇧↵, Repetir, Desfazer, Repetir, save: the second source
 //     holds the values.
 //
@@ -100,7 +101,7 @@ async function sourceTitles(db: ProfileDb, limit: number): Promise<string[]> {
   return rows.map((row) => row.title);
 }
 
-test("the composer: gestures, undo, paste, links, save-another, the draft and Repetir", async () => {
+test("the composer: gestures, undo, paste, links, save-another, the drafts and Repetir", async () => {
   test.setTimeout(15 * 60_000);
   const run = journeysRun();
   const session = await openClone(run, "composer");
@@ -209,15 +210,29 @@ test("the composer: gestures, undo, paste, links, save-another, the draft and Re
       timeout: 60_000
     });
     await expect(text(page)).toHaveValue("");
+    // F7 drafts (the owner's request of 11-29): "Salvar rascunho" keeps the draft and closes the panel;
+    // a new composer starts empty; one closed with Cmd-W keeps its draft too; the Library lists both
+    // above its sources, newest first, and a row continues its draft.
     await page.keyboard.insertText("Rascunho que fica");
-    await page.waitForTimeout(800);
-    await pressShortcut(session, "Meta+W");
-    // The menu's Cmd-W reaches the page over IPC after the click returns: the panel is gone first,
-    // or ⌘⇧N would focus the composer the close then takes away.
+    await page.getByRole("button", { name: t("import.composer.keepDraft") }).click();
     await expect(text(page)).toHaveCount(0);
     await page.keyboard.press("Meta+Shift+N");
-    await expect(page.getByText(t("import.composer.draftRestored"))).toBeVisible();
-    await expect(text(page)).toHaveValue("Rascunho que fica");
+    await expect(text(page)).toBeFocused();
+    await expect(text(page)).toHaveValue("");
+    await page.keyboard.insertText("Segundo rascunho");
+    await page.waitForTimeout(800);
+    await pressShortcut(session, "Meta+W");
+    // The menu's Cmd-W reaches the page over IPC after the click returns: the panel is gone first.
+    await expect(text(page)).toHaveCount(0);
+    await pressShortcut(session, "Meta+3");
+    const drafts = page.locator("[data-library-drafts] [data-manual-draft]");
+    await expect(drafts, "the Library does not list the two kept drafts").toHaveCount(2, {
+      timeout: 30_000
+    });
+    await expect(drafts.nth(0)).toContainText("Segundo rascunho");
+    await expect(drafts.nth(1)).toContainText("Rascunho que fica");
+    await drafts.nth(1).click();
+    await expect(text(page)).toHaveValue("Rascunho que fica", { timeout: 30_000 });
 
     // Repetir da anterior: save with tags, ⌘⇧↵, Repetir, Desfazer, Repetir, save.
     await editRole(session, "selectAll");
