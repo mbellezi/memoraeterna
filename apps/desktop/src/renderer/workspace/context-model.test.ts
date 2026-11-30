@@ -16,6 +16,7 @@ import {
   suggestionRouting,
   connectionRow,
   countText,
+  contextLeftOut,
   focusedObject,
   groupBacklinks,
   groupConnections,
@@ -205,6 +206,36 @@ describe("the focused object", () => {
     };
     expect(focusedObject(view)).toBeNull();
     expect(focusedObject({ ...withNote, destination: "settings" })).toBeNull();
+  });
+});
+
+describe("the panel left out on the Map (F7, 11-29)", () => {
+  it("is left out while the Map shows only its own surface, and back once an object is opened", () => {
+    const state = { ...defaultWorkspace("2026-11-12"), destination: "map" as const };
+    expect(contextLeftOut(state)).toBe(true);
+    const stack = state.stacks.map;
+    const withView = {
+      ...state,
+      stacks: {
+        ...state.stacks,
+        map: { ...stack, panels: [{ id: "a", history: ["memora://ask"], index: 0 }] }
+      }
+    };
+    expect(contextLeftOut(withView)).toBe(true);
+    const withNote = {
+      ...state,
+      stacks: {
+        ...state.stacks,
+        map: {
+          ...stack,
+          focus: -1,
+          panels: [{ id: "a", history: [`memora://note/${uuid(3)}`], index: 0 }]
+        }
+      }
+    };
+    expect(contextLeftOut(withNote)).toBe(false);
+    expect(contextLeftOut({ ...state, destination: "library" })).toBe(false);
+    expect(contextLeftOut({ ...state, destination: "settings" })).toBe(false);
   });
 });
 

@@ -11,7 +11,7 @@ import type { Translator } from "@app/i18n";
 
 import { ContextPanel, contextTabRegistry } from "./ContextPanel";
 import type { ContextDock } from "./context-dock";
-import { focusedObject } from "./context-model";
+import { contextLeftOut, focusedObject } from "./context-model";
 import { contextMode } from "./layout-config";
 import type { KeymapResult } from "./keymap";
 import {
@@ -94,7 +94,7 @@ export function useContextPanel(options: {
   // overlay's opening does (Perguntar's field, else the selected tab).
   const [focusPending, setFocusPending] = useState(false);
   const mode = contextMode(viewportWidth);
-  const present = workspace.context && stackShown && !focusMode;
+  const present = workspace.context && stackShown && !focusMode && !contextLeftOut(workspace);
   const focus = focusedObject(workspace);
   const tab: ContextTabId = focus ? contextTabFor(workspace, focus.kind) : "connections";
   const stack =
@@ -122,6 +122,12 @@ export function useContextPanel(options: {
   );
 
   const command = (result: KeymapResult): boolean => {
+    // Where the panel is left out (the Map with nothing open), its commands have nothing to show.
+    if (
+      (result.type === "toggleContext" || result.type === "contextTab") &&
+      contextLeftOut(workspace)
+    )
+      return true;
     if (result.type === "toggleContext") {
       const next = contextToggle({
         mode,

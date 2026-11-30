@@ -63,6 +63,19 @@ export function focusedObject(
   return objectOfAddress(panel.history[panel.index] ?? "");
 }
 
+/**
+ * Whether the context panel is left out: the Map with nothing but its own surface open (F7, the
+ * owner's request of 11-29). The graph, the topics and the table never put an object in focus (a
+ * node's details show in the Map's own readout), so the panel could only say nothing is in focus,
+ * and the Map takes its width. A note or source opened from the Map brings the panel back.
+ */
+export function contextLeftOut(state: Pick<WorkspaceState, "destination" | "stacks">): boolean {
+  if (state.destination !== "map") return false;
+  return state.stacks.map.panels.every(
+    (panel) => objectOfAddress(panel.history[panel.index] ?? "") === null
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Tabs (priority+)
 
