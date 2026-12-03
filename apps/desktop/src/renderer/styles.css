@@ -191,6 +191,32 @@
   }
 }
 
+/*
+ * A lone modifier after a click is not keyboard use (lib/keyboard-ring.ts): while the document
+ * carries `data-pointer-focus`, no control or region draws its ring, whichever rule drew it. A text
+ * field keeps its ring, since it shows where typing goes. Tab, an arrow or any other key clears the
+ * attribute and every ring comes back.
+ */
+:root[data-pointer-focus]
+  :focus-visible:not(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="button"],
+      [type="submit"],
+      [type="reset"],
+      [type="color"],
+      [type="file"]
+    ),
+    textarea,
+    select,
+    [contenteditable]:not([contenteditable="false"])
+  ) {
+  outline-color: transparent !important;
+  --tw-ring-color: transparent !important;
+}
+
 @utility focus-ring-within {
   &:has(:focus-visible) {
     outline: 2px solid var(--accent);

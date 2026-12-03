@@ -11,22 +11,40 @@ import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
  */
 const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 
+/**
+ * The whole app's reading of the same thing (the owner's finding of 2026-12-03: a lone Shift lit
+ * rings around panels and rows): while the last thing the person did was use the pointer or press
+ * a lone modifier, the document carries `data-pointer-focus`, and styles.css draws no ring on a
+ * control or a region (text fields keep theirs: they show where typing goes). Tab, an arrow or any
+ * other key takes it away, so keyboard use always shows the ring.
+ */
+export const pointerFocusAttribute = "data-pointer-focus";
+
 // Whether the last thing the person did was press a key that is not a lone modifier (true) or use
 // the pointer (false). The browser's own reading (`:focus-visible`) counts a lone Shift as keyboard
 // use, and so marks a chart focused by a click, or by the app after one, while Shift is held.
 let byKeys = false;
+
+function setByKeys(next: boolean): void {
+  byKeys = next;
+  if (typeof document === "undefined") return;
+  if (next) document.documentElement.removeAttribute(pointerFocusAttribute);
+  else document.documentElement.setAttribute(pointerFocusAttribute, "");
+}
+
 if (typeof document !== "undefined") {
+  setByKeys(false);
   document.addEventListener(
     "keydown",
     (event) => {
-      if (!modifiers.has(event.key)) byKeys = true;
+      if (!modifiers.has(event.key)) setByKeys(true);
     },
     true
   );
   document.addEventListener(
     "pointerdown",
     () => {
-      byKeys = false;
+      setByKeys(false);
     },
     true
   );
