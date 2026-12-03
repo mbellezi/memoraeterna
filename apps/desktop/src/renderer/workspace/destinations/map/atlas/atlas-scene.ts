@@ -396,11 +396,26 @@ export function createAtlasScene(input: {
     marks.remove(line);
     scene.add(line);
   });
+  /**
+   * A line whose segments change with the selection gets a new geometry each time, the old one
+   * disposed: three keeps an instanced geometry's first instance count (`_maxInstanceCount`) until
+   * the geometry is disposed, so a longer list set on the same one later was cut short (the arcs of
+   * a second note stopped in the air, F7 2026-12-03).
+   */
+  const refill = (line: LineSegments2, positions: number[], colours?: number[]) => {
+    const old = line.geometry;
+    const geometry = new LineSegmentsGeometry();
+    geometry.setPositions(positions);
+    if (colours) geometry.setColors(colours);
+    line.geometry = geometry;
+    old.dispose();
+    return geometry;
+  };
   const chosen = fat([0, 0, 0, 0, 0, 0], inks.accent, 2.6);
   chosen.line.visible = false;
   chosen.line.renderOrder = 3;
   // The arcs of the selection: each its own colour, above everything draped on the land.
-  const arcGeometry = keep(new LineSegmentsGeometry());
+  const arcGeometry = new LineSegmentsGeometry();
   arcGeometry.setPositions([0, 0, 0, 0, 0, 0]);
   arcGeometry.setColors([0, 0, 0, 0, 0, 0]);
   const arcMaterial = keep(new LineMaterial({ vertexColors: true, linewidth: 2.2 }));
@@ -501,7 +516,7 @@ export function createAtlasScene(input: {
       const t = Math.min(1, (now - growth.from) / growth.duration);
       // Fast at first, slowing as the arcs arrive.
       const shown = Math.ceil((1 - (1 - t) ** 3) * arcPieces);
-      arcGeometry.instanceCount = t >= 1 ? Infinity : shown * growth.arcs;
+      arcs.geometry.instanceCount = t >= 1 ? Infinity : shown * growth.arcs;
       if (t >= 1) growth = null;
     }
     renderer.render(scene, camera);
@@ -690,9 +705,7 @@ export function createAtlasScene(input: {
             colours.push(colour.r, colour.g, colour.b, colour.r, colour.g, colour.b);
           }
         }
-        arcGeometry.setPositions(positions);
-        arcGeometry.setColors(colours);
-        arcGeometry.instanceCount = animated && !reducedMotion ? 0 : Infinity;
+        refill(arcs, positions, colours).instanceCount = animated && !reducedMotion ? 0 : Infinity;
         if (animated && !reducedMotion)
           growth = { from: performance.now(), duration: 650, arcs: list.length };
       }
@@ -703,7 +716,7 @@ export function createAtlasScene(input: {
       if (topic) {
         const segments: number[] = [];
         drape(world, topic.polygon, 4, segments);
-        chosen.geometry.setPositions(segments);
+        refill(chosen.line, segments);
       }
       request();
     },
@@ -788,6 +801,9 @@ export function createAtlasScene(input: {
       controls.removeEventListener("change", request);
       controls.dispose();
       for (const item of disposables) item.dispose();
+      // The selection's lines hold the geometry `refill` gave them last.
+      arcs.geometry.dispose();
+      chosen.line.geometry.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     }
