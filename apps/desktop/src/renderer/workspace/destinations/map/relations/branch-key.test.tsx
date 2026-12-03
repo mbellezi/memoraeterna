@@ -93,10 +93,13 @@ describe("the Grafo's key", () => {
     expect(words).toContain(en("mapRelations.key.size"));
     expect(words).toContain(en("mapRelations.key.views"));
     expect(words).toContain(en("mapRelations.key.colours"));
-    // The key is behind "Como ler ›" at every width in this view; the topic swatches show.
+    // The key is behind "Como ler ›" at every width in this view, the topics and kinds with it.
     const html = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} />);
     expect(html).toContain('data-ramo-key-disclosure="closed"');
-    expect(html).toContain("data-branch-topic-key");
+    expect(html).not.toContain("data-branch-topic-key");
+    const open = renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} defaultOpen />);
+    expect(open).toContain('data-ramo-key-disclosure="open"');
+    expect(open).toContain("data-branch-topic-key");
     // A kind's hue is on its glyph; the line sample at rest is the boundary token (no hue).
     const marks = renderToStaticMarkup(<>{items.map((item) => item.mark)}</>);
     expect(kinds).toContain("var(--stance-supports)");
@@ -140,7 +143,9 @@ describe("the Grafo's key", () => {
   it("says the kinds in a titled group of their own, by glyph and word, never as a filled dot", () => {
     const model = built(en, largeBranch());
     const html = shown(
-      renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} view="notes" />)
+      renderToStaticMarkup(
+        <BranchKey t={en} model={model} folds={false} view="notes" defaultOpen />
+      )
     );
     const topics = html.indexOf("data-branch-topic-key");
     const kinds = html.indexOf("data-branch-kind-key");
@@ -183,13 +188,24 @@ describe("the Grafo's key", () => {
     expect(html).toContain("background:var(--graph-note-dot)");
   });
 
-  it("is the Ramo's disclosure under 1200 px, closed at first, with the topic swatches outside it", () => {
-    const html = renderToStaticMarkup(<BranchKey t={pt} model={built(pt)} folds />);
+  it("is the Ramo's disclosure under 1200 px, closed at first, the topics and kinds inside it", () => {
+    const model = built(pt, largeBranch());
+    const html = renderToStaticMarkup(<BranchKey t={pt} model={model} folds />);
     expect(html).toContain('data-ramo-key-disclosure="closed"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("data-viz-how-to-read");
-    // The topic swatches are short: they stay in view outside the disclosure (F5).
-    expect(html).toContain("data-branch-topic-key");
+    // The topics and the kinds open and close with the marks (the owner's finding of 2026-12-03);
+    // the shortcuts stay in view.
+    expect(html).not.toContain("data-branch-topic-key");
+    expect(html).not.toContain("data-branch-kind-key");
+    expect(html).toContain("data-branch-shortcut-key");
+    const open = shown(renderToStaticMarkup(<BranchKey t={pt} model={model} folds defaultOpen />));
+    const disclosure = open.indexOf("data-ramo-key-disclosure");
+    const shortcuts = open.indexOf("data-branch-shortcut-key");
+    for (const group of ["data-branch-topic-key", "data-branch-kind-key"]) {
+      expect(open.indexOf(group)).toBeGreaterThan(disclosure);
+      expect(open.indexOf(group)).toBeLessThan(shortcuts);
+    }
   });
 
   it("starts a line where the packer breaks it, so a wrapped key never ends in a lone item", () => {
@@ -216,13 +232,20 @@ describe("the key follows the state (round 4, item 3)", () => {
     const model = built(en, largeBranch());
     const at = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} />);
     expect(at).toContain("--graph-topic-");
-    expect(at).not.toContain("data-branch-key-emphasis");
     const on = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} emphasised />);
     expect(on).not.toContain("--graph-topic-");
-    expect(on).toContain("data-branch-key-emphasis");
-    expect(on).toContain(en("mapRelations.key.emphasis"));
     // The names stay: the readout and the clusters still say which topic is which.
     for (const group of model.groups) expect(on).toContain(group.legendLabel);
+    // What the canvas shows now is said in view, with "Como ler" closed.
+    const key = (emphasised: boolean) =>
+      shown(
+        renderToStaticMarkup(
+          <BranchKey t={en} model={model} folds view="notes" emphasised={emphasised} />
+        )
+      );
+    expect(key(true)).toContain(en("mapRelations.key.emphasis"));
+    expect(key(true)).toContain('data-ramo-key-disclosure="closed"');
+    expect(key(false)).not.toContain("data-branch-key-emphasis");
   });
 
   it("keeps the room of its other state, so a hover never resizes the canvas above it (F7 finding 6)", () => {
@@ -268,10 +291,13 @@ describe("the key follows the state (round 4, item 3)", () => {
       nodes: base.nodes.map((node) => ({ ...node, topicId: only }))
     });
     expect(one.groups).toHaveLength(1);
-    const html = renderToStaticMarkup(<TopicKey t={en} model={one} width={null} />);
-    expect(html).not.toContain("data-branch-key-area");
-    expect(html).not.toContain(en("mapRelations.key.topicsArea"));
-    expect(html).toContain(one.groups[0]!.legendLabel);
+    // Nor a "Tópicos" group: one topic has nothing to tell apart (the owner's finding of 2026-12-03).
+    expect(renderToStaticMarkup(<TopicKey t={en} model={one} width={null} />)).toBe("");
+    const open = renderToStaticMarkup(
+      <BranchKey t={en} model={one} folds view="notes" defaultOpen />
+    );
+    expect(open).not.toContain("data-branch-topic-key");
+    expect(open).not.toContain(en("mapRelations.key.topicsTitle"));
   });
 
   it("says what a number in brackets is, only while a label with one is on screen (R7)", () => {
@@ -306,7 +332,9 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     expect(marks(false)).toContain(en("mapRelations.key.colours"));
     expect(marks(true)).not.toContain(en("mapRelations.key.colours"));
     expect(marks(true)).not.toContain(en("mapRelations.key.emphasis"));
-    const chosen = renderToStaticMarkup(<TopicKey t={en} model={model} width={null} emphasised />);
+    const chosen = shown(
+      renderToStaticMarkup(<BranchKey t={en} model={model} folds view="notes" emphasised />)
+    );
     expect(chosen).toContain(en("mapRelations.key.emphasis"));
   });
 
@@ -317,8 +345,14 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     // Twice in the markup: the key lays its other state out unseen in the same cell.
     expect(key("notes").split("data-branch-shortcut-key").length - 1).toBe(2);
     expect(key("notes").split(en("mapRelations.key.centre")).length - 1).toBe(2);
-    expect(key("notes")).toContain("Shift held");
     expect(key("topics")).not.toContain("data-branch-shortcut-key");
+    // Each is its keycap and a few words, as the app's other key hints draw them (2026-12-03).
+    const notes = shown(key("notes"));
+    expect(notes).toContain(`aria-label="${en("mapRelations.key.shiftKey")}"`);
+    expect(notes).toContain(">⇧</kbd>");
+    expect(notes).toContain(`aria-label="${en("mapRelations.key.rightClick")}"`);
+    expect(notes.split("<kbd").length - 1).toBe(2);
+    expect(notes.split("data-key-unit").length - 1).toBe(2);
   });
 });
 

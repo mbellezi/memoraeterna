@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
+import { MouseRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -6,6 +7,7 @@ import { relationTypeView } from "../../../../lib/relation-stance";
 import { TopicSwatch } from "../../../../components/graph/topic-swatch";
 import { LineSample } from "../../../../components/graph/LineSamples";
 import { StanceGlyph } from "../../../../components/ui/glyphs";
+import { Kbd } from "../../../../components/ui/kbd";
 import {
   countPhrase,
   HowToRead,
@@ -257,8 +259,9 @@ function topicEntries(t: Translator, model: BranchModel): TopicEntry[] {
 }
 
 /**
- * "Cor do ponto = tópico:" and each topic with its swatch, in a group of their own under the kind
- * key. Its lines are packed like the key's, so no line ends in a lone name; each name stays whole.
+ * "Tópicos" and each topic with its swatch, in a group of their own inside "Como ler". Its lines are
+ * packed like the key's, so no line ends in a lone name; each name stays whole. A branch of one
+ * group has nothing to tell apart: no group (the owner's finding of 2026-12-03).
  */
 export function TopicKey({
   t,
@@ -273,7 +276,7 @@ export function TopicKey({
   emphasised?: boolean;
 }) {
   const topics = topicEntries(t, model);
-  if (topics.length === 0) return null;
+  if (topics.length < 2) return null;
   // A titled group, "Tópicos", beside the kinds' "Tipos de conexão" (T233 round 3c: the two families
   // are told apart by the form of their marks; a topic is always a filled dot).
   const lead = t("mapRelations.key.topicsTitle");
@@ -297,17 +300,13 @@ export function TopicKey({
       // their glyph and word, the topics with dot swatches only.
       className="grid min-w-0 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground"
     >
-      {emphasised ? (
-        <p className="m-0" data-branch-key-emphasis="">
-          {t("mapRelations.key.emphasis")}
-        </p>
-      ) : model.groups.length >= 2 ? (
-        // The canvas draws the topics' areas only where there are two topics or more (its
-        // `hasTopics`): a branch of one topic has no area, so the key does not speak of one.
+      {emphasised ? null : (
+        // The canvas draws the topics' areas where there are two topics or more (its `hasTopics`),
+        // which is when this group is drawn at all.
         <p className="m-0" data-branch-key-area="">
           {t("mapRelations.key.topicsArea")}
         </p>
-      ) : null}
+      )}
       {lines.map((line, index) => (
         <p key={index} className="m-0 flex min-w-0 items-center gap-x-4">
           <span
@@ -339,6 +338,18 @@ export function TopicKey({
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * What the canvas shows while connections are emphasised: said in view, never behind "Como ler"
+ * (it is the line that tells a person how to read the state they are in).
+ */
+export function EmphasisNote({ t }: { t: Translator }) {
+  return (
+    <p className="m-0 text-xs text-muted-foreground" data-branch-key-emphasis="">
+      {t("mapRelations.key.emphasis")}
+    </p>
   );
 }
 
@@ -404,6 +415,8 @@ export function KindKey({ t, model }: { t: Translator; model: BranchModel }) {
 /**
  * "Atalhos": what the pointer's quiet moves do on the notes view, said once and apart from the
  * marks (the owner's requests of 2026-11-30): Shift held names every note, a right click centres.
+ * Each is its keycap and a few words, as the app's other key hints draw them (2026-12-03); a keycap
+ * and its words are one unit, so a wrap never splits them.
  */
 export function ShortcutKey({ t }: { t: Translator }) {
   const lead = t("mapRelations.key.shortcuts");
@@ -420,8 +433,21 @@ export function ShortcutKey({ t }: { t: Translator }) {
         {lead}
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-        <span>{t("mapRelations.key.shift")}</span>
-        <span>{t("mapRelations.key.centre")}</span>
+        <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Kbd aria-label={t("mapRelations.key.shiftKey")} title={t("mapRelations.key.shiftKey")}>
+            ⇧
+          </Kbd>
+          {t("mapRelations.key.shift")}
+        </span>
+        <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Kbd
+            aria-label={t("mapRelations.key.rightClick")}
+            title={t("mapRelations.key.rightClick")}
+          >
+            <MouseRight aria-hidden="true" className="size-3" />
+          </Kbd>
+          {t("mapRelations.key.centre")}
+        </span>
       </span>
     </section>
   );
@@ -462,7 +488,8 @@ export function BranchKey({
   bandsPrinted = 0,
   drilled = false,
   drillTopic = null,
-  lines = null
+  lines = null,
+  defaultOpen = false
 }: {
   t: Translator;
   model: BranchModel;
@@ -486,9 +513,11 @@ export function BranchKey({
   drillTopic?: string | null;
   /** The kind or the suggestions the topic view's lines count (V10). */
   lines?: { type: "kind" | "suggested"; key: string } | null;
+  /** "Como ler" starts open (a test or a capture of the open key); it starts closed in the app. */
+  defaultOpen?: boolean;
 }) {
   const [width, ref] = useBoxWidth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const label = t("viz.howToRead.label");
   // The notes view's key is long (every kind, the arrow, the sizes): it stays behind "Como ler ›" at
   // every width and the topic swatches beside it are what shows (B7).
@@ -510,14 +539,11 @@ export function BranchKey({
     const topics = drilled ? null : (
       <TopicKey t={t} model={model} width={width} emphasised={on && view === "notes"} />
     );
-    // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics, apart.
-    const kinds =
-      view === "notes" ? (
-        <>
-          <KindKey t={t} model={model} />
-          <ShortcutKey t={t} />
-        </>
-      ) : null;
+    // In the notes view the lines carry the kinds: their glyph-and-word group sits under the topics,
+    // apart, and opens with them in "Como ler" (2026-12-03); the shortcuts stay in view.
+    const kinds = view === "notes" ? <KindKey t={t} model={model} /> : null;
+    const shortcuts = view === "notes" ? <ShortcutKey t={t} /> : null;
+    const emphasis = on && view === "notes" && !drilled ? <EmphasisNote t={t} /> : null;
     // What the picture needs said in view, not behind "Como ler": the bundled lines (G1) and the
     // number after a shared title (G8), each only while it is on screen.
     const visible = [
@@ -558,11 +584,25 @@ export function BranchKey({
         </p>
       ) : null;
     return fold ? (
-      // The topic swatches are short: they stay in view outside the disclosure (F5).
+      // The topics and the kinds open and close with the marks (the owner's finding of 2026-12-03:
+      // they took three lines under the canvas at all times).
       <>
-        <KeyDisclosure label={label} items={items} open={open} onOpenChange={setOpen} />
-        {topics}
-        {kinds}
+        <KeyDisclosure
+          label={label}
+          items={items}
+          open={open}
+          onOpenChange={setOpen}
+          extra={
+            topics || kinds ? (
+              <>
+                {topics}
+                {kinds}
+              </>
+            ) : undefined
+          }
+        />
+        {emphasis}
+        {shortcuts}
         {visibleLines}
       </>
     ) : (
@@ -570,6 +610,8 @@ export function BranchKey({
         <HowToRead label={label} items={items} />
         {topics}
         {kinds}
+        {emphasis}
+        {shortcuts}
         {visibleLines}
       </>
     );

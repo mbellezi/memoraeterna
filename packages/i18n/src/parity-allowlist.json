@@ -35,6 +35,7 @@
     "map.shape.readout.shareNote",
     "mapRelations.drill.chipLabel",
     "mapRelations.edge.description",
+    "mapRelations.key.shiftKey",
     "mapRelations.label.twin",
     "mapRelations.phrase.pair",
     "mapRelations.phrase.plus",
