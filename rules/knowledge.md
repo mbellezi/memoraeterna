@@ -108,6 +108,7 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   are written on open with citations and a support check, then patched additively by REFRESH.
 - A name covers the whole topic, differs from its parent's and children's, and is in the content language.
   Without a decider, an ambiguous note becomes a new-topic candidate; it never waits at the root.
+  Leaving Unsorted is never churn, and the audit hands Unsorted to REBALANCE once it holds a leaf's worth.
 
 ## Search and Ask
 

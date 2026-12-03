@@ -607,6 +607,50 @@ describe("REBALANCE: mis-parent audit and direct items", () => {
     }
   });
 
+  it("forms a leaf from Unsorted however long its items waited: leaving it is no churn", () => {
+    const tree = productTree(data, config, { seed: 7 });
+    const { state } = tree;
+    const editor = setupEditor(tree);
+    // A whole leaf's items wait in Unsorted (the root's direct items), past the fresh window: no
+    // freshItems, no force.
+    const donor = [...state.topics.values()]
+      .filter((node) => node.children.length === 0 && node.items.length >= 12)
+      .map((node) => node.id)
+      .sort()
+      .at(0) as string;
+    const waiting = [...getTopic(state, donor).items];
+    for (const item of waiting) editor.updatePlacement(item, 0, { topicId: state.rootId });
+    recomputeSubtree(state, tree.vectors);
+    const result = run(tree, { topics: [state.rootId] });
+    const absorbed = result.applied.find((operation) => operation.kind === "absorb-direct");
+    expect(absorbed).toBeDefined();
+    expect(absorbed?.churn.weighted).toBe(0);
+    expect(absorbed?.churn.fresh).toBe(absorbed?.churn.items.length);
+    // The waiting items count against no move budget (a later merge's own items still do).
+    expect(result.churn.budgeted).toBe(result.churn.items - waiting.length);
+    for (const item of waiting)
+      expect(placementsOf(state, item)[0]?.topicId).not.toBe(state.rootId);
+  });
+
+  it("still weighs the churn of direct items waiting on an internal topic", () => {
+    const tree = productTree(data, config, { seed: 7 });
+    const { state } = tree;
+    const area = getTopic(state, state.rootId).children.find(
+      (id) => getTopic(state, id).children.length >= 3
+    ) as string;
+    const editor = setupEditor(tree);
+    const donor = getTopic(state, area)
+      .children.filter((id) => getTopic(state, id).items.length >= 12)
+      .at(0) as string;
+    const waiting = [...getTopic(state, donor).items];
+    for (const item of waiting) editor.updatePlacement(item, 0, { topicId: area });
+    recomputeSubtree(state, tree.vectors);
+    const result = run(tree, { topics: [area] });
+    const absorbed = result.applied.find((operation) => operation.kind === "absorb-direct");
+    if (absorbed) expect(absorbed.churn.weighted).toBe(absorbed.churn.items.length);
+    else expect(result.skipped.some((skip) => skip.kind === "absorb-direct")).toBe(true);
+  });
+
   it("re-admits direct items below the topic when PLACE finds them a place", () => {
     const tree = productTree(data, config, { seed: 7 });
     const { state } = tree;

@@ -709,4 +709,51 @@ describe.skipIf(!sidecarAvailable)("AUDIT's extensions on the PostgreSQL sidecar
       generation: (await activeTree()).generation
     }).toEqual(before);
   }, 180_000);
+
+  it("hands Unsorted to REBALANCE once it holds a leaf's worth of items", async () => {
+    const structure = structureJobs();
+    const flaggedBefore = (await auditJob(structure)).flaggedTopics;
+    const tree = await activeTree();
+    const cache = (await loadTopicTreeCache(pool, tree.id))!;
+    const { state } = cache;
+    const splitAt = baseConfig.repair.directItemsSplitAt;
+    expect(getTopic(state, state.rootId).items).toEqual([]);
+    // One leaf's worth of automatic notes waits in Unsorted (the root's direct items); the leaf
+    // they come from keeps at least leaf.min.
+    const donor = [...state.topics.values()]
+      .filter(
+        (node) =>
+          isLive(node) &&
+          node.children.length === 0 &&
+          node.items.length >= splitAt + baseConfig.leaf.min &&
+          node.items.every((key) => placementsOf(state, key)[0]?.management === "ai")
+      )
+      .sort((x, y) => (x.id < y.id ? -1 : 1))[0]!;
+    const editor = createTopicTreeEditor(state);
+    for (const key of donor.items.slice(0, splitAt)) {
+      editor.updatePlacement(key, 0, { topicId: state.rootId });
+    }
+    const moved = await createTopicTreeRepository(pool).applyChangeSet({
+      treeId: tree.id,
+      expectedGeneration: tree.generation,
+      origin: "rebalance",
+      titleKey: "topics.changeSets.rebalance",
+      events: editor.events
+    });
+    expect(moved.kind).toBe("applied");
+    services.service.invalidate();
+
+    // The audit marks the root (nothing else would once its items stop arriving), and REBALANCE
+    // checks it: whether it forms a leaf is its acceptance rule's call (repair.test.ts).
+    expect((await auditJob(structure)).flaggedTopics).toBeGreaterThan(flaggedBefore);
+    const job = await createJobRepository(pool).create({
+      type: topicJobTypes.rebalance,
+      lane: "light",
+      payload: { treeId: tree.id }
+    });
+    const rebalanced = await structure.runRebalance(job, new AbortController().signal);
+    await pool.query("update jobs set status = 'succeeded' where id = $1", [job.id]);
+    expect(Number(rebalanced.checked)).toBeGreaterThanOrEqual(1);
+    expect(Number(rebalanced.trials)).toBeGreaterThanOrEqual(1);
+  }, 120_000);
 });

@@ -55,6 +55,7 @@ import {
   frozenSubtrees,
   getTopic,
   hardViolationTopics,
+  movableDirectItems,
   hasTopics,
   isLive,
   isProtected,
@@ -2147,6 +2148,14 @@ export class TopicStructureJobs {
       ...audit.reparentCandidates.map((finding) => finding.topicId),
       ...replacement.leaves
     ]);
+    // Unsorted (the root's direct items) with enough items to form a leaf: nothing else marks the
+    // root once its items stop arriving, and they would wait there indefinitely.
+    if (
+      movableDirectItems(state, getTopic(state, state.rootId)).length >=
+      config.repair.directItemsSplitAt
+    ) {
+      flagged.add(state.rootId);
+    }
     if (hasTopics(state) && flagged.size > 0) {
       this.markDirty(tree.id, flagged);
       requested.rebalance = await this.request(topicJobTypes.rebalance, tree.id);

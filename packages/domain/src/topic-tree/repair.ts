@@ -239,6 +239,12 @@ function ancestorAt(state: TopicTreeState, id: string, levels: number): string {
 interface Environment {
   input: RebalanceInput;
   quality: QualityOptions;
+  /**
+   * Items whose move is no churn: the input's fresh items and every item waiting in Unsorted (the
+   * root's direct items) when the run starts. An item in Unsorted was never seen in a topic, so
+   * leaving it is no churn and counts against no move budget, however long it has waited.
+   */
+  fresh: ReadonlySet<ItemKey>;
   /** Merge targets must be automatic: neither protected nor frozen (unless forced). */
   eligibleTarget: (topicId: string) => boolean;
 }
@@ -595,7 +601,7 @@ function runTrial(
   }
   const deltaQuality = subtreeQuality(state, vectors, config, scope, quality).total - qualityBefore;
   const hardAfter = scopeHardViolations(state, config, scope);
-  const churn = eventChurn(state, events, config, input.recentItems, input.freshItems);
+  const churn = eventChurn(state, events, config, input.recentItems, env.fresh);
   const outcome: Outcome = {
     kind: operation.kind,
     topicId: candidate.topicId,
@@ -712,8 +718,13 @@ function measureOf(outcome: Outcome): RebalanceMeasure {
 export function rebalanceTree(input: RebalanceInput): RebalanceResult {
   const { state, config } = input;
   const force = input.force === true;
+  const fresh = new Set<ItemKey>([
+    ...(input.freshItems ?? []),
+    ...getTopic(state, state.rootId).items
+  ]);
   const env: Environment = {
     input,
+    fresh,
     quality: input.areasActive === undefined ? {} : { areasActive: input.areasActive },
     eligibleTarget: (topicId) => {
       const node = state.topics.get(topicId);
@@ -739,7 +750,6 @@ export function rebalanceTree(input: RebalanceInput): RebalanceResult {
   const proposalKeys = new Set<string>();
   const touched = new Set<string>();
   const movedItems = new Set<ItemKey>();
-  const fresh = input.freshItems ?? new Set<ItemKey>();
   const checked = new Set<string>();
   const initial = input.topics ? [...input.topics] : [...state.topics.keys()];
 
