@@ -6299,6 +6299,11 @@
         "grew": "{area} fue el área que más creció: {count} de las {total} notas nuevas de la semana",
         "plain": "{notes} en {areas}"
       },
+      "height": {
+        "how": "Cada nota recibe su similitud media de sentido con las notas más cercanas de su tema, ordenada de 0 a 1 en todo el mapa; el terreno es la media suavizada de esos valores en cada vecindad.",
+        "read": "Una colina alta es un núcleo compacto del tema; una llanura reúne notas que tocan el tema desde ángulos distintos. La altura nunca mueve una nota en el mapa.",
+        "title": "Altura del relieve"
+      },
       "here": "estás aquí",
       "hint": "Arrastra para mover. Desplaza para acercar. Mayús + arrastrar gira e inclina.",
       "hintFlat": "Arrastra para mover. Desplaza para acercar: cada paso de la escala nombra un nivel más.",

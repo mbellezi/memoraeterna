@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronLeft, RefreshCw, X } from "lucide-react";
 import type { TopicPage } from "@app/domain";
 import type { Translator } from "@app/i18n";
@@ -6,6 +6,7 @@ import type { Translator } from "@app/i18n";
 import type { TopicsAtlasNote, TopicsAtlasTopic } from "../../../../../shared/ipc-topics-atlas";
 import { relationKindTokenName } from "../../../../components/graph/graph-tokens";
 import { Button } from "../../../../components/ui/button";
+import { Disclosure } from "../../../../components/ui/disclosure";
 import { relationTypeView, type Stance } from "../../../../lib/relation-stance";
 import { atlasLevels, type AtlasLevel } from "./atlas-cells";
 import { landColour, rgbToHex, type AtlasIndex, type AtlasInks } from "./atlas-model";
@@ -188,6 +189,7 @@ export function LibraryPanel({
   onTopic: (topic: TopicsAtlasTopic) => void;
   onRefresh: () => void;
 }) {
+  const howId = useId();
   return (
     <>
       <div>
@@ -231,9 +233,27 @@ export function LibraryPanel({
             </li>
           ))}
       </ul>
-      <p className="m-0 border-t border-border pt-3 text-xs text-muted-foreground">
-        {t("map.atlas.legend")}
-      </p>
+      {/* "Como ler" of the relief (the owner's request of 2026-12-03): the legend line, and what the
+          height is, folded (relief.ts: within-topic semantic density). */}
+      <section
+        aria-labelledby={howId}
+        data-atlas-how-to-read=""
+        className="grid gap-1 border-t border-border pt-3"
+      >
+        <h3 id={howId} className="m-0 text-xs font-semibold text-foreground">
+          {t("map.atlas.key.title")}
+        </h3>
+        <p className="m-0 text-xs text-muted-foreground">{t("map.atlas.legend")}</p>
+        <Disclosure
+          summary={t("map.atlas.height.title")}
+          data-atlas-height=""
+          className="text-xs"
+          contentClassName="grid gap-1 text-xs text-muted-foreground"
+        >
+          <p className="m-0">{t("map.atlas.height.how")}</p>
+          <p className="m-0">{t("map.atlas.height.read")}</p>
+        </Disclosure>
+      </section>
       <p className="m-0 text-xs text-muted-foreground">
         {t("map.atlas.hint")} {t("map.atlas.hintNames")}
       </p>

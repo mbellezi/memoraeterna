@@ -6299,6 +6299,11 @@
         "grew": "{area} grew the most: {count} of the week's {total} new notes",
         "plain": "{notes} in {areas}"
       },
+      "height": {
+        "how": "Each note gets its mean similarity in meaning to the nearest notes of its own topic, ranked from 0 to 1 across the whole map; the terrain is the smoothed average of those values over each neighbourhood.",
+        "read": "A high hill is a tight core of a topic; a plain holds notes that touch the theme from different angles. Height never moves a note on the map.",
+        "title": "Relief height"
+      },
       "here": "you are here",
       "hint": "Drag to move. Scroll to zoom. Shift + drag turns and tilts.",
       "hintFlat": "Drag to move. Scroll to zoom: each step of the scale names one level more.",

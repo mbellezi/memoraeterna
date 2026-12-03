@@ -6299,6 +6299,11 @@
         "grew": "{area} è l’area cresciuta di più: {count} delle {total} note nuove della settimana",
         "plain": "{notes} in {areas}"
       },
+      "height": {
+        "how": "Ogni nota riceve la sua somiglianza media di significato con le note più vicine del suo argomento, ordinata da 0 a 1 su tutta la mappa; il terreno è la media smussata di questi valori in ogni vicinato.",
+        "read": "Una collina alta è un nucleo compatto dell’argomento; una pianura raccoglie note che toccano il tema da angoli diversi. L’altezza non sposta mai una nota sulla mappa.",
+        "title": "Altezza del rilievo"
+      },
       "here": "sei qui",
       "hint": "Trascina per spostare. Scorri per ingrandire. Maiusc + trascina ruota e inclina.",
       "hintFlat": "Trascina per spostare. Scorri per ingrandire: ogni passo della scala nomina un livello in più.",

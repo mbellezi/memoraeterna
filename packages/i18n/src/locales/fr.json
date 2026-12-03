@@ -6299,6 +6299,11 @@
         "grew": "{area} est le domaine qui a le plus grandi : {count} des {total} nouvelles notes de la semaine",
         "plain": "{notes} dans {areas}"
       },
+      "height": {
+        "how": "Chaque note reçoit sa similarité moyenne de sens avec les notes les plus proches de son sujet, classée de 0 à 1 sur toute la carte ; le terrain est la moyenne lissée de ces valeurs sur chaque voisinage.",
+        "read": "Une colline haute est un noyau serré du sujet ; une plaine réunit des notes qui abordent le thème sous des angles différents. La hauteur ne déplace jamais une note sur la carte.",
+        "title": "Hauteur du relief"
+      },
       "here": "vous êtes ici",
       "hint": "Faites glisser pour déplacer. Faites défiler pour zoomer. Maj + glisser tourne et incline.",
       "hintFlat": "Faites glisser pour déplacer. Faites défiler pour zoomer : chaque palier de l’échelle nomme un niveau de plus.",

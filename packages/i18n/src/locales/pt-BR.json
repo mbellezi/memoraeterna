@@ -6299,6 +6299,11 @@
         "grew": "{area} foi a área que mais cresceu: {count} das {total} notas novas da semana",
         "plain": "{notes} em {areas}"
       },
+      "height": {
+        "how": "Cada nota recebe a semelhança média de sentido com as notas mais próximas do seu tópico, posta numa escala de 0 a 1 pelo mapa inteiro; o terreno é a média suavizada desses valores em cada vizinhança.",
+        "read": "Morro alto é um núcleo coeso do tópico; planície reúne notas que tocam o tema por ângulos diferentes. A altura nunca muda o lugar de uma nota no mapa.",
+        "title": "Altura do relevo"
+      },
       "here": "você está aqui",
       "hint": "Arraste para mover. Role para aproximar. Shift + arrastar gira e inclina.",
       "hintFlat": "Arraste para mover. Role para aproximar: cada passo da escala nomeia um nível a mais.",
