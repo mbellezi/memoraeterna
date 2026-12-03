@@ -55,10 +55,12 @@ const operationChannels = [
 
 describe("topic IPC channels", () => {
   it("registers every contract of the spec once, and no channel for the switch", () => {
-    // `topicsHistory` is the topics-history area's (F5 T171) and `topicsHues` the topics-hues
-    // area's (F6 T233: one hue per topic), each registered by its own IPC module.
+    // `topicsHistory` is the topics-history area's (F5 T171), `topicsHues` the topics-hues area's
+    // (F6 T233: one hue per topic) and `topicsAtlas` the Atlas lens's (F7), each registered by its
+    // own IPC module.
+    const ownModules = new Set(["topicsHistory", "topicsHues", "topicsAtlas"]);
     const topicChannels = Object.entries(ipcChannels).filter(
-      ([name]) => name.startsWith("topics") && name !== "topicsHistory" && name !== "topicsHues"
+      ([name]) => name.startsWith("topics") && !ownModules.has(name)
     );
     expect(topicChannels.map(([name]) => name).sort()).toEqual(
       [
