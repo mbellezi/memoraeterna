@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { confidenceBand, type NotePage, type NotePageRelation } from "@app/domain";
 import type { Translator } from "@app/i18n";
 
+import { noteRefPlainText } from "../../../../components/note-page/NoteRefText";
 import { MarkdownPreview } from "../../../../components/reading/MarkdownEditor";
 import { Button } from "../../../../components/ui/button";
 import { Skeleton } from "../../../../components/ui/skeleton";
@@ -218,16 +219,33 @@ function FoldedText({
 export interface ConnectionDetail {
   /** "sugerida, confiança média" or "mantida por você"; null for an applied one. */
   state: string | null;
-  /** The explanation a model wrote, whole (the row folds it to two lines). */
+  /**
+   * The explanation a model wrote, whole (the row folds it to two lines), its `<note-ref>` tags as
+   * the words the Note page uses: "esta nota", the other note's quoted title.
+   */
   explanation: string | null;
 }
 
 export function connectionDetail(
   t: Translator,
-  relation: Pick<NotePageRelation, "state" | "probability" | "explanation"> | undefined
+  relation:
+    | (Pick<NotePageRelation, "state" | "probability" | "explanation"> & {
+        other: Pick<NotePageRelation["other"], "id" | "title">;
+      })
+    | undefined,
+  /** The chosen note: its `<note-ref>` reads "esta nota". */
+  noteId: string
 ): ConnectionDetail | null {
   if (!relation) return null;
-  const explanation = relation.explanation?.text.trim() || null;
+  const written = relation.explanation?.text.trim();
+  const explanation = written
+    ? noteRefPlainText(
+        written,
+        noteId,
+        { id: relation.other.id, name: relation.other.title },
+        t
+      ).trim() || null
+    : null;
   if (relation.state === "suggested") {
     const word = confidenceBand(relation.probability);
     return {

@@ -4,6 +4,32 @@ import { noteRefSegments } from "./note-page-model";
 
 const nameLength = 80;
 
+const shortName = (name: string) =>
+  name.length > nameLength ? `${name.slice(0, nameLength - 1).trimEnd()}…` : name;
+
+/**
+ * The same text as plain words, for a place that holds a string (a folded line and its tooltip):
+ * the same words `NoteRefText` draws, never a raw tag or an ID.
+ */
+export function noteRefPlainText(
+  text: string,
+  thisId: string,
+  other: { id: string; name: string },
+  t: Translator
+): string {
+  return noteRefSegments(text.trimStart(), { thisId, otherId: other.id })
+    .map((segment, index) =>
+      typeof segment === "string"
+        ? segment
+        : segment.ref === "this"
+          ? t(index === 0 ? "notePage.card.thisNoteSubject" : "notePage.card.thisNoteObject")
+          : segment.ref === "other"
+            ? t("notePage.card.quoted", { values: { text: shortName(other.name) } })
+            : t("notePage.relations.otherNote")
+    )
+    .join("");
+}
+
 /**
  * Model-written text with canonical `<note-ref id="..." />` tags, as safe React nodes: this note
  * reads "this note", the other note reads as its quoted name (the one the card's sentence uses: its
@@ -21,10 +47,7 @@ export function NoteRefText({
   other: { id: string; name: string };
   t: Translator;
 }) {
-  const name =
-    other.name.length > nameLength
-      ? `${other.name.slice(0, nameLength - 1).trimEnd()}…`
-      : other.name;
+  const name = shortName(other.name);
   const segments = noteRefSegments(text.trimStart(), { thisId, otherId: other.id });
   return (
     <>

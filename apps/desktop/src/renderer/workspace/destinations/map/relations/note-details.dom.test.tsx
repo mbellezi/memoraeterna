@@ -152,23 +152,40 @@ describe("the chosen note's summary, text and connections (the owner's request o
 describe("a connection's words from its page", () => {
   it("says a suggestion with its confidence, an unknown one as a suggestion, a kept one as kept", () => {
     const suggested = (probability: number | null) =>
-      connectionDetail(en, relationItem({ state: "suggested", probability }))!.state;
+      connectionDetail(en, relationItem({ state: "suggested", probability }), acid)!.state;
     expect(suggested(0.99)).toBe(
       `${en("mapRelationsTable.suggested")} · ${en("contextPanel.connections.meta.confidenceHigh")}`
     );
     expect(suggested(null)).toBe(en("mapRelationsTable.suggested"));
-    expect(connectionDetail(en, relationItem({ state: "kept" }))!.state).toBe(
+    expect(connectionDetail(en, relationItem({ state: "kept" }), acid)!.state).toBe(
       en("mapRelations.readout.note.kept")
     );
-    expect(connectionDetail(en, relationItem({ state: "applied" }))!.state).toBeNull();
-    expect(connectionDetail(en, undefined)).toBeNull();
+    expect(connectionDetail(en, relationItem({ state: "applied" }), acid)!.state).toBeNull();
+    expect(connectionDetail(en, undefined, acid)).toBeNull();
   });
 
   it("gives the explanation whole and trimmed, and none for a blank one", () => {
     const explained = (text: string) =>
-      connectionDetail(en, relationItem({ explanation: { text, writtenBy: null } }))!.explanation;
+      connectionDetail(en, relationItem({ explanation: { text, writtenBy: null } }), acid)!
+        .explanation;
     expect(explained("  Both say the same.  ")).toBe("Both say the same.");
     expect(explained("   ")).toBeNull();
+  });
+
+  it("says the notes an explanation names in words, never a tag or an ID (the owner's finding)", () => {
+    const other = relationItem().other;
+    const text = `<note-ref id="${acid}" /> supports <note-ref id="${other.id.toUpperCase()}"/> and <note-ref id="00000000-0000-4000-8000-000000000999" />.`;
+    const words = connectionDetail(
+      en,
+      relationItem({ explanation: { text, writtenBy: null } }),
+      acid
+    )!.explanation!;
+    expect(words).not.toContain("<note-ref");
+    expect(words).not.toContain(acid);
+    expect(words).not.toContain(other.id);
+    expect(words).toBe(
+      `${en("notePage.card.thisNoteSubject")} supports ${en("notePage.card.quoted", { values: { text: other.title } })} and ${en("notePage.relations.otherNote")}.`
+    );
   });
 
   it("keeps the latest pages, dropping the oldest past its size", () => {

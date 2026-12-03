@@ -530,7 +530,7 @@ function NoteReadout({
             const phrase = relationPhrase(t, kind, direction);
             // The page's words for the relation once read: the state with the confidence of a
             // suggestion or "mantida por você", and the explanation; the branch's own before that.
-            const detail = connectionDetail(t, relations?.get(edge.id));
+            const detail = connectionDetail(t, relations?.get(edge.id), node.id);
             const state = detail
               ? detail.state
               : edge.suggested
