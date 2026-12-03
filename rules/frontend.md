@@ -38,8 +38,9 @@ accessibility, visualizations or user-visible backend messages.
 ## Accessibility
 
 - Icon-only or non-obvious controls have accessible names and tooltips.
-- Everything is keyboard-operable with visible focus. Trees use one roving tab
-  stop (arrows, Home, End); dialogs trap and restore focus and close with Escape.
+- Everything is keyboard-operable; controls show keyboard focus, areas (panels, charts) draw no
+  ring. Trees use one roving tab stop (arrows, Home, End); dialogs trap and restore focus and close
+  with Escape.
 - Hover cards and previews are non-modal: they also open on keyboard focus, close with
   Escape, never trap focus and never answer Cmd-W.
 - Single-key shortcuts never fire while typing in inputs or editors, and app

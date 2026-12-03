@@ -133,7 +133,8 @@ export function ringsOnFocus(previous: PanelShown | null, next: PanelShown): boo
  * (`:focus-visible`) of a frame that `ringsOnFocus` marked, as an outline, so the top panel's
  * sheet shadow stays. The frame's base `outline-none` sets the outline style to none, and
  * `outline-2` keeps whatever style is set: the ring names its style (`outline-solid`) or it never
- * draws.
+ * draws. A frame is an area: styles.css draws no ring on one since 2026-12-03 (the owner's ruling),
+ * so this ring stays unseen unless that ruling is reversed.
  */
 export const panelFocusRing = cn(
   "data-[focus-ring]:focus-visible:outline-2 data-[focus-ring]:focus-visible:outline-solid",

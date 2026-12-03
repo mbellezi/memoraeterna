@@ -1,13 +1,14 @@
 import type { FocusEvent, KeyboardEvent, PointerEvent } from "react";
 
 /**
- * A chart's own keyboard ring (F7, the owner's finding of 2026-11-30). The browser's `:focus-visible`
- * turns on with any key pressed while a clicked chart holds the focus, a lone Shift included, and on
- * the Map's charts Shift is a pointer's key (it shows every note's name; with a drag it turns the
- * relief). So these charts draw their ring by `data-keyboard` instead (`focus-ring-keys`,
- * `focus-ring-keys-inset` in styles.css): set when the focus arrives by the keyboard, or when a key
- * that is not a lone modifier is pressed on the chart; cleared by the pointer and when the focus
- * leaves. Spread the handlers on the chart's focusable element (or call them from its own).
+ * A chart's own reading of keyboard use (F7, the owner's finding of 2026-11-30). The browser's
+ * `:focus-visible` turns on with any key pressed while a clicked chart holds the focus, a lone Shift
+ * included, and on the Map's charts Shift is a pointer's key (it shows every note's name; with a
+ * drag it turns the relief). So a chart reads `data-keyboard` instead: set when the focus arrives
+ * by the keyboard, or when a key that is not a lone modifier is pressed on the chart; cleared by the
+ * pointer and when the focus leaves. A chart is an area and draws no ring (styles.css,
+ * 2026-12-03); the Grafo marks the note it holds in its drawing by this reading. Spread the
+ * handlers on the chart's focusable element (or call them from its own).
  */
 const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn"]);
 

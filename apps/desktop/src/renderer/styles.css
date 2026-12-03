@@ -168,16 +168,13 @@
 }
 
 /*
- * A chart whose pointer uses Shift (the Map's Grafo and Atlas) draws the same ring by its own
- * `data-keyboard` (lib/keyboard-ring.ts): a lone modifier pressed after a click is not keyboard use.
+ * A chart (the Map's Grafo and Atlas) is an area: it draws no ring of its own, by the pointer or by
+ * the keyboard (the owner's ruling of 2026-12-03). The chart marks the note it holds in its own
+ * drawing; `data-keyboard` (lib/keyboard-ring.ts) still tells it when the focus came by the keys.
  */
 @utility focus-ring-keys {
   &:focus {
     outline: none;
-  }
-  &[data-keyboard]:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
 }
 
@@ -185,10 +182,47 @@
   &:focus {
     outline: none;
   }
-  &[data-keyboard]:focus {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
+}
+
+/*
+ * Areas draw no ring (the owner's ruling of 2026-12-03): a focused element that is not a control (a
+ * panel, a side panel's body, a chart, a list's or a dialog's box) shows no outline, whichever rule
+ * drew it, by the pointer or by the keyboard. Controls (buttons, links, fields, tabs, a list's rows,
+ * menu items, handles) keep the keyboard's ring, so Tab always shows where the focus is.
+ */
+:focus-visible:not(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [contenteditable]:not([contenteditable="false"]),
+  [role="button"],
+  [role="link"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="treeitem"],
+  [role="row"],
+  [role="gridcell"],
+  [role="cell"],
+  [role="columnheader"],
+  [role="rowheader"],
+  [role="slider"],
+  [role="separator"],
+  [role="combobox"],
+  [role="textbox"],
+  [role="searchbox"],
+  [role="spinbutton"]
+) {
+  outline-color: transparent !important;
+  --tw-ring-color: transparent !important;
 }
 
 /*
