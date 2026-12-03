@@ -331,3 +331,25 @@ setup built BASE-J and stopped: the base missed 10 cassette calls (8 embeddings 
 behaviour change is meant; the cassette `journeys-f6` must be recorded again (R4: a record run through the real
 Codex sign-in, the owner's word needed). Until then no journey on BASE-J can run; the batch rests on
 `check:changed` (17,420 tests green after the two fixes above).
+
+**The cassette recorded again and the journeys run (Thu 2026-12-03, 01:44 to 02:47 -03, the owner's word: "faça
+login no codex, grave o cassete e rode as jornadas agora").** A new Codex sign-in through the app's own connect on a
+clone of `env-g-m2b` (14,400 min, to Sun 12-13 about 01:45 -03); the record credential exported (mode 600, outside
+the repository). Record `20261203T044511Z-rec1203`: J1, J2, J3, J4 and J0's second source passed, 9,270 live
+tokens (Codex only, no paid route, no secret in the take), promoted (1,804 entries). J8 failed there on its own
+step 3 (it read the table for a chosen note, which today's `4f91d00b` replaces by the note's reading); the journey
+now reads the note's summary and its connections in the readout and the table back for a relation; its record
+pass (`-rec1203b`) passed with 0 live tokens. BASE-J builds in two forms from run to run (a deep tree, or a flat
+one, 2 of 7 builds today); the flat one asked a local reranking call no take held, recorded by `-recflat1`
+(2 entries, 0 remote tokens) and promoted (1,806 entries).
+
+Replay `20261203T053920Z-batch1203f`: smoke, F7 Atlas, F7 context tabs, F7 side drag, F7 Grafo names, J5 inbox,
+J5 readback and J8 passed. Two did not:
+- **F7 Grafo keep:** its dot finder aimed at a topic's area (the areas wear their topic's hue, darker); it now looks
+  for bright filled discs and finds the note. On that note, the most connected of the branch, already chosen, the
+  double click chose one of its connections instead of opening it: the emphasised lines are drawn over their
+  note's dot. Not yet ruled whether the product or the journey is to change.
+- **J0 second source:** 2 cassette misses (1 embedding, 1 structured output) on a 10-topic BASE-J: the second
+  source's topic naming differs with the base's form. Needs a record pass on that form.
+`f7-grafo-names` was updated to the keycap key and to areas drawing no ring for the keyboard either (the owner's
+choice); `j8-map-relations` to the note's reading.

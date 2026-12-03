@@ -114,16 +114,6 @@ const selectedRows = (page: Page) =>
       .map((row) => row.getAttribute("data-row-id") ?? "")
   );
 
-/** How many rows are marked as relations of the selected note (an inset bar; idle rows have none). */
-const connectedRows = (page: Page) =>
-  rowsOf(page).evaluateAll(
-    (rows) =>
-      rows.filter(
-        (row) =>
-          row.getAttribute("aria-selected") !== "true" && getComputedStyle(row).boxShadow !== "none"
-      ).length
-  );
-
 async function expectBranchOnScreen(page: Page, branch: Branch, what: string) {
   await expect(
     relationsLens(page),
@@ -233,22 +223,27 @@ test("J8 Map > Relations: a topic opens in the Map, canvas and table select each
     ).toBeVisible();
     await steps.step("map-relations-topic");
 
-    // 3. A choice on the canvas is the same choice in the table. Home: the most connected note, whose
-    // relations the table marks; End: the last item, a relation: the table's selected row, and the one
-    // the lens's own order ends on (a canvas that reported another edge would select another row).
+    // 3. A choice on the canvas is the same choice beside it. Home: the most connected note, which
+    // the readout reads (its summary from `notes.page`, its connections listed) while the table
+    // steps aside (the owner's request of 2026-12-03); End: the last item, a relation: the table is
+    // back with its selected row, the one the lens's own order ends on (a canvas that reported
+    // another edge would select another row).
     const edgeOrder = canvasEdgeOrder(topic.branch);
     const lastEdge = edgeOrder.at(-1);
     expect(lastEdge, "the lens draws no relation of the topic's branch").toBeTruthy();
     const maxDegree = Math.max(...topic.branch.nodes.map((node) => node.degree));
     await canvasOf(page).focus();
     await page.keyboard.press("Home");
-    await expect
-      .poll(() => connectedRows(page), {
-        message: "the table does not mark the relations of the note chosen on the canvas",
-        timeout: 15_000
-      })
-      .toBe(maxDegree);
-    expect(await selectedRows(page), "a note is chosen, not a relation").toEqual([]);
+    const noteReadout = relationsLens(page).locator("[data-viz-readout]:has([data-note-details])");
+    await expect(
+      noteReadout.locator("[data-note-details=ready]"),
+      "the chosen note's summary was not read (notes.page)"
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      noteReadout.locator("ul[aria-label]").last().locator(":scope > li"),
+      "the readout does not list the relations of the note chosen on the canvas"
+    ).toHaveCount(maxDegree);
+    await expect(rowsOf(page), "the table stays while a note is read").toHaveCount(0);
     await page.keyboard.press("End");
     await expect
       .poll(() => selectedRows(page), {

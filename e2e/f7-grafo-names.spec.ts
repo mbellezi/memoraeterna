@@ -1,6 +1,7 @@
 // F7, the owner's requests of 11-30 on the Map's Grafo: at rest the most connected fifth of the notes
 // is named (it was three); Shift held names every note on screen; the key reminds of Shift and of
-// the right click that centres a note; and a lone Shift draws no focus ring around the graph.
+// the right click that centres a note; and the graph, an area, draws no focus ring (not for a lone
+// Shift, not for the keyboard: the owner's choice of 2026-12-03).
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -46,8 +47,16 @@ test("F7 Grafo names: Shift held names every note, the key says so, and Shift dr
     const fold = lens.getByRole("button", { name: /Como ler|How to read/u });
     if ((await fold.count()) > 0 && (await fold.first().getAttribute("aria-expanded")) === "false")
       await fold.first().click();
-    await expect(lens.getByText(/Shift pressionado|Shift held/u).first()).toBeVisible();
-    await expect(lens.getByText(/clique direito|right click/u).first()).toBeVisible();
+    // The two moves as keycaps (the owner's request of 2026-12-03): ⇧ and the mouse's right button,
+    // each named for assistive technology, each beside what it does.
+    const shortcuts = lens.locator("[data-branch-shortcut-key]").first();
+    await expect(shortcuts).toBeVisible();
+    await expect(shortcuts.locator('kbd[title="Shift"]')).toBeVisible();
+    await expect(shortcuts.getByText(/o nome de todas as notas|every note's name/u)).toBeVisible();
+    await expect(shortcuts.locator("kbd[title]").nth(1)).toHaveAttribute(
+      "title",
+      /clique direito|right click/u
+    );
 
     // A click on an empty corner gives the canvas the focus by the pointer; the pointer then leaves.
     const box = (await canvas.boundingBox())!;
@@ -68,9 +77,19 @@ test("F7 Grafo names: Shift held names every note, the key says so, and Shift dr
     const after = await stableShot(canvas);
     expect(after.equals(rest), "the names did not go back when Shift was released").toBe(true);
 
-    // The keyboard still gets its ring: an arrow key is keyboard use.
+    // An area draws no ring even for the keyboard (the owner's choice of 2026-12-03: rings only on
+    // controls); an arrow key still moves the cursor, which the readout follows.
     await page.keyboard.press("ArrowRight");
-    expect(await canvas.evaluate((host) => getComputedStyle(host).outlineStyle)).toBe("solid");
+    expect(
+      await canvas.evaluate((host) => {
+        const style = getComputedStyle(host);
+        return (
+          style.outlineStyle === "none" ||
+          /^(transparent|rgba\(0, 0, 0, 0\))$/u.test(style.outlineColor)
+        );
+      }),
+      "an arrow key drew a focus ring around the Grafo"
+    ).toBe(true);
     await steps.step("names");
   } finally {
     await session.close();

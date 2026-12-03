@@ -56,8 +56,11 @@ const readoutNote = (page: Page) =>
   });
 
 /**
- * The dots' middles on the canvas, largest first: the canvas's own shot, its saturated pixels (the
- * dots wear their topic's colour; lines, labels and the ground are grey) grouped by touch.
+ * The dots' middles on the canvas, largest first: the canvas's own shot, its bright saturated pixels
+ * grouped by touch, and of those groups only the filled discs (a dot fills about 0.78 of its square).
+ * At rest a dot wears its topic's colour; its topic's area wears the same hue, darker: a test on
+ * saturation alone joined a dot to its area and aimed at the area's middle, which only by chance lay
+ * over a note (it failed on the base recorded 2026-12-03). Labels and lines are grey.
  */
 async function dotCentres(page: Page): Promise<Array<{ x: number; y: number }>> {
   const canvas = canvasOf(page);
@@ -77,21 +80,28 @@ async function dotCentres(page: Page): Promise<Array<{ x: number; y: number }>> 
     const coloured = new Uint8Array(width * height);
     for (let at = 0; at < width * height; at += 1) {
       const [r, g, b] = [pixels[at * 4]!, pixels[at * 4 + 1]!, pixels[at * 4 + 2]!];
-      coloured[at] = Math.max(r, g, b) - Math.min(r, g, b) > 40 ? 1 : 0;
+      coloured[at] = Math.max(r, g, b) > 120 && Math.max(r, g, b) - Math.min(r, g, b) > 40 ? 1 : 0;
     }
-    const blobs: Array<{ x: number; y: number; size: number }> = [];
+    const blobs: Array<{ x: number; y: number; size: number; w: number; h: number }> = [];
     for (let start = 0; start < width * height; start += 1) {
       if (coloured[start] !== 1) continue;
       coloured[start] = 2;
       const queue = [start];
       let sx = 0;
       let sy = 0;
+      let [minX, maxX, minY, maxY] = [width, 0, height, 0];
       for (let head = 0; head < queue.length; head += 1) {
         const at = queue[head]!;
         const x = at % width;
         const y = (at - x) / width;
         sx += x;
         sy += y;
+        [minX, maxX, minY, maxY] = [
+          Math.min(minX, x),
+          Math.max(maxX, x),
+          Math.min(minY, y),
+          Math.max(maxY, y)
+        ];
         for (const next of [at - 1, at + 1, at - width, at + width])
           if (
             next >= 0 &&
@@ -103,13 +113,26 @@ async function dotCentres(page: Page): Promise<Array<{ x: number; y: number }>> 
             queue.push(next);
           }
       }
-      blobs.push({ x: sx / queue.length, y: sy / queue.length, size: queue.length });
+      blobs.push({
+        x: sx / queue.length,
+        y: sy / queue.length,
+        size: queue.length,
+        w: maxX - minX + 1,
+        h: maxY - minY + 1
+      });
     }
     return { width, blobs: blobs.sort((a, b) => b.size - a.size) };
   }, shot);
   const scale = found.width / box.width;
   return found.blobs
-    .filter((blob) => blob.size >= 20 * scale * scale)
+    .filter(
+      (blob) =>
+        blob.w >= 6 * scale &&
+        blob.h >= 6 * scale &&
+        blob.w <= 48 * scale &&
+        Math.max(blob.w, blob.h) <= 1.35 * Math.min(blob.w, blob.h) &&
+        blob.size >= 0.6 * blob.w * blob.h
+    )
     .map((blob) => ({
       x: Math.round(box.x + blob.x / scale),
       y: Math.round(box.y + blob.y / scale)
