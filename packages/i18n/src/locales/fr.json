@@ -7087,6 +7087,14 @@
       },
       "label": "Lecture du graphe",
       "lists": "Détails de la branche",
+      "note": {
+        "failed": "Le texte de cette note n’a pas pu être lu.",
+        "kept": "gardée par vous",
+        "showAll": "Tout afficher",
+        "showLess": "Afficher moins",
+        "summary": "Résumé",
+        "text": "Texte"
+      },
       "notesOf": "Notes de cette connexion",
       "pick": "Pointez une note ou une connexion dans le dessin, ou choisissez une ligne du tableau, pour lire ici les détails. Un clic choisit ; un double-clic ouvre la note à côté de la Carte.",
       "showTopic": "Voir les notes de ce thème",

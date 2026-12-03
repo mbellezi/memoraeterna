@@ -741,6 +741,9 @@ function BranchLens({
   ) : null;
 
   const hasAside = frameState.status === "ready" || frameState.status === "loading";
+  const readItem = view === "notes" ? (hovered ?? selected) : null;
+  const noteRead =
+    readItem?.type === "node" && model?.nodes.some((node) => node.id === readItem.id) === true;
   const [readoutOpen, setReadoutOpen] = useState(false);
   const readout =
     model && ready && tableModel ? (
@@ -749,6 +752,7 @@ function BranchLens({
           t={t}
           model={model}
           item={view === "notes" ? (hovered ?? selected) : null}
+          pointed={view === "notes" && hovered !== null}
           topic={view === "topics" ? (hoveredTopic ?? topic) : topic}
           filter={filter}
           onFilter={setFilter}
@@ -760,7 +764,10 @@ function BranchLens({
           onOpenNote={onOpenNote}
           onCenter={onCenter}
         />
-        {canvasShown ? (
+        {/* With a note read above, the table of the same connections says nothing more: its room goes
+            to the note's summary and text (the owner's request of 2026-12-03). A topic, a
+            connection or the overview keeps it. */}
+        {canvasShown && !noteRead ? (
           <section aria-label={t("mapRelationsTable.title")} className="grid min-w-0 gap-2">
             <h3 className="m-0 text-xs font-semibold text-secondary-foreground">
               {t("mapRelationsTable.title")}

@@ -7087,6 +7087,14 @@
       },
       "label": "Lettura del grafo",
       "lists": "Dettagli del ramo",
+      "note": {
+        "failed": "Non è stato possibile leggere il testo di questa nota.",
+        "kept": "mantenuta da te",
+        "showAll": "Mostra tutto",
+        "showLess": "Mostra meno",
+        "summary": "Riassunto",
+        "text": "Testo"
+      },
       "notesOf": "Note di questa connessione",
       "pick": "Punta una nota o una connessione nel disegno, o scegli una riga della tabella, per leggere qui i dettagli. Un clic sceglie; un doppio clic apre la nota accanto alla Mappa.",
       "showTopic": "Vedi le note di questo argomento",

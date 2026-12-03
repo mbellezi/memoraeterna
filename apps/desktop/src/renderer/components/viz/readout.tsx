@@ -150,6 +150,11 @@ export interface ReadoutRow {
   /** A short word at the right ("alta", "sugerida · baixa", "+9"). */
   trailing?: string;
   meta?: string;
+  /**
+   * A longer line under the meta (a connection's written explanation): folded to two lines, whole
+   * in its tooltip and to assistive technology.
+   */
+  detail?: string;
 }
 
 /** The chart's list twin: the same items, the same numbers. Selecting a row selects the mark. */
@@ -183,6 +188,15 @@ export function ReadoutList({
                 {row.title}
               </span>
               {row.meta ? <span className="text-xs text-muted-foreground">{row.meta}</span> : null}
+              {row.detail ? (
+                <span
+                  title={row.detail}
+                  data-readout-detail=""
+                  className="line-clamp-2 text-xs leading-snug text-secondary-foreground [overflow-wrap:break-word]"
+                >
+                  {row.detail}
+                </span>
+              ) : null}
             </span>
             {row.trailing ? (
               // 16 px from the title (8 px of row gap and 8 here), so a word never runs into it.

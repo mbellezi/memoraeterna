@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ArrowLeft, CornerDownLeft, Crosshair, Orbit } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
@@ -27,6 +28,16 @@ import {
   type BranchNode
 } from "./branch-model";
 import type { BranchFilter } from "./RelationsCanvas";
+import {
+  NoteDetails,
+  connectionDetail,
+  createNotePageCache,
+  noteDetailsConfig,
+  readNotePage,
+  useNoteDetails,
+  type NotePageCache,
+  type ReadNotePage
+} from "./note-details";
 import {
   kindTotals,
   noteConnections,
@@ -103,6 +114,10 @@ export interface BranchReadoutProps {
   onOpenNote: (noteId: string) => void;
   /** Centres the dial on a note (the host writes it into the address); absent when it cannot. */
   onCenter?: ((noteId: string) => void) | undefined;
+  /** The note pointed at but not chosen: its page is read once the pointer rests. */
+  pointed?: boolean;
+  /** Reads a note's page (summary, text, connections' explanations); the app's by default. */
+  readNote?: ReadNotePage;
 }
 
 export function BranchReadout({
@@ -118,8 +133,12 @@ export function BranchReadout({
   drilled = false,
   onBackToTopics,
   onOpenNote,
-  onCenter
+  onCenter,
+  pointed = false,
+  readNote = readNotePage
 }: BranchReadoutProps) {
+  // The pages read while this readout lives: moving between notes reads each once.
+  const [cache] = useState(createNotePageCache);
   if (item?.type === "node") {
     const node = model.nodes.find((entry) => entry.id === item.id);
     if (node)
@@ -131,6 +150,9 @@ export function BranchReadout({
           onSelect={onSelect}
           onOpenNote={onOpenNote}
           onCenter={onCenter}
+          read={readNote}
+          cache={cache}
+          delayMs={pointed ? noteDetailsConfig.hoverDelayMs : 0}
         />
       );
   }
@@ -450,7 +472,10 @@ function NoteReadout({
   node,
   onSelect,
   onOpenNote,
-  onCenter
+  onCenter,
+  read,
+  cache,
+  delayMs
 }: {
   t: Translator;
   model: BranchModel;
@@ -458,9 +483,18 @@ function NoteReadout({
   onSelect: (item: BranchCursorItem) => void;
   onOpenNote: (noteId: string) => void;
   onCenter: ((noteId: string) => void) | undefined;
+  read: ReadNotePage;
+  cache: NotePageCache;
+  delayMs: number;
 }) {
   const connections = noteConnections(model, node.id);
   const suggested = connections.filter((entry) => entry.edge.suggested).length;
+  const { state, retry } = useNoteDetails(node.id, read, cache, delayMs);
+  // The page's relations by id: a branch edge is the same relation row (the review acts on its id).
+  const relations =
+    state.status === "ready"
+      ? new Map(state.page.relations.items.map((relation) => [relation.id, relation]))
+      : null;
   return (
     <Readout
       label={t("mapRelations.readout.label")}
@@ -483,6 +517,7 @@ function NoteReadout({
         </>
       }
     >
+      <NoteDetails t={t} state={state} onRetry={retry} />
       <ReadoutSection
         title={t("mapRelations.readout.connectionsOf")}
         count={formatCount(t.locale, connections.length)}
@@ -491,20 +526,27 @@ function NoteReadout({
           label={t("mapRelations.readout.connectionsOf")}
           selectedId={null}
           onSelect={(id) => onSelect({ type: "edge", id })}
-          rows={connections.map(({ edge, other, direction, kind }): ReadoutRow => ({
-            id: edge.id,
-            title: other.title,
-            lead: <KindGlyph stance={kind} size={14} />,
-            // The state is a caption under the sentence with the direction, like the others.
-            meta: edge.suggested
-              ? t("mapRelations.phrase.pair", {
-                  values: {
-                    first: relationPhrase(t, kind, direction),
-                    second: t("mapRelationsTable.suggested")
-                  }
-                })
-              : relationPhrase(t, kind, direction)
-          }))}
+          rows={connections.map(({ edge, other, direction, kind }): ReadoutRow => {
+            const phrase = relationPhrase(t, kind, direction);
+            // The page's words for the relation once read: the state with the confidence of a
+            // suggestion or "mantida por você", and the explanation; the branch's own before that.
+            const detail = connectionDetail(t, relations?.get(edge.id));
+            const state = detail
+              ? detail.state
+              : edge.suggested
+                ? t("mapRelationsTable.suggested")
+                : null;
+            return {
+              id: edge.id,
+              title: other.title,
+              lead: <KindGlyph stance={kind} size={14} />,
+              // The state is a caption under the sentence with the direction, like the others.
+              meta: state
+                ? t("mapRelations.phrase.pair", { values: { first: phrase, second: state } })
+                : phrase,
+              ...(detail?.explanation ? { detail: detail.explanation } : {})
+            };
+          })}
         />
       </ReadoutSection>
     </Readout>

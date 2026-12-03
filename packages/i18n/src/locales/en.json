@@ -7087,6 +7087,14 @@
       },
       "label": "Graph reading",
       "lists": "Branch details",
+      "note": {
+        "failed": "This note's text could not be read.",
+        "kept": "kept by you",
+        "showAll": "Show all",
+        "showLess": "Show less",
+        "summary": "Summary",
+        "text": "Text"
+      },
       "notesOf": "Notes of this connection",
       "pick": "Point at a note or a connection in the drawing, or choose a row of the table, to read the details here. A click chooses; a double click opens the note beside the Map.",
       "showTopic": "See this topic’s notes",
