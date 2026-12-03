@@ -311,7 +311,7 @@ export interface GardenerStatusFacts {
   readonly durations: Readonly<Record<string, readonly number[]>>;
   readonly coverage: GardenerStatusCoverage;
   /**
-   * The import's work a new note passes before its connections are checked
+   * The work of an import a new note passes before its connections are checked
    * ({@link noteFlowKinds}): its unfinished tasks no blocker holds, and the current notes whose
    * connections are not checked yet. While both are above zero the library is not "up to date",
    * though no Gardener task runs (F7, the owner's question of 11-29).
@@ -320,7 +320,7 @@ export interface GardenerStatusFacts {
 }
 
 /**
- * The import's stages a new note passes before its connections are checked: the import itself,
+ * The stages of an import a new note passes before its connections are checked: the import itself,
  * the notes' writing, the knowledge graph the check waits for, and the check.
  */
 export const noteFlowKinds: readonly string[] = [

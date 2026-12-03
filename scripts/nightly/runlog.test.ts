@@ -1266,6 +1266,10 @@ describe("round 4: windows after recover, the start checks, gate X on unreadable
 
   beforeEach(async () => {
     await writeProgress(join(logDir, "X-01"), progressFixture("X-01", ["static", "firstrun"]));
+    // The file's time is the last heartbeat, as `recover <run-id>`'s dead run sets it: recover
+    // reads the later of the two, so a real "now" past the fixture's date would move the window.
+    const at = lastHeartbeat / 1000;
+    await utimes(join(logDir, "X-01", "progress.json"), at, at);
   });
 
   it("N1: after `recover --assume-foreign`, the run's window is the stored one and the foreign process is no leftover of it", async () => {

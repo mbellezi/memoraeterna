@@ -1,6 +1,6 @@
 // The unmatched sweep (F7): MATCH for the current notes that have no match state in the active
-// tree's space. A note gets its state only when the matcher decides it with a vector; an import's
-// matching job that failed, a stage skipped while it waited for a decider, or a note that met no
+// tree's space. A note gets its state only when the matcher decides it with a vector; a failed
+// matching job of an import, a stage skipped while it waited for a decider, or a note that met no
 // vector leave it without one, nothing asked again, and the Activity panel's "Conexões verificadas"
 // share stayed below 100% for good. The backlog (`relation-match-backlog.ts`) covers only notes
 // matched under another decider.
@@ -8,10 +8,10 @@
 // It runs from the job supervisor's relation maintenance, when the heavy lane is idle (no import
 // is running), at most every `relations.match.unmatchedSweep.intervalMs`. Nothing is queued while
 // no decider can decide, or while the active tree's space is not the one the route embeds into (a
-// space change re-embeds first). A note whose source still carries an import job is the import's
-// to match; a note with a MATCH job queued or running is not queued twice. Each queued job is a
-// backlog job flagged as a sweep attempt: at most `maxAttempts` per version of the note, spaced by
-// a doubling wait, so a note that fails every time is not asked again until it changes.
+// space change re-embeds first). A note whose source still carries an import job is left to that
+// import to match; a note with a MATCH job queued or running is not queued twice. Each queued job
+// is a backlog job flagged as a sweep attempt: at most `maxAttempts` per version of the note,
+// spaced by a doubling wait, so a note that fails every time is not asked again until it changes.
 import { createRelationMatchBacklogRepository, immediateJobDebounce, type PgPool } from "@app/db";
 import {
   noteFlowKinds,

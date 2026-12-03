@@ -114,7 +114,7 @@ export const unmatchedSweepPayloadFlag = "sweep";
 /**
  * The current notes the unmatched sweep (F7) queues: no match state in the active tree's space (the
  * "Conexões verificadas" share counts them unmatched, `gardenerStatusSql.matched`), whose source
- * carries no unfinished job of the import ($1, the import's stages a new note passes: that job
+ * carries no unfinished job of the import ($1, the stages of an import a new note passes: that job
  * matches it), with no MATCH job ($2) queued or running, and inside the sweep's attempts: fewer than
  * $3 of its jobs ended since the note last changed, the last one at least $4 x 2^(n - 1) seconds
  * ago. A note that changes (`updated_at`) starts its attempts again.
@@ -148,7 +148,7 @@ const unmatchedFrom = `
 
 /** What bounds the unmatched sweep's attempts on one note (`relations.match.unmatchedSweep`). */
 export interface UnmatchedSweepBounds {
-  /** The import's job types a new note passes before its check (`noteFlowKinds`). */
+  /** The job types of an import a new note passes before its check (`noteFlowKinds`). */
   flowTypes: readonly string[];
   /** The MATCH job type. */
   matchType: string;
