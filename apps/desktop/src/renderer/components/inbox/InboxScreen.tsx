@@ -15,7 +15,7 @@ import type { PanelLoadState } from "../../workspace/PanelFrame";
 import { formatView } from "../../workspace/route";
 import { useObjectOpener, type OpenableNavigation } from "../reading/WhereIsThis";
 import { InboxController } from "./inbox-controller";
-import { inboxCommand, reclaimsFocus } from "./inbox-keys";
+import { inboxCommand, inboxKeepsKey, reclaimsFocus } from "./inbox-keys";
 import { previousPanelTarget } from "./inbox-model";
 import { quietFocusAttribute } from "./InboxList";
 import { InboxView } from "./InboxView";
@@ -208,7 +208,7 @@ export function InboxScreen({
       }
       return;
     }
-    if (controller.command(command)) event.preventDefault();
+    if (inboxKeepsKey(command, controller.command(command))) event.preventDefault();
   }
 
   function openObject(object: InboxObject) {

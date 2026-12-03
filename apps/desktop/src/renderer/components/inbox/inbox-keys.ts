@@ -222,6 +222,16 @@ export function verbKeyReaches(target: KeyTarget | EventTarget | null): boolean 
   return !closest(target, activatable);
 }
 
+/**
+ * Whether the Inbox keeps a key press it read as `command` (its default prevented): when the
+ * controller carried it out, and always for Backspace, the Inbox's removal: where an item offers
+ * none it does nothing, and never reaches the window's Backspace-goes-back
+ * (lib/window-navigation.ts).
+ */
+export function inboxKeepsKey(command: InboxCommand, carriedOut: boolean): boolean {
+  return carriedOut || (command.type === "verb" && command.verb === "remove");
+}
+
 /** What a key press asks of the Inbox, or null when it is not for it. */
 export function inboxCommand(event: InboxKeyEvent): InboxCommand | null {
   if (event.defaultPrevented) return null;

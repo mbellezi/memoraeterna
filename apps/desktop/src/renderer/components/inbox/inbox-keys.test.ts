@@ -12,6 +12,7 @@ import { toTopicDiff } from "../viz/__fixtures__/diff-fixtures";
 
 import { item } from "./inbox-fixtures";
 import {
+  inboxKeepsKey,
   inboxCommand,
   isConnection,
   keyHint,
@@ -352,5 +353,14 @@ describe("the rows of the keys sheet", () => {
         "inbox.keys.retry"
       ])
     );
+  });
+});
+
+describe("the keys the Inbox keeps (Backspace goes back elsewhere, 2026-12-03)", () => {
+  it("keeps what it carried out, and Backspace even where an item offers no removal", () => {
+    expect(inboxKeepsKey({ type: "verb", verb: "remove" }, false)).toBe(true);
+    expect(inboxKeepsKey({ type: "verb", verb: "apply" }, false)).toBe(false);
+    expect(inboxKeepsKey({ type: "verb", verb: "apply" }, true)).toBe(true);
+    expect(inboxKeepsKey({ type: "move", delta: 1 }, false)).toBe(false);
   });
 });

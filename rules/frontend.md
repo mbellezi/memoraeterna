@@ -47,7 +47,8 @@ accessibility, visualizations or user-visible backend messages.
   shortcuts do not collide with platform or editing conventions (no Cmd-. Cmd-E
   Cmd-I or Option-Arrow). The localized application menu owns them: Cmd-W closes
   the topmost dialog or panel, does nothing when nothing is open and never closes
-  the window; Cmd-[ and Cmd-] follow the history. No move drops unsaved edits unasked.
+  the window; Cmd-[ and Cmd-] follow the history, and so does a Backspace nothing else
+  took (never in a field, a dialog or a menu). No move drops unsaved edits unasked.
   Cmd-Y, Cmd-Shift-N and Cmd-Option-N are workspace keymap keys read in the
   renderer until F7 adds their menu rows (D40, D43, D47).
 - Canvas and WebGL views (graphs, icicles, maps) offer a text or table alternative. Live updates that matter are announced through live regions. Undo affordances stay visible long enough to use and are reachable by keyboard.
