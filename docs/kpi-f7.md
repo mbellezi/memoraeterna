@@ -353,3 +353,14 @@ J5 readback and J8 passed. Two did not:
   source's topic naming differs with the base's form. Needs a record pass on that form.
 `f7-grafo-names` was updated to the keycap key and to areas drawing no ring for the keyboard either (the owner's
 choice); `j8-map-relations` to the note's reading.
+
+**Both closed (Thu 2026-12-03, 03:00 to 03:37 -03, the owner: "Sim, corrija").** The Grafo's double click was not
+taken by the lines: a probe showed the picture still easing into place while the journey read its dots (the same
+note at x 520, 550 and 536 in three reads), so the click fell where the dot had been. Sigma already picks a dot
+before a line; the canvas change I first made (a dot-first hit test) fixed nothing real and was not kept. The
+journey now lets the picture settle (`stableShot`) before it aims. J0's second source: four record passes
+(`-recj01` to `-recj04`) built the 11-topic base each time and served everything; the 10-topic form did not come
+back. Replay `20261203T063002Z-batch1203g`: **10 of 10 green** (smoke, J0 second source, F7 Atlas, context tabs,
+Grafo keep, Grafo names, side drag, J5 inbox and readback, J8). The new Codex sign-in was copied into the six bases
+that held the previous one (the owner's word; backups `ai-secrets.json.pre-sync-1203`); the sign-in clone went to
+the Trash.

@@ -139,8 +139,14 @@ async function dotCentres(page: Page): Promise<Array<{ x: number; y: number }>> 
     }));
 }
 
-/** A point over a note: the pointer rests on each dot (the readout waits 100 ms) until one reads. */
+/**
+ * A point over a note: the pointer rests on each dot (the readout waits 100 ms) until one reads. The
+ * picture settles first: a Grafo just opened still eases into place, and a dot read while it moved
+ * was some pixels off by the click (2026-12-03: 14 px, the click fell beside the note).
+ */
 async function findNote(page: Page): Promise<{ x: number; y: number; title: string }> {
+  await page.mouse.move(5, 5);
+  await stableShot(canvasOf(page));
   const dots = await dotCentres(page);
   for (const dot of dots.slice(0, 12)) {
     await page.mouse.move(5, 5);
@@ -189,6 +195,7 @@ test("F7 Grafo: the panel left out, the picture kept across a note, a right clic
     const note = await findNote(page);
     await page.mouse.click(note.x, note.y);
     await page.mouse.move(5, 5);
+
     const reference = await stableShot(canvasOf(page));
     await page.screenshot({ path: join(shots, "1-reference.png") });
 
