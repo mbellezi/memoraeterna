@@ -15,15 +15,24 @@ const noArguments = z.union([z.tuple([]), z.tuple([z.undefined()])]);
 /**
  * `onboarding.state` and `onboarding.finish` (F4 D31, spec 3.11): the first run's stored state. The
  * renderer reads the state when it starts and writes it once, when the three steps are finished or
- * skipped. Requests and answers are validated at the boundary.
+ * skipped. `onboarding.declineRanker` (F7): the person unticked the local ranker on the tier card,
+ * so the first-run ranker installs none. Requests and answers are validated at the boundary.
  */
 export function registerOnboardingIpc(
   ipc: Pick<IpcMain, "handle">,
   service: {
     state(): Promise<OnboardingState>;
     finish(outcome: OnboardingOutcome): Promise<OnboardingState>;
-  }
+  },
+  ranker?: { decline(): Promise<unknown> }
 ): void {
+  ipc.handle(
+    ipcChannels.onboardingDeclineRanker,
+    async (_event, ...args: unknown[]): Promise<void> => {
+      noArguments.parse(args);
+      await ranker?.decline();
+    }
+  );
   ipc.handle(
     ipcChannels.onboardingState,
     async (_event, ...args: unknown[]): Promise<OnboardingState> => {

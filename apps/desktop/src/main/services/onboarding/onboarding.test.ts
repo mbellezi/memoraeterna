@@ -83,15 +83,28 @@ describe("the first run over IPC", () => {
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
     const ipc = { handle: (channel: string, handler: never) => handlers.set(channel, handler) };
     const { store, state } = memoryStore(initial, true);
-    registerOnboardingIpc(ipc as unknown as IpcMain, service(store));
+    const ranker = { decline: vi.fn(async () => "skipped") };
+    registerOnboardingIpc(ipc as unknown as IpcMain, service(store), ranker);
     const call = async (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
-    return { call, state, channels: [...handlers.keys()].sort() };
+    return { call, state, ranker, channels: [...handlers.keys()].sort() };
   }
 
-  it("registers the read and the write, and nothing else", () => {
+  it("registers the read, the write and the declined ranker, and nothing else", () => {
     expect(register().channels).toEqual(
-      [ipcChannels.onboardingFinish, ipcChannels.onboardingState].sort()
+      [
+        ipcChannels.onboardingDeclineRanker,
+        ipcChannels.onboardingFinish,
+        ipcChannels.onboardingState
+      ].sort()
     );
+  });
+
+  it("tells the first-run ranker the person declined it, with no argument", async () => {
+    const { call, ranker } = register();
+    await expect(call(ipcChannels.onboardingDeclineRanker)).resolves.toBeUndefined();
+    expect(ranker.decline).toHaveBeenCalledTimes(1);
+    await expect(call(ipcChannels.onboardingDeclineRanker, { now: true })).rejects.toThrow();
+    expect(ranker.decline).toHaveBeenCalledTimes(1);
   });
 
   it("answers the state, which takes no argument", async () => {

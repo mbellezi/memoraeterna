@@ -1233,7 +1233,14 @@
         "keyHint": "The key is kept in this computer's secure storage."
       },
       "start": "Set up",
-      "needsWriter": "Sign in to the writing model to continue."
+      "needsWriter": "Sign in to the writing model to continue.",
+      "ranker": {
+        "label": "Install the local connections classifier",
+        "detail": "Qwen3 Reranker 0.6B · {size} · runs on this computer",
+        "detailNoSize": "Qwen3 Reranker 0.6B · runs on this computer",
+        "hint": "Memora needs it to work in full: it checks the connections between notes and decides which topic each note goes into. The setup waits for the install and checks the classifier before it goes on.",
+        "offHint": "Without it, Memora does not work in full: checking the connections between notes waits or falls to the cloud model, and notes that fit more than one topic start new topics. You can install it later under Models in Settings."
+      }
     },
     "setup": {
       "title": "Setting things up",
@@ -1262,7 +1269,7 @@
         "title": "Models",
         "embedder": "Search model",
         "ranker": "Relations ranker",
-        "connectionsModel": "Connections model",
+        "connectionsModel": "Local connections classifier",
         "writer": "Writing model on this computer",
         "waiting": "Waiting to start",
         "downloading": "Downloading",
@@ -1272,8 +1279,6 @@
         "progress": "{done} of {total}",
         "eta": "{minutes} min left"
       },
-      "rankerWaiting": "Relations wait for the ranker. Search and reading already work.",
-      "rankerFailed": "The ranker could not be installed, so relations wait for it. You can try again under Models in Settings.",
       "tests": {
         "names": {
           "answer": "Answers",
@@ -1309,7 +1314,14 @@
       "retry": "Try again",
       "continueAnyway": "Continue without it",
       "titleDone": "All set",
-      "titleDoneProblems": "Setup finished"
+      "titleDoneProblems": "Setup finished",
+      "ranker": {
+        "installing": "Memora needs the local connections classifier for all of its features. The setup goes on once it is installed and checked.",
+        "validating": "Checking the local connections classifier on this computer…",
+        "skip": "Continue without waiting",
+        "skipped": "The local connections classifier keeps installing in the background. Until it is ready, connections between notes wait; search and reading already work.",
+        "failed": "The local connections classifier could not be installed or checked, so part of Memora stays limited until it works. You can try again under Models in Settings."
+      }
     },
     "source": {
       "title": "Add your first source"

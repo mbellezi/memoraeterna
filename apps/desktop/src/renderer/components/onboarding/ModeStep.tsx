@@ -4,6 +4,7 @@ import type { Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import {
@@ -18,6 +19,7 @@ import {
   formatUsd,
   localRefusalKeys,
   modeOptions,
+  offeredRanker,
   presetHintKeys,
   presetNameKeys,
   type ModeOption
@@ -38,6 +40,7 @@ export type ModeActions = Pick<
   | "setApiKey"
   | "startSetup"
   | "back"
+  | "setRanker"
 >;
 
 export interface ModeStepProps {
@@ -51,7 +54,7 @@ export interface ModeStepProps {
 export function ModeStep({ t, mode, canStart, actions }: ModeStepProps) {
   const hardware = mode.hardware.status === "ready" ? mode.hardware.value : null;
   const models = mode.catalog.status === "ready" ? mode.catalog.value : null;
-  const options = modeOptions(hardware, models);
+  const options = modeOptions(hardware, models, mode.ranker);
   const needsWriter = mode.selected !== "local";
   return (
     <form
@@ -83,6 +86,7 @@ export function ModeStep({ t, mode, canStart, actions }: ModeStepProps) {
           </p>
         ) : null}
       </fieldset>
+      <RankerOffer t={t} mode={mode} onChange={(on) => actions.setRanker(on)} />
       <p className="text-xs text-secondary-foreground">
         {t(needsWriter ? "onboarding.mode.privacyRemote" : "onboarding.mode.privacyLocal")}
       </p>
@@ -103,6 +107,51 @@ export function ModeStep({ t, mode, canStart, actions }: ModeStepProps) {
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * The local ranker (the connections classifier), ticked by default (F7, the owner's request of
+ * 2026-12-07): every feature needs it, so the setup installs it and waits for it. Unticked, the
+ * card says what stays limited. Nothing is offered where no ranker runs.
+ */
+function RankerOffer({
+  t,
+  mode,
+  onChange
+}: {
+  t: Translator;
+  mode: OnboardingSnapshot["mode"];
+  onChange: (on: boolean) => void;
+}) {
+  const hardware = mode.hardware.status === "ready" ? mode.hardware.value : null;
+  const models = mode.catalog.status === "ready" ? mode.catalog.value : null;
+  const catalogId = offeredRanker(hardware, models);
+  if (catalogId === null) return null;
+  const row = models?.find((model) => model.catalogId === catalogId);
+  const size =
+    row && row.status !== "ready" && row.expectedSizeBytes > 0
+      ? formatSize(t.locale, row.expectedSizeBytes)
+      : null;
+  return (
+    <section
+      data-onboarding-ranker-offer=""
+      className="grid gap-2 rounded-lg border border-border bg-surface px-4 py-3"
+    >
+      <Checkbox
+        checked={mode.ranker}
+        onCheckedChange={onChange}
+        label={<span className="font-medium">{t("onboarding.mode.ranker.label")}</span>}
+        description={
+          size === null
+            ? t("onboarding.mode.ranker.detailNoSize")
+            : t("onboarding.mode.ranker.detail", { values: { size } })
+        }
+      />
+      <p className={cn("pl-6 text-xs", mode.ranker ? "text-secondary-foreground" : "text-warning")}>
+        {t(mode.ranker ? "onboarding.mode.ranker.hint" : "onboarding.mode.ranker.offHint")}
+      </p>
+    </section>
   );
 }
 

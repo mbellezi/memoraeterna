@@ -7,7 +7,7 @@ import type { InterpolationValues, MessageKey } from "@app/i18n";
 
 import type { AiClassRouteTarget, LocalModelView } from "../../../shared/ipc";
 import { isMessageKey } from "../../lib/message-key";
-import { firstRunClassTests } from "../../../shared/first-run-sequence";
+import { firstRunClassTests, firstRunClassTestsFor } from "../../../shared/first-run-sequence";
 import {
   localRefusal,
   runsMlx,
@@ -39,9 +39,27 @@ export function errorMessageKey(error: unknown, fallback: MessageKey): MessageKe
 
 // --- Models the setups install ---------------------------------------------------------------
 
-/** The ranker the first-run ranker installs on its own (decision 19): MLX where it runs. */
+/** The local ranker this computer runs (decision 12): MLX where it runs, else GGUF. */
 export function rankerCatalogId(hardware: Pick<OnboardingHardware, "platform" | "nativeArch">) {
   return runsMlx(hardware) ? presetCatalogIds.rankerMlx : presetCatalogIds.rankerGguf;
+}
+
+/**
+ * The ranker the card offers (F7, the owner's request of 2026-12-07: on by default, so every
+ * feature works from the start): the one this computer runs, or, without a reading of it, the
+ * first the model list says can run here. Null when none can: the card then offers nothing.
+ */
+export function offeredRanker(
+  hardware: Pick<OnboardingHardware, "platform" | "nativeArch"> | null,
+  models: readonly LocalModelView[] | null
+): string | null {
+  const ids = hardware
+    ? [rankerCatalogId(hardware)]
+    : [presetCatalogIds.rankerMlx, presetCatalogIds.rankerGguf];
+  if (!models) return hardware ? ids[0]! : null;
+  return (
+    ids.find((id) => models.find((model) => model.catalogId === id)?.compatible === true) ?? null
+  );
 }
 
 /**
@@ -122,15 +140,19 @@ export interface ModeOption {
   remoteWriter: boolean;
 }
 
-/** The three setups as the tier card offers them. Without the hardware, Hybrid is the safe lead. */
+/**
+ * The three setups as the tier card offers them. Without the hardware, Hybrid is the safe lead. The
+ * download counts the ranker while it is ticked (`ranker`, on by default).
+ */
 export function modeOptions(
   hardware: OnboardingHardware | null,
-  models: readonly LocalModelView[] | null
+  models: readonly LocalModelView[] | null,
+  ranker = true
 ): ModeOption[] {
   return presetOrder.map((preset) => {
     const refusal = preset === "local" && hardware ? localRefusal(hardware) : null;
     const wanted = hardware
-      ? [...modelsToInstall(preset, hardware), rankerCatalogId(hardware)]
+      ? [...modelsToInstall(preset, hardware), ...(ranker ? [rankerCatalogId(hardware)] : [])]
       : null;
     let downloadBytes: number | null = null;
     if (wanted && models) {
@@ -209,9 +231,9 @@ export const classTestStateKeys: Record<ClassTestState, MessageKey> = {
   none: "onboarding.setup.tests.none"
 };
 
-/** The fresh list of tests, in the order the sequence runs them. */
-export function waitingTests(): ClassTestView[] {
-  return firstRunClassTests.map((route) => ({
+/** The fresh list of tests, in the order the sequence runs them; `decide` with the ranker only. */
+export function waitingTests(ranker = true): ClassTestView[] {
+  return firstRunClassTestsFor(ranker).map((route) => ({
     route,
     state: "waiting" as const,
     ms: null,

@@ -1,7 +1,8 @@
 // The first-run configuration of the Hybrid end-to-end test (F4 T90, T96, decision 31): what the
 // onboarding does before its third step, through the same IPC handlers, in the order of
-// `sequence.ts`: whether the view is due, the languages, the tier card, the writer, the embedder,
-// the preset and the class tests. The calls are the "setup" phase of the IPC counters: E6 only
+// `sequence.ts`: whether the view is due, the languages, the tier card, the writer, the embedder
+// and the ranker (the person waits for both and for the ranker's validation), the preset and the
+// class tests. The calls are the "setup" phase of the IPC counters: E6 only
 // forbids Settings calls after it.
 //
 // The sign-in is the one step the harness cannot play: a browser. For Codex it puts the credential
@@ -51,8 +52,15 @@ export interface SetupInput {
   /** The languages the first step sets (the profile's own, as the screen offers them). */
   languages: { language: string; contentLanguage: string };
   embedderCatalogId: string;
+  /** The local ranker the card offers on this machine (MLX where it runs, else GGUF). */
+  rankerCatalogId: string;
   /** Waits for a model to be ready; throws when its install failed or ran out of time. */
   waitForModel: (catalogId: string) => Promise<void>;
+  /**
+   * Waits until the installed ranker passed its decide validation, or failed it, or the time ran out;
+   * never throws (a ranker that does not validate is a finding the decide test and the verdict say).
+   */
+  waitForRankerValidation: (catalogId: string) => Promise<void>;
   busy: Busy;
   marks: Marks;
   log?: (event: string, data?: Record<string, unknown>) => void;
@@ -108,7 +116,8 @@ export async function runHybridSetup(input: SetupInput): Promise<SetupFacts> {
   marks.mark("setup.writer");
   log("writer", { profile: writer.name });
 
-  // 4. The embedder is asked for here and the person waits for it; the preset needs it.
+  // 4. The embedder and the ranker are asked for here and the person waits for both (the ranker is
+  // on by default on the card since F7); the preset needs the embedder and routes the ranker.
   await working(() =>
     ipc.invoke(ipcChannels.localModelsDownload, {
       catalogId: input.embedderCatalogId,
@@ -116,14 +125,26 @@ export async function runHybridSetup(input: SetupInput): Promise<SetupFacts> {
     })
   );
   marks.mark("setup.embedder_requested");
+  await working(() =>
+    ipc.invoke(ipcChannels.localModelsDownload, {
+      catalogId: input.rankerCatalogId,
+      acceptLicense: false
+    })
+  );
+  marks.mark("setup.ranker_requested");
   try {
     await input.waitForModel(input.embedderCatalogId);
+    marks.mark("setup.embedder_ready");
+    await input.waitForModel(input.rankerCatalogId);
   } catch (error) {
     throw new SetupError("models", error instanceof Error ? error.message : String(error));
   }
-  marks.mark("setup.embedder_ready");
+  await input.waitForRankerValidation(input.rankerCatalogId);
+  // The screen reads the list once the ranker settled: it then says whether it validated.
+  await working(() => ipc.invoke(ipcChannels.localModelsList));
+  marks.mark("setup.ranker_ready");
 
-  // 5. The preset. The ranker follows once the embedding route exists; the preset never waits for it.
+  // 5. The preset: the embedder, the writer and the validated ranker are routed.
   const preset = await working(() =>
     ipc.invoke<AiApplyPresetResult>(ipcChannels.aiApplyPreset, { preset: "hybrid", test: false })
   );

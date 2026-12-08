@@ -1233,7 +1233,14 @@
         "keyHint": "La clave se guarda en el almacenamiento seguro de este ordenador."
       },
       "start": "Configurar",
-      "needsWriter": "Inicia sesión en el modelo de escritura para continuar."
+      "needsWriter": "Inicia sesión en el modelo de escritura para continuar.",
+      "ranker": {
+        "label": "Instalar el clasificador local de conexiones",
+        "detail": "Qwen3 Reranker 0.6B · {size} · se ejecuta en este equipo",
+        "detailNoSize": "Qwen3 Reranker 0.6B · se ejecuta en este equipo",
+        "hint": "Memora lo necesita para funcionar por completo: comprueba las conexiones entre las notas y decide en qué tema entra cada nota. La configuración espera la instalación y comprueba el clasificador antes de seguir.",
+        "offHint": "Sin él, Memora no funciona por completo: la comprobación de las conexiones entre notas espera o pasa al modelo en la nube, y las notas que caben en más de un tema abren temas nuevos. Puedes instalarlo más tarde en Modelos, dentro de Ajustes."
+      }
     },
     "setup": {
       "title": "Configurando",
@@ -1262,7 +1269,7 @@
         "title": "Modelos",
         "embedder": "Modelo de búsqueda",
         "ranker": "Clasificador de relaciones",
-        "connectionsModel": "Modelo de las conexiones",
+        "connectionsModel": "Clasificador local de conexiones",
         "writer": "Modelo de escritura en este ordenador",
         "waiting": "Esperando para empezar",
         "downloading": "Descargando",
@@ -1272,8 +1279,6 @@
         "progress": "{done} de {total}",
         "eta": "faltan {minutes} min"
       },
-      "rankerWaiting": "Las relaciones esperan al clasificador. La búsqueda y la lectura ya funcionan.",
-      "rankerFailed": "No se pudo instalar el clasificador, así que las relaciones lo esperan. Puedes volver a intentarlo en Modelos, dentro de Ajustes.",
       "tests": {
         "names": {
           "answer": "Respuestas",
@@ -1309,7 +1314,14 @@
       "retry": "Reintentar",
       "continueAnyway": "Continuar sin ello",
       "titleDone": "Todo listo",
-      "titleDoneProblems": "Configuración terminada"
+      "titleDoneProblems": "Configuración terminada",
+      "ranker": {
+        "installing": "Memora necesita el clasificador local de conexiones para todas sus funciones. La configuración sigue cuando esté instalado y comprobado.",
+        "validating": "Comprobando el clasificador local de conexiones en este equipo…",
+        "skip": "Seguir sin esperar",
+        "skipped": "El clasificador local de conexiones sigue instalándose en segundo plano. Hasta que esté listo, las conexiones entre notas esperan; la búsqueda y la lectura ya funcionan.",
+        "failed": "No se pudo instalar o comprobar el clasificador local de conexiones, así que parte de Memora queda limitada hasta que funcione. Puedes volver a intentarlo en Modelos, dentro de Ajustes."
+      }
     },
     "source": {
       "title": "Añade tu primera fuente"

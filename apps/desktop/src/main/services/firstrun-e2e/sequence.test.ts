@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { ipcChannels } from "../../../shared/ipc.js";
 import { channelClass } from "../topics-e2e/ipc-counters.js";
-import { firstRunClassTests, hybridSetupSequence, invokedSetupChannels } from "./sequence.js";
+import {
+  firstRunClassTests,
+  firstRunClassTestsFor,
+  hybridSetupSequence,
+  invokedSetupChannels
+} from "./sequence.js";
 import { SequencedIpc } from "./sequenced-ipc.js";
 import { codexWriterCapabilities, writerCapabilities } from "../../../shared/onboarding.js";
 import { generationCapabilities } from "../topics-e2e/config.js";
@@ -23,7 +28,10 @@ describe("the IPC sequence of the first run in Hybrid", () => {
       "writer",
       "writer",
       "models",
+      "models",
+      "models",
       "preset",
+      "tests",
       "tests",
       "tests",
       "tests",
@@ -39,6 +47,8 @@ describe("the IPC sequence of the first run in Hybrid", () => {
       ipcChannels.aiProfilesCreate,
       ipcChannels.aiProfilesUpdate,
       ipcChannels.localModelsDownload,
+      ipcChannels.localModelsDownload,
+      ipcChannels.localModelsList,
       ipcChannels.aiApplyPreset,
       ...firstRunClassTests.map(() => ipcChannels.aiTestClassRoute)
     ]);
@@ -74,16 +84,34 @@ describe("the IPC sequence of the first run in Hybrid", () => {
     expect(remote.some((call) => call.substitutedByHarness)).toBe(false);
   });
 
-  it("tests every class that has a route when the preset is applied, which is all but decide", () => {
+  it("tests every class when the preset is applied, decide only when the ranker came with the setup", () => {
     expect([...firstRunClassTests]).toEqual([
+      "embed",
+      "decide",
+      "write-fast",
+      "write-quality",
+      "answer",
+      "judge"
+    ]);
+    expect([...firstRunClassTests].toSorted()).toEqual([...aiClassIds, "judge"].toSorted());
+    expect(firstRunClassTestsFor(true)).toBe(firstRunClassTests);
+    expect([...firstRunClassTestsFor(false)]).toEqual([
       "embed",
       "write-fast",
       "write-quality",
       "answer",
       "judge"
     ]);
-    const expected = [...aiClassIds.filter((id) => id !== "decide"), "judge"].toSorted();
-    expect([...firstRunClassTests].toSorted()).toEqual(expected);
+  });
+
+  it("installs the ranker after the embedder and reads its validation before the preset", () => {
+    const channels = invokedSetupChannels("codex");
+    const preset = channels.indexOf(ipcChannels.aiApplyPreset);
+    expect(channels.slice(preset - 3, preset)).toEqual([
+      ipcChannels.localModelsDownload,
+      ipcChannels.localModelsDownload,
+      ipcChannels.localModelsList
+    ]);
   });
 
   it("sits in the setup phase of the counters: only the two first-run reads are not Settings calls", () => {

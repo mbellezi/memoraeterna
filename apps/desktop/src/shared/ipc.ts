@@ -228,6 +228,7 @@ export const ipcChannels = {
   databaseStart: "app:database:start",
   onboardingState: "app:onboarding:state",
   onboardingFinish: "app:onboarding:finish",
+  onboardingDeclineRanker: "app:onboarding:decline-ranker",
   googleBooksKeyStatus: "app:settings:google-books-key:status",
   googleBooksKeyUpdate: "app:settings:google-books-key:update",
   appSettingsGet: "app:settings:app:get",
@@ -1855,6 +1856,11 @@ export interface DesktopApi {
     state: () => Promise<OnboardingState>;
     /** Records that the three steps were finished or skipped; the first record stays. */
     finish: (input: OnboardingFinishInput) => Promise<OnboardingState>;
+    /**
+     * The person unticked the local ranker on the tier card: the first run installs none for this
+     * library (F7). Sent before the preset, which would otherwise start the first-run ranker.
+     */
+    declineRanker: () => Promise<void>;
   };
   settings: SettingsDescribeApi & {
     getGoogleBooksKeyStatus: () => Promise<{ configured: boolean }>;

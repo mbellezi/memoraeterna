@@ -1047,7 +1047,9 @@ void app.whenReady().then(() => {
     ipcMain,
     new OnboardingService({
       store: pgOnboardingStore(() => databaseService?.getPool() ?? null)
-    })
+    }),
+    // The first-run ranker exists once the services started; before that nothing would install one.
+    { decline: async () => firstRunRanker?.decline() }
   );
   // The six Knowledge controls (T98); a new tree shape proposes a rebuild for review (D13).
   registerKnowledgeControlsIpc(ipcMain, () => backgroundPolicy?.controls ?? null, {

@@ -149,13 +149,13 @@ describe.skipIf(!sidecarAvailable)(
         expect(setup).toEqual(
           [
             "app:ai:class-routes:apply-preset x1",
-            "app:ai:class-routes:test x5",
+            "app:ai:class-routes:test x6",
             "app:ai:profiles:create x1",
             "app:ai:profiles:update x1",
             "app:ai:providers:save x1",
             "app:hardware:profile x1",
-            "app:local-models:download x1",
-            "app:local-models:list x1",
+            "app:local-models:download x2",
+            "app:local-models:list x2",
             "app:onboarding:state x1",
             "app:settings:app:update x1"
           ].sort()
@@ -192,6 +192,7 @@ describe.skipIf(!sidecarAvailable)(
           catalogId: models.ranker.catalogId
         });
         expect(pass.report.reported.setup!.tests.map((test) => test.state)).toEqual([
+          "passed",
           "passed",
           "passed",
           "passed",
@@ -240,7 +241,7 @@ describe.skipIf(!sidecarAvailable)(
       const [record, ...replays] = passes;
       const live = record!.report.reported.clock;
       expect(live.download.source).toBe("this run");
-      // The self-test's install takes 200 ms per model; the person waits for the embedder alone.
+      // The self-test's install takes 200 ms per model; the person waits for the embedder and the ranker.
       expect(live.download.criticalPathMs).toBeGreaterThan(0);
       expect(live.download.setupMs).toBeGreaterThan(0);
       expect(live.installs.map((install) => install.catalogId)).toHaveLength(2);
@@ -364,7 +365,15 @@ describe.skipIf(!sidecarAvailable)(
 
     it("serves the replays from the cassette alone: the audit shows no live call", () => {
       for (const replay of passes.slice(1)) {
-        const adapters = new Set(replay.store.aiCalls.map((call) => call.adapter));
+        // The setup's decide check scores on the local ranker, offline, and the ranker's calls are
+        // audited by their runtime (F7: the ranker comes with the setup): one call, nothing remote.
+        const local = replay.store.aiCalls.filter((call) => call.adapter === "mlx-swift-lm");
+        expect(local).toEqual([
+          { taskType: "reranking", adapter: "mlx-swift-lm", status: "succeeded", count: 1 }
+        ]);
+        const adapters = new Set(
+          replay.store.aiCalls.filter((call) => !local.includes(call)).map((call) => call.adapter)
+        );
         expect(adapters).toEqual(new Set(["cassette-replay"]));
       }
     });

@@ -76,15 +76,25 @@ export const smallMacHardware: OnboardingHardware = OnboardingHardwareSchema.par
   local: { available: false, unavailableReason: "memory", writerCatalogId: null }
 });
 
-const modelRow = (catalogId: string, expectedSizeBytes: number, status = "not_downloaded") =>
+const modelRow = (
+  catalogId: string,
+  expectedSizeBytes: number,
+  status = "not_downloaded",
+  fields: Partial<LocalModelView> = {}
+) =>
   ({
     id: crypto.randomUUID(),
     catalogId,
     displayName: catalogId,
     expectedSizeBytes,
     status,
-    lastError: null
+    compatible: true,
+    capabilities: [],
+    lastError: null,
+    ...fields
   }) as unknown as LocalModelView;
+
+const rankerIds = new Set<string>([presetCatalogIds.rankerMlx, presetCatalogIds.rankerGguf]);
 
 export const catalogRows = (): LocalModelView[] => [
   modelRow(presetCatalogIds.embedding, 0.6 * gib),
@@ -114,12 +124,19 @@ export interface RecordedOptions {
   presetAnswers?: Array<Pick<AiApplyPresetResult, "applied" | "blocked">>;
   /** Calls that throw once, by channel. */
   failOnce?: string[];
+  /**
+   * What the model list says of an installed ranker: `passes` (it exposes `reranking`, the
+   * default), `fails` (its row has an error) or `pending` (neither yet).
+   */
+  rankerValidation?: "passes" | "fails" | "pending";
 }
 
 export interface Recorded {
   api: OnboardingApi;
   /** The IPC channel of each call, in order. */
   calls: string[];
+  /** Changes what the model list says of an installed ranker from now on. */
+  setRankerValidation(next: "passes" | "fails" | "pending"): void;
   /** The payloads, by channel, in order. */
   payloads: Record<string, unknown[]>;
   emit(event: ModelDownloadEvent): void;
@@ -193,6 +210,9 @@ export function recordedApi(options: RecordedOptions = {}): Recorded {
   const saved: AppSettings[] = [];
   const failures = new Set(options.failOnce ?? []);
   const installs = options.installs ?? "instant";
+  let rankerValidation = options.rankerValidation ?? "passes";
+  /** The models a download was asked for: the list shows them installed. */
+  const asked = new Set<string>();
   let presetCall = 0;
   const testStates: Partial<Record<AiClassRouteTarget, "passed" | "failed" | "none">> = {};
   for (const route of options.failingTests ?? []) testStates[route] = "failed";
@@ -228,6 +248,9 @@ export function recordedApi(options: RecordedOptions = {}): Recorded {
           libraryEmpty: true,
           show: false
         };
+      },
+      declineRanker: async () => {
+        note(ipcChannels.onboardingDeclineRanker);
       }
     },
     settings: {
@@ -256,10 +279,20 @@ export function recordedApi(options: RecordedOptions = {}): Recorded {
       list: async () => {
         note(ipcChannels.localModelsList);
         if (options.models === "error") throw new Error("errors.common.unknown");
-        return options.models ?? catalogRows();
+        return (options.models ?? catalogRows()).map((row) =>
+          asked.has(row.catalogId) && rankerIds.has(row.catalogId)
+            ? {
+                ...row,
+                status: "ready" as const,
+                capabilities: rankerValidation === "passes" ? ["reranking" as const] : [],
+                lastError: rankerValidation === "fails" ? "errors.localModels.smokeFailed" : null
+              }
+            : row
+        );
       },
       download: async (input) => {
         note(ipcChannels.localModelsDownload, localModelDownloadInputSchema.parse(input));
+        asked.add(input.catalogId);
         const row = modelRow(input.catalogId, 0, installs === "instant" ? "ready" : "downloading");
         if (installs === "event")
           queueMicrotask(() => emit(downloadEvent(input.catalogId, "ready")));
@@ -297,7 +330,17 @@ export function recordedApi(options: RecordedOptions = {}): Recorded {
       }
     }
   };
-  return { api, calls, payloads, emit, listeners: () => listeners.size, settings: saved };
+  return {
+    api,
+    calls,
+    setRankerValidation: (next) => {
+      rankerValidation = next;
+    },
+    payloads,
+    emit,
+    listeners: () => listeners.size,
+    settings: saved
+  };
 }
 
 /** Lets the controller's pending promises run. */

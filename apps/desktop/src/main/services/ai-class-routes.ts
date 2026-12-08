@@ -1,6 +1,6 @@
 import { totalmem } from "node:os";
 
-import { findLocalModelCatalogEntry, redactSensitiveText } from "@app/ai";
+import { findLocalModelCatalogEntry, isRankerCatalogEntry, redactSensitiveText } from "@app/ai";
 import {
   createAiConfigRepository,
   createLocalModelRepository,
@@ -426,7 +426,21 @@ export class AiClassRouteService {
       found.push({ profile, runtime: model.runtime });
     }
     const best = found.find((entry) => entry.runtime === "mlx") ?? found[0];
-    return best ? { profile: best.profile } : null;
+    if (best) return { profile: best.profile };
+    // A ranker installed and validated with no profile yet (the onboarding's setup installs it
+    // before the preset, F7): it gets the profile the Settings flow creates, like a planned model.
+    const installed = (await models.listModels()).filter((model) => {
+      const entry = findLocalModelCatalogEntry(model.catalogId);
+      return (
+        entry !== undefined &&
+        isRankerCatalogEntry(entry) &&
+        model.status === "ready" &&
+        model.capabilities.includes("reranking") &&
+        (model.runtime !== "mlx" || mlx)
+      );
+    });
+    const model = installed.find((entry) => entry.runtime === "mlx") ?? installed[0];
+    return model ? { create: model } : null;
   }
 
   /** Gives each installed local model without a profile the profile the Settings flow creates. */

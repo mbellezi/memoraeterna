@@ -433,6 +433,27 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       expect(gate?.profileId).toBe(ranker);
     }, 60_000);
 
+    it("Cloud routes decide to a validated ranker the onboarding installed with no profile yet", async () => {
+      await splitLibrary();
+      const ranker = await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking"]);
+      const { ai } = fakeAi();
+      const result = await service(ai).applyPreset({ preset: "cloud", test: false });
+      expect(result.applied).toBe(true);
+      const decide = (await routes())["class:decide"];
+      expect(decide).toBeDefined();
+      const profile = (await config.listProfiles()).find((entry) => entry.id === decide);
+      expect(profile?.localModelId).toBe(ranker.id);
+    }, 60_000);
+
+    it("Cloud leaves decide alone while the installed ranker has not validated", async () => {
+      await splitLibrary();
+      await installed(presetCatalogIds.rankerMlx, "mlx", []);
+      const { ai } = fakeAi();
+      const result = await service(ai).applyPreset({ preset: "cloud", test: false });
+      expect(result.applied).toBe(true);
+      expect((await routes())["class:decide"]).toBeUndefined();
+    }, 60_000);
+
     it("reads what a setup gives per route without writing anything", async () => {
       const ids = await splitLibrary();
       const ranker = await localProfile(presetCatalogIds.rankerMlx, "mlx", ["reranking"]);

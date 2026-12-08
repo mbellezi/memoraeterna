@@ -2,11 +2,12 @@
 // workspace and an empty PostgreSQL database, "launches the app" (the database starts and migrates,
 // the product's own services start, with the Gardener's background policy and the event bus wired as
 // the app wires them), then plays the onboarding's second step through the product's IPC handlers
-// (the writer signs in, the embedder is asked for and waited for, the Hybrid preset is applied, one
-// test per class runs), and imports two sources through the Import handlers with the default plan.
-// The first-run ranker is on: it installs next to the embedder (downloaded for real in a recording,
-// installed from the DEV seed folder in a replay) and the held topic jobs are released only once it
-// settled. They are released by policy a2 (`topic-release.ts`): at the first division boundary where
+// (the writer signs in, the embedder and the ranker are asked for and waited for, with the ranker's
+// decide validation, the Hybrid preset is applied, one test per class runs), and imports two sources
+// through the Import handlers with the default plan. The ranker comes with the setup, as the card
+// offers it by default since F7 (downloaded for real in a recording, installed from the DEV seed
+// folder in a replay); the first-run ranker finds it installed and records it, and the held topic
+// jobs are released only once it settled. They are released by policy a2 (`topic-release.ts`): at the first division boundary where
 // the first source has enough notes, by a heavy job of the harness's own that drains the light lane
 // between two divisions, then once per source. The link jobs run in drain mode (one at a time, the
 // heavy lane waiting for them), so every prompt is a function of the arrival order and two replays
@@ -729,7 +730,9 @@ async function runPass(
     registerPromptIpc(ipc.main, prompts);
     // The first-run view's two reads (F4 D31): the stored state on the empty database, for real, and a
     // recorded profile of this computer for the tier card.
-    registerOnboardingIpc(ipc.main, new OnboardingService({ store: pgOnboardingStore(() => db) }));
+    registerOnboardingIpc(ipc.main, new OnboardingService({ store: pgOnboardingStore(() => db) }), {
+      decline: async () => firstRunRanker?.decline()
+    });
     ipc.main.handle(ipcChannels.hardwareProfile, async () => recordedHardwareProfile);
 
     // The Gardener's status as the app composes it (F4 D27, T86): gates, tasks, lanes, downloads.
@@ -833,6 +836,24 @@ async function runPass(
       }
     };
     /**
+     * The ranker the setup installed passed its decide validation (it exposes `reranking`) or failed
+     * it (its row has an error); the deadline is the download's. Never throws: the decide test and
+     * the verdict say a ranker that did not validate.
+     */
+    const waitForRankerValidation = async (catalogId: string): Promise<void> => {
+      const deadline = Date.now() + config.downloadTimeoutMs;
+      for (;;) {
+        // The service's view, as the screen reads it: it exposes `reranking` once validated.
+        const model = (await localModels.list()).find((entry) => entry.catalogId === catalogId);
+        if (model?.capabilities.includes("reranking") || model?.lastError) return;
+        if (Date.now() >= deadline) {
+          errors.push(`${catalogId} was not validated for decide within the download's time`);
+          return;
+        }
+        await sleep(pollMs);
+      }
+    };
+    /**
      * The first-run ranker is done: validated and routed, or it failed or was skipped. It starts when
      * the preset gave the library its embedding route, so a state that never appears is a defect of
      * the setup, not a download to wait for.
@@ -886,7 +907,9 @@ async function runPass(
         apiKey,
         languages: { language: app.language, contentLanguage },
         embedderCatalogId: plan.embedding,
+        rankerCatalogId: plan.ranker,
         waitForModel,
+        waitForRankerValidation,
         busy,
         marks,
         log

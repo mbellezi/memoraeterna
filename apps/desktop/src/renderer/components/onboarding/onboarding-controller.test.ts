@@ -389,11 +389,13 @@ describe("step 2: Hybrid signs in to the writer first", () => {
 });
 
 describe("step 2: the setup", () => {
-  it("installs the embedder, waits for it, applies Hybrid without testing, then tests each class in order", async () => {
+  it("installs the embedder and the ranker, waits for both, applies Hybrid without testing, then tests each class in order", async () => {
     const { controller, recorded } = await toMode({ installs: "event" });
+    expect(controller.getSnapshot().mode.ranker).toBe(true);
     await signInAndStart(controller);
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
-      { catalogId: presetCatalogIds.embedding, acceptLicense: false }
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
     ]);
     expect(recorded.payloads[ipcChannels.aiApplyPreset]).toEqual([
       { preset: "hybrid", test: false }
@@ -411,8 +413,10 @@ describe("step 2: the setup", () => {
       "passed",
       "passed",
       "passed",
+      "passed",
       "passed"
     ]);
+    expect(setup.ranker).toBe("ready");
   });
 
   it("waits for the embedder before it applies anything", async () => {
@@ -431,35 +435,132 @@ describe("step 2: the setup", () => {
       })
     );
     expect(controller.getSnapshot().setup.downloads).toEqual([
-      expect.objectContaining({ role: "embedder", state: "downloading", etaSeconds: 90 })
+      expect.objectContaining({ role: "embedder", state: "downloading", etaSeconds: 90 }),
+      expect.objectContaining({ role: "ranker", state: "waiting" })
     ]);
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     await settle();
     expect(recorded.calls).toContain(ipcChannels.aiApplyPreset);
     expect(controller.getSnapshot().setup.status).toBe("done");
   });
 
-  it("follows the ranker beside the setup and never waits for it", async () => {
-    const { controller, recorded } = await toMode({ installs: "instant" });
-    await signInAndStart(controller);
-    expect(controller.getSnapshot().setup.status).toBe("done");
+  it("waits for the ranker and its validation before the preset, then checks decide", async () => {
+    const { controller, recorded } = await toMode(
+      { installs: "manual", rankerValidation: "pending" },
+      { rankerTiming: { pollMs: 1, validationMs: 60_000 } }
+    );
+    await controller.signInCodex();
+    controller.startSetup();
+    await settle();
+    expect(controller.getSnapshot().setup.ranker).toBe("waiting");
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    await settle();
+    // The embedder alone does not apply the setup: the ranker is part of it.
+    expect(recorded.calls).not.toContain(ipcChannels.aiApplyPreset);
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
+    await settle();
+    expect(controller.getSnapshot().setup.ranker).toBe("validating");
+    expect(recorded.calls).not.toContain(ipcChannels.aiApplyPreset);
+    recorded.setRankerValidation("passes");
+    await vi.waitFor(() => expect(controller.getSnapshot().setup.status).toBe("done"));
+    expect(controller.getSnapshot().setup.ranker).toBe("ready");
+    expect(recorded.payloads[ipcChannels.aiTestClassRoute]).toContain("decide");
+  });
+
+  it("goes on without waiting for the ranker: it keeps installing, and decide is not checked", async () => {
+    const { controller, recorded } = await toMode({ installs: "manual" });
+    await controller.signInCodex();
+    controller.startSetup();
+    await settle();
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    await settle();
     recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "downloading", { totalBytes: 600 }));
-    expect(controller.getSnapshot().setup.downloads.map((entry) => entry.role)).toEqual([
-      "embedder",
-      "ranker"
-    ]);
-    recorded.emit(
+    controller.skipRankerWait();
+    await settle();
+    const setup = controller.getSnapshot().setup;
+    expect(setup.status).toBe("done");
+    expect(setup.ranker).toBe("skipped");
+    expect(setup.tests.map((test) => test.route)).not.toContain("decide");
+    expect(recorded.payloads[ipcChannels.aiTestClassRoute]).not.toContain("decide");
+    // Its row still follows the install.
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
+    expect(controller.getSnapshot().setup.downloads.at(-1)).toMatchObject({
+      role: "ranker",
+      state: "ready"
+    });
+    expect(controller.getSnapshot().setup.ranker).toBe("skipped");
+  });
+
+  it("never stops at a ranker that fails its install or validation: its check fails, unasked", async () => {
+    const failedInstall = await toMode({ installs: "manual" });
+    await failedInstall.controller.signInCodex();
+    failedInstall.controller.startSetup();
+    await settle();
+    failedInstall.recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    failedInstall.recorded.emit(
       downloadEvent(presetCatalogIds.rankerMlx, "failed", {
         error: "errors.localModels.downloadHttp"
       })
     );
-    expect(controller.getSnapshot().setup.downloads.at(-1)).toMatchObject({
+    await settle();
+    let setup = failedInstall.controller.getSnapshot().setup;
+    expect(setup).toMatchObject({ status: "done", ranker: "failed" });
+    expect(setup.downloads.at(-1)).toMatchObject({
       role: "ranker",
       state: "failed",
       error: "errors.localModels.downloadHttp"
     });
-    // The setup stays done: relations wait for the ranker, nothing else does.
-    expect(controller.getSnapshot().setup.status).toBe("done");
+    expect(setup.tests.find((test) => test.route === "decide")?.state).toBe("failed");
+    expect(failedTestCount(setup.tests)).toBe(1);
+    expect(failedInstall.recorded.payloads[ipcChannels.aiTestClassRoute]).not.toContain("decide");
+
+    const failedValidation = await toMode({ rankerValidation: "fails" });
+    await signInAndStart(failedValidation.controller);
+    setup = failedValidation.controller.getSnapshot().setup;
+    expect(setup).toMatchObject({ status: "done", ranker: "failed" });
+
+    const slow = await toMode(
+      { rankerValidation: "pending" },
+      { rankerTiming: { pollMs: 1, validationMs: 5 } }
+    );
+    await signInAndStart(slow.controller);
+    await vi.waitFor(() => expect(slow.controller.getSnapshot().setup.status).toBe("done"));
+    expect(slow.controller.getSnapshot().setup.ranker).toBe("failed");
+  });
+
+  it("declines an unticked ranker before the preset and installs none", async () => {
+    const { controller, recorded } = await toMode();
+    controller.setRanker(false);
+    expect(controller.getSnapshot().mode.ranker).toBe(false);
+    await signInAndStart(controller);
+    const calls = recorded.calls;
+    expect(calls.indexOf(ipcChannels.onboardingDeclineRanker)).toBeGreaterThan(-1);
+    expect(calls.indexOf(ipcChannels.onboardingDeclineRanker)).toBeLessThan(
+      calls.indexOf(ipcChannels.aiApplyPreset)
+    );
+    expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false }
+    ]);
+    const setup = controller.getSnapshot().setup;
+    expect(setup).toMatchObject({ status: "done", ranker: "off" });
+    expect(setup.tests.map((test) => test.route)).not.toContain("decide");
+  });
+
+  it("offers no ranker where none runs, and declines nothing then", async () => {
+    const rows = (await import("./onboarding-fixtures"))
+      .catalogRows()
+      .map((row) =>
+        row.catalogId === presetCatalogIds.rankerMlx ||
+        row.catalogId === presetCatalogIds.rankerGguf
+          ? { ...row, compatible: false }
+          : row
+      );
+    const { controller, recorded } = await toMode({ models: rows });
+    expect(controller.rankerToInstall()).toBeNull();
+    await signInAndStart(controller);
+    expect(controller.getSnapshot().setup.ranker).toBe("off");
+    expect(recorded.calls).not.toContain(ipcChannels.onboardingDeclineRanker);
   });
 
   it("ignores installs that are not part of the first run", async () => {
@@ -482,13 +583,14 @@ describe("step 2: the setup", () => {
     expect(setup.steps.tests).toBe("done");
     expect(setup.tests.map((test) => [test.route, test.state])).toEqual([
       ["embed", "passed"],
+      ["decide", "passed"],
       ["write-fast", "passed"],
       ["write-quality", "failed"],
       ["answer", "passed"],
       ["judge", "failed"]
     ]);
     expect(failedTestCount(setup.tests)).toBe(2);
-    expect(setup.tests[2]!.error).toBe("errors.ai.invalidOutput");
+    expect(setup.tests[3]!.error).toBe("errors.ai.invalidOutput");
     expect(controller.getSnapshot().announcement?.message).toEqual({
       key: "onboarding.live.setupDone",
       values: { count: 2 }
@@ -519,6 +621,7 @@ describe("step 2: the setup", () => {
     controller.retrySetup();
     await settle();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     await settle();
     setup = controller.getSnapshot().setup;
     expect(setup.status).toBe("done");
@@ -537,10 +640,12 @@ describe("step 2: the setup", () => {
     expect(recorded.calls).not.toContain(ipcChannels.localModelsDownload);
     controller.continueToSource();
     expect(controller.getSnapshot().phase).toBe("source");
-    // The embedder does not need the writer: it is still asked for, and installs in the background.
+    // The embedder and the ranker do not need the writer: they are still asked for, and install in
+    // the background.
     await settle();
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
-      { catalogId: presetCatalogIds.embedding, acceptLicense: false }
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
     ]);
     expect(recorded.calls).not.toContain(ipcChannels.aiApplyPreset);
   });
@@ -559,7 +664,7 @@ describe("step 2: the setup", () => {
     controller.continueToSource();
     await settle();
     expect(recorded.calls.filter((call) => call === ipcChannels.localModelsDownload)).toHaveLength(
-      1
+      2
     );
   });
 
@@ -615,6 +720,7 @@ describe("step 2: the setup", () => {
     await signInAndStart(controller);
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
       { catalogId: presetCatalogIds.writerLarge, acceptLicense: false }
     ]);
     expect(recorded.calls.filter((call) => call === ipcChannels.aiApplyPreset)).toHaveLength(2);
@@ -638,12 +744,15 @@ describe("step 2: Local", () => {
       ipcChannels.localModelsList,
       ipcChannels.localModelsDownload,
       ipcChannels.localModelsDownload,
+      ipcChannels.localModelsDownload,
+      ipcChannels.localModelsList,
       ipcChannels.aiApplyPreset,
       ...firstRunClassTests.map(() => ipcChannels.aiTestClassRoute)
     ]);
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
-      { catalogId: presetCatalogIds.writerLarge, acceptLicense: false }
+      { catalogId: presetCatalogIds.writerLarge, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
     ]);
     expect(recorded.payloads[ipcChannels.aiApplyPreset]).toEqual([
       { preset: "local", test: false }
@@ -664,7 +773,8 @@ describe("step 2: Local", () => {
     await settle();
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
-      { catalogId: presetCatalogIds.writerSmall, acceptLicense: false }
+      { catalogId: presetCatalogIds.writerSmall, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
     ]);
   });
 
@@ -690,9 +800,11 @@ describe("step 2: Local", () => {
     expect(canStartSetup(controller.getSnapshot())).toBe(true);
     controller.startSetup();
     await settle();
-    // Only the embedder before the setup is applied, then the one writer the main process names.
+    // Only the embedder and the ranker (the first the list says runs here) before the setup is
+    // applied, then the one writer the main process names.
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
       { catalogId: presetCatalogIds.writerLarge, acceptLicense: false }
     ]);
     expect(controller.getSnapshot().setup.status).toBe("done");

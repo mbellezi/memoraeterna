@@ -34,6 +34,11 @@ import type {
  * installed again, and a library whose embedding route predates this gets no download. A start
  * only finishes what an earlier one left (an interrupted download resumes in
  * `LocalModelService.start`; a validated ranker without a profile gets one).
+ *
+ * Since F7 (the owner's request of 2026-12-07) the onboarding's tier card offers the ranker, on by
+ * default, and its setup installs it and waits for it: this class then finds it installed and only
+ * records it. A person who unticks it declines it ({@link FirstRunRanker.decline}): the state says
+ * `skipped` with the reason `declined`, and nothing is installed for this library.
  */
 
 export const firstRunRankerSettingKey = "local-models.first-run-ranker";
@@ -119,6 +124,9 @@ export type FirstRunRankerOutcome =
 
 const rankerCatalogIds = new Set<string>(Object.values(firstRunRankerCatalogIds));
 
+/** The reason a declined ranker is recorded with. */
+export const declinedReason = "declined";
+
 /** A ranker serves `decide` only once validated: its view then exposes `reranking`. */
 const validated = (view: LocalModelView): boolean =>
   view.status === "ready" && view.capabilities.includes("reranking");
@@ -142,6 +150,27 @@ export class FirstRunRanker {
    */
   public begin(): Promise<FirstRunRankerOutcome> {
     return this.serial(() => this.ensureNow(true));
+  }
+
+  /**
+   * The person declined the ranker on the onboarding's card: this library gets none from the first
+   * run. A state an earlier step wrote stays (a ranker already asked for is not taken back here; the
+   * card's setup never asks for one it declines). Never throws.
+   */
+  public decline(): Promise<FirstRunRankerOutcome> {
+    return this.serial(async () => {
+      if (this.options.enabled === false) return "disabled";
+      try {
+        const state = await this.read();
+        if (state) return state.state === "ready" ? "settled_earlier" : state.state;
+        await this.write({ catalogId: null, state: "skipped", reason: declinedReason });
+        this.options.logger?.info("FIRST_RUN_RANKER skipped: declined on the onboarding's card");
+        return "skipped";
+      } catch (error) {
+        this.options.logger?.warn(`FIRST_RUN_RANKER decline failed: ${describe(error)}`);
+        return "failed";
+      }
+    });
   }
 
   /**

@@ -548,6 +548,9 @@ const api: DesktopApi = {
           OnboardingFinishInputSchema.parse(input)
         )
       );
+    },
+    async declineRanker() {
+      await ipcRenderer.invoke(ipcChannels.onboardingDeclineRanker);
     }
   },
   settings: {

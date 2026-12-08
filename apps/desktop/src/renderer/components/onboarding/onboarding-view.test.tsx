@@ -133,6 +133,22 @@ describe("the AI step", () => {
     expect(html).toContain("A cloud model writes, so the text of your sources is sent");
   });
 
+  it("offers the local ranker ticked, says every feature needs it, and what stays limited without it", async () => {
+    const { controller } = await atMode();
+    let html = render(controller);
+    expect(html).toContain("Install the local connections classifier");
+    expect(html).toContain("Qwen3 Reranker 0.6B · 655 MB · runs on this computer");
+    expect(html).toContain("Memora needs it to work in full");
+    expect(html).toMatch(/role="checkbox"[^>]*aria-checked="true"/u);
+    // The download counts it while it is ticked: 1.2 GB with it, 614 MB without.
+    expect(html).toContain("Downloads 1.2 GB");
+    controller.setRanker(false);
+    html = render(controller);
+    expect(html).toMatch(/role="checkbox"[^>]*aria-checked="false"/u);
+    expect(html).toContain("Without it, Memora does not work in full");
+    expect(html).toContain("Downloads 614 MB");
+  });
+
   it("asks for the writer first: the sign-in is there, and starting waits for it", async () => {
     const { controller } = await atMode();
     const html = render(controller);
@@ -253,6 +269,7 @@ describe("the setup", () => {
   it("ends with the checks, a summary, and a way to the first source", async () => {
     const { controller, recorded } = await running({ failingTests: ["answer"] });
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     await settle();
     const html = render(controller);
     expect(html).toContain("Checks");
@@ -267,6 +284,7 @@ describe("the setup", () => {
     expect(html).toContain("Setup finished");
     expect(html).not.toContain("Setting things up");
     expect(html).toContain("Search by meaning");
+    expect(html).toContain("Checking connections");
     expect(html).not.toMatch(/Embeddings|judge|ranker/iu);
     expect(html).not.toMatch(/>[^<]* ms</u);
   });
@@ -274,29 +292,49 @@ describe("the setup", () => {
   it("titles a setup with every check passed as all set", async () => {
     const { controller, recorded } = await running();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     await settle();
     const html = render(controller);
     expect(html).toContain("Everything works.");
     expect(html).toContain("All set");
   });
 
-  it("says relations wait for the ranker while it installs, and when it could not be installed", async () => {
+  it("waits for the ranker, says every feature needs it, and offers to go on without waiting", async () => {
     const { controller, recorded } = await running();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
     recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "downloading", { totalBytes: 600 }));
     await settle();
-    expect(render(controller)).toContain("Relations wait for the ranker");
+    let html = render(controller);
+    expect(html).toContain("Local connections classifier");
+    expect(html).toContain("Memora needs the local connections classifier for all of its features");
+    expect(html).toContain("Continue without waiting");
+    expect(html).not.toContain("Setup finished");
+    controller.skipRankerWait();
+    await settle();
+    html = render(controller);
+    expect(html).toContain("keeps installing in the background");
+    expect(html).not.toContain("Continue without waiting");
+    expect(html).toContain("All set");
+  });
+
+  it("says when the ranker could not be installed, and the setup still finishes", async () => {
+    const { controller, recorded } = await running();
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
     recorded.emit(
       downloadEvent(presetCatalogIds.rankerMlx, "failed", {
         error: "errors.localModels.downloadHttp"
       })
     );
-    expect(render(controller)).toContain("The ranker could not be installed");
+    await settle();
+    const html = render(controller);
+    expect(html).toContain("could not be installed or checked");
+    expect(html).toContain("Setup finished");
   });
 
   it("puts the import form in the third step", async () => {
     const { controller, recorded } = await running();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     await settle();
     controller.continueToSource();
     const html = render(controller);
@@ -316,6 +354,9 @@ describe("the copy, in every language", () => {
         language
       );
       const seen = [render(controller)];
+      controller.setRanker(false);
+      seen.push(render(controller));
+      controller.setRanker(true);
       controller.selectPreset("local");
       seen.push(render(controller));
       controller.setWriterMethod("key");
@@ -334,6 +375,8 @@ describe("the copy, in every language", () => {
       recorded.emit(
         downloadEvent(presetCatalogIds.rankerGguf, "failed", { error: "errors.nothing" })
       );
+      await settle();
+      seen.push(render(controller));
       controller.continueToSource();
       seen.push(render(controller));
       for (const html of seen) expect(html, language).not.toContain("[[missing:");

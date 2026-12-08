@@ -251,10 +251,36 @@ describe("the first-run ranker (owner decision 19)", () => {
     expect(w.state()).toMatchObject({ catalogId: gguf, state: "ready" });
   });
 
+  it("installs nothing once the person declined it on the card, and keeps a state already written", async () => {
+    const w = world();
+    await expect(w.ranker.decline()).resolves.toBe("skipped");
+    expect(w.state()).toMatchObject({ catalogId: null, state: "skipped", reason: "declined" });
+    w.ranker.onRoutesSeeded(["embedding"]);
+    await expect(w.ranker.begin()).resolves.toBe("skipped");
+    await expect(w.ranker.ensure()).resolves.toBe("skipped");
+    expect(w.models.requestDownload).not.toHaveBeenCalled();
+
+    const asked = world();
+    await expect(asked.ranker.begin()).resolves.toBe("requested");
+    await expect(asked.ranker.decline()).resolves.toBe("requested");
+    expect(asked.state()).toMatchObject({ catalogId: mlx, state: "requested" });
+  });
+
+  it("adopts the ranker the card's setup installed and validated, and routes it", async () => {
+    const w = world({
+      views: [view(mlx, { status: "ready", capabilities: ["reranking"] }), view(gguf)]
+    });
+    await expect(w.ranker.begin()).resolves.toBe("ready");
+    expect(w.models.requestDownload).not.toHaveBeenCalled();
+    expect(w.ai.createProfile).toHaveBeenCalledTimes(1);
+    expect(w.state()).toMatchObject({ catalogId: mlx, state: "ready" });
+  });
+
   it("does nothing when turned off (golden runs, the E6 harness)", async () => {
     const w = world({ extra: { enabled: false } });
     await expect(w.ranker.ensure()).resolves.toBe("disabled");
     await expect(w.ranker.begin()).resolves.toBe("disabled");
+    await expect(w.ranker.decline()).resolves.toBe("disabled");
     w.ranker.onRoutesSeeded(["embedding"]);
     await w.ranker.ensure();
     expect(w.store.get).not.toHaveBeenCalled();

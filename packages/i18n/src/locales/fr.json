@@ -1233,7 +1233,14 @@
         "keyHint": "La clé est conservée dans le stockage sécurisé de cet ordinateur."
       },
       "start": "Configurer",
-      "needsWriter": "Connectez-vous au modèle de rédaction pour continuer."
+      "needsWriter": "Connectez-vous au modèle de rédaction pour continuer.",
+      "ranker": {
+        "label": "Installer le classificateur local des connexions",
+        "detail": "Qwen3 Reranker 0.6B · {size} · fonctionne sur cet ordinateur",
+        "detailNoSize": "Qwen3 Reranker 0.6B · fonctionne sur cet ordinateur",
+        "hint": "Memora en a besoin pour fonctionner pleinement : il vérifie les connexions entre les notes et décide dans quel sujet entre chaque note. La configuration attend l’installation et vérifie le classificateur avant de continuer.",
+        "offHint": "Sans lui, Memora ne fonctionne pas pleinement : la vérification des connexions entre notes attend ou passe au modèle dans le cloud, et les notes qui conviennent à plusieurs sujets ouvrent de nouveaux sujets. Vous pourrez l’installer plus tard dans Modèles, dans les Réglages."
+      }
     },
     "setup": {
       "title": "Configuration en cours",
@@ -1262,7 +1269,7 @@
         "title": "Modèles",
         "embedder": "Modèle de recherche",
         "ranker": "Classeur des relations",
-        "connectionsModel": "Modèle des connexions",
+        "connectionsModel": "Classificateur local des connexions",
         "writer": "Modèle de rédaction sur cet ordinateur",
         "waiting": "En attente de démarrage",
         "downloading": "Téléchargement",
@@ -1272,8 +1279,6 @@
         "progress": "{done} sur {total}",
         "eta": "encore {minutes} min"
       },
-      "rankerWaiting": "Les relations attendent le classeur. La recherche et la lecture fonctionnent déjà.",
-      "rankerFailed": "Le classeur n'a pas pu être installé, les relations l'attendent donc. Vous pouvez réessayer dans Modèles, dans les Réglages.",
       "tests": {
         "names": {
           "answer": "Réponses",
@@ -1309,7 +1314,14 @@
       "retry": "Réessayer",
       "continueAnyway": "Continuer sans",
       "titleDone": "Tout est prêt",
-      "titleDoneProblems": "Configuration terminée"
+      "titleDoneProblems": "Configuration terminée",
+      "ranker": {
+        "installing": "Memora a besoin du classificateur local des connexions pour toutes ses fonctions. La configuration continue une fois qu’il est installé et vérifié.",
+        "validating": "Vérification du classificateur local des connexions sur cet ordinateur…",
+        "skip": "Continuer sans attendre",
+        "skipped": "Le classificateur local des connexions continue de s’installer en arrière-plan. Tant qu’il n’est pas prêt, les connexions entre notes attendent ; la recherche et la lecture fonctionnent déjà.",
+        "failed": "Le classificateur local des connexions n’a pas pu être installé ou vérifié, donc une partie de Memora reste limitée jusqu’à ce qu’il fonctionne. Vous pouvez réessayer dans Modèles, dans les Réglages."
+      }
     },
     "source": {
       "title": "Ajoutez votre première source"

@@ -5,13 +5,16 @@
 // screen cannot drift from the proof.
 //
 // A failure never blocks (decision 31): a step that fails stays visible with a retry and a way to
-// go on without it; a failed class test is a finding, not a stop; the relations ranker installs
-// beside everything else and relations wait for it.
+// go on without it; a failed class test is a finding, not a stop. The local ranker (the connections
+// classifier) is offered on the card, ticked by default (F7, the owner's request of 2026-12-07: every
+// feature works from the start): the setup installs it with the other models, waits for it and its
+// validation, and tests `decide`; the person may go on without waiting, and an unticked ranker is
+// declined, so the first run installs none.
 import type { AiPresetId } from "@app/domain";
 import type { LanguageCode, MessageKey } from "@app/i18n";
 
 import type { ModelDownloadEvent } from "../../../shared/app-events";
-import { firstRunClassTests } from "../../../shared/first-run-sequence";
+import { firstRunClassTestsFor } from "../../../shared/first-run-sequence";
 import type {
   AiApplyPresetResult,
   AiClassRouteTarget,
@@ -37,6 +40,7 @@ import {
   modeOptions,
   modelRole,
   modelsToInstall,
+  offeredRanker,
   waitingTests,
   type ClassTestView,
   type DownloadView,
@@ -48,7 +52,7 @@ import {
 /** The parts of the preload the onboarding calls. */
 export interface OnboardingApi {
   onAppEvent: DesktopApi["onAppEvent"];
-  onboarding: Pick<DesktopApi["onboarding"], "state" | "finish">;
+  onboarding: Pick<DesktopApi["onboarding"], "state" | "finish" | "declineRanker">;
   settings: Pick<DesktopApi["settings"], "updateApp">;
   /** The tier card's reading of `hardware.profile` (`onboardingHardwareOf` of T97's answer). */
   hardware: { profile: () => Promise<OnboardingHardware> };
@@ -76,7 +80,12 @@ export interface OnboardingDeps {
   names: () => { profile: string; codexProvider: string; keyProvider: Record<KeyProvider, string> };
   /** Told with the stored settings once the languages were saved: the app shows them from then on. */
   onSettings?: (saved: AppSettings) => void;
+  /** How often the ranker's validation is read, and for how long at most (tests shorten them). */
+  rankerTiming?: { pollMs: number; validationMs: number };
 }
+
+/** The ranker's validation is read every second, for three minutes at most. */
+const defaultRankerTiming = { pollMs: 1_000, validationMs: 180_000 };
 
 export const keyProviders = ["google", "openai-compatible"] as const;
 export type KeyProvider = (typeof keyProviders)[number];
@@ -112,8 +121,16 @@ export interface BlockedView {
   modelName: string | null;
 }
 
+/**
+ * The local ranker in the setup: `off` (unticked, or none runs here), `waiting` (asked for with the
+ * models), `validating` (installed, its decide validation not read yet), `ready` (validated),
+ * `failed` (its install or validation failed), `skipped` (the person went on without waiting).
+ */
+export type RankerSetup = "off" | "waiting" | "validating" | "ready" | "failed" | "skipped";
+
 export interface SetupState {
   status: "idle" | "running" | "failed" | "done";
+  ranker: RankerSetup;
   steps: Record<SetupStepName, SetupStepStatus>;
   downloads: DownloadView[];
   tests: ClassTestView[];
@@ -137,6 +154,8 @@ export interface OnboardingSnapshot {
     /** Set when a chosen setup was refused: Local off Apple silicon, or where it does not fit. */
     refusal: LocalRefusal | null;
     writer: WriterState;
+    /** The local ranker is ticked (the default): the setup installs it and waits for it. */
+    ranker: boolean;
   };
   setup: SetupState;
   /**
@@ -159,6 +178,7 @@ const initialWriter = (): WriterState => ({
 
 const initialSetup = (): SetupState => ({
   status: "idle",
+  ranker: "off",
   steps: { writer: "pending", models: "pending", preset: "pending", tests: "pending" },
   downloads: [],
   tests: waitingTests(),
@@ -226,6 +246,8 @@ export class OnboardingController {
   private readonly requested = new Set<string>();
   /** The newest read of the card; an older answer arriving later is dropped. */
   private cardRead = 0;
+  /** Ends the wait for the ranker when the person goes on without it. */
+  private stopRankerWait: (() => void) | null = null;
 
   public constructor(private deps: OnboardingDeps) {
     this.snapshot = {
@@ -237,7 +259,8 @@ export class OnboardingController {
         catalog: { status: "loading" },
         selected: "hybrid",
         refusal: null,
-        writer: initialWriter()
+        writer: initialWriter(),
+        ranker: true
       },
       setup: initialSetup(),
       openedSourceId: null,
@@ -352,7 +375,8 @@ export class OnboardingController {
         : { status: "error" };
     const options = modeOptions(
       hardwareLoad.status === "ready" ? hardwareLoad.value : null,
-      catalogLoad.status === "ready" ? catalogLoad.value : null
+      catalogLoad.status === "ready" ? catalogLoad.value : null,
+      this.snapshot.mode.ranker
     );
     this.update({
       mode: {
@@ -383,6 +407,22 @@ export class OnboardingController {
     // The key field goes with the writer panel, and the key with it.
     if (preset === "local") this.forgetKey();
     this.update({ mode: { ...this.snapshot.mode, selected: preset, refusal: null } });
+  }
+
+  /** Ticks or unticks the local ranker on the card. */
+  public setRanker(on: boolean): void {
+    if (this.snapshot.phase !== "mode") return;
+    this.update({ mode: { ...this.snapshot.mode, ranker: on } });
+  }
+
+  /** The ranker the setup installs: the one the card offers, while it is ticked. */
+  public rankerToInstall(): string | null {
+    const { hardware, catalog, ranker } = this.snapshot.mode;
+    if (!ranker) return null;
+    return offeredRanker(
+      hardware.status === "ready" ? hardware.value : null,
+      catalog.status === "ready" ? catalog.value : null
+    );
   }
 
   /** The API key lives in the field and here; when the field goes, so does the key. */
@@ -463,11 +503,14 @@ export class OnboardingController {
   /** Applies the chosen setup and tests it, one part after the other. */
   public startSetup(): void {
     if (!this.canStartSetup()) return;
+    const ranker = this.rankerToInstall() !== null;
     this.update({
       phase: "testing",
       step: 2,
       setup: {
         ...initialSetup(),
+        ranker: ranker ? "waiting" : "off",
+        tests: waitingTests(ranker),
         status: "running",
         steps: {
           ...initialSetup().steps,
@@ -484,6 +527,21 @@ export class OnboardingController {
   }
 
   // --- The setup ------------------------------------------------------------------------------
+
+  /**
+   * Goes on without waiting for the ranker: it keeps installing in the background, the first-run
+   * ranker routes it once it validates, and the setup's checks leave `decide` out.
+   */
+  public skipRankerWait(): void {
+    const { phase, setup } = this.snapshot;
+    if (phase !== "testing" || (setup.ranker !== "waiting" && setup.ranker !== "validating"))
+      return;
+    this.patchSetup({
+      ranker: "skipped",
+      tests: setup.tests.filter((test) => test.route !== "decide")
+    });
+    this.stopRankerWait?.();
+  }
 
   /** Runs again from the part that failed; what is done stays done. */
   public retrySetup(): void {
@@ -668,16 +726,86 @@ export class OnboardingController {
     return modelsToInstall(selected, hardware.status === "ready" ? hardware.value : null);
   }
 
-  /** Asks for the models the setup needs and waits for them; progress comes from `model.download`. */
+  /**
+   * Asks for the models the setup needs, the ticked ranker after them, and waits for them;
+   * progress comes from `model.download`. An unticked ranker is declined before the preset, which
+   * would otherwise start the first-run ranker. The ranker's own failure never stops the setup.
+   */
   private async runModels(): Promise<void> {
     const ids = this.setupModels();
+    const ranker = this.snapshot.setup.ranker === "off" ? null : this.rankerToInstall();
+    if (this.snapshot.setup.ranker === "off" && !this.snapshot.mode.ranker)
+      await this.api()
+        .onboarding.declineRanker()
+        .catch(() => undefined);
     for (const catalogId of ids) await this.request(catalogId);
+    const rankerAsked =
+      ranker !== null && this.snapshot.setup.ranker === "waiting"
+        ? this.request(ranker).then(
+            () => true,
+            () => false
+          )
+        : Promise.resolve(false);
+    if (!(await rankerAsked) && ranker !== null && this.snapshot.setup.ranker === "waiting")
+      this.patchSetup({ ranker: "failed" });
     await Promise.all(ids.map((catalogId) => this.waitFor(catalogId)));
+    if (ranker !== null) await this.waitForRanker(ranker);
+  }
+
+  /**
+   * Waits for the ranker's install and then its decide validation (the model list then shows
+   * `reranking`, or an error), unless the person goes on without waiting. Never throws.
+   */
+  private async waitForRanker(catalogId: string): Promise<void> {
+    const state = () => this.snapshot.setup.ranker;
+    if (state() !== "waiting" && state() !== "validating") return;
+    const stopped = new Promise<"skipped">((resolve) => {
+      this.stopRankerWait = () => resolve("skipped");
+    });
+    const settled = async (): Promise<RankerSetup> => {
+      try {
+        await this.waitFor(catalogId);
+      } catch {
+        return "failed";
+      }
+      if (state() === "waiting") this.patchSetup({ ranker: "validating" });
+      return this.readValidation(catalogId, stopped);
+    };
+    const outcome = await Promise.race([settled(), stopped]);
+    this.stopRankerWait = null;
+    if (outcome !== "skipped" && state() !== "skipped") this.patchSetup({ ranker: outcome });
+  }
+
+  /** Reads the model list until the ranker validated, failed its validation, or the time ran out. */
+  private async readValidation(catalogId: string, stopped: Promise<unknown>): Promise<RankerSetup> {
+    const timing = this.deps.rankerTiming ?? defaultRankerTiming;
+    const deadline = Date.now() + timing.validationMs;
+    let stop = false;
+    void stopped.then(() => (stop = true));
+    for (;;) {
+      if (stop) return "skipped";
+      try {
+        const view = (await this.api().localModels.list()).find(
+          (model) => model.catalogId === catalogId
+        );
+        if (view?.capabilities.includes("reranking")) return "ready";
+        if (view?.lastError || view?.status === "failed") return "failed";
+      } catch {
+        // A list that failed is read again; the deadline bounds the wait.
+      }
+      if (Date.now() >= deadline) return "failed";
+      await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
+    }
   }
 
   /** The setup's models, asked for without waiting; a refused one shows on its row in Settings. */
   private async requestModelsInBackground(): Promise<void> {
-    for (const catalogId of this.setupModels()) {
+    const ranker = this.rankerToInstall();
+    if (!this.snapshot.mode.ranker)
+      await this.api()
+        .onboarding.declineRanker()
+        .catch(() => undefined);
+    for (const catalogId of [...this.setupModels(), ...(ranker ? [ranker] : [])]) {
       try {
         await this.request(catalogId);
       } catch {
@@ -722,11 +850,20 @@ export class OnboardingController {
     }
   }
 
-  /** One test per class that has a route, one after the other; a failure is a finding, not a stop. */
+  /**
+   * One test per class that has a route, one after the other; a failure is a finding, not a stop.
+   * `decide` is tested when the ranker validated; a ranker that failed fails its check unasked,
+   * and one the person did not wait for (or unticked) has no check.
+   */
   private async runTests(epoch: number): Promise<void> {
     const { ai } = this.api();
-    for (const route of firstRunClassTests) {
+    const ranker = this.snapshot.setup.ranker;
+    for (const route of firstRunClassTestsFor(ranker === "ready" || ranker === "failed")) {
       if (!this.live(epoch)) return;
+      if (route === "decide" && ranker === "failed") {
+        this.setTest(route, { state: "failed", ms: null, error: null });
+        continue;
+      }
       this.setTest(route, { state: "running", ms: null, error: null });
       try {
         const view = await ai.testClassRoute(route);

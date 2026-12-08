@@ -7,9 +7,10 @@
 // Steps (decision 31): the view is due (`onboarding.state`); (1) the languages; (2) the AI mode, in
 // Hybrid: the tier card (`hardware.profile` and the model list, which state what the setups
 // download before anything is fetched), the writer (the sign-in, then its provider and profile),
-// the embedder (the ranker follows on its own once the embedding route exists, decision 19), the
-// preset, then one test per class that has a route; (3) the first source, which is the user phase
-// of the run and is not part of this sequence.
+// the embedder and the local ranker (offered on the card and on by default since F7, the owner's
+// request of 2026-12-07: the person waits for both, then the model list says the ranker passed its
+// decide validation), the preset, then one test per class that has a route, `decide` included;
+// (3) the first source, which is the user phase of the run and is not part of this sequence.
 import type { AiClassRouteTarget } from "./ipc.js";
 import { ipcChannels } from "./ipc.js";
 
@@ -27,14 +28,24 @@ export interface SetupCall {
   substitutedByHarness?: boolean;
 }
 
-/** The classes tested right after the preset, in the order Settings lists them. `decide` has no route yet. */
+/**
+ * The classes tested right after the preset, in the order Settings lists them. `decide` is tested
+ * when the ranker was installed with the setup; a person who declined it, or went on without
+ * waiting for it, has no `decide` route yet ({@link firstRunClassTestsFor}).
+ */
 export const firstRunClassTests: readonly AiClassRouteTarget[] = [
   "embed",
+  "decide",
   "write-fast",
   "write-quality",
   "answer",
   "judge"
 ];
+
+/** The tests of a setup with the ranker installed and validated, or without one. */
+export function firstRunClassTestsFor(ranker: boolean): readonly AiClassRouteTarget[] {
+  return ranker ? firstRunClassTests : firstRunClassTests.filter((route) => route !== "decide");
+}
 
 export type WriterKind = "codex" | "remote";
 
@@ -57,7 +68,10 @@ export function hybridSetupSequence(writer: WriterKind): readonly SetupCall[] {
     { step: "writer", channel: ipcChannels.aiProvidersSave },
     { step: "writer", channel: ipcChannels.aiProfilesCreate },
     { step: "writer", channel: ipcChannels.aiProfilesUpdate },
+    // The embedder, then the ranker; once both are installed, the list says the ranker is validated.
     { step: "models", channel: ipcChannels.localModelsDownload },
+    { step: "models", channel: ipcChannels.localModelsDownload },
+    { step: "models", channel: ipcChannels.localModelsList },
     { step: "preset", channel: ipcChannels.aiApplyPreset },
     ...firstRunClassTests.map((): SetupCall => ({
       step: "tests",

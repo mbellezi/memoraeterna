@@ -135,7 +135,9 @@ describe.skipIf(!sidecarAvailable)(
         apiKey: null,
         languages: { language: "pt-BR", contentLanguage: "pt-BR" },
         embedderCatalogId: "unused",
+        rankerCatalogId: "unused",
         waitForModel: async () => undefined,
+        waitForRankerValidation: async () => undefined,
         busy: new Busy(),
         marks
       });
