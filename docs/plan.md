@@ -1159,7 +1159,8 @@ Risks and mitigations:
 
 ## 9. How agents work on this plan
 
-1. Read `RULES.md`, `STACK.md`, `rules/index.md`, then only the rules the task needs.
+1. Read `RULES.md`, `rules/index.md`, then only the rules the task needs (`STACK.md` on a version change).
+   Never read this file whole: the phase line at the top, then only the section the task needs.
 2. Pick the next unchecked task of the current phase (top of this file). Split it into an agent-sized change
    if needed; do not start a later phase early.
 3. Choose the model tier per `RULES.md` section 4 and set it explicitly.

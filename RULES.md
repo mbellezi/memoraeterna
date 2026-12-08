@@ -1,7 +1,7 @@
 # Memora Eterna engineering rules
 
 This is the small contract that applies to every repository task. Read it with
-`STACK.md` and `rules/index.md`, then load only the domain rules the task needs.
+`rules/index.md`, then load only the rules the task needs (`STACK.md` on a version change).
 
 ## 1. What rules are for
 

@@ -1,6 +1,6 @@
 # Rule index
 
-Read after `RULES.md` and `STACK.md`, then load only the rows the task touches.
+Read after `RULES.md`, then load only the rows the task touches.
 
 Sections or bullets tagged `(target Fn)` describe behavior that is not built
 yet. Do not implement them outside their phase task in `docs/plan.md`, and do
