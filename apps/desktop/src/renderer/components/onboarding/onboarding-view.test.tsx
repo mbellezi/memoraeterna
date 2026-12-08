@@ -299,22 +299,18 @@ describe("the setup", () => {
     expect(html).toContain("All set");
   });
 
-  it("waits for the ranker, says every feature needs it, and offers to go on without waiting", async () => {
+  it("waits for the ranker, says every feature needs it, and offers no way on without it", async () => {
     const { controller, recorded } = await running();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
     recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "downloading", { totalBytes: 600 }));
     await settle();
-    let html = render(controller);
+    const html = render(controller);
     expect(html).toContain("Local connections classifier");
     expect(html).toContain("Memora needs the local connections classifier for all of its features");
-    expect(html).toContain("Continue without waiting");
+    // The app's features depend on it (the owner, 2026-12-08): the setup has no skip.
+    expect(html).not.toMatch(/without waiting|keeps installing/iu);
     expect(html).not.toContain("Setup finished");
-    controller.skipRankerWait();
-    await settle();
-    html = render(controller);
-    expect(html).toContain("keeps installing in the background");
-    expect(html).not.toContain("Continue without waiting");
-    expect(html).toContain("All set");
+    expect(html).not.toContain("All set");
   });
 
   it("says when the ranker could not be installed, and the setup still finishes", async () => {

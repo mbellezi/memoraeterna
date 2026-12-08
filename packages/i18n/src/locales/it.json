@@ -1318,8 +1318,6 @@
       "ranker": {
         "installing": "Memora ha bisogno del classificatore locale delle connessioni per tutte le sue funzioni. La configurazione prosegue quando è installato e verificato.",
         "validating": "Verifica del classificatore locale delle connessioni su questo computer…",
-        "skip": "Continua senza attendere",
-        "skipped": "Il classificatore locale delle connessioni continua a installarsi in background. Finché non è pronto, le connessioni tra le note attendono; la ricerca e la lettura funzionano già.",
         "failed": "Non è stato possibile installare o verificare il classificatore locale delle connessioni, quindi una parte di Memora resta limitata finché non funziona. Puoi riprovare in Modelli, nelle Impostazioni."
       }
     },

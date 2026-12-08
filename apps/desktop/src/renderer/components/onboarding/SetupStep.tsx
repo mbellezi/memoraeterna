@@ -24,16 +24,12 @@ import {
   type DownloadView
 } from "./onboarding-model";
 
-export type SetupActions = Pick<
-  OnboardingController,
-  "retrySetup" | "continueToSource" | "skipRankerWait"
->;
+export type SetupActions = Pick<OnboardingController, "retrySetup" | "continueToSource">;
 
 /** What the setup says of the local ranker while it is not simply ready (F7). */
 const rankerKeys = {
   waiting: "onboarding.setup.ranker.installing",
   validating: "onboarding.setup.ranker.validating",
-  skipped: "onboarding.setup.ranker.skipped",
   failed: "onboarding.setup.ranker.failed"
 } as const;
 
@@ -107,7 +103,7 @@ export interface SetupStepProps {
 /**
  * Step 2, after the choice: the writer, the models on this computer, the setup applied and one
  * check per part. A failure stays here with a retry and a way on. The local ranker the card ticked
- * installs with the models and is waited for, with a way on without waiting.
+ * installs with the models and is always waited for (its install and validation end the wait).
  */
 export function SetupStep({ t, setup, actions }: SetupStepProps) {
   const failedCount = failedTestCount(setup.tests);
@@ -134,7 +130,7 @@ export function SetupStep({ t, setup, actions }: SetupStepProps) {
         ))}
       </ol>
       {setup.downloads.length > 0 ? (
-        <Downloads t={t} downloads={setup.downloads} ranker={setup.ranker} actions={actions} />
+        <Downloads t={t} downloads={setup.downloads} ranker={setup.ranker} />
       ) : null}
       {setup.steps.tests !== "pending" ? <Checks t={t} setup={setup} /> : null}
       {setup.failure ? (
@@ -190,16 +186,13 @@ function blockedText(t: Translator, entry: BlockedView): string {
 function Downloads({
   t,
   downloads,
-  ranker,
-  actions
+  ranker
 }: {
   t: Translator;
   downloads: readonly DownloadView[];
   ranker: SetupState["ranker"];
-  actions: SetupActions;
 }) {
   const titleId = useId();
-  const waiting = ranker === "waiting" || ranker === "validating";
   return (
     <section aria-labelledby={titleId} className="grid gap-2">
       <h3 id={titleId} className="text-sm font-medium text-foreground">
@@ -211,23 +204,14 @@ function Downloads({
         ))}
       </ul>
       {ranker !== "off" && ranker !== "ready" ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p
-            data-onboarding-ranker={ranker}
-            className={
-              ranker === "failed"
-                ? "min-w-0 flex-1 text-xs text-danger"
-                : "min-w-0 flex-1 text-xs text-secondary-foreground"
-            }
-          >
-            {t(rankerKeys[ranker])}
-          </p>
-          {waiting ? (
-            <Button type="button" size="sm" onClick={() => actions.skipRankerWait()}>
-              {t("onboarding.setup.ranker.skip")}
-            </Button>
-          ) : null}
-        </div>
+        <p
+          data-onboarding-ranker={ranker}
+          className={
+            ranker === "failed" ? "text-xs text-danger" : "text-xs text-secondary-foreground"
+          }
+        >
+          {t(rankerKeys[ranker])}
+        </p>
       ) : null}
     </section>
   );

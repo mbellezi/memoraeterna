@@ -35,7 +35,6 @@ export type OnboardingActions = Pick<
   | "continueToSource"
   | "skip"
   | "setRanker"
-  | "skipRankerWait"
 >;
 
 const stepLabels: ReadonlyArray<{ step: 1 | 2 | 3; label: MessageKey }> = [

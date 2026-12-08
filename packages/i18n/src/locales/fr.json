@@ -1318,8 +1318,6 @@
       "ranker": {
         "installing": "Memora a besoin du classificateur local des connexions pour toutes ses fonctions. La configuration continue une fois qu’il est installé et vérifié.",
         "validating": "Vérification du classificateur local des connexions sur cet ordinateur…",
-        "skip": "Continuer sans attendre",
-        "skipped": "Le classificateur local des connexions continue de s’installer en arrière-plan. Tant qu’il n’est pas prêt, les connexions entre notes attendent ; la recherche et la lecture fonctionnent déjà.",
         "failed": "Le classificateur local des connexions n’a pas pu être installé ou vérifié, donc une partie de Memora reste limitée jusqu’à ce qu’il fonctionne. Vous pouvez réessayer dans Modèles, dans les Réglages."
       }
     },

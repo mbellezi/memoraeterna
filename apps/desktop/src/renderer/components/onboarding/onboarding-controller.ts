@@ -8,8 +8,8 @@
 // go on without it; a failed class test is a finding, not a stop. The local ranker (the connections
 // classifier) is offered on the card, ticked by default (F7, the owner's request of 2026-12-07: every
 // feature works from the start): the setup installs it with the other models, waits for it and its
-// validation, and tests `decide`; the person may go on without waiting, and an unticked ranker is
-// declined, so the first run installs none.
+// validation (no way on without it: the app's features depend on it, the owner, 2026-12-08), and
+// tests `decide`; an unticked ranker is declined, so the first run installs none.
 import type { AiPresetId } from "@app/domain";
 import type { LanguageCode, MessageKey } from "@app/i18n";
 
@@ -124,9 +124,10 @@ export interface BlockedView {
 /**
  * The local ranker in the setup: `off` (unticked, or none runs here), `waiting` (asked for with the
  * models), `validating` (installed, its decide validation not read yet), `ready` (validated),
- * `failed` (its install or validation failed), `skipped` (the person went on without waiting).
+ * `failed` (its install or validation failed). The setup always waits for it: the app's features
+ * depend on it, so there is no going on without it (the owner, 2026-12-08).
  */
-export type RankerSetup = "off" | "waiting" | "validating" | "ready" | "failed" | "skipped";
+export type RankerSetup = "off" | "waiting" | "validating" | "ready" | "failed";
 
 export interface SetupState {
   status: "idle" | "running" | "failed" | "done";
@@ -246,8 +247,6 @@ export class OnboardingController {
   private readonly requested = new Set<string>();
   /** The newest read of the card; an older answer arriving later is dropped. */
   private cardRead = 0;
-  /** Ends the wait for the ranker when the person goes on without it. */
-  private stopRankerWait: (() => void) | null = null;
 
   public constructor(private deps: OnboardingDeps) {
     this.snapshot = {
@@ -528,21 +527,6 @@ export class OnboardingController {
 
   // --- The setup ------------------------------------------------------------------------------
 
-  /**
-   * Goes on without waiting for the ranker: it keeps installing in the background, the first-run
-   * ranker routes it once it validates, and the setup's checks leave `decide` out.
-   */
-  public skipRankerWait(): void {
-    const { phase, setup } = this.snapshot;
-    if (phase !== "testing" || (setup.ranker !== "waiting" && setup.ranker !== "validating"))
-      return;
-    this.patchSetup({
-      ranker: "skipped",
-      tests: setup.tests.filter((test) => test.route !== "decide")
-    });
-    this.stopRankerWait?.();
-  }
-
   /** Runs again from the part that failed; what is done stays done. */
   public retrySetup(): void {
     if (this.snapshot.phase !== "testing" || this.snapshot.setup.status !== "failed") return;
@@ -754,36 +738,27 @@ export class OnboardingController {
 
   /**
    * Waits for the ranker's install and then its decide validation (the model list then shows
-   * `reranking`, or an error), unless the person goes on without waiting. Never throws.
+   * `reranking`, or an error); the validation's deadline bounds the wait. Never throws.
    */
   private async waitForRanker(catalogId: string): Promise<void> {
     const state = () => this.snapshot.setup.ranker;
     if (state() !== "waiting" && state() !== "validating") return;
-    const stopped = new Promise<"skipped">((resolve) => {
-      this.stopRankerWait = () => resolve("skipped");
-    });
-    const settled = async (): Promise<RankerSetup> => {
-      try {
-        await this.waitFor(catalogId);
-      } catch {
-        return "failed";
-      }
+    let outcome: RankerSetup;
+    try {
+      await this.waitFor(catalogId);
       if (state() === "waiting") this.patchSetup({ ranker: "validating" });
-      return this.readValidation(catalogId, stopped);
-    };
-    const outcome = await Promise.race([settled(), stopped]);
-    this.stopRankerWait = null;
-    if (outcome !== "skipped" && state() !== "skipped") this.patchSetup({ ranker: outcome });
+      outcome = await this.readValidation(catalogId);
+    } catch {
+      outcome = "failed";
+    }
+    this.patchSetup({ ranker: outcome });
   }
 
   /** Reads the model list until the ranker validated, failed its validation, or the time ran out. */
-  private async readValidation(catalogId: string, stopped: Promise<unknown>): Promise<RankerSetup> {
+  private async readValidation(catalogId: string): Promise<RankerSetup> {
     const timing = this.deps.rankerTiming ?? defaultRankerTiming;
     const deadline = Date.now() + timing.validationMs;
-    let stop = false;
-    void stopped.then(() => (stop = true));
     for (;;) {
-      if (stop) return "skipped";
       try {
         const view = (await this.api().localModels.list()).find(
           (model) => model.catalogId === catalogId

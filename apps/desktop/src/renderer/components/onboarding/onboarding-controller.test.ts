@@ -468,30 +468,6 @@ describe("step 2: the setup", () => {
     expect(recorded.payloads[ipcChannels.aiTestClassRoute]).toContain("decide");
   });
 
-  it("goes on without waiting for the ranker: it keeps installing, and decide is not checked", async () => {
-    const { controller, recorded } = await toMode({ installs: "manual" });
-    await controller.signInCodex();
-    controller.startSetup();
-    await settle();
-    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
-    await settle();
-    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "downloading", { totalBytes: 600 }));
-    controller.skipRankerWait();
-    await settle();
-    const setup = controller.getSnapshot().setup;
-    expect(setup.status).toBe("done");
-    expect(setup.ranker).toBe("skipped");
-    expect(setup.tests.map((test) => test.route)).not.toContain("decide");
-    expect(recorded.payloads[ipcChannels.aiTestClassRoute]).not.toContain("decide");
-    // Its row still follows the install.
-    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
-    expect(controller.getSnapshot().setup.downloads.at(-1)).toMatchObject({
-      role: "ranker",
-      state: "ready"
-    });
-    expect(controller.getSnapshot().setup.ranker).toBe("skipped");
-  });
-
   it("never stops at a ranker that fails its install or validation: its check fails, unasked", async () => {
     const failedInstall = await toMode({ installs: "manual" });
     await failedInstall.controller.signInCodex();

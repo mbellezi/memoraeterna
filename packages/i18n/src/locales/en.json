@@ -1318,8 +1318,6 @@
       "ranker": {
         "installing": "Memora needs the local connections classifier for all of its features. The setup goes on once it is installed and checked.",
         "validating": "Checking the local connections classifier on this computer…",
-        "skip": "Continue without waiting",
-        "skipped": "The local connections classifier keeps installing in the background. Until it is ready, connections between notes wait; search and reading already work.",
         "failed": "The local connections classifier could not be installed or checked, so part of Memora stays limited until it works. You can try again under Models in Settings."
       }
     },

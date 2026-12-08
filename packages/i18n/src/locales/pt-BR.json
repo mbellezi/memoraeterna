@@ -1318,8 +1318,6 @@
       "ranker": {
         "installing": "O classificador local de conexões é necessário para todas as funções do Memora. A configuração continua quando ele estiver instalado e verificado.",
         "validating": "Verificando o classificador local de conexões neste computador…",
-        "skip": "Continuar sem esperar",
-        "skipped": "O classificador local de conexões continua instalando em segundo plano. Até ele ficar pronto, as conexões entre notas esperam; a busca e a leitura já funcionam.",
         "failed": "Não foi possível instalar ou verificar o classificador local de conexões, então parte do Memora fica limitada até ele funcionar. Você pode tentar de novo em Ajustes › Modelos."
       }
     },

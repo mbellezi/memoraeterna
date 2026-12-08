@@ -1318,8 +1318,6 @@
       "ranker": {
         "installing": "Memora necesita el clasificador local de conexiones para todas sus funciones. La configuración sigue cuando esté instalado y comprobado.",
         "validating": "Comprobando el clasificador local de conexiones en este equipo…",
-        "skip": "Seguir sin esperar",
-        "skipped": "El clasificador local de conexiones sigue instalándose en segundo plano. Hasta que esté listo, las conexiones entre notas esperan; la búsqueda y la lectura ya funcionan.",
         "failed": "No se pudo instalar o comprobar el clasificador local de conexiones, así que parte de Memora queda limitada hasta que funcione. Puedes volver a intentarlo en Modelos, dentro de Ajustes."
       }
     },
