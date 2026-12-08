@@ -11,7 +11,7 @@ Registro de trabalho das passadas feitas sobre a proposta [ideias-emergentes-pro
 | 3 | Uso e interface | Feita |
 | 4 | Risco, privacidade, regras e custo | Feita |
 | 5 | Avaliação e evidência de fora | Feita |
-| 6 | Crítica e proposta final | A fazer |
+| 6 | Crítica e proposta final | Feita |
 
 ## Passada 1: a proposta sob as próprias lentes
 
@@ -299,3 +299,40 @@ Barras a combinar antes de rodar, para o resultado não ser lido com boa vontade
 - LiveIdeaBench: <https://arxiv.org/pdf/2412.17596>
 - InfraNodus, o método: <https://infranodus.com/docs/text-network-analysis>
 - Relatos de praticantes: <https://extendedbrain.substack.com/p/the-wiki-that-writes-itself>, <https://courtneyr.dev/2026/04/15/llm-wiki-ai-second-brain-obsidian/>, <http://forum.zettelkasten.de/discussion/3564/planning-for-serendipity>
+
+## Passada 6: crítica e proposta final
+
+Entreguei a proposta e este registro a um leitor independente, que não participou das passadas, com as suas quatro decisões dadas como fixas. Conferi no banco as dúvidas que ele levantou sobre os números (cópia temporária, já apagada) e reescrevi a proposta.
+
+### O que a crítica achou e eu aceitei
+
+- **A objeção mais forte à tese sai da própria medição.** A estrutura em que o cálculo se apoia já é saída de modelo (78 de 80 relações são sugestões não revisadas), e mais da metade dos elos que faltam são pares que o pareador já leu e deixou de fora. O valor da ideia vem então do salto do modelo, que é onde nascem as ideias genéricas. Nenhuma passada respondia a isso. A proposta final diz isso na seção da tese e manda o experimento relatar os dois grupos em separado.
+- **A fronteira entre "inferência" e "externo" não se sustenta.** Mesmo no modo "só biblioteca", o salto usa o que o modelo sabe, e um modelo não rotula bem o próprio conhecimento. Troquei as três origens por duas marcas aplicadas pelo app: "da biblioteca", só para frase ligada a um trecho citado e conferido, e "fora da biblioteca" para todo o resto.
+- **A força da premissa estava dita de três jeitos.** Vale a regra do repositório: o veredito humano vem primeiro. Ficou em degraus (mantida por você, aplicada, sugerida) e, dentro de cada degrau, a faixa.
+- **A estimativa de custo estava baixa.** Uma sessão que escreve e depois filtra gasta chamadas com os cartões descartados. Na proposta final só se escreve a pista que você escolhe: duas chamadas por cartão, mais uma reescrita se a conferência falhar. A estimativa aparece na unidade da rota: chamadas e segundos na assinatura, dinheiro nas rotas com preço.
+- **O experimento tinha vieses.** O formato denunciava o lado, o crítico rodava num lado só, a alternativa simples era fraca demais, as sementes podiam ser escolhidas a dedo, a barra não tinha margem e a camada de base (pista sem modelo) nem era testada. Tudo corrigido na proposta final.
+- **Regras do repositório que as passadas pularam:** mostrar pares abaixo da barra esbarra na regra que só deixa sair a amostra de calibração; a ideia guardada é conteúdo seu, mas a exclusão de fonte remove artefatos derivados; a busca de ideias tem de usar o buscador único; o destino novo muda a arquitetura de informação descrita no plano.
+- **Vocabulário.** "Encaixe", "provocação" e "pista" eram a mesma coisa. Ficam pista e ideia; "cartão" é só como a ideia aparece; "lente" fica como palavra interna, porque o Mapa já usa visões.
+- **Cortes para a primeira versão:** três tipos de pista (Tensão, Elo que falta com cadeia dentro, Ponte), o destino e nada mais. Atalhos, modo fechado, facetas, analogia, recombinação, operadores, web, aprendizado e ideias vivas ficam para fases seguintes.
+
+### O que conferi no banco
+
+| Dúvida | Resultado |
+|---|---|
+| O "62" aparece duas vezes: é o mesmo conjunto? | Não. São 62 trios entre fontes e 62 já julgados, com 27 em comum. Entre fontes e nunca julgados: 35. |
+| 75 pares, mas 80 relações | 5 das 80 linhas tocam notas já substituídas; nenhuma foi rejeitada. |
+| As contagens são da biblioteca inteira, não por semente | Por tópico como semente: de 5 a 62 trios, e de 1 a 21 entre fontes e nunca julgados. Por nota: mediana de 2, e 27 das 74 notas não têm nenhum. |
+| Existe nota sem fonte, para "virar nota"? | O banco exige fonte de origem e trecho de evidência em toda nota. Promover uma ideia a nota pede decisão. |
+
+### Correções a passadas anteriores
+
+- **Passada 2:** notas sem relação são 27% e 38%, não "um quarto a um terço". As 50 cadeias estão dentro dos 113 elos que faltam, não ao lado. A contagem de Lacuna mediu "entidade sem nenhuma nota ligada", não "sem nota sobre ela". A biblioteca de referência tem 1 relação "contrasta", que não é "contradiz". Ninguém leu os candidatos: as contagens dizem que há o que ordenar, não que é bom.
+- **Passada 3:** a tela da semente ainda oferecia "mais a web", que a passada 4 tirou.
+- **Passada 4:** "cerca de 2 mil tokens" por chamada é otimista; a chamada estruturada de hoje tem mediana de 3 mil. E a semente em texto precisa de um vetor local, que pode esperar na fila; as pistas saem "quase na hora".
+- **Passada 5:** o crítico não julga "trivialidade"; fica só a conferência de apoio e a checagem de novidade interna por busca.
+
+### O que não aceitei
+
+- **Esconder a Tensão quando ela não acha nada.** Fica visível com zero: é decisão sua que ela esteja lá, e o zero também informa.
+
+A proposta final está em [ideias-emergentes-proposta.md](ideias-emergentes-proposta.md).
