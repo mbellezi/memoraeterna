@@ -116,6 +116,7 @@ const clusterInProcess: ClusterTopics = async (request) => {
 type Summary = Record<string, number | string | boolean>;
 interface AuditResult {
   flaggedTopics: number;
+  unsortedFlagged: boolean;
   lints: { duplicates: Summary; brokenLinks: Summary; staleEmbeddings: Summary };
   redirects: Record<string, number>;
   themeDrift: Record<string, number>;
@@ -712,7 +713,7 @@ describe.skipIf(!sidecarAvailable)("AUDIT's extensions on the PostgreSQL sidecar
 
   it("hands Unsorted to REBALANCE once it holds a leaf's worth of items", async () => {
     const structure = structureJobs();
-    const flaggedBefore = (await auditJob(structure)).flaggedTopics;
+    expect((await auditJob(structure)).unsortedFlagged).toBe(false);
     const tree = await activeTree();
     const cache = (await loadTopicTreeCache(pool, tree.id))!;
     const { state } = cache;
@@ -745,7 +746,9 @@ describe.skipIf(!sidecarAvailable)("AUDIT's extensions on the PostgreSQL sidecar
 
     // The audit marks the root (nothing else would once its items stop arriving), and REBALANCE
     // checks it: whether it forms a leaf is its acceptance rule's call (repair.test.ts).
-    expect((await auditJob(structure)).flaggedTopics).toBeGreaterThan(flaggedBefore);
+    // The root itself, not the count: the donor (its id is random) may have been flagged for the
+    // very notes that moved out, so the count can stay level.
+    expect((await auditJob(structure)).unsortedFlagged).toBe(true);
     const job = await createJobRepository(pool).create({
       type: topicJobTypes.rebalance,
       lane: "light",

@@ -830,6 +830,15 @@ export class LocalModelService {
     } catch (error) {
       this.options.logger?.warn(redactSensitiveText(error));
     }
+    // The install was announced ready before this validation: its outcome (the model's
+    // `reranking`, or its error) is announced too, so what waits for it reads the model list then
+    // instead of on a timer.
+    try {
+      const validated = await createLocalModelRepository(this.requirePool()).findById(localModelId);
+      if (validated) this.announced(await this.toView(validated));
+    } catch (error) {
+      this.options.logger?.warn(redactSensitiveText(error));
+    }
   }
 
   private async toView(model: LocalModelRecord): Promise<LocalModelView> {

@@ -1,4 +1,5 @@
 import type { LocalModelDownloadProgress } from "@app/ai";
+import { presetCatalogIds } from "@app/domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppEventSchema, type ModelDownloadEvent } from "../../shared/app-events.js";
@@ -12,12 +13,14 @@ const store = vi.hoisted(() => ({
 }));
 const installer = vi.hoisted(() => ({
   downloadLocalModel: vi.fn(),
-  verifyLocalModelFiles: vi.fn()
+  verifyLocalModelFiles: vi.fn(),
+  validateCatalogRankerArtifact: vi.fn()
 }));
 vi.mock("@app/ai", async () => ({
   ...(await vi.importActual<typeof import("@app/ai")>("@app/ai")),
   downloadLocalModel: installer.downloadLocalModel,
-  verifyLocalModelFiles: installer.verifyLocalModelFiles
+  verifyLocalModelFiles: installer.verifyLocalModelFiles,
+  validateCatalogRankerArtifact: installer.validateCatalogRankerArtifact
 }));
 vi.mock("@app/db", async () => {
   const actual = await vi.importActual<typeof import("@app/db")>("@app/db");
@@ -195,6 +198,39 @@ describe("model.download events from the local model service", () => {
       error: null
     });
     expect(events.at(-1)).toMatchObject({ downloadedBytes: 100, totalBytes: 100, etaSeconds: 0 });
+  });
+
+  it("announces a ranker again once its validation for decide ended", async () => {
+    installer.downloadLocalModel.mockImplementation(
+      async ({ entry }: { entry: { id: string } }) => ({
+        modelPath: `/nonexistent/memora-test/local-models/${entry.id}`,
+        sizeBytes: 100
+      })
+    );
+    installer.verifyLocalModelFiles.mockResolvedValue(true);
+    const events: ModelDownloadEvent[] = [];
+    let testedAfter = -1;
+    const service = new LocalModelService({
+      getPool: () => ({}) as never,
+      userDataPath: "/nonexistent/memora-test",
+      onDownload: (event) => events.push(event),
+      testModel: async () => {
+        testedAfter = events.length;
+        return undefined as never;
+      }
+    });
+
+    await service.requestDownload({ catalogId: presetCatalogIds.rankerGguf, acceptLicense: true });
+    await vi.waitFor(() => expect(testedAfter).toBeGreaterThan(-1));
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(testedAfter));
+
+    // Ready when installed, then once more after the validation, for what waits for its outcome.
+    expect(events[testedAfter - 1]?.status).toBe("ready");
+    expect(events.at(-1)).toMatchObject({
+      catalogId: presetCatalogIds.rankerGguf,
+      status: "ready"
+    });
+    expect(AppEventSchema.safeParse(events.at(-1)).success).toBe(true);
   });
 
   it("announces a failed install with the reason, and keeps the install if a listener throws", async () => {

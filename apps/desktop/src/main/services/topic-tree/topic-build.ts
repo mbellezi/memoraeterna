@@ -2185,6 +2185,8 @@ export class TopicStructureJobs {
         misParented: audit.misParent.findings.length,
         reparentCandidates: reparent,
         flaggedTopics: flagged.size,
+        // Unsorted holds a leaf's worth of items and waits for REBALANCE.
+        unsortedFlagged: flagged.has(state.rootId),
         driftedTopics: audit.recomputeTopics.length,
         flagged: { ...audit.flaggedItems },
         unsortedShare: report.unsortedShare,

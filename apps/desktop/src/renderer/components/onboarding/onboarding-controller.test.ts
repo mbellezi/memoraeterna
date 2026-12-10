@@ -456,7 +456,7 @@ describe("step 2: the setup", () => {
   it("waits for the ranker and its validation before the preset, then checks decide", async () => {
     const { controller, recorded } = await toMode(
       { installs: "manual", rankerValidation: "pending" },
-      { rankerTiming: { pollMs: 1, validationMs: 60_000 } }
+      { rankerTiming: { validationMs: 60_000 } }
     );
     await controller.signInCodex();
     controller.startSetup();
@@ -506,7 +506,7 @@ describe("step 2: the setup", () => {
 
     const slow = await toMode(
       { rankerValidation: "pending" },
-      { rankerTiming: { pollMs: 1, validationMs: 5 } }
+      { rankerTiming: { validationMs: 5 } }
     );
     await signInAndStart(slow.controller);
     await vi.waitFor(() => expect(slow.controller.getSnapshot().setup.status).toBe("done"));

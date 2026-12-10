@@ -85,11 +85,11 @@ export interface OnboardingDeps {
   /** Told with the stored settings once the languages were saved: the app shows them from then on. */
   onSettings?: (saved: AppSettings) => void;
   /** How often the ranker's validation is read, and for how long at most (tests shorten them). */
-  rankerTiming?: { pollMs: number; validationMs: number };
+  rankerTiming?: { validationMs: number };
 }
 
 /** The ranker's validation is read every second, for three minutes at most. */
-const defaultRankerTiming = { pollMs: 1_000, validationMs: 180_000 };
+const defaultRankerTiming = { validationMs: 180_000 };
 
 export const keyProviders = ["google", "openai-compatible"] as const;
 export type KeyProvider = (typeof keyProviders)[number];
@@ -238,6 +238,8 @@ export class OnboardingController {
   private started = false;
   private disposed = false;
   private unsubscribe: (() => void) | null = null;
+  /** What waits for a model's next `model.download` event (the ranker's validation). */
+  private readonly announcements = new Set<(catalogId: string) => void>();
   private announcementId = 0;
   private contentLanguageTouched = false;
   /** The person picked a setup: a later read of the card keeps the pick. */
@@ -781,11 +783,16 @@ export class OnboardingController {
     this.patchSetup({ ranker: outcome });
   }
 
-  /** Reads the model list until the ranker validated, failed its validation, or the time ran out. */
+  /**
+   * Reads the model list when the ranker is announced (`model.download`; the app announces it again
+   * once its validation ended) until it validated, failed its validation, or the time ran out.
+   */
   private async readValidation(catalogId: string): Promise<RankerSetup> {
     const timing = this.deps.rankerTiming ?? defaultRankerTiming;
     const deadline = Date.now() + timing.validationMs;
     for (;;) {
+      // Armed before the read, so an announcement during it is not missed.
+      const announced = this.nextAnnouncement(catalogId, deadline - Date.now());
       try {
         const view = (await this.api().localModels.list()).find(
           (model) => model.catalogId === catalogId
@@ -793,11 +800,28 @@ export class OnboardingController {
         if (view?.capabilities.includes("reranking")) return "ready";
         if (view?.lastError || view?.status === "failed") return "failed";
       } catch {
-        // A list that failed is read again; the deadline bounds the wait.
+        // A list that failed is read again at the next announcement; the deadline bounds the wait.
       }
-      if (Date.now() >= deadline) return "failed";
-      await new Promise((resolve) => setTimeout(resolve, timing.pollMs));
+      if (!(await announced)) return "failed";
     }
+  }
+
+  /** True at the model's next `model.download` event, false when `withinMs` ran out first. */
+  private nextAnnouncement(catalogId: string, withinMs: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (withinMs <= 0) return resolve(false);
+      const deadline = setTimeout(() => {
+        this.announcements.delete(heard);
+        resolve(false);
+      }, withinMs);
+      const heard = (announced: string) => {
+        if (announced !== catalogId) return;
+        clearTimeout(deadline);
+        this.announcements.delete(heard);
+        resolve(true);
+      };
+      this.announcements.add(heard);
+    });
   }
 
   /** The setup's models, asked for without waiting; a refused one shows on its row in Settings. */
@@ -951,6 +975,7 @@ export class OnboardingController {
   }
 
   private onModelEvent(event: ModelDownloadEvent): void {
+    for (const heard of [...this.announcements]) heard(event.catalogId);
     const role = modelRole(event.catalogId);
     if (!role) return;
     const state =

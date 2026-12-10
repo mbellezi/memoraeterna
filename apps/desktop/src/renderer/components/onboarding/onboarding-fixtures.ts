@@ -336,6 +336,8 @@ export function recordedApi(options: RecordedOptions = {}): Recorded {
     calls,
     setRankerValidation: (next) => {
       rankerValidation = next;
+      // The app announces the ranker again once its validation ended (local-model-service).
+      if (next !== "pending") emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
     },
     payloads,
     emit,
