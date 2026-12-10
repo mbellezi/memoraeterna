@@ -215,6 +215,10 @@ formulas kept with the source, the reader's images and KaTeX, "Modo leitura"):
 - **17:25, then to `ab3f607a`** ("Reconverter do original" on the Source page, so his PDFs imported before the
   crops can be converted again): no migration, no dependency, no native change; the trial checked out at `ab3f607a1c4a1f7b1dead75340b3f736840c9cff`,
   `npx tsc -b` clean, i18n rebuilt; the 17:05 backup still holds (his app stayed closed).
+- **18:35, then to `75790cd6`** (figure notes: a kept picture described by the writer, else its read text):
+  no migration, no dependency, no native change; the trial checked out at `75790cd6c3ada278dd5036f685991091bb7803bc`, `npx tsc -b` clean, a
+  start through the launcher on a scratch profile reached "Database status: ready" with its window; the 17:05
+  backup still holds.
 
 ### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
 
