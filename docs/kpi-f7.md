@@ -212,6 +212,9 @@ formulas kept with the source, the reader's images and KaTeX, "Modo leitura"):
   command; the old `7c390032…` kept in `.cache/f6/t245/`), so his next open re-validates the ranker.
 - A start through the launcher on a scratch profile reached "Database status: ready" with its window and was
   stopped. The nightly runner stays paused.
+- **17:25, then to `ab3f607a`** ("Reconverter do original" on the Source page, so his PDFs imported before the
+  crops can be converted again): no migration, no dependency, no native change; the trial checked out at `ab3f607a1c4a1f7b1dead75340b3f736840c9cff`,
+  `npx tsc -b` clean, i18n rebuilt; the 17:05 backup still holds (his app stayed closed).
 
 ### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
 
