@@ -222,6 +222,11 @@ formulas kept with the source, the reader's images and KaTeX, "Modo leitura"):
 - **18:55, then to `09230cdd`** (a page read by its address keeps its pictures): no migration, no dependency,
   no native change; the trial checked out at `09230cdda8806d75098a68d2eb5cd1ee4d04770a`, `npx tsc -b` clean, the launcher start on a scratch
   profile reached "Database status: ready" with its window; the 17:05 backup still holds.
+- **then to `507a0933`** (the onboarding waits for the ranker's announcement; check:changed runs the timed
+  tests alone; a captured page keeps its pictures, its own site's read by the extension with the browser's
+  session): no migration, no dependency, no native change; the trial checked out at `507a0933da4ed7a8f83c3c99463ac927ccc4ccbc`, `npx tsc -b`
+  clean, the launcher start on a scratch profile reached "Database status: ready" with its window; the 17:05
+  backup still holds. The Chrome extension he uses must be rebuilt and reloaded to send pictures.
 
 ### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
 
