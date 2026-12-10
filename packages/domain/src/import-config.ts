@@ -97,7 +97,13 @@ export const ImportConfigSchema = z
         maxTotalBytes: positive(1024 * 1024 * 1024),
         /** A picture narrower or shorter than this, in pixels, is decoration (an icon, an avatar). */
         minWidthPixels: positive(10_000),
-        minHeightPixels: positive(10_000)
+        minHeightPixels: positive(10_000),
+        /**
+         * A captured page's pictures, sent by the browser extension before the page, are held this
+         * long for it, and all held pictures together at most this many bytes.
+         */
+        heldTtlMs: positive(60 * 60_000),
+        heldMaxBytes: positive(1024 * 1024 * 1024)
       })
       .strict()
   })
@@ -149,7 +155,9 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       maxBytesPerImage: 5 * 1024 * 1024,
       maxTotalBytes: 40 * 1024 * 1024,
       minWidthPixels: 160,
-      minHeightPixels: 100
+      minHeightPixels: 100,
+      heldTtlMs: 5 * 60_000,
+      heldMaxBytes: 80 * 1024 * 1024
     }
   })
 );

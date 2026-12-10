@@ -115,6 +115,29 @@ export const captureWebPageRequestSchema = z
   });
 export type CaptureWebPageRequest = z.infer<typeof captureWebPageRequestSchema>;
 
+/**
+ * A picture of a captured page, read by the client from the page's own site with the browser's
+ * session (F7, the owner's request of 12-10): sent before the page under the page capture's
+ * `requestId`, held briefly by the desktop, and kept when the page's Markdown links one of its
+ * addresses (`url` and `aliases`: its `src`, the source the browser chose and its `srcset`
+ * candidates). The desktop reads the format from the bytes; cookies never leave the browser.
+ */
+export const captureWebPagePictureRequestSchema = z
+  .object({
+    requestId: requestIdSchema,
+    pageUrl: z.string().url().max(8_192),
+    url: z.string().url().max(8_192),
+    aliases: z.array(z.string().url().max(8_192)).max(16).default([]),
+    dataBase64: z
+      .string()
+      .min(1)
+      // A picture of at most 5 MiB, in base64.
+      .max(Math.ceil((5 * 1024 * 1024) / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u)
+  })
+  .strict();
+export type CaptureWebPagePictureRequest = z.infer<typeof captureWebPagePictureRequestSchema>;
+
 export const captureSelectionRequestSchema = z
   .object({
     ...captureBaseShape,

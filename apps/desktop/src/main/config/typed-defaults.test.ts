@@ -86,6 +86,7 @@ const ingestion = `${services}ingestion-service.ts`;
 const cropKeeper = `${services}crop-keeper.ts`;
 const figureDescriber = `${services}figure-describer.ts`;
 const webImageKeeper = `${services}web-image-keeper.ts`;
+const capturedPictures = `${services}captured-pictures.ts`;
 const enrichment = `${services}metadata-enrichment-service.ts`;
 const preview = `${services}source-url-preview.ts`;
 const gateway = `${services}integration-gateway.ts`;
@@ -385,6 +386,20 @@ const constants: Constant[] = [
     key: "import.webImages.minHeightPixels",
     value: 100,
     reads: ["webImages.minHeightPixels"]
+  },
+  {
+    name: "captured pictures held (ms)",
+    file: capturedPictures,
+    key: "import.webImages.heldTtlMs",
+    value: 300_000,
+    reads: ["webImages.heldTtlMs"]
+  },
+  {
+    name: "captured pictures held (bytes)",
+    file: capturedPictures,
+    key: "import.webImages.heldMaxBytes",
+    value: 80 * 1024 * 1024,
+    reads: ["webImages.heldMaxBytes"]
   },
   {
     name: "chunk target (conversion)",

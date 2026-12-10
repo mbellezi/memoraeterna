@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { captureLimits } from "./config.js";
+import { captureLimits, pictureLimits } from "./config.js";
 
 /**
  * What the injected extractor may hand back, checked before anything is built from it: the page
@@ -23,3 +23,30 @@ export const extractedPageSchema = z
     iframes: z.number().int().min(0).max(1_000_000).optional()
   })
   .strict();
+
+const pictureAddress = z.string().url().max(8_192);
+
+/** What `listPicturesInPage` may hand back (F7): bounded, strict, http(s) addresses only. */
+export const pagePicturesSchema = z
+  .array(
+    z
+      .object({
+        url: pictureAddress,
+        aliases: z.array(pictureAddress).max(pictureLimits.maxAliases)
+      })
+      .strict()
+  )
+  .max(pictureLimits.maxPictures);
+
+/** What `readPictureInPage` may hand back: base64 of at most one picture's bytes, or nothing. */
+export const readPictureSchema = z
+  .object({
+    dataBase64: z
+      .string()
+      .min(1)
+      .max(Math.ceil(pictureLimits.maxBytesPerPicture / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u),
+    bytes: z.number().int().min(1).max(pictureLimits.maxBytesPerPicture)
+  })
+  .strict()
+  .nullable();

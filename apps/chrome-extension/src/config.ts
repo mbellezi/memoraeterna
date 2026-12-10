@@ -96,5 +96,26 @@ export const captureLimits = {
   metadataValueMaxChars: 2_000
 } as const;
 
+/**
+ * A captured page's pictures (F7): the ones of the page's own site that the page shows at least this
+ * large are read with the browser's session and sent before the page. The desktop's web image keeper
+ * keeps pictures of 160 x 100 px and more, at most 30 of 5 MiB and 40 MiB in all per page
+ * (`import.webImages`); the extension cannot import that configuration, so it is restated here.
+ */
+export const pictureLimits = {
+  maxPictures: 30,
+  /** The contract's bound (`captureWebPagePictureRequestSchema`): one picture, before base64. */
+  maxBytesPerPicture: 5 * 1024 * 1024,
+  maxTotalBytes: 40 * 1024 * 1024,
+  minWidth: 160,
+  minHeight: 100,
+  /** One picture's read; the browser usually answers from its cache. */
+  readTimeoutMs: 15_000,
+  /** All of a page's pictures; past it the page is captured with the ones already sent. */
+  totalMs: 60_000,
+  /** The addresses one picture may name (its `src`, the chosen source, its `srcset`). */
+  maxAliases: 16
+} as const;
+
 /** The name the extension gives the gateway in its handshake. */
 export const clientDisplayName = "Memora Chrome";

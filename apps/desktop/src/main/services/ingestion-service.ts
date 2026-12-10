@@ -48,6 +48,7 @@ import {
 import { importMaxBytes, resolveImportConfig } from "../config/import.js";
 import type {
   CaptureSelectionRequest,
+  CaptureWebPagePictureRequest,
   CaptureWebPageRequest,
   CaptureYouTubeVideoRequest,
   ImportObsidianNoteRequest,
@@ -76,6 +77,7 @@ import { normalizeCaptureUrl } from "./capture-url.js";
 import { createCropKeeper } from "./crop-keeper.js";
 import type { AiService } from "./ai-service.js";
 import { createFigureDescriber } from "./figure-describer.js";
+import { createCapturedPictures, type CapturedPictures } from "./captured-pictures.js";
 import { createWebImageKeeper } from "./web-image-keeper.js";
 import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
 import {
@@ -164,6 +166,7 @@ export class IngestionService {
   private readonly assetStorage = new AssetStorageService();
   private readonly router: ConversionRouter;
   private readonly webImages: ReturnType<typeof createWebImageKeeper>;
+  private readonly capturedPictures: CapturedPictures;
   private readonly youtube: YouTubeService;
   private readonly hierarchical: HierarchicalIngestionService;
   private readonly preparedFiles = new Map<string, PreparedFileImport>();
@@ -194,6 +197,7 @@ export class IngestionService {
       ...(figureDescriber ? { figureDescriber } : {}),
       storage: this.assetStorage
     });
+    this.capturedPictures = createCapturedPictures(webImages);
     this.router = new ConversionRouter({
       ...(docling ? { doclingClient: new DoclingClient(docling) } : {}),
       cropKeeper: createCropKeeper({
@@ -699,13 +703,14 @@ export class IngestionService {
     input: CaptureWebPageRequest,
     options: CaptureOptions = {}
   ): Promise<CaptureResult> {
-    const conversion = await this.convertWebCapture(input);
+    const converted = await this.convertWebCapture(input);
     const address = normalizeCaptureUrl(input.url);
     const descriptor = descriptorDraftFromWebMetadata({
       title: input.title,
       url: address,
-      metadata: { ...input.metadata, ...conversion.metadata }
+      metadata: { ...input.metadata, ...converted.metadata }
     });
+    const conversion = await this.withCapturedPictures(input, converted, descriptor);
     const { plan, notices } = await this.capturePlan(options);
     const result = await this.persist({
       descriptor: descriptorFromDraft(descriptor, readMetadataLanguage(input.metadata)),
@@ -724,6 +729,55 @@ export class IngestionService {
       processingPlan: plan
     });
     return this.captureResult(result, notices);
+  }
+
+  /**
+   * A picture of a page about to be captured (F7): read by the browser extension from the page's
+   * own site with the browser's session and held until the page arrives (`captureWebPage`).
+   */
+  public captureWebPagePicture(input: CaptureWebPagePictureRequest): { held: boolean } {
+    const held = this.capturedPictures.hold({
+      requestId: input.requestId,
+      pageUrl: input.pageUrl,
+      url: input.url,
+      aliases: input.aliases,
+      bytes: new Uint8Array(Buffer.from(input.dataBase64, "base64"))
+    });
+    return { held: held.held };
+  }
+
+  /**
+   * A captured page's pictures kept as crops (the web image keeper): the ones the browser sent with
+   * it, then the public ones fetched without cookies; none described (a capture runs no generative
+   * AI). A page already in the Library fetches nothing: its capture is a duplicate.
+   */
+  private async withCapturedPictures(
+    input: CaptureWebPageRequest,
+    conversion: MarkdownConversionResult,
+    descriptor: ReturnType<typeof descriptorDraftFromWebMetadata>
+  ): Promise<MarkdownConversionResult> {
+    const supplied = this.capturedPictures.take(input.requestId, input.url);
+    try {
+      const existing = await createSourceItemRepository(this.requirePool()).findDuplicate({
+        sourceUri: descriptorSourceUri(descriptorFromDraft(descriptor, undefined)),
+        contentHash: conversion.contentHash
+      });
+      if (existing) return conversion;
+      const pictures = await this.webImages.keep(conversion.markdown, input.url, {
+        supplied,
+        describe: false
+      });
+      if (pictures.kept === 0) return conversion;
+      return {
+        ...conversion,
+        markdown: pictures.markdown,
+        contentHash: sha256(pictures.markdown),
+        blocks: createTextBlocks(pictures.markdown)
+      };
+    } catch {
+      // The pictures are an addition: the page is captured without them.
+      return conversion;
+    }
   }
 
   /**

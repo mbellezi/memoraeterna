@@ -48,7 +48,9 @@ describe("the import caps (F6 D34, T190)", () => {
         maxBytesPerImage: 5 * 1024 * 1024,
         maxTotalBytes: 40 * 1024 * 1024,
         minWidthPixels: 160,
-        minHeightPixels: 100
+        minHeightPixels: 100,
+        heldTtlMs: 300_000,
+        heldMaxBytes: 80 * 1024 * 1024
       }
     });
   });

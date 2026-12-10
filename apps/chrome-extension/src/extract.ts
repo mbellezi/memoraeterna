@@ -15,6 +15,9 @@ export type ExtractLimits = { -readonly [K in keyof typeof captureLimits]: numbe
  *   of every other input; the text of every textarea; every `on*` attribute; every `meta` whose
  *   name or content looks like a token (csrf, xsrf, authenticity, token, nonce, or a long
  *   token-shaped string).
+ * - "page" mode is followed by the pictures of the page's OWN site that the page shows, read inside
+ *   the page with its session (`pictures.ts`) and sent as bytes before the page; never a cookie, and
+ *   never a picture of another site (the desktop fetches those without cookies).
  * - "selection" mode sends the selection and its paragraph only: the text of the selection's nearest
  *   block element, cut to a window of `limits.surroundingMaxChars` around the selection when longer.
  *   A selection inside a password field is never read (`selectionBlocked`).

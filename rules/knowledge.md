@@ -42,6 +42,8 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   image keeper fetches the remote pictures its Markdown links, keeps the ones of a kept format and
   size as crops linked as `![alt](memora-asset:<id>)` (with figure notes for the ones the writer
   can read), and leaves every other link remote, which the reader shows as its alt text only.
+  A captured page uses the pictures the extension sent first, fetches the rest, describes none
+  (a capture runs no generative AI) and fetches nothing for a page already in the Library.
 - Every textual source becomes normalized Markdown with engine, version, options,
   hashes and warnings recorded. Never report success for empty, corrupt or
   low-coverage output, and never circumvent passwords or DRM.

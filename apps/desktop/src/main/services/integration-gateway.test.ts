@@ -126,6 +126,46 @@ describe("IntegrationGateway", () => {
     expect(await page.json()).not.toHaveProperty("notices");
   });
 
+  it("takes a captured page's picture under the page capture's id, as part of a web-page capture", async () => {
+    const captureWebPagePicture = vi.fn(() => ({ held: true }));
+    const { status, gateway } = await startGateway({ captureWebPagePicture });
+    const session = await createSession(
+      status.baseUrl!,
+      await gateway.createPairing({ clientType: "chrome-extension", displayName: "Chrome" })
+    );
+    const requestId = randomUUID();
+    const picture = {
+      requestId,
+      pageUrl: "https://intranet.example.org/wiki/Brakes",
+      url: "https://intranet.example.org/media/chart.png",
+      aliases: ["https://intranet.example.org/media/chart@2x.png"],
+      dataBase64: Buffer.from("not checked here").toString("base64")
+    };
+    const response = await post(
+      status.baseUrl!,
+      session.sessionToken,
+      "/v1/capture/web-page/picture",
+      picture
+    );
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ requestId, accepted: true });
+    expect(captureWebPagePicture).toHaveBeenCalledWith(picture);
+    // Not base64, or no page address: refused before the service sees it.
+    for (const invalid of [
+      { ...picture, dataBase64: "<svg/>" },
+      { ...picture, pageUrl: undefined }
+    ]) {
+      const refused = await post(
+        status.baseUrl!,
+        session.sessionToken,
+        "/v1/capture/web-page/picture",
+        invalid
+      );
+      expect(refused.status).toBe(400);
+    }
+    expect(captureWebPagePicture).toHaveBeenCalledOnce();
+  });
+
   it("refuses a capture without text with a non-retryable error", async () => {
     const { status, gateway } = await startGateway({
       captureWebPage: async () => {
@@ -667,6 +707,7 @@ describe("job progress over the WebSocket (CHX-1)", () => {
 async function startGateway(
   overrides: Partial<{
     captureWebPage: IntegrationGatewayOptions["ingestionService"]["captureWebPage"];
+    captureWebPagePicture: IntegrationGatewayOptions["ingestionService"]["captureWebPagePicture"];
     captureSelection: IntegrationGatewayOptions["ingestionService"]["captureSelection"];
     list: IntegrationGatewayOptions["jobSupervisor"]["list"];
     logger: IntegrationGatewayOptions["logger"];
@@ -682,6 +723,7 @@ async function startGateway(
     config: { ...networkConfig.gateway, ...config },
     ingestionService: {
       captureWebPage: overrides.captureWebPage ?? (async () => result),
+      captureWebPagePicture: overrides.captureWebPagePicture ?? (() => ({ held: true })),
       captureSelection: overrides.captureSelection ?? (async () => result),
       captureYouTube: async () => result,
       importObsidianNote: async () => result

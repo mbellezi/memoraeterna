@@ -628,5 +628,100 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
       const [row] = await rows([id!]);
       expect(row!.sourceItemId).toBe(result.sourceItemId);
     });
+
+    it("captures a page with the pictures the browser read with its session, and fetches the rest", async () => {
+      // A plain-HTTP intranet page: the app fetches nothing from it by itself.
+      const page = "http://intranet.example.org/wiki/Brakes";
+      const plan = "http://intranet.example.org/media/plan.png";
+      const chart = "https://cdn.example.org/brakes/chart.png";
+      const { fetch, asked } = server({ [chart]: png(640, 400) });
+      const getAi = vi.fn(async () => {
+        throw new Error("a capture runs no generative AI");
+      });
+      const service = new IngestionService({
+        getPool: () => pool!,
+        getStorageSettings: async () => ({
+          obsidianVaultPath: null,
+          managedRoot: "Memora",
+          obsidianSyncEnabled: false,
+          obsidianSyncPaused: false,
+          uploadCopiesEnabled: false,
+          uploadCopiesFolderPath: null,
+          updatedAt: new Date(0).toISOString()
+        }),
+        userDataPath: workDir,
+        resourcesPath: workDir,
+        workspaceRoot: workDir,
+        isPackaged: false,
+        fetchExternalPage: fetch,
+        figureNotes: { getAi: getAi as never, getContentLanguage: async () => "en" },
+        hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool! })
+      });
+      const html = [
+        "<!doctype html><html><head><title>Brakes</title></head><body><article>",
+        "<h1>Drum brakes in the fleet</h1>",
+        ...Array.from(
+          { length: 6 },
+          (_, index) =>
+            `<p>Paragraph ${index} on how the fleet's drum brakes wear and when their shoes are changed.</p>`
+        ),
+        // Relative, as the page writes it; the extension names it by the absolute address Chrome drew.
+        '<figure><img src="/media/plan.png" alt="Service plan"><figcaption>Plan.</figcaption></figure>',
+        `<figure><img src="${chart}" alt="Wear by month"><figcaption>Wear.</figcaption></figure>`,
+        "<p>The last paragraph closes the page with a word on the next inspection.</p>",
+        "</article></body></html>"
+      ].join("");
+      const capture = (requestId: string) =>
+        service.captureWebPage(
+          {
+            requestId,
+            url: page,
+            title: "Drum brakes in the fleet",
+            capturedAt: new Date().toISOString(),
+            html,
+            metadata: {}
+          },
+          { processing: "import_only" }
+        );
+      const requestId = randomUUID();
+      expect(
+        service.captureWebPagePicture({
+          requestId,
+          pageUrl: page,
+          url: plan,
+          aliases: [`${plan}?v=2`],
+          dataBase64: Buffer.from(png(1024, 768)).toString("base64")
+        })
+      ).toEqual({ held: true });
+      const result = await capture(requestId);
+      const markdown = (
+        await pool!.query<{ canonicalMarkdown: string }>(
+          `select canonical_markdown as "canonicalMarkdown" from documents where source_item_id = $1`,
+          [result.sourceItemId]
+        )
+      ).rows[0]!.canonicalMarkdown;
+      const ids = [...markdown.matchAll(/\(memora-asset:([0-9a-f-]{36})\)/gu)].map((m) => m[1]!);
+      expect(ids).toHaveLength(2);
+      const byUrl = new Map(
+        (await rows(ids)).map((row) => [row.metadata.url as string, row] as const)
+      );
+      // The intranet picture came from the browser (the app fetches no private or plain-HTTP
+      // address); the CDN one was fetched without cookies. Both belong to the source.
+      expect(byUrl.get(plan)!.metadata).toMatchObject({
+        origin: "web",
+        via: "browser",
+        width: 1024
+      });
+      expect(byUrl.get(chart)!.metadata).toMatchObject({ origin: "web", width: 640 });
+      expect(byUrl.get(chart)!.metadata).not.toHaveProperty("via");
+      for (const row of byUrl.values()) expect(row.sourceItemId).toBe(result.sourceItemId);
+      expect(asked.map((call) => call.url)).toEqual([chart]);
+      expect(markdown).not.toContain("figure-description");
+      expect(getAi).not.toHaveBeenCalled();
+      // The same page again is a duplicate: nothing is fetched for it.
+      const again = await capture(randomUUID());
+      expect(again.duplicate).toBe(true);
+      expect(asked).toHaveLength(1);
+    });
   });
 });

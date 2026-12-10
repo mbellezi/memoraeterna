@@ -129,6 +129,10 @@ function startGateway(options: { port?: number; store?: IntegrationClientStore }
         calls.push({ route: "web-page", input: captureWebPageRequestSchema.parse(input) });
         return stored();
       },
+      captureWebPagePicture: (input) => {
+        calls.push({ route: "web-page-picture", input });
+        return { held: true };
+      },
       captureSelection: async (input) => {
         calls.push({ route: "selection", input: captureSelectionRequestSchema.parse(input) });
         return stored({ ingestionRunId: null, jobId: null, notices: ["stored_only"] });

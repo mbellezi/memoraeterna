@@ -114,6 +114,57 @@ test.describe.serial("capture", () => {
     ]);
   });
 
+  test("a page's own pictures are read with the browser's session and sent before it; the cookie never leaves the browser (F7)", async () => {
+    const page = await rig.open("/gallery");
+    // The browser drew the private picture with its session (the page's HttpOnly cookie).
+    await page.waitForFunction(() =>
+      [...document.images].every((image) => image.complete && image.naturalWidth > 0)
+    );
+    expect(rig.fixtures.mediaRequests).toContainEqual({
+      path: "/media/private.png",
+      withSession: true
+    });
+    const { popup } = await rig.pair();
+    const view = await popup.capturePage();
+    expect(view.status).toBe(popup.words("resultStored"));
+
+    const sent = captures();
+    expect(sent.map((entry) => entry.path)).toEqual([
+      "/v1/capture/web-page/picture",
+      "/v1/capture/web-page"
+    ]);
+    expect(sent.map((entry) => entry.status)).toEqual([202, 202]);
+    const pageInput = rig.desktop.stored[0]!.input as {
+      requestId: string;
+      url: string;
+      html: string;
+    };
+    const [picture] = rig.desktop.pictures as Array<{
+      requestId: string;
+      pageUrl: string;
+      url: string;
+      aliases: string[];
+      dataBase64: string;
+    }>;
+    // The private picture only: the icon is too small, the other site's picture is the desktop's.
+    expect(rig.desktop.pictures).toHaveLength(1);
+    expect(picture).toMatchObject({
+      requestId: pageInput.requestId,
+      pageUrl: pageInput.url,
+      url: rig.fixtures.url("/media/private.png")
+    });
+    // The very bytes the session unlocked.
+    expect(Buffer.from(picture!.dataBase64, "base64").equals(rig.fixtures.media.private)).toBe(
+      true
+    );
+    // The page still names the other site's picture, for the desktop to fetch without cookies.
+    expect(pageInput.html).toContain(`elsewhere.example:${rig.fixtures.port}/media/open.png`);
+    // No request to the desktop carried a cookie, and the session is in none of them.
+    expectWire(rig);
+    for (const entry of rig.desktop.log)
+      expect(contains(entry, rig.fixtures.session), `${entry.path}: the session`).toBe(false);
+  });
+
   test("the same page again is told as already in the Library", async () => {
     await rig.open("/article");
     const { pairing, popup } = await rig.pair();

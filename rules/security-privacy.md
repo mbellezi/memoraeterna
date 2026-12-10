@@ -42,7 +42,9 @@ retention, licensing, or adding dependencies and model artifacts.
   no cookies or local credentials, and are bounded in size and time.
 - A web page's pictures are fetched the same way (public DNS on every request and redirect, no
   cookies, the page's origin as referrer, bounded per picture, per page and in time) and kept only
-  when their bytes are PNG, JPEG, WebP or GIF; SVG and anything else stay remote links.
+  when their bytes are PNG, JPEG, WebP or GIF; SVG and anything else stay remote links. Only the
+  browser extension reads pictures with a session, and only the page's own site's, inside the
+  page; their bytes reach the desktop, the cookies never do.
 
 ## Remote AI and spending
 

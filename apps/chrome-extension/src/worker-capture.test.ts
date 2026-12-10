@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storageKeys } from "./settings.js";
 import {
   commandBody,
+  errorBody,
   gatewayResponder,
   handshakeBody,
   jsonResponse,
@@ -334,6 +335,99 @@ describe("a YouTube video (F7, the owner's request of 11-29)", () => {
     stubFetch(gatewayResponder());
     const { worker, executeScript } = setup({ settings: savedSettings });
     await ask(worker, capture);
-    expect(executeScript).toHaveBeenCalledTimes(1);
+    // The page, then its pictures' list: no transcript reader.
+    expect(
+      executeScript.mock.calls.map(
+        ([details]) => (details as unknown as { func: { name: string } }).func.name
+      )
+    ).toEqual(["extractPageInPage", "listPicturesInPage"]);
+  });
+});
+
+describe("a page's pictures (F7, the owner's request of 12-10)", () => {
+  const capture = { type: "capture", mode: "page", tabId: 7 };
+  const page = { ...article, url: "https://wiki.example.org/brakes?access_token=SECRETTOKEN" };
+  const listed = [
+    {
+      url: "https://wiki.example.org/media/plan@2x.png",
+      aliases: ["https://wiki.example.org/media/plan.png"]
+    },
+    { url: "https://wiki.example.org/media/gone.png", aliases: [] },
+    { url: "https://wiki.example.org/media/wear.png", aliases: [] }
+  ];
+  const bytes = (url: string) => Buffer.from(`bytes of ${url}`).toString("base64");
+  /** The page, its own site's pictures, and each read (none for `gone.png`). */
+  const execute = (details: { func: { name: string }; args: unknown[] }) => {
+    if (details.func.name === "listPicturesInPage") return [{ frameId: 0, result: listed }];
+    if (details.func.name === "readPictureInPage") {
+      const url = details.args[0] as string;
+      return [
+        {
+          frameId: 0,
+          result: url.endsWith("gone.png") ? null : { dataBase64: bytes(url), bytes: 40 }
+        }
+      ];
+    }
+    return [{ frameId: 0, result: page }];
+  };
+  const route = (url: string) => new URL(url).pathname;
+
+  it("sends each picture read in the page before the page, under its request id and address", async () => {
+    const { requests } = stubFetch(gatewayResponder());
+    const { worker } = setup({ settings: savedSettings, execute: execute as never });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    const commands = requests.filter((request) => request.url.includes("/v1/capture/"));
+    expect(commands.map((request) => route(request.url))).toEqual([
+      "/v1/capture/web-page/picture",
+      "/v1/capture/web-page/picture",
+      "/v1/capture/web-page"
+    ]);
+    const sentPage = commands.at(-1)!.body as { requestId: string; url: string };
+    expect(sentPage.url).not.toContain("SECRETTOKEN");
+    expect(commands.slice(0, 2).map((request) => request.body)).toEqual([
+      {
+        requestId: sentPage.requestId,
+        pageUrl: sentPage.url,
+        url: listed[0]!.url,
+        aliases: listed[0]!.aliases,
+        dataBase64: bytes(listed[0]!.url)
+      },
+      {
+        requestId: sentPage.requestId,
+        pageUrl: sentPage.url,
+        url: listed[2]!.url,
+        aliases: [],
+        dataBase64: bytes(listed[2]!.url)
+      }
+    ]);
+  });
+
+  it("stops sending pictures to a desktop without the route, and still captures the page", async () => {
+    const { requests } = stubFetch((request) => {
+      if (request.url.endsWith("/v1/capture/web-page/picture"))
+        return jsonResponse(404, errorBody("not_found"));
+      return gatewayResponder()(request);
+    });
+    const { worker } = setup({ settings: savedSettings, execute: execute as never });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    expect(
+      requests.filter((request) => request.url.endsWith("/v1/capture/web-page/picture"))
+    ).toHaveLength(1);
+    expect(requests.filter((request) => request.url.endsWith("/v1/capture/web-page"))).toHaveLength(
+      1
+    );
+  });
+
+  it("captures the page when its pictures cannot be listed", async () => {
+    const { requests } = stubFetch(gatewayResponder());
+    const { worker } = setup({
+      settings: savedSettings,
+      execute: ((details: { func: { name: string }; args: unknown[] }) => {
+        if (details.func.name === "listPicturesInPage") throw new Error("Cannot access contents");
+        return execute(details);
+      }) as never
+    });
+    expect(await ask(worker, capture)).toMatchObject({ ok: true });
+    expect(requests.filter((request) => request.url.includes("/picture"))).toHaveLength(0);
   });
 });

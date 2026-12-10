@@ -8,7 +8,10 @@ export type Kind = "handshake" | "capture" | "health";
 
 export function kindOf(entry: Pick<LoggedRequest, "method" | "path">): Kind {
   if (entry.method === "POST" && entry.path === "/v1/handshake") return "handshake";
-  if (entry.method === "POST" && /^\/v1\/capture\/(web-page|selection|youtube)$/.test(entry.path))
+  if (
+    entry.method === "POST" &&
+    /^\/v1\/capture\/(web-page|web-page\/picture|selection|youtube)$/.test(entry.path)
+  )
     return "capture";
   if (entry.method === "GET" && entry.path === "/health") return "health";
   throw new Error(

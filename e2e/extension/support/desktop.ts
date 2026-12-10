@@ -87,6 +87,8 @@ export interface Desktop {
     route: "web-page" | "selection" | "youtube";
     input: Record<string, unknown>;
   }>;
+  /** The pictures of a page sent before it (F7), as the ingestion service received them. */
+  readonly pictures: Array<Record<string, unknown>>;
   readonly script: CaptureScript;
   readonly overrides: Override[];
   readonly slow: Slow[];
@@ -114,6 +116,7 @@ const gatewayHost = "127.0.0.1";
 export async function startDesktop(options: DesktopOptions = {}): Promise<Desktop> {
   const store = createMemoryStore();
   const stored: Desktop["stored"] = [];
+  const pictures: Desktop["pictures"] = [];
   const script: CaptureScript = { notices: [], delayMs: 0, fail: null };
   const seen = new Map<string, string>();
   const holds = new Set<() => void>();
@@ -163,6 +166,10 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Deskto
     },
     ingestionService: {
       captureWebPage: (input: Record<string, unknown>) => answer("web-page", input),
+      captureWebPagePicture: (input: Record<string, unknown>) => {
+        pictures.push(input);
+        return { held: true };
+      },
       captureSelection: (input: Record<string, unknown>) => answer("selection", input),
       captureYouTube: (input: Record<string, unknown>) => answer("youtube", input),
       importObsidianNote: async () => {
@@ -289,6 +296,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Deskto
     },
     log,
     stored,
+    pictures,
     script,
     overrides,
     slow,
@@ -322,6 +330,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Deskto
     reset() {
       log.length = 0;
       stored.length = 0;
+      pictures.length = 0;
       overrides.length = 0;
       slow.length = 0;
       seen.clear();

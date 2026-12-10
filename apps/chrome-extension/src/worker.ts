@@ -4,7 +4,13 @@ import {
   withoutTranscript,
   type ExtractedPage
 } from "./capture.js";
-import { badgeClearMs, captureLimits, keepAliveMs, transcriptLimits } from "./config.js";
+import {
+  badgeClearMs,
+  captureLimits,
+  keepAliveMs,
+  pictureLimits,
+  transcriptLimits
+} from "./config.js";
 import {
   ExtensionError,
   errorMessageKeys,
@@ -13,7 +19,8 @@ import {
   type ExtensionErrorCode
 } from "./errors.js";
 import { extractPageInPage, type ExtractLimits } from "./extract.js";
-import { extractedPageSchema } from "./extract-schema.js";
+import { extractedPageSchema, pagePicturesSchema, readPictureSchema } from "./extract-schema.js";
+import { listPicturesInPage, readPictureInPage, type PictureLimits } from "./pictures.js";
 import {
   pageTranscriptSchema,
   readYouTubeTranscriptInPage,
@@ -139,6 +146,65 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
     }
   }
 
+  /**
+   * A captured page's pictures (F7): the ones of the page's own site, read in the top frame with the
+   * browser's session (the desktop fetches no other site's pictures with cookies, and never sees
+   * them), each sent before the page under its request id. Best effort: a picture that cannot be
+   * read or sent is left out, and a desktop that does not know the route ends the sending; the page
+   * is captured either way.
+   */
+  async function sendPictures(tabId: number, page: { requestId: string; url: string }) {
+    const limits = { ...pictureLimits } satisfies PictureLimits;
+    const deadline = Date.now() + limits.totalMs;
+    let listed;
+    try {
+      const [result] = await browser.scripting.executeScript({
+        target: { tabId },
+        func: listPicturesInPage,
+        args: [limits]
+      });
+      const parsed = pagePicturesSchema.safeParse(result?.result);
+      if (!parsed.success) return;
+      listed = parsed.data;
+    } catch {
+      return;
+    }
+    let total = 0;
+    for (const picture of listed) {
+      if (Date.now() >= deadline || total >= limits.maxTotalBytes) return;
+      let read;
+      try {
+        const [result] = await browser.scripting.executeScript({
+          target: { tabId },
+          func: readPictureInPage,
+          args: [picture.url, limits]
+        });
+        const parsed = readPictureSchema.safeParse(result?.result ?? null);
+        read = parsed.success ? parsed.data : null;
+      } catch {
+        read = null;
+      }
+      if (!read || total + read.bytes > limits.maxTotalBytes) continue;
+      total += read.bytes;
+      try {
+        await client.post("/v1/capture/web-page/picture", {
+          requestId: page.requestId,
+          pageUrl: page.url,
+          url: picture.url,
+          aliases: picture.aliases,
+          dataBase64: read.dataBase64
+        });
+      } catch (error) {
+        // A desktop older than the route, or a session it refuses: no more pictures.
+        if (
+          error instanceof ExtensionError &&
+          (error.gatewayCode === "not_found" || error.code === "token_rejected")
+        )
+          return;
+      }
+    }
+  }
+
   /** A page: the top frame only. */
   async function readPage(tabId: number): Promise<ExtractedPage> {
     return topOf(await run({ tabId }, "page"));
@@ -239,6 +305,8 @@ export function createWorker({ chrome: browser }: WorkerEnv) {
       const transcript =
         mode === "page" && parseYouTubeVideoId(page.url) ? await readTranscript(tabId) : null;
       const built = buildCapture(page, mode, transcript);
+      if (built.kind === "page" && !built.textOnly)
+        await sendPictures(tabId, built.payload as { requestId: string; url: string });
       const result = await client.post(built.path, built.payload).catch(async (error: unknown) => {
         // A desktop older than the page's transcript refuses the field: sent again without it.
         if (

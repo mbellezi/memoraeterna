@@ -9,6 +9,7 @@ import { networkConfig } from "../config/network.js";
 
 import {
   captureSelectionRequestSchema,
+  captureWebPagePictureRequestSchema,
   captureWebPageRequestSchema,
   captureYouTubeVideoRequestSchema,
   integrationCommandResultSchema,
@@ -76,7 +77,11 @@ export interface IntegrationGatewayOptions {
   getPool: () => PgPool | null;
   ingestionService: Pick<
     IngestionService,
-    "captureWebPage" | "captureSelection" | "captureYouTube" | "importObsidianNote"
+    | "captureWebPage"
+    | "captureWebPagePicture"
+    | "captureSelection"
+    | "captureYouTube"
+    | "importObsidianNote"
   >;
   obsidianSyncService: Pick<
     ObsidianSyncService,
@@ -470,6 +475,18 @@ export class IntegrationGateway {
         const input = captureWebPageRequestSchema.parse(body);
         const result = await this.options.ingestionService.captureWebPage(input);
         this.sendJson(response, 202, this.commandResult(session, input.requestId, result));
+        return;
+      }
+      if (path === "/v1/capture/web-page/picture") {
+        // A picture of the page about to be captured: part of a web-page capture, no new capability.
+        requireCapability(session, "capture-web-page");
+        const input = captureWebPagePictureRequestSchema.parse(body);
+        const held = this.options.ingestionService.captureWebPagePicture(input);
+        this.sendJson(
+          response,
+          202,
+          integrationCommandResultSchema.parse({ requestId: input.requestId, accepted: held.held })
+        );
         return;
       }
       if (path === "/v1/capture/selection") {

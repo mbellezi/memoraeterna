@@ -1,5 +1,7 @@
 // The pages the extension captures: served on an ephemeral 127.0.0.1 port, one process per spec.
+import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { crc32, deflateSync } from "node:zlib";
 
 /** Markers that must reach the gateway (visible) or must never (secrets). */
 export const markers = {
@@ -117,9 +119,63 @@ export async function selectPhrase(
   );
 }
 
+/** A real PNG of one colour, so Chrome draws it at its size (F7: a page's pictures). */
+export function solidPng(width: number, height: number, rgb: [number, number, number]): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(4);
+    head.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([head, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from(rgb))]);
+  const pixels = Buffer.concat(Array.from({ length: height }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0))
+  ]);
+}
+
+/** A page with a picture only its session may read, an icon, and a picture of another site. */
+const gallery = (elsewhere: string) =>
+  plain(
+    "A gallery behind a session",
+    [
+      "<article><h1>Drum brakes in the fleet</h1>",
+      ...Array.from(
+        { length: 5 },
+        (_, index) =>
+          `<p>Paragraph ${index}: how the fleet's drum brakes wear and when their shoes are changed.</p>`
+      ),
+      '<figure><img src="/media/private.png" alt="Wear by month"><figcaption>Wear.</figcaption></figure>',
+      '<p><img src="/media/icon.png" alt="icon"> A note with an icon.</p>',
+      `<figure><img src="${elsewhere}" alt="Elsewhere"><figcaption>Open.</figcaption></figure>`,
+      "<p>The last paragraph closes the page with a word on the next inspection.</p></article>"
+    ].join("\n")
+  );
+
 export class Fixtures {
   private server: Server | null = null;
   public port = 0;
+  /**
+   * The gallery's session (F7): set by `/gallery` as an HttpOnly cookie, which no script of the page
+   * can read; `/media/private.png` answers only a request that carries it.
+   */
+  public readonly session = randomBytes(18).toString("hex");
+  public readonly media = {
+    private: solidPng(400, 300, [200, 40, 40]),
+    icon: solidPng(32, 32, [40, 40, 200]),
+    open: solidPng(420, 280, [40, 160, 40])
+  };
+  /** Every request for a gallery picture, and whether it carried the session. */
+  public readonly mediaRequests: Array<{ path: string; withSession: boolean }> = [];
   /** The page's content type and body, by path (specs may add their own). */
   public readonly routes = new Map<string, { type: string; body: string }>([
     ["/article", { type: "text/html; charset=utf-8", body: article }],
@@ -162,7 +218,30 @@ export class Fixtures {
 
   public async start(): Promise<void> {
     const server = createServer((request, response) => {
-      const route = this.routes.get((request.url ?? "/").split("?")[0] ?? "/");
+      const path = (request.url ?? "/").split("?")[0] ?? "/";
+      if (path === "/gallery") {
+        response.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "set-cookie": `memora_fixture_session=${this.session}; HttpOnly; SameSite=Strict; Path=/`
+        });
+        response.end(gallery(`http://elsewhere.example:${this.port}/media/open.png`));
+        return;
+      }
+      if (path.startsWith("/media/")) {
+        const name = path.slice("/media/".length).replace(/\.png$/u, "") as keyof Fixtures["media"];
+        const withSession = (request.headers.cookie ?? "").includes(
+          `memora_fixture_session=${this.session}`
+        );
+        this.mediaRequests.push({ path, withSession });
+        if (!(name in this.media) || (name === "private" && !withSession)) {
+          response.writeHead(403, { "content-type": "text/plain" }).end("forbidden");
+          return;
+        }
+        response.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
+        response.end(this.media[name]);
+        return;
+      }
+      const route = this.routes.get(path);
       if (!route) {
         // A video page, whatever its path: the same markup (the host name carries the YouTube shape).
         if ((request.url ?? "").startsWith("/watch")) {
