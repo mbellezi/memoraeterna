@@ -197,6 +197,22 @@ Also that night, outside the product: the owner chose the logo "Livro-árvore" (
 `.cache/f7/logo/`), with "Laço" kept as the alternative; the launcher on his Desktop carries it. The app's own icon
 is not changed yet.
 
+### Update point 4 (Thu 2026-12-10, 17:05 to 17:15 -03): `b6331b3b` → `cf68bf2d`
+
+On the owner's word ("Atualize a cópia de testes"), his Memora closed (no process of the trial worktree). It carries
+the formula OCR (`eb94e2d9`, migration 0069) and the source figures (`cf68bf2d`: crops of pictures, tables and
+formulas kept with the source, the reader's images and KaTeX, "Modo leitura"):
+
+- **Backup of the trial profile, restore-verified** (the previous one and its record moved to the Trash first): dump
+  12,320,516 bytes, sha256 `cc99ae3cf8e2…`, 0 differences, 0 problems, `pg_control` fingerprints equal
+  (`f0dcf895dbe3…`); 7 sources, 173 chunks, 88 notes.
+- **Migration 0069 rehearsed on the restore:** `runMigrations` 69 → 70, no error. His next open applies it.
+- **The trial worktree** at `cf68bf2d4309df08418b65f5dde604c70281c96d`, `npx tsc -b` clean, i18n rebuilt; `katex`
+  0.19.1 cloned into its `node_modules` (the lockfile changed); the MLX helper swapped to `d8a670d8…` (the `ocr`
+  command; the old `7c390032…` kept in `.cache/f6/t245/`), so his next open re-validates the ranker.
+- A start through the launcher on a scratch profile reached "Database status: ready" with its window and was
+  stopped. The nightly runner stays paused.
+
 ### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
 
 The owner, with the F6 design page's flat Atlas preview and the 3D mockup's relief beside each other: "Vamos voltar a

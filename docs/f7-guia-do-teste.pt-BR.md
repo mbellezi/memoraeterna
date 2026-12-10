@@ -6,7 +6,7 @@ tela, entre aspas.
 
 Commit da versão em teste (o identificador da versão exata do código; é preenchido na entrega):
 
-6422d9b7577dc714bf08493d2cece519254f1e6d
+cf68bf2d4309df08418b65f5dde604c70281c96d
 
 Pasta da versão em teste (onde fica a cópia do código nessa versão; também é preenchida na entrega):
 
