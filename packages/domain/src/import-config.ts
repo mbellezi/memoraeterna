@@ -56,6 +56,26 @@ export const ImportConfigSchema = z
         /** A crop no source took within this long (an import left unfinished) is removed. */
         orphanTtlMs: positive(Number.MAX_SAFE_INTEGER)
       })
+      .strict(),
+    /**
+     * Figure notes: the block after a kept picture's link, an AI description where a remote writer
+     * reads images (`figure_description` on `class:write-quality`), else the text read inside it.
+     */
+    figures: z
+      .object({
+        /** The most pictures one conversion describes; the rest keep their read text. */
+        maxDescriptions: positive(10_000),
+        /** Pictures described at once. */
+        concurrency: positive(16),
+        /** The output a description may take, in tokens. */
+        maxOutputTokens: positive(8_192),
+        /** How long one description may take before its picture keeps its read text. */
+        callTimeoutMs: positive(600_000),
+        /** The longest description the markdown takes, in characters (cut at a word). */
+        maxDescriptionChars: positive(20_000),
+        /** The longest read text the markdown takes, in characters (cut at a word). */
+        maxTextChars: positive(20_000)
+      })
       .strict()
   })
   .strict();
@@ -89,6 +109,14 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       imagesScale: 2,
       skipClasses: ["logo", "icon", "signature", "stamp", "qr_code", "bar_code", "page_thumbnail"],
       orphanTtlMs: 24 * 60 * 60_000
+    },
+    figures: {
+      maxDescriptions: 40,
+      concurrency: 3,
+      maxOutputTokens: 900,
+      callTimeoutMs: 120_000,
+      maxDescriptionChars: 1_600,
+      maxTextChars: 1_200
     }
   })
 );

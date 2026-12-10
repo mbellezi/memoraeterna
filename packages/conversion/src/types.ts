@@ -8,7 +8,8 @@ export const conversionProgressStageSchema = z.enum([
   "converting_document",
   "processing_pages",
   "serializing",
-  "reading_formulas"
+  "reading_formulas",
+  "describing_figures"
 ]);
 
 export const conversionProgressSchema = z
@@ -139,6 +140,8 @@ export const elementImagesSchema = z
           /** The figure classifier's first class for a picture (`flow_chart`, `bar_chart`…). */
           label: z.string().min(1).nullable(),
           caption: z.string(),
+          /** The text Docling read inside a picture (labels, axes, legend), one piece per line. */
+          text: z.string().max(4000).optional(),
           pageNumber: z.number().int().positive().nullable(),
           imagePath: z.string().min(1),
           width: z.number().int().positive(),
@@ -160,11 +163,19 @@ export interface KeptCrop {
   kind: "picture" | "table" | "formula";
   label: string | null;
   caption: string;
+  /** A picture's text read inside it (empty for tables and formulas). */
+  text: string;
   pageNumber: number | null;
   imagePath: string;
   width: number;
   height: number;
+  /** The block the markdown gives a picture after its link, and who wrote it (see figure-notes). */
+  note?: FigureNoteRecord;
 }
+
+/** What a kept picture records of its block: an AI description (with its model) or its read text. */
+export type FigureNoteRecord =
+  { kind: "description"; provider: string; modelId: string; operation: string } | { kind: "text" };
 
 /** The link a kept crop has in the markdown; group 1 is its asset id. Use with `matchAll`. */
 export const cropLinkPattern =

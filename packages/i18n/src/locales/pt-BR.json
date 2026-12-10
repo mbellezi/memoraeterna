@@ -1426,6 +1426,7 @@
         "processingPages": "Processando páginas…",
         "serializing": "Organizando o conteúdo convertido…",
         "readingFormulas": "Lendo as fórmulas…",
+        "describingFigures": "Descrevendo as figuras…",
         "extractingMetadata": "Extraindo metadados…",
         "storingCover": "Salvando a capa incorporada…",
         "completed": "Preparação do arquivo concluída"
@@ -2819,7 +2820,9 @@
       "unavailable": "Imagem indisponível",
       "original": "Original da tabela ou da fórmula",
       "showOriginal": "Ver original",
-      "hideOriginal": "Ocultar original"
+      "hideOriginal": "Ocultar original",
+      "figureDescription": "Descrição gerada por IA",
+      "figureText": "Texto lido na figura"
     }
   },
   "sourceWorkspace": {
@@ -4247,7 +4250,8 @@
       "diagnostics": "Diagnóstico de modelos",
       "topic": "Nomes de tópicos, Áreas e visões gerais",
       "transcripts": "Transcrições de vídeo",
-      "ocr": "OCR de fórmulas"
+      "ocr": "OCR de fórmulas",
+      "figures": "Descrições de figuras"
     },
     "labels": {
       "patch": "Ampliar uma visão geral",
@@ -4300,7 +4304,8 @@
       "gate": "Decisão de posicionamento",
       "instruction": "Instrução do ranker",
       "tidy": "Ajustar uma transcrição",
-      "formula": "Ler uma fórmula"
+      "formula": "Ler uma fórmula",
+      "describe": "Descrever uma figura"
     },
     "variables": {
       "overview_paragraphs": "Os parágrafos da visão geral, mantidos como estão",
@@ -4365,7 +4370,10 @@
       "areas_max": "Número máximo de Áreas",
       "pinned_areas": "Áreas fixadas que permanecem como estão",
       "area_topics": "Tópicos do segundo nível com seus títulos centrais",
-      "transcript_passage": "Um trecho da transcrição"
+      "transcript_passage": "Um trecho da transcrição",
+      "figure_kind": "O que a figura é (classificador)",
+      "figure_caption": "A legenda da figura",
+      "figure_text": "Texto impresso dentro da figura"
     },
     "purposes": {
       "shared": "Texto reutilizável incluído nas solicitações indicadas ao modelo.",
@@ -4379,7 +4387,8 @@
       "diagnostics": "Executa somente quando um diagnóstico de modelo é solicitado explicitamente.",
       "topic": "Nomeia tópicos, agrupa-os em Áreas, escreve suas visões gerais com citações e diz a um ranker o que é um tópico e se um trecho sustenta uma frase. Nomes e visões gerais usam sempre o idioma do conteúdo.",
       "transcripts": "Pontua, acerta as maiúsculas e divide em parágrafos a transcrição de um vídeo quando pedido, mantendo cada palavra dita.",
-      "ocr": "Transcreve em LaTeX as fórmulas dos PDFs importados, uma imagem de fórmula por vez."
+      "ocr": "Transcreve em LaTeX as fórmulas dos PDFs importados, uma imagem de fórmula por vez.",
+      "figures": "Descreve cada figura guardada de um PDF importado no idioma do conteúdo, para que a busca e as respostas usem o que ela mostra. Só roda num modelo de escrita remoto que lê imagens."
     }
   },
   "prompts": {
@@ -8616,5 +8625,9 @@
       "showList": "Ver como lista",
       "suggested": "sugerida"
     }
+  },
+  "figureNotes": {
+    "descriptionTitle": "Descrição da figura (gerada por IA)",
+    "textTitle": "Texto da figura"
   }
 }

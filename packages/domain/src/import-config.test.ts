@@ -31,6 +31,14 @@ describe("the import caps (F6 D34, T190)", () => {
           "page_thumbnail"
         ],
         orphanTtlMs: 24 * 60 * 60_000
+      },
+      figures: {
+        maxDescriptions: 40,
+        concurrency: 3,
+        maxOutputTokens: 900,
+        callTimeoutMs: 120_000,
+        maxDescriptionChars: 1_600,
+        maxTextChars: 1_200
       }
     });
   });

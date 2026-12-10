@@ -12,6 +12,14 @@ import {
   convertXml
 } from "./native-converters.js";
 import type { DoclingClient } from "./docling-client.js";
+import {
+  describeFigures,
+  withFigureNotes,
+  withNoteRecords,
+  type FigureDescriber,
+  type FigureDescribing,
+  type FigureNote
+} from "./figure-notes.js";
 import { resolveFormulaTokens } from "./formula-ocr.js";
 import type {
   ConversionInput,
@@ -66,6 +74,8 @@ export interface ConversionRouterOptions {
   ) => Promise<{ path: string; cleanup: () => Promise<void> }>;
   formulaReader?: FormulaReader;
   cropKeeper?: CropKeeper;
+  /** Writes each kept picture's note (figure-notes); without it the markdown has none. */
+  figureDescriber?: FigureDescriber;
 }
 
 /** Every crop a conversion saved that the markdown links: pictures and tables, then formulas. */
@@ -75,6 +85,7 @@ export function keptCrops(result: MarkdownConversionResult): KeptCrop[] {
     kind: image.kind,
     label: image.label,
     caption: image.caption,
+    text: image.text ?? "",
     pageNumber: image.pageNumber,
     imagePath: image.imagePath,
     width: image.width,
@@ -87,6 +98,7 @@ export function keptCrops(result: MarkdownConversionResult): KeptCrop[] {
         kind: "formula",
         label: null,
         caption: "",
+        text: "",
         pageNumber: image.pageNumber,
         imagePath: image.imagePath,
         width: image.width,
@@ -203,11 +215,21 @@ export class ConversionRouter {
             : {})
         }
       );
-      // Stored before the folders go: the markdown already links every crop by its id.
+      // Each kept picture's note, written while its crop is still in the folder.
       const kept = crops ? keptCrops(converted) : [];
-      if (crops && kept.length > 0) await crops.keep(kept);
-      const withoutElements = withoutElementImages(converted, kept);
-      if (!withoutElements.formulaImages) return withoutElements;
+      let describing: FigureDescribing | null = null;
+      let notes = new Map<string, FigureNote>();
+      if (this.options.figureDescriber && kept.some((crop) => crop.kind === "picture")) {
+        describing = await this.options.figureDescriber.begin(input);
+        notes = await describeFigures(kept, describing, signal, onProgress);
+      }
+      // Stored before the folders go: the markdown already links every crop by its id.
+      if (crops && kept.length > 0)
+        await crops.keep(withNoteRecords(kept, notes, describing?.writer ?? null));
+      const withoutElements = withoutElementImages(converted, kept, notes);
+      const noted = (result: MarkdownConversionResult) =>
+        describing ? withFigureNotes(result, notes, describing.titles) : result;
+      if (!withoutElements.formulaImages) return noted(withoutElements);
       const readings =
         formulas && withoutElements.formulaImages.images.length > 0
           ? await this.options.formulaReader!.read(
@@ -217,9 +239,9 @@ export class ConversionRouter {
             )
           : new Map<string, string | null>();
       const resolved = resolveFormulaTokens(withoutElements, readings);
-      if (!formulas) return resolved;
+      if (!formulas) return noted(resolved);
       const read = [...readings.values()].filter((latex) => latex !== null).length;
-      return {
+      return noted({
         ...resolved,
         metadata: {
           ...resolved.metadata,
@@ -228,7 +250,7 @@ export class ConversionRouter {
             read
           }
         }
-      };
+      });
     } finally {
       await crops?.cleanup();
       await formulas?.cleanup();
@@ -243,7 +265,8 @@ export class ConversionRouter {
  */
 function withoutElementImages(
   result: MarkdownConversionResult,
-  kept: readonly KeptCrop[]
+  kept: readonly KeptCrop[],
+  notes: ReadonlyMap<string, FigureNote> = new Map()
 ): MarkdownConversionResult {
   const elements = result.elementImages;
   const options = { ...result.options };
@@ -262,7 +285,13 @@ function withoutElementImages(
         tables: count("table"),
         formulas: count("formula"),
         skipped: elements?.skipped ?? 0,
-        ignored: elements?.ignored ?? 0
+        ignored: elements?.ignored ?? 0,
+        ...(notes.size > 0
+          ? {
+              described: [...notes.values()].filter((note) => note.kind === "description").length,
+              readText: [...notes.values()].filter((note) => note.kind === "text").length
+            }
+          : {})
       }
     }
   };

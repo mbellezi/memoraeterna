@@ -168,6 +168,7 @@ class ElementImageExport(BaseItemAndImageEnrichmentModel):
                     "kind": kind,
                     "label": label,
                     "caption": (caption or "")[:1000],
+                    "text": _picture_text(doc, item) if kind == "picture" else "",
                     "pageNumber": item.prov[0].page_no if item.prov else None,
                     "imagePath": str(path),
                     "width": element.image.width,
@@ -176,6 +177,37 @@ class ElementImageExport(BaseItemAndImageEnrichmentModel):
             )
             _CROP_LINKS[item.self_ref] = (asset_id, kind == "table")
             yield item
+
+
+# The most text kept from inside one picture (its labels, axes, legend), in characters.
+PICTURE_TEXT_MAX_CHARS = 2000
+
+
+def _picture_text(doc: DoclingDocument, item: PictureItem) -> str:
+    """The text Docling read inside a picture (its children), the caption left out.
+
+    Each distinct piece once, in reading order, one per line; the markdown never writes them, so
+    this is the only place they survive.
+    """
+    captions = {ref.cref for ref in getattr(item, "captions", [])}
+    seen: set[str] = set()
+    pieces: list[str] = []
+    stack = list(reversed(item.children))
+    visited = 0
+    while stack and visited < 2000:
+        visited += 1
+        ref = stack.pop()
+        if ref.cref in captions:
+            continue
+        child = ref.resolve(doc)
+        text = getattr(child, "text", None)
+        if isinstance(text, str):
+            piece = " ".join(text.split())
+            if piece and piece not in seen:
+                seen.add(piece)
+                pieces.append(piece)
+        stack.extend(reversed(getattr(child, "children", []) or []))
+    return "\n".join(pieces)[:PICTURE_TEXT_MAX_CHARS]
 
 
 def _top_class(item: PictureItem) -> str | None:

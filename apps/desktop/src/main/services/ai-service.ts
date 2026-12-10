@@ -137,6 +137,7 @@ import {
   outputSchemaForContract,
   capabilitiesForTask,
   generativeDeciderCapabilities,
+  imageInputProviders,
   supportsDocumentOcr,
   supportsTask,
   remoteBudgetRefusalOf,
@@ -1591,15 +1592,18 @@ export class AiService {
   }
 
   /**
-   * Runs a task that reads images with its text (formula OCR) on the route of its class. Only the
-   * stated class route (or an operation override) serves it: an empty `class:ocr` route fails with
+   * Runs a task that reads images with its text on the route of its class: formula OCR
+   * (`document-ocr` on `class:ocr`) or a figure description (`text-generation` on
+   * `class:write-quality`, a remote writer whose adapter sends images). Only the stated class route
+   * (or an operation override) serves OCR: an empty `class:ocr` route fails with
    * `errors.ai.ocrRouteEmpty`, never reaching the default profile or another route, and the caller
-   * reads that as "OCR off". The images go to the model of the route only, remote or local.
+   * reads that as "OCR off". The images go to the model of the route only; a local model takes them
+   * only as an OCR model.
    */
   public async runImageTask(
-    taskType: "document-ocr",
+    taskType: "document-ocr" | "text-generation",
     input: AiImageInput,
-    logContext: AiTaskLogContext & { workloadClass: "ocr" },
+    logContext: AiTaskLogContext & { workloadClass: "ocr" | "write-quality" },
     signal?: AbortSignal,
     limits?: { maxOutputTokens: number }
   ): Promise<DefaultAiTaskResult> {
@@ -1614,7 +1618,10 @@ export class AiService {
       undefined,
       parsed.images
     );
-    if (!result) throw new Error("errors.ai.ocrRouteEmpty");
+    if (!result)
+      throw new Error(
+        taskType === "document-ocr" ? "errors.ai.ocrRouteEmpty" : "errors.ai.noCompatibleModel"
+      );
     return result;
   }
 
@@ -1907,6 +1914,15 @@ export class AiService {
     const keepLocalEmbeddingModelLoaded = admission.keepLocalEmbeddingLoaded ?? true;
     const batch = admission.inputs;
     try {
+      // Outside OCR (whose routing rule decides), images go only to a remote writer whose adapter
+      // sends them: a local writer or another adapter would drop them and answer from the text
+      // alone (a figure described without being seen), so it is never asked.
+      if (
+        admission.images?.length &&
+        taskType !== "document-ocr" &&
+        (selection.localModelId !== null || !imageInputProviders.includes(selection.provider))
+      )
+        throw new Error("errors.ai.noCompatibleModel");
       if (pinned) {
         const current = await this.pinOrganizationProfile(pinned.profileId);
         if (current.identityHash !== pinned.identityHash)

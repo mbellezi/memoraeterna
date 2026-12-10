@@ -36,7 +36,8 @@ export function resolveImportConfig(
       numThreads: readPositiveInteger(env[doclingNumThreadsVariable], base.docling.numThreads)
     },
     formulaOcr: base.formulaOcr,
-    crops: base.crops
+    crops: base.crops,
+    figures: base.figures
   });
 }
 

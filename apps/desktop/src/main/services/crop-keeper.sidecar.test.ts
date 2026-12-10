@@ -94,6 +94,7 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
       kind,
       label: kind === "picture" ? "flow_chart" : null,
       caption: kind === "picture" ? "Figure 3: Flowchart." : "",
+      text: "",
       pageNumber: 2,
       imagePath,
       width: 40,
@@ -126,7 +127,15 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
     const begun = await keeper().begin({ data: new Uint8Array(), fileName: "paper.pdf" });
     expect(begun).not.toBeNull();
     expect(resolve(begun!.directory).startsWith(resolve(conversionDirectory()))).toBe(true);
-    const picture = await crop(begun!.directory, "picture", "picture-bytes");
+    const picture = {
+      ...(await crop(begun!.directory, "picture", "picture-bytes")),
+      note: {
+        kind: "description" as const,
+        provider: "openai-codex",
+        modelId: "gpt-5.6-luna",
+        operation: "figure_description"
+      }
+    };
     const formula = await crop(begun!.directory, "formula", "formula-bytes");
     await begun!.keep([picture, formula]);
     await begun!.cleanup();
@@ -142,8 +151,11 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
       kind: "picture",
       label: "flow_chart",
       caption: "Figure 3: Flowchart.",
-      page: 2
+      page: 2,
+      // Who wrote the picture's note in the text.
+      note: { kind: "description", modelId: "gpt-5.6-luna", operation: "figure_description" }
     });
+    expect(stored.find((row) => row.id === formula.assetId)!.metadata).not.toHaveProperty("note");
   });
 
   it("refuses a crop the sidecar names outside the conversion folder, storing nothing", async () => {

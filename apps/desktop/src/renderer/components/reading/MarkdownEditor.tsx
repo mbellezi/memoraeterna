@@ -14,6 +14,8 @@ import {
   Minus,
   PencilLine,
   Quote,
+  ScanText,
+  Sparkles,
   SquareCode,
   Strikethrough
 } from "lucide-react";
@@ -325,6 +327,11 @@ type MarkdownBlock = (
   | { type: "image"; assetId: string; alt: string; original: boolean }
   /** A display formula: LaTeX between `$$`, on one line or on lines of its own. */
   | { type: "math"; tex: string; original?: OriginalCrop }
+  /**
+   * A picture's note (figure notes, F7): an AI description or the text read inside it, written as
+   * an Obsidian callout (`> [!figure-description] title` and its `>` lines) after the picture.
+   */
+  | { type: "figureNote"; kind: "description" | "text"; title: string; paragraphs: string[] }
 ) & {
   /** Offsets of the block in the Markdown source, so a SourceSpan can be located in it. */
   start: number;
@@ -453,6 +460,8 @@ function tableDelimiter(line: string): TableAlign[] | null {
 }
 
 /** A line that is only a stored image: its alt text, its id and its title ("original" for a crop). */
+/** A figure note's first line; group 1 is its kind, group 2 the title written in the text. */
+const figureNoteLine = /^> \[!figure-(description|text)\][ \t]*(.*)$/u;
 const assetImageLine = /^\s*!\[([^\]]*)\]\(memora-asset:([0-9a-fA-F-]{36})(?:\s+"([^"]*)")?\)\s*$/u;
 /** A line that is only an image of any other address: never drawn, only its alt text is read. */
 const otherImageLine = /^\s*!\[([^\]]*)\]\([^)]*\)\s*$/u;
@@ -585,6 +594,31 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
       blocks.push({ type: "rule", start, end });
       continue;
     }
+    const figureNote = figureNoteLine.exec(line);
+    if (figureNote) {
+      flushParagraph();
+      const body: string[] = [];
+      let last = index;
+      while (last + 1 < lines.length && /^>/u.test(lines[last + 1]!.text)) {
+        last += 1;
+        body.push(lines[last]!.text.replace(/^>\s?/u, ""));
+      }
+      const lastLine = lines[last]!;
+      blocks.push({
+        type: "figureNote",
+        kind: figureNote[1] === "description" ? "description" : "text",
+        title: figureNote[2]!.trim(),
+        paragraphs: body
+          .join("\n")
+          .split(/\n\s*\n/u)
+          .map((paragraph) => paragraph.replace(/\s+/gu, " ").trim())
+          .filter(Boolean),
+        start,
+        end: lastLine.start + lastLine.text.length
+      });
+      index = last;
+      continue;
+    }
     const quote = line.match(/^>\s?(.*)$/);
     if (quote) {
       flushParagraph();
@@ -712,6 +746,32 @@ function renderBlock(
         <DisplayMath tex={block.tex} />
       </WithOriginal>
     );
+  if (block.type === "figureNote") {
+    const described = block.kind === "description";
+    const Icon = described ? Sparkles : ScanText;
+    const label = t(described ? "markdown.asset.figureDescription" : "markdown.asset.figureText");
+    return (
+      <aside
+        key={key}
+        data-figure-note={block.kind}
+        aria-label={label}
+        className={cn(
+          "grid min-w-0 gap-1.5 rounded-lg bg-soft font-sans text-secondary-foreground",
+          compact ? "px-2.5 py-2 text-xs leading-5" : "px-3 py-2.5 text-sm leading-6"
+        )}
+      >
+        <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+          {label}
+        </p>
+        {block.paragraphs.map((paragraph, index) => (
+          <p key={index} className="m-0">
+            {renderInline(paragraph, reference)}
+          </p>
+        ))}
+      </aside>
+    );
+  }
   if (block.type === "rule") return <hr key={key} className="border-border" />;
   if (block.type === "table") {
     // A column of numbers with no stated alignment lines its digits up on the right.

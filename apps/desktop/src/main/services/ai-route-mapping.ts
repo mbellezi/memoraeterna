@@ -128,7 +128,9 @@ export const f3Operations: readonly string[] = [
   "relation_typing_repair",
   "relation_escalation",
   // F7's "Ajustar transcrição": a video transcript's passages on the writing class.
-  "transcript_tidy"
+  "transcript_tidy",
+  // F7's figure notes: a kept picture described on the writing class, by a writer that reads images.
+  "figure_description"
 ];
 
 /**

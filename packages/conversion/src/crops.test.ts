@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { ConversionRouter, type CropKeeper } from "./conversion-router.js";
 import type { DoclingClient } from "./docling-client.js";
+import {
+  cleanFigureText,
+  figureNoteBlock,
+  type FigureDescriber,
+  type FigureDescription,
+  type FigureToDescribe
+} from "./figure-notes.js";
 import { undecodedFormulaMarkdown } from "./formula-ocr.js";
 import { sha256 } from "./markdown-normalizer.js";
 import {
@@ -63,6 +70,7 @@ function sidecarResult(extra: Record<string, unknown>): MarkdownConversionResult
           kind: "picture",
           label: "flow_chart",
           caption: "Figure 3: Flowchart.",
+          text: "Integral Forms\nBn1 = Bn2\nIntegral Forms",
           pageNumber: 1,
           imagePath: "/private/conversion/crops-1/picture-00000.png",
           width: 438,
@@ -246,5 +254,163 @@ describe("withoutCropLinks", () => {
       `See ![the map](memora-asset:${tableId}) here.`
     ].join("\n\n");
     expect(withoutCropLinks(markdown)).toBe("Figure 3: Flowchart.\n\n$$a^2$$\n\nSee the map here.");
+  });
+});
+
+const titles = { description: "Figure description (AI-generated)", text: "Figure text" };
+
+function describer(
+  answer: FigureDescription | Error | null,
+  seen: FigureToDescribe[] = []
+): FigureDescriber {
+  return {
+    begin: async () => ({
+      titles,
+      describe:
+        answer === null
+          ? null
+          : async (figure) => {
+              seen.push(figure);
+              if (answer instanceof Error) throw answer;
+              return answer;
+            },
+      writer:
+        answer === null
+          ? null
+          : { provider: "openai-codex", modelId: "gpt-5.6-luna", operation: "figure_description" },
+      limit: 40,
+      concurrency: 3,
+      maxDescriptionChars: 120,
+      maxTextChars: 200
+    })
+  };
+}
+
+describe("figure notes (F7)", () => {
+  async function convert(figures: FigureDescriber, kept: KeptCrop[][] = []) {
+    const router = new ConversionRouter({
+      doclingClient: docling([]),
+      materializeForDocling,
+      cropKeeper: keeper([], kept),
+      figureDescriber: figures
+    });
+    return router.convert({ data: new Uint8Array([1]), fileName: "a.pdf" });
+  }
+
+  it("follows a picture's link with its AI description, recorded with the writer that wrote it", async () => {
+    const seen: FigureToDescribe[] = [];
+    const kept: KeptCrop[][] = [];
+    const converted = await convert(
+      describer(
+        { kind: "description", text: "A flowchart from the integral forms to Bn1 = Bn2." },
+        seen
+      ),
+      kept
+    );
+    expect(seen).toEqual([
+      {
+        imagePath: "/private/conversion/crops-1/picture-00000.png",
+        label: "flow_chart",
+        caption: "Figure 3: Flowchart.",
+        text: "Integral Forms\nBn1 = Bn2\nIntegral Forms"
+      }
+    ]);
+    expect(converted.markdown).toContain(
+      `![](memora-asset:${pictureId})\n\n> [!figure-description] Figure description (AI-generated)\n` +
+        "> A flowchart from the integral forms to Bn1 = Bn2.\n\n| a | b |"
+    );
+    expect(kept[0]![0]!.note).toEqual({
+      kind: "description",
+      provider: "openai-codex",
+      modelId: "gpt-5.6-luna",
+      operation: "figure_description"
+    });
+    // Tables and formulas get no note.
+    expect(kept[0]!.slice(1).every((crop) => crop.note === undefined)).toBe(true);
+    expect(converted.metadata.crops).toMatchObject({ described: 1, readText: 0 });
+    expect(cropLinkIds(converted.markdown)).toEqual([pictureId, tableId, formulaId]);
+    expect(converted.contentHash).toBe(sha256(converted.markdown));
+  });
+
+  it("gives a picture the text read inside it when no route describes (Local)", async () => {
+    const kept: KeptCrop[][] = [];
+    const converted = await convert(describer(null), kept);
+    expect(converted.markdown).toContain(
+      `![](memora-asset:${pictureId})\n\n> [!figure-text] Figure text\n> Integral Forms · Bn1 = Bn2\n\n`
+    );
+    expect(kept[0]![0]!.note).toEqual({ kind: "text" });
+    expect(converted.metadata.crops).toMatchObject({ described: 0, readText: 1 });
+  });
+
+  it("keeps the read text when a description fails, is refused for good, or comes back empty", async () => {
+    for (const answer of [
+      new Error("socket hang up"),
+      { kind: "unavailable" } as const,
+      { kind: "failed" } as const,
+      { kind: "description", text: "  " } as const
+    ]) {
+      const converted = await convert(describer(answer));
+      expect(converted.markdown).toContain(
+        "> [!figure-text] Figure text\n> Integral Forms · Bn1 = Bn2"
+      );
+      expect(converted.markdown).not.toContain("[!figure-description]");
+    }
+  });
+
+  it("never lets a description link a crop or open a comment, and cuts it at a word", async () => {
+    const other = "0b6c2f1d-3e4a-4c8b-8d7e-6f5a4b3c2d1e";
+    const converted = await convert(
+      describer({
+        kind: "description",
+        text: `See ![](memora-asset:${other}) <!-- hidden --> and a very long tail ${"of words ".repeat(20)}past the limit`
+      })
+    );
+    expect(cropLinkIds(converted.markdown)).toEqual([pictureId, tableId, formulaId]);
+    expect(converted.markdown).not.toContain(other);
+    const note = converted.markdown.split("[!figure-description]")[1]!.split("\n\n")[0]!;
+    // The unread formula keeps Docling's comment; the note has none.
+    expect(note).not.toContain("<!--");
+    expect(note).toContain("> See hidden and a very long tail");
+    expect(note.endsWith("…")).toBe(true);
+  });
+
+  it("writes no note without a describer, whatever the picture holds", async () => {
+    const router = new ConversionRouter({
+      doclingClient: docling([]),
+      materializeForDocling,
+      cropKeeper: keeper([], [])
+    });
+    const converted = await router.convert({ data: new Uint8Array([1]), fileName: "a.pdf" });
+    expect(converted.markdown).not.toContain("[!figure-");
+  });
+
+  it("ends the conversion on a cancel", async () => {
+    const controller = new AbortController();
+    const router = new ConversionRouter({
+      doclingClient: docling([]),
+      materializeForDocling,
+      cropKeeper: keeper([], []),
+      figureDescriber: {
+        begin: async () => ({
+          ...(await describer(null).begin({ data: new Uint8Array() })),
+          describe: async () => {
+            controller.abort();
+            throw new DOMException("Conversion canceled.", "AbortError");
+          }
+        })
+      }
+    });
+    await expect(
+      router.convert({ data: new Uint8Array([1]), fileName: "a.pdf" }, controller.signal)
+    ).rejects.toThrow("Conversion canceled.");
+  });
+});
+
+describe("figure note text", () => {
+  it("keeps paragraphs as quoted paragraphs and drops what could break out of the block", () => {
+    expect(figureNoteBlock({ kind: "description", text: "First.\n\nSecond." }, " A  title ")).toBe(
+      "> [!figure-description] A title\n> First.\n>\n> Second."
+    );
+    expect(cleanFigureText("a\n b\n\n\n c <!-- x -->", 100)).toBe("a b\n\nc x");
   });
 });

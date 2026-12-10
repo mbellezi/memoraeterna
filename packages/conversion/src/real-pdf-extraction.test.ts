@@ -299,6 +299,14 @@ describe.skipIf(!figuresAvailable)(
           (_link, original: string | undefined) => (original ? "\uE000" : "<!-- image -->")
         );
         expect(unlinked.replace(/\n\n\uE000/g, "")).toBe(plain.markdown);
+        // The flowchart's boxes, read inside the picture (its figure note's text); the caption is not.
+        if (pdf.endsWith("en-diagram.pdf")) {
+          const flowchart = cropped.elementImages!.images.find(
+            (image) => image.label === "flow_chart"
+          );
+          expect(flowchart?.text?.split("\n")).toContain("Bn1 = Bn2");
+          expect(flowchart?.text).not.toContain("Figure 3");
+        }
       }
       expect(new Set(kinds)).toEqual(new Set(["picture", "table", "formula"]));
     }, 600_000);

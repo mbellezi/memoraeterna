@@ -1426,6 +1426,7 @@
         "processingPages": "Traitement des pages…",
         "serializing": "Organisation du contenu converti…",
         "readingFormulas": "Lecture des formules…",
+        "describingFigures": "Description des figures…",
         "extractingMetadata": "Extraction des métadonnées…",
         "storingCover": "Enregistrement de la couverture intégrée…",
         "completed": "Préparation du fichier terminée"
@@ -2819,7 +2820,9 @@
       "unavailable": "Image indisponible",
       "original": "Original du tableau ou de la formule",
       "showOriginal": "Voir l’original",
-      "hideOriginal": "Masquer l’original"
+      "hideOriginal": "Masquer l’original",
+      "figureDescription": "Description générée par IA",
+      "figureText": "Texte lu dans la figure"
     }
   },
   "sourceWorkspace": {
@@ -4247,7 +4250,8 @@
       "diagnostics": "Diagnostic des modèles",
       "topic": "Noms de sujets, Domaines et vues d'ensemble",
       "transcripts": "Transcriptions de vidéos",
-      "ocr": "OCR des formules"
+      "ocr": "OCR des formules",
+      "figures": "Descriptions de figures"
     },
     "labels": {
       "patch": "Compléter une vue d'ensemble",
@@ -4300,7 +4304,8 @@
       "gate": "Décision de classement",
       "instruction": "Instruction du ranker",
       "tidy": "Mettre en forme une transcription",
-      "formula": "Lire une formule"
+      "formula": "Lire une formule",
+      "describe": "Décrire une figure"
     },
     "variables": {
       "overview_paragraphs": "Les paragraphes de la vue d'ensemble, conservés tels quels",
@@ -4365,7 +4370,10 @@
       "areas_max": "Nombre maximal de Domaines",
       "pinned_areas": "Domaines épinglés qui restent en place",
       "area_topics": "Sujets de deuxième niveau avec leurs titres centraux",
-      "transcript_passage": "Un passage de la transcription"
+      "transcript_passage": "Un passage de la transcription",
+      "figure_kind": "Ce qu’est la figure (classifieur)",
+      "figure_caption": "La légende de la figure",
+      "figure_text": "Texte imprimé dans la figure"
     },
     "purposes": {
       "shared": "Texte réutilisable inclus dans les requêtes au modèle indiquées.",
@@ -4379,7 +4387,8 @@
       "diagnostics": "Exécuté uniquement lors d’une demande explicite de diagnostic du modèle.",
       "topic": "Nomme les sujets, les regroupe en Domaines, rédige leurs vues d'ensemble citées et indique à un ranker ce qu'est un sujet et si un passage appuie une phrase. Les noms et les vues d'ensemble utilisent toujours la langue du contenu.",
       "transcripts": "Ponctue, corrige les majuscules et découpe en paragraphes la transcription d’une vidéo sur demande, en gardant chaque mot prononcé.",
-      "ocr": "Transcrit en LaTeX les formules des PDF importés, une image de formule à la fois."
+      "ocr": "Transcrit en LaTeX les formules des PDF importés, une image de formule à la fois.",
+      "figures": "Décrit chaque figure conservée d’un PDF importé dans la langue du contenu, pour que la recherche et les réponses utilisent ce qu’elle montre. Ne s’exécute que sur un modèle d’écriture distant qui lit les images."
     }
   },
   "prompts": {
@@ -8616,5 +8625,9 @@
       "showList": "Voir en liste",
       "suggested": "suggérée"
     }
+  },
+  "figureNotes": {
+    "descriptionTitle": "Description de la figure (générée par IA)",
+    "textTitle": "Texte de la figure"
   }
 }

@@ -21,7 +21,8 @@ export const promptCategoryLabels = Object.fromEntries(
     "diagnostics",
     "topic",
     "transcripts",
-    "ocr"
+    "ocr",
+    "figures"
   ].map((key) => [key, promptMetadataLabels("categories", key)])
 );
 export function promptLabel(key: string) {
@@ -137,6 +138,9 @@ const variableExamples: Record<string, z.infer<ReturnType<typeof z.json>>> = {
   source_text: "In a fictional study, retrieval with feedback improved recall.",
   transcript_passage:
     "so in this fictional study the people who got feedback remembered more\n\na week later they still did",
+  figure_kind: "flow chart",
+  figure_caption: "Figure 1: How feedback follows retrieval in the fictional study.",
+  figure_text: "Retrieval · Feedback · Delayed recall",
   note_title: "Feedback and recall",
   note_idea: "Feedback qualified the observed recall benefit.",
   note_body: "The fictional trial found improved recall when feedback followed retrieval.",
@@ -276,7 +280,7 @@ export const promptDefinitions: PromptDefinition[] = shippedPromptBodies.map((ro
                     ? "reranking"
                     : family === "shared"
                       ? "fragment"
-                      : family === "transcripts"
+                      : family === "transcripts" || family === "figures"
                         ? "text-generation"
                         : family === "ocr"
                           ? "document-ocr"

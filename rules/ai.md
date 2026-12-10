@@ -34,6 +34,9 @@ Load for providers, routing, parameters, local models, prompts or AI audit.
   from another route: an empty route fails visibly, leaves formulas undecoded and blocks nothing.
   Under a preset (not Custom), a local OCR model that becomes ready later takes the route.
   Images go only to the route's own model and never into audit parameters.
+- Outside OCR, images go only to a remote writer whose adapter sends them (figure descriptions on
+  `class:write-quality`); a local writer, or a remote one that would drop them, is refused before
+  any call, so no text is ever written about an image the model did not see.
 - Profile, model identity and parameters are pinned at admission; later edits affect new work only.
 - Generated user-visible content uses the global content language, separate from the interface
   language. Internal identifiers, predicates, keys and enums stay English. Model-facing language

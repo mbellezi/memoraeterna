@@ -50,8 +50,15 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   of the source (asset role `crop`) under the id its Markdown links: `![](memora-asset:<id>)` where a
   picture is, `![](memora-asset:<id> "original")` after a table or formula. Pictures Docling's
   bundled figure classifier calls decoration, or below the size floor, are not kept. Apart from the
-  links the text is exactly the conversion without crops; the sidecar's crop folders are removed
-  after the conversion, and a crop no stored source links is removed after its lifetime.
+  links and the figure notes the text is exactly the conversion without crops; the sidecar's crop
+  folders are removed after the conversion, and a crop no stored source links is removed after its
+  lifetime.
+- A kept picture's link is followed by its figure note, an Obsidian callout titled in the content
+  language: `> [!figure-description]`, an AI description written by a remote writer that reads
+  images (`figure_description` on `class:write-quality`), else `> [!figure-text]`, the text Docling
+  read inside the picture. A local writer never describes, a failed description leaves the read
+  text, and a note never carries a link. The crop records which one its note is, with the model
+  that wrote a description.
 - Display formulas are read through the OCR route only when it has a model; an unread formula stays
   exactly as Docling's plain conversion gives it, followed by its crop.
 - A model that reads text only (embeddings) reads a chunk without its crop links.

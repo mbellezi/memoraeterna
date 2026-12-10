@@ -1426,6 +1426,7 @@
         "processingPages": "Elaborazione delle pagine…",
         "serializing": "Organizzazione del contenuto convertito…",
         "readingFormulas": "Lettura delle formule…",
+        "describingFigures": "Descrizione delle figure…",
         "extractingMetadata": "Estrazione dei metadati…",
         "storingCover": "Salvataggio della copertina incorporata…",
         "completed": "Preparazione del file completata"
@@ -2819,7 +2820,9 @@
       "unavailable": "Immagine non disponibile",
       "original": "Originale della tabella o della formula",
       "showOriginal": "Mostra originale",
-      "hideOriginal": "Nascondi originale"
+      "hideOriginal": "Nascondi originale",
+      "figureDescription": "Descrizione generata dall’IA",
+      "figureText": "Testo letto nella figura"
     }
   },
   "sourceWorkspace": {
@@ -4247,7 +4250,8 @@
       "diagnostics": "Diagnostica dei modelli",
       "topic": "Nomi di argomenti, Aree e panoramiche",
       "transcripts": "Trascrizioni dei video",
-      "ocr": "OCR delle formule"
+      "ocr": "OCR delle formule",
+      "figures": "Descrizioni delle figure"
     },
     "labels": {
       "patch": "Ampliare una panoramica",
@@ -4300,7 +4304,8 @@
       "gate": "Decisione di collocazione",
       "instruction": "Istruzione del ranker",
       "tidy": "Sistemare una trascrizione",
-      "formula": "Leggere una formula"
+      "formula": "Leggere una formula",
+      "describe": "Descrivere una figura"
     },
     "variables": {
       "overview_paragraphs": "I paragrafi della panoramica, mantenuti come sono",
@@ -4365,7 +4370,10 @@
       "areas_max": "Numero massimo di Aree",
       "pinned_areas": "Aree fissate che restano come sono",
       "area_topics": "Argomenti di secondo livello con i titoli centrali",
-      "transcript_passage": "Un passaggio della trascrizione"
+      "transcript_passage": "Un passaggio della trascrizione",
+      "figure_kind": "Che cos’è la figura (classificatore)",
+      "figure_caption": "La didascalia della figura",
+      "figure_text": "Testo stampato nella figura"
     },
     "purposes": {
       "shared": "Testo riutilizzabile incluso nelle richieste al modello indicate.",
@@ -4379,7 +4387,8 @@
       "diagnostics": "Si esegue solo quando viene richiesto esplicitamente un test del modello.",
       "topic": "Dà un nome agli argomenti, li raggruppa in Aree, ne scrive le panoramiche con citazioni e indica a un ranker che cos'è un argomento e se un passaggio sostiene una frase. Nomi e panoramiche usano sempre la lingua dei contenuti.",
       "transcripts": "Punteggia, corregge le maiuscole e divide in paragrafi la trascrizione di un video su richiesta, mantenendo ogni parola detta.",
-      "ocr": "Trascrive in LaTeX le formule dei PDF importati, un'immagine di formula alla volta."
+      "ocr": "Trascrive in LaTeX le formule dei PDF importati, un'immagine di formula alla volta.",
+      "figures": "Descrive ogni figura conservata di un PDF importato nella lingua dei contenuti, perché la ricerca e le risposte usino ciò che mostra. Viene eseguito solo su un modello di scrittura remoto che legge le immagini."
     }
   },
   "prompts": {
@@ -8616,5 +8625,9 @@
       "showList": "Vedi come elenco",
       "suggested": "suggerita"
     }
+  },
+  "figureNotes": {
+    "descriptionTitle": "Descrizione della figura (generata dall’IA)",
+    "textTitle": "Testo della figura"
   }
 }

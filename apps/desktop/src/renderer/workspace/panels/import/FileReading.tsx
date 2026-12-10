@@ -27,6 +27,7 @@ const stageKeys = {
   processing_pages: "import.progress.stages.processingPages",
   serializing: "import.progress.stages.serializing",
   reading_formulas: "import.progress.stages.readingFormulas",
+  describing_figures: "import.progress.stages.describingFigures",
   extracting_metadata: "import.progress.stages.extractingMetadata",
   storing_cover: "import.progress.stages.storingCover",
   completed: "import.progress.stages.completed"

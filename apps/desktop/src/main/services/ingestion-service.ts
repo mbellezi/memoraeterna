@@ -74,6 +74,8 @@ import { publishObjectKindChanged } from "./object-events.js";
 import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
 import { createCropKeeper } from "./crop-keeper.js";
+import type { AiService } from "./ai-service.js";
+import { createFigureDescriber } from "./figure-describer.js";
 import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
 import {
   HierarchicalIngestionService,
@@ -107,6 +109,14 @@ export interface IngestionServiceOptions {
   captureEmbeddingReady?: () => Promise<boolean>;
   /** The OCR route, which reads the display formulas of converted documents; absent, they stay undecoded. */
   formulaOcr?: FormulaOcrPort;
+  /**
+   * Figure notes (F7): the AI service and the content language a kept picture's description is
+   * written with. Absent, a converted document's pictures get no note.
+   */
+  figureNotes?: {
+    getAi: () => AiService | null;
+    getContentLanguage: () => Promise<string>;
+  };
 }
 
 export type CaptureNotice = IntegrationCaptureNotice;
@@ -167,7 +177,7 @@ export class IngestionService {
       options.hierarchicalIngestionService ??
       new HierarchicalIngestionService({ getPool: options.getPool });
     const docling = resolveDoclingRuntime(options);
-    const { formulaOcr, crops } = resolveImportConfig(process.env);
+    const { formulaOcr, crops, figures } = resolveImportConfig(process.env);
     this.router = new ConversionRouter({
       ...(docling ? { doclingClient: new DoclingClient(docling) } : {}),
       cropKeeper: createCropKeeper({
@@ -178,6 +188,15 @@ export class IngestionService {
         maxFormulas: formulaOcr.maxFormulas,
         storage: this.assetStorage
       }),
+      ...(options.figureNotes
+        ? {
+            figureDescriber: createFigureDescriber({
+              ...options.figureNotes,
+              conversionDirectory: join(options.userDataPath, "tmp", "conversion"),
+              figures
+            })
+          }
+        : {}),
       ...(options.formulaOcr
         ? {
             formulaReader: createFormulaReader({

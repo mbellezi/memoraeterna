@@ -1426,6 +1426,7 @@
         "processingPages": "Processing pages…",
         "serializing": "Organizing the converted content…",
         "readingFormulas": "Reading the formulas…",
+        "describingFigures": "Describing the figures…",
         "extractingMetadata": "Extracting metadata…",
         "storingCover": "Saving the embedded cover…",
         "completed": "File preparation completed"
@@ -2819,7 +2820,9 @@
       "unavailable": "Image unavailable",
       "original": "Original of the table or formula",
       "showOriginal": "Show original",
-      "hideOriginal": "Hide original"
+      "hideOriginal": "Hide original",
+      "figureDescription": "AI-generated description",
+      "figureText": "Text read in the figure"
     }
   },
   "sourceWorkspace": {
@@ -4247,7 +4250,8 @@
       "diagnostics": "Model diagnostics",
       "topic": "Topic names, Areas and overviews",
       "transcripts": "Video transcripts",
-      "ocr": "Formula OCR"
+      "ocr": "Formula OCR",
+      "figures": "Figure descriptions"
     },
     "labels": {
       "patch": "Extend an overview",
@@ -4300,7 +4304,8 @@
       "gate": "Placement gate",
       "instruction": "Ranker instruction",
       "tidy": "Tidy a transcript",
-      "formula": "Read a formula"
+      "formula": "Read a formula",
+      "describe": "Describe a figure"
     },
     "variables": {
       "overview_paragraphs": "The overview's paragraphs, kept as they are",
@@ -4365,7 +4370,10 @@
       "areas_max": "Maximum number of Areas",
       "pinned_areas": "Pinned Areas that stay fixed",
       "area_topics": "Second-level topics with their central titles",
-      "transcript_passage": "One passage of the transcript"
+      "transcript_passage": "One passage of the transcript",
+      "figure_kind": "What the figure is (classifier)",
+      "figure_caption": "The figure’s caption",
+      "figure_text": "Text printed inside the figure"
     },
     "purposes": {
       "shared": "Reusable wording composed into the affected model requests.",
@@ -4379,7 +4387,8 @@
       "diagnostics": "Runs only when an explicit model diagnostic is requested.",
       "topic": "Names topics, groups them into Areas, writes their cited overviews and tells a ranker what a topic is and whether a passage supports a sentence. Names and overviews always use the content language.",
       "transcripts": "Punctuates, capitalizes and paragraphs a video’s transcript when asked, keeping every spoken word.",
-      "ocr": "Transcribes the display formulas of imported PDFs as LaTeX, one formula image at a time."
+      "ocr": "Transcribes the display formulas of imported PDFs as LaTeX, one formula image at a time.",
+      "figures": "Describes each kept picture of an imported PDF in the content language, so search and answers can use what it shows. Runs only on a remote writer that reads images."
     }
   },
   "prompts": {
@@ -8616,5 +8625,9 @@
       "showList": "Show as a list",
       "suggested": "suggested"
     }
+  },
+  "figureNotes": {
+    "descriptionTitle": "Figure description (AI-generated)",
+    "textTitle": "Figure text"
   }
 }

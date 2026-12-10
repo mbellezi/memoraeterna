@@ -9,6 +9,9 @@
 //     reading; the crops are rows of role `crop` owned by the source;
 //   - "Reconverter do original" converts the stored PDF again: the same file gives the same text
 //     (its crops named afresh), so nothing is saved and the page says so.
+//   - each picture is followed by its note (figure notes): an AI description where the writer reads
+//     images, else the text read inside it. Until the cassette holds the descriptions (owed record),
+//     the launch misses one `text-generation` call per picture and shows the read text.
 // Not a gating journey: run it with its own `--grep`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -101,6 +104,13 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
         });
         await top.locator("figure").first().scrollIntoViewIfNeeded();
         await captureStep(session, "f7-figures", 0, "pictures");
+        // Each picture's note under it: the AI description where the writer reads images, else
+        // the text read inside the picture (the drawing's labels).
+        const notes = top.locator("[data-figure-note]");
+        await expect(notes).toHaveCount(2);
+        await expect(notes.last()).toContainText("Medium 1");
+        await notes.last().scrollIntoViewIfNeeded();
+        await captureStep(session, "f7-figures", 5, "figure-note");
       }
     }
 

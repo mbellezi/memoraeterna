@@ -105,7 +105,9 @@ export function createCropKeeper(options: {
             caption: crop.caption,
             page: crop.pageNumber,
             width: crop.width,
-            height: crop.height
+            height: crop.height,
+            // Who wrote the picture's note in the text: the AI description's model, or the read text.
+            ...(crop.note ? { note: crop.note } : {})
           }
         });
     });

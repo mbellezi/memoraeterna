@@ -679,6 +679,7 @@ export const fileImportProgressStageSchema = z.enum([
   "processing_pages",
   "serializing",
   "reading_formulas",
+  "describing_figures",
   "extracting_metadata",
   "storing_cover",
   "completed"

@@ -328,6 +328,29 @@ describe("MarkdownPreview's stored images and display formulas", () => {
     expect(markdownHasText("![](https://example.org/a.png)")).toBe(false);
   });
 
+  it("shows a picture's note under it with its own label, an AI description or the read text", () => {
+    const withT = (markdown: string) =>
+      renderToStaticMarkup(<MarkdownPreview markdown={markdown} emptyLabel="vazio" t={t} />);
+    const described = withT(
+      `![](memora-asset:${id1})\n\n> [!figure-description] Figure description (AI-generated)\n` +
+        "> Um fluxograma das formas integrais.\n>\n> Segundo parágrafo.\n\nDepois"
+    );
+    expect(described).toContain('data-figure-note="description"');
+    expect(described).toContain(t("markdown.asset.figureDescription"));
+    // The title written in the text (the content language) gives way to the reader's own label.
+    expect(described).not.toContain("Figure description (AI-generated)");
+    expect(described).toContain('<p class="m-0">Um fluxograma das formas integrais.</p>');
+    expect(described).toContain('<p class="m-0">Segundo parágrafo.</p>');
+    expect(described).not.toContain("<blockquote");
+    expect(described).toMatch(/<\/aside>[\s\S]*Depois/u);
+    const read = withT("> [!figure-text] Texto da figura\n> Integral Forms · Bn1 = Bn2");
+    expect(read).toContain('data-figure-note="text"');
+    expect(read).toContain(t("markdown.asset.figureText"));
+    expect(read).toContain("Integral Forms · Bn1 = Bn2");
+    // A plain quote is still a quote.
+    expect(withT("> Uma citação.")).toContain("<blockquote");
+  });
+
   it("leaves an image link inside a code block as code", () => {
     const html = preview("```\n![](memora-asset:" + id1 + ")\n```");
     expect(html).toContain("<code>");

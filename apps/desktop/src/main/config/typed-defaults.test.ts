@@ -84,6 +84,7 @@ const stepValues: Record<(typeof shutdownStepNames)[number], number> = {
 const database = `${services}database-service.ts`;
 const ingestion = `${services}ingestion-service.ts`;
 const cropKeeper = `${services}crop-keeper.ts`;
+const figureDescriber = `${services}figure-describer.ts`;
 const enrichment = `${services}metadata-enrichment-service.ts`;
 const preview = `${services}source-url-preview.ts`;
 const gateway = `${services}integration-gateway.ts`;
@@ -285,6 +286,48 @@ const constants: Constant[] = [
     key: "import.crops.orphanTtlMs",
     value: 24 * 60 * 60_000,
     reads: ["crops.orphanTtlMs"]
+  },
+  {
+    name: "pictures described per conversion",
+    file: figureDescriber,
+    key: "import.figures.maxDescriptions",
+    value: 40,
+    reads: ["figures.maxDescriptions"]
+  },
+  {
+    name: "pictures described at once",
+    file: figureDescriber,
+    key: "import.figures.concurrency",
+    value: 3,
+    reads: ["figures.concurrency"]
+  },
+  {
+    name: "figure description output (tokens)",
+    file: figureDescriber,
+    key: "import.figures.maxOutputTokens",
+    value: 900,
+    reads: ["figures.maxOutputTokens"]
+  },
+  {
+    name: "figure description timeout",
+    file: figureDescriber,
+    key: "import.figures.callTimeoutMs",
+    value: 120_000,
+    reads: ["figures.callTimeoutMs"]
+  },
+  {
+    name: "longest figure description (chars)",
+    file: figureDescriber,
+    key: "import.figures.maxDescriptionChars",
+    value: 1_600,
+    reads: ["figures.maxDescriptionChars"]
+  },
+  {
+    name: "longest figure read text (chars)",
+    file: figureDescriber,
+    key: "import.figures.maxTextChars",
+    value: 1_200,
+    reads: ["figures.maxTextChars"]
   },
   {
     name: "chunk target (conversion)",

@@ -191,6 +191,65 @@ describe("an image task (formula OCR)", () => {
   });
 });
 
+describe("an image task (figure description, F7)", () => {
+  const describeContext = {
+    operation: "figure_description",
+    workloadClass: "write-quality" as const,
+    priority: "P1" as const
+  };
+
+  it("sends the images with the text to the quality writer's route", async () => {
+    const { ai, run } = routedService();
+    repository.getDefaultTask.mockResolvedValue(selection("class:write-quality"));
+    await ai.runImageTask("text-generation", input, describeContext);
+    expect(repository.getDefaultTask.mock.calls[0]![2]).toContain("class:write-quality");
+    expect(run.mock.calls[0]![0]).toMatchObject({
+      taskType: "text-generation",
+      workloadClass: "write-quality",
+      operation: "figure_description",
+      // A description is written in the content language: the service adds its instruction.
+      input: {
+        text: expect.stringMatching(/in English[\s\S]*Transcribe the formula\.$/u),
+        images: [ocrFormulaFixture]
+      }
+    });
+  });
+
+  it("never sends the images to a remote writer whose adapter drops them", async () => {
+    const { ai, run } = routedService("openai-decisions");
+    repository.getDefaultTask.mockResolvedValue(
+      selection("class:write-quality", "openai-decisions")
+    );
+    await expect(ai.runImageTask("text-generation", input, describeContext)).rejects.toThrow(
+      "errors.ai.noCompatibleModel"
+    );
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("never sends the images to a local writer", async () => {
+    const { ai, run } = routedService();
+    repository.getDefaultTask.mockResolvedValue({
+      ...selection("class:write-quality", "local"),
+      providerConfigId: null,
+      localModelId: "local-writer",
+      runtime: "mlx"
+    });
+    await expect(ai.runImageTask("text-generation", input, describeContext)).rejects.toThrow(
+      "errors.ai.noCompatibleModel"
+    );
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("fails visibly when no route serves the writer", async () => {
+    const { ai, run } = routedService();
+    repository.getDefaultTask.mockResolvedValue(null);
+    await expect(ai.runImageTask("text-generation", input, describeContext)).rejects.toThrow(
+      "errors.ai.noCompatibleModel"
+    );
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
 describe("an image task's planned tokens", () => {
   it("counts the images against the route's context window", async () => {
     const prompt = Buffer.byteLength(input.text, "utf8");

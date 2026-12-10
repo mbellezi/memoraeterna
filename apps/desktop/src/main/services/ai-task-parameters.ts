@@ -29,6 +29,11 @@ export const sourceRelationExplanationOperation = "source_relation_explanation";
  */
 export const transcriptTidyOperation = "transcript_tidy";
 /**
+ * Figure notes (F7): one kept picture of an import described in the content language, on the
+ * `write-quality` class by a remote writer that reads images (never a local writer).
+ */
+export const figureDescriptionOperation = "figure_description";
+/**
  * The call that names topics in the content language (F2 D11): a title, a sentence and a few
  * aliases per topic, written fast on the `write-fast` class, so reasoning is off by default.
  */

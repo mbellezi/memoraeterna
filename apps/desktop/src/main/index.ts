@@ -725,6 +725,11 @@ void app.whenReady().then(() => {
     captureEmbeddingReady: () => aiService?.localEmbeddingReady() ?? Promise.resolve(false),
     // The display formulas of a converted document, read through the OCR route when it has a model.
     formulaOcr: createFormulaOcrPort(() => aiService ?? null),
+    // Each kept picture's note: an AI description where the writer reads images, else its text.
+    figureNotes: {
+      getAi: () => aiService ?? null,
+      getContentLanguage: async () => (await settingsService!.getApp()).contentLanguage
+    },
     fetchExternalPage: (url, init) =>
       net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     // A video's transcript: captions in the content language, then the interface's (F7).
