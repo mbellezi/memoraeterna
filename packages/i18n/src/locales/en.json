@@ -2813,6 +2813,13 @@
       "quote": "Quote",
       "code": "code",
       "codeBlock": "code"
+    },
+    "asset": {
+      "figure": "Source figure",
+      "unavailable": "Image unavailable",
+      "original": "Original of the table or formula",
+      "showOriginal": "Show original",
+      "hideOriginal": "Hide original"
     }
   },
   "sourceWorkspace": {
@@ -3256,7 +3263,9 @@
       "noText": "This passage has no text to read.",
       "passages": "Passages ({count})",
       "passagesPending": "No passages yet: update the notes.",
-      "previousVersion": "Previous version of the text, still in use until its update finishes."
+      "previousVersion": "Previous version of the text, still in use until its update finishes.",
+      "readingMode": "Reading mode",
+      "rawText": "Markdown text of the source"
     },
     "strip": {
       "actionFailed": "It could not start just now. Nothing was changed.",

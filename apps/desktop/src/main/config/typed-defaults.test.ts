@@ -83,6 +83,7 @@ const stepValues: Record<(typeof shutdownStepNames)[number], number> = {
 
 const database = `${services}database-service.ts`;
 const ingestion = `${services}ingestion-service.ts`;
+const cropKeeper = `${services}crop-keeper.ts`;
 const enrichment = `${services}metadata-enrichment-service.ts`;
 const preview = `${services}source-url-preview.ts`;
 const gateway = `${services}integration-gateway.ts`;
@@ -256,6 +257,34 @@ const constants: Constant[] = [
     key: "import.formulaOcr.concurrency",
     value: 4,
     reads: ["formulaOcr.concurrency"]
+  },
+  {
+    name: "picture and table crops per conversion",
+    file: cropKeeper,
+    key: "import.crops.maxElements",
+    value: 500,
+    reads: ["crops.maxElements"]
+  },
+  {
+    name: "smallest picture kept (points)",
+    file: cropKeeper,
+    key: "import.crops.minSidePoints",
+    value: 40,
+    reads: ["crops.minSidePoints"]
+  },
+  {
+    name: "crop resolution (x 72 dpi)",
+    file: cropKeeper,
+    key: "import.crops.imagesScale",
+    value: 2,
+    reads: ["crops.imagesScale"]
+  },
+  {
+    name: "unclaimed crop lifetime",
+    file: cropKeeper,
+    key: "import.crops.orphanTtlMs",
+    value: 24 * 60 * 60_000,
+    reads: ["crops.orphanTtlMs"]
   },
   {
     name: "chunk target (conversion)",

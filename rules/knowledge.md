@@ -46,9 +46,15 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   of empty content never identifies a duplicate.
 - Docling runs offline over Zod-validated JSONL on stdin/stdout, exposes no
   port, never uses system Python, and cleans its temporary files.
-- Display formulas are read through the OCR route only when it has a model: the sidecar saves one
-  crop per formula in a private folder removed after the conversion, and an unread formula stays
-  exactly as Docling's plain conversion gives it.
+- A PDF or page-image conversion keeps crops of its pictures, tables and display formulas as files
+  of the source (asset role `crop`) under the id its Markdown links: `![](memora-asset:<id>)` where a
+  picture is, `![](memora-asset:<id> "original")` after a table or formula. Pictures Docling's
+  bundled figure classifier calls decoration, or below the size floor, are not kept. Apart from the
+  links the text is exactly the conversion without crops; the sidecar's crop folders are removed
+  after the conversion, and a crop no stored source links is removed after its lifetime.
+- Display formulas are read through the OCR route only when it has a model; an unread formula stays
+  exactly as Docling's plain conversion gives it, followed by its crop.
+- A model that reads text only (embeddings) reads a chunk without its crop links.
 - Chunks are always produced from the current normalized document, never from a
   summary; reprocessing is idempotent.
 

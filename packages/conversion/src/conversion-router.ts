@@ -17,6 +17,7 @@ import type {
   ConversionInput,
   ConversionProgressListener,
   FormulaImages,
+  KeptCrop,
   MarkdownConversionResult
 } from "./types.js";
 import { convertZip } from "./zip-converter.js";
@@ -38,12 +39,60 @@ export interface FormulaReader {
   ): Promise<ReadonlyMap<string, string | null>>;
 }
 
+/**
+ * Keeps the crops of pictures, tables and display formulas a Docling conversion saved. `begin` says
+ * whether this conversion keeps them (null: none are taken) and gives the private folder the
+ * sidecar saves picture and table crops in, with the limits; `keep` stores every crop under its
+ * asset id before the folders are removed (the markdown already links them by that id); `cleanup`
+ * removes the folder, whatever happened.
+ */
+export interface CropKeeper {
+  begin(input: ConversionInput): Promise<{
+    directory: string;
+    maxElements: number;
+    maxFormulas: number;
+    minSidePoints: number;
+    imagesScale: number;
+    skipClasses: readonly string[];
+    keep: (crops: KeptCrop[]) => Promise<void>;
+    cleanup: () => Promise<void>;
+  } | null>;
+}
+
 export interface ConversionRouterOptions {
   doclingClient?: DoclingClient;
   materializeForDocling?: (
     input: ConversionInput
   ) => Promise<{ path: string; cleanup: () => Promise<void> }>;
   formulaReader?: FormulaReader;
+  cropKeeper?: CropKeeper;
+}
+
+/** Every crop a conversion saved that the markdown links: pictures and tables, then formulas. */
+export function keptCrops(result: MarkdownConversionResult): KeptCrop[] {
+  const crops: KeptCrop[] = (result.elementImages?.images ?? []).map((image) => ({
+    assetId: image.assetId,
+    kind: image.kind,
+    label: image.label,
+    caption: image.caption,
+    pageNumber: image.pageNumber,
+    imagePath: image.imagePath,
+    width: image.width,
+    height: image.height
+  }));
+  for (const image of result.formulaImages?.images ?? [])
+    if (image.assetId)
+      crops.push({
+        assetId: image.assetId,
+        kind: "formula",
+        label: null,
+        caption: "",
+        pageNumber: image.pageNumber,
+        imagePath: image.imagePath,
+        width: image.width,
+        height: image.height
+      });
+  return crops;
 }
 
 const complexExtensions = new Set([
@@ -122,35 +171,99 @@ export class ConversionRouter {
       throw new Error("errors.conversion.doclingUnavailable");
     }
     const materialized = await this.options.materializeForDocling(input);
-    const formulas = (await this.options.formulaReader?.begin(input)) ?? null;
+    let formulas: Awaited<ReturnType<FormulaReader["begin"]>> = null;
+    let crops: Awaited<ReturnType<CropKeeper["begin"]>> = null;
     try {
+      formulas = (await this.options.formulaReader?.begin(input)) ?? null;
+      crops = (await this.options.cropKeeper?.begin(input)) ?? null;
+      // Kept crops need the formulas' crops even when no OCR model reads them: an unread formula
+      // then shows its crop where its text would be.
+      const formulaRequest = formulas
+        ? { directory: formulas.directory, limit: formulas.limit, ...(crops ? { keep: true } : {}) }
+        : crops
+          ? { directory: crops.directory, limit: crops.maxFormulas, keep: true }
+          : null;
       const converted = await this.options.doclingClient.convert(
         materialized.path,
         input.profile ?? "standard",
         signal,
         onProgress,
-        formulas ? { formulaImages: { directory: formulas.directory, limit: formulas.limit } } : {}
+        {
+          ...(formulaRequest ? { formulaImages: formulaRequest } : {}),
+          ...(crops
+            ? {
+                elementImages: {
+                  directory: crops.directory,
+                  limit: crops.maxElements,
+                  minSidePoints: crops.minSidePoints,
+                  skipClasses: [...crops.skipClasses],
+                  imagesScale: crops.imagesScale
+                }
+              }
+            : {})
+        }
       );
-      if (!formulas || !converted.formulaImages) return converted;
+      // Stored before the folders go: the markdown already links every crop by its id.
+      const kept = crops ? keptCrops(converted) : [];
+      if (crops && kept.length > 0) await crops.keep(kept);
+      const withoutElements = withoutElementImages(converted, kept);
+      if (!withoutElements.formulaImages) return withoutElements;
       const readings =
-        converted.formulaImages.images.length > 0
-          ? await this.options.formulaReader!.read(converted.formulaImages, signal, onProgress)
+        formulas && withoutElements.formulaImages.images.length > 0
+          ? await this.options.formulaReader!.read(
+              withoutElements.formulaImages,
+              signal,
+              onProgress
+            )
           : new Map<string, string | null>();
-      const resolved = resolveFormulaTokens(converted, readings);
+      const resolved = resolveFormulaTokens(withoutElements, readings);
+      if (!formulas) return resolved;
       const read = [...readings.values()].filter((latex) => latex !== null).length;
       return {
         ...resolved,
         metadata: {
           ...resolved.metadata,
           formulaOcr: {
-            found: converted.formulaImages.images.length + converted.formulaImages.skipped,
+            found: converted.formulaImages!.images.length + converted.formulaImages!.skipped,
             read
           }
         }
       };
     } finally {
+      await crops?.cleanup();
       await formulas?.cleanup();
       await materialized.cleanup();
     }
   }
+}
+
+/**
+ * The result without the picture and table crop list (its temporary paths are never stored) and
+ * without the request's crop options, with what was kept counted in its metadata.
+ */
+function withoutElementImages(
+  result: MarkdownConversionResult,
+  kept: readonly KeptCrop[]
+): MarkdownConversionResult {
+  const elements = result.elementImages;
+  const options = { ...result.options };
+  delete options.elementImages;
+  const rest: Omit<MarkdownConversionResult, "elementImages"> = { ...result };
+  delete (rest as Partial<MarkdownConversionResult>).elementImages;
+  if (!elements && kept.length === 0) return { ...rest, options };
+  const count = (kind: KeptCrop["kind"]) => kept.filter((crop) => crop.kind === kind).length;
+  return {
+    ...rest,
+    options,
+    metadata: {
+      ...rest.metadata,
+      crops: {
+        pictures: count("picture"),
+        tables: count("table"),
+        formulas: count("formula"),
+        skipped: elements?.skipped ?? 0,
+        ignored: elements?.ignored ?? 0
+      }
+    }
+  };
 }

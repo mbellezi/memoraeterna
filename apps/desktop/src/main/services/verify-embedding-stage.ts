@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { createElectronStub, installElectronStub } from "./topics-e2e/electron-stub.js";
+import { withoutCropLinks } from "@app/conversion";
 
 /**
  * The embedding stage on a measurement profile, before and after batching (F3 D37, T56): the
@@ -117,7 +118,7 @@ try {
     getKeepLocalEmbeddingModelsLoaded: async () => true
   });
   const render = (content: string) =>
-    prompts.renderPrompt("embedding.content.chunk", { source_text: content });
+    prompts.renderPrompt("embedding.content.chunk", { source_text: withoutCropLinks(content) });
   const context = {
     jobId: "00000000-0000-4000-8000-000000000056",
     ingestionRunId: "run",

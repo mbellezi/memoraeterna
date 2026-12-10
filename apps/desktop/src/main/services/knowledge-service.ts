@@ -368,7 +368,10 @@ export class KnowledgeService {
     const source = await createSourceItemRepository(pool).findById(sourceItemId);
     if (!source) return null;
     const documents = await createDocumentRepository(pool).listBySourceItem(sourceItemId);
-    const sourceAssets = await createDocumentAssetRepository(pool).listBySourceItem(sourceItemId);
+    // A crop of a figure, table or formula is shown where its text links it, never as a file.
+    const sourceAssets = (
+      await createDocumentAssetRepository(pool).listBySourceItem(sourceItemId)
+    ).filter((asset) => asset.role !== "crop");
     const documentDetails = await Promise.all(
       documents.map(async (document) => {
         const chunkRepository = createChunkRepository(pool);
@@ -395,14 +398,14 @@ export class KnowledgeService {
               page: span?.page ?? null
             };
           }),
-          assets: (await createDocumentAssetRepository(pool).listByDocument(document.id)).map(
-            (asset) => ({
+          assets: (await createDocumentAssetRepository(pool).listByDocument(document.id))
+            .filter((asset) => asset.role !== "crop")
+            .map((asset) => ({
               id: asset.id,
               originalFileName: asset.originalFileName,
               mimeType: asset.mimeType,
               role: asset.role
-            })
-          )
+            }))
         };
       })
     );

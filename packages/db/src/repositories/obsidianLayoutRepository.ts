@@ -79,7 +79,7 @@ export function createObsidianLayoutRepository(pool: PgPool) {
     async assets(sourceIds: string[]) {
       return (
         await pool.query(
-          'select id,source_item_id as "sourceId",document_id as "documentId",original_file_name as "originalFileName",sha256,size_bytes as "sizeBytes",storage_base as "storageBase",relative_path as "relativePath" from document_assets where source_item_id=any($1::uuid[]) order by id limit 1001',
+          'select id,source_item_id as "sourceId",document_id as "documentId",original_file_name as "originalFileName",sha256,size_bytes as "sizeBytes",storage_base as "storageBase",relative_path as "relativePath" from document_assets where source_item_id=any($1::uuid[]) and role<>\'crop\' order by id limit 1001',
           [sourceIds]
         )
       ).rows;

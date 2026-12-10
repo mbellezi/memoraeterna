@@ -61,6 +61,7 @@ import {
   type CompositeHeaderEmbedder
 } from "./source-composite.js";
 import type { TopicChangeHooks } from "./topic-tree/topic-hooks.js";
+import { withoutCropLinks } from "@app/conversion";
 
 export const catalogHeaderJobType = "catalog-header";
 export const catalogHeaderDedupeKey = "catalog-header";
@@ -388,7 +389,8 @@ export async function refreshCatalogHeader(
           priority: "P3"
         },
         chunks: [header],
-        render: (content) => renderPrompt("embedding.content.chunk", { source_text: content })
+        render: (content) =>
+          renderPrompt("embedding.content.chunk", { source_text: withoutCropLinks(content) })
       })
     );
     embeddings += embedded.embedded;

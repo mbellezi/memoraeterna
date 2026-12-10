@@ -23,6 +23,7 @@ import {
   ConversionRouter,
   DoclingClient,
   createTextBlocks,
+  cropLinkIds,
   detectDocumentStructure,
   detectMarkdownStructure,
   descriptorDraftFromVideoMetadata,
@@ -72,6 +73,7 @@ import { AssetStorageService, type StoredAsset } from "./asset-storage-service.j
 import { publishObjectKindChanged } from "./object-events.js";
 import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
+import { createCropKeeper } from "./crop-keeper.js";
 import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
 import {
   HierarchicalIngestionService,
@@ -165,9 +167,17 @@ export class IngestionService {
       options.hierarchicalIngestionService ??
       new HierarchicalIngestionService({ getPool: options.getPool });
     const docling = resolveDoclingRuntime(options);
-    const { formulaOcr } = resolveImportConfig(process.env);
+    const { formulaOcr, crops } = resolveImportConfig(process.env);
     this.router = new ConversionRouter({
       ...(docling ? { doclingClient: new DoclingClient(docling) } : {}),
+      cropKeeper: createCropKeeper({
+        getPool: options.getPool,
+        userDataPath: options.userDataPath,
+        conversionDirectory: join(options.userDataPath, "tmp", "conversion"),
+        crops,
+        maxFormulas: formulaOcr.maxFormulas,
+        storage: this.assetStorage
+      }),
       ...(options.formulaOcr
         ? {
             formulaReader: createFormulaReader({
@@ -1137,6 +1147,12 @@ export class IngestionService {
     await this.persistBibliographic(transaction, sourceItem.id, descriptor);
     await this.attachDescriptorCover(transaction, sourceItem.id, descriptor, document.id);
     await this.recordAssetRows(transaction, sourceItem.id, document.id, staged);
+    // The crops the conversion kept belong to the source whose text links them.
+    await createDocumentAssetRepository(transaction).linkCrops(
+      sourceItem.id,
+      document.id,
+      cropLinkIds(input.conversion.markdown)
+    );
     const structure = input.structureDetection
       ? await this.hierarchical.createStructureDraft(
           sourceItem.id,

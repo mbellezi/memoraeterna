@@ -16,7 +16,22 @@ describe("the import caps (F6 D34, T190)", () => {
         maxPages: 500,
         numThreads: 4
       },
-      formulaOcr: { maxFormulas: 300, concurrency: 4 }
+      formulaOcr: { maxFormulas: 300, concurrency: 4 },
+      crops: {
+        maxElements: 500,
+        minSidePoints: 40,
+        imagesScale: 2,
+        skipClasses: [
+          "logo",
+          "icon",
+          "signature",
+          "stamp",
+          "qr_code",
+          "bar_code",
+          "page_thumbnail"
+        ],
+        orphanTtlMs: 24 * 60 * 60_000
+      }
     });
   });
 

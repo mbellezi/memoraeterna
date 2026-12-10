@@ -33,7 +33,7 @@ function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
 }
 
 /**
- * The import's formula reader: a private folder under the conversion folder for the sidecar's crops,
+ * The formula reader of an import: a private folder under the conversion folder for the sidecar's crops,
  * then each crop read through the OCR route, a few at a time (the local lane still runs one call at
  * a time), with its answer normalized to LaTeX or refused.
  */

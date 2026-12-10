@@ -35,7 +35,8 @@ export function resolveImportConfig(
       maxPages: readPositiveInteger(env[doclingMaxPagesVariable], base.docling.maxPages),
       numThreads: readPositiveInteger(env[doclingNumThreadsVariable], base.docling.numThreads)
     },
-    formulaOcr: base.formulaOcr
+    formulaOcr: base.formulaOcr,
+    crops: base.crops
   });
 }
 

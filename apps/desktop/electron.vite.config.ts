@@ -94,6 +94,11 @@ export default defineConfig({
   renderer: {
     json: { stringify: false },
     plugins: [react(), tailwindcss()],
+    build: {
+      // A font stays a file: the CSP allows fonts from 'self' only, never a `data:` URL (KaTeX ships
+      // a font under Vite's 4 KiB inline limit).
+      assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/iu.test(file) ? false : undefined)
+    },
     resolve: {
       alias: {
         "@app/i18n": i18nPackage,

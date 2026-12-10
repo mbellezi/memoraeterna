@@ -110,7 +110,9 @@ export const formulaImagesSchema = z
           pageNumber: z.number().int().positive().nullable(),
           imagePath: z.string().min(1),
           width: z.number().int().positive(),
-          height: z.number().int().positive()
+          height: z.number().int().positive(),
+          /** Set when the crop is kept: the markdown links it after the formula as its original. */
+          assetId: z.string().uuid().optional()
         })
         .strict()
     ),
@@ -119,6 +121,54 @@ export const formulaImagesSchema = z
   })
   .strict();
 export type FormulaImages = z.infer<typeof formulaImagesSchema>;
+
+/**
+ * The crops of pictures and tables Docling saved when the request asked for them
+ * (`options.elementImages`). The markdown already links each one by its `assetId`
+ * (`![](memora-asset:<id>)` where a picture is, `![](memora-asset:<id> "original")` after a table):
+ * the desktop stores the crop under that id before the folder is removed.
+ */
+export const elementImagesSchema = z
+  .object({
+    images: z.array(
+      z
+        .object({
+          index: z.number().int().nonnegative(),
+          assetId: z.string().uuid(),
+          kind: z.enum(["picture", "table"]),
+          /** The figure classifier's first class for a picture (`flow_chart`, `bar_chart`…). */
+          label: z.string().min(1).nullable(),
+          caption: z.string(),
+          pageNumber: z.number().int().positive().nullable(),
+          imagePath: z.string().min(1),
+          width: z.number().int().positive(),
+          height: z.number().int().positive()
+        })
+        .strict()
+    ),
+    /** Crops past the request's limit, or elements Docling could not crop. */
+    skipped: z.number().int().nonnegative(),
+    /** Pictures left out as decoration (a skipped class or too small). */
+    ignored: z.number().int().nonnegative()
+  })
+  .strict();
+export type ElementImages = z.infer<typeof elementImagesSchema>;
+
+/** One crop a conversion keeps as a file of its source, linked from the markdown by `assetId`. */
+export interface KeptCrop {
+  assetId: string;
+  kind: "picture" | "table" | "formula";
+  label: string | null;
+  caption: string;
+  pageNumber: number | null;
+  imagePath: string;
+  width: number;
+  height: number;
+}
+
+/** The link a kept crop has in the markdown; group 1 is its asset id. Use with `matchAll`. */
+export const cropLinkPattern =
+  /!\[[^\]\n]*\]\(memora-asset:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?: "original")?\)/g;
 
 export const markdownConversionResultSchema = z
   .object({
@@ -141,7 +191,8 @@ export const markdownConversionResultSchema = z
     metadata: z.record(z.string(), z.unknown()).default({}),
     documentStructure: doclingStructureSchema.optional(),
     rawStructuredResult: z.unknown().optional(),
-    formulaImages: formulaImagesSchema.optional()
+    formulaImages: formulaImagesSchema.optional(),
+    elementImages: elementImagesSchema.optional()
   })
   .strict();
 
@@ -166,4 +217,21 @@ export interface Converter {
     signal?: AbortSignal,
     onProgress?: ConversionProgressListener
   ): Promise<MarkdownConversionResult>;
+}
+
+/** The asset ids of the kept crops a markdown links, in order, each once. */
+export function cropLinkIds(markdown: string): string[] {
+  return [...new Set([...markdown.matchAll(cropLinkPattern)].map((match) => match[1]!))];
+}
+
+/**
+ * The text without its crop links, for a model that reads text only (the embedding of a chunk): a
+ * link becomes its alt text, and a paragraph that held only a link goes with it.
+ */
+export function withoutCropLinks(markdown: string): string {
+  if (!markdown.includes("memora-asset:")) return markdown;
+  return markdown
+    .replace(cropLinkPattern, (link) => link.slice(2, link.indexOf("](")))
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

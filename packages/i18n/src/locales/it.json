@@ -2813,6 +2813,13 @@
       "quote": "Citazione",
       "code": "codice",
       "codeBlock": "codice"
+    },
+    "asset": {
+      "figure": "Figura della fonte",
+      "unavailable": "Immagine non disponibile",
+      "original": "Originale della tabella o della formula",
+      "showOriginal": "Mostra originale",
+      "hideOriginal": "Nascondi originale"
     }
   },
   "sourceWorkspace": {
@@ -3256,7 +3263,9 @@
       "noText": "Questo frammento non ha testo da leggere.",
       "passages": "Frammenti ({count})",
       "passagesPending": "Ancora nessun frammento: aggiorna le note.",
-      "previousVersion": "Versione precedente del testo, ancora in uso finché l’aggiornamento non termina."
+      "previousVersion": "Versione precedente del testo, ancora in uso finché l’aggiornamento non termina.",
+      "readingMode": "Modalità lettura",
+      "rawText": "Testo della fonte in Markdown"
     },
     "strip": {
       "actionFailed": "Impossibile iniziare in questo momento. Nulla è stato modificato.",

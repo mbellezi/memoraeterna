@@ -9,6 +9,7 @@ import hashlib
 import json
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -17,7 +18,14 @@ from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptio
 from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 from docling.models.base_model import BaseItemAndImageEnrichmentModel
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
-from docling_core.types.doc import DocItemLabel, DoclingDocument, NodeItem, TextItem
+from docling_core.types.doc import (
+    DocItemLabel,
+    DoclingDocument,
+    NodeItem,
+    PictureItem,
+    TableItem,
+    TextItem,
+)
 
 PROTOCOL_VERSION = 3
 
@@ -27,9 +35,11 @@ PROTOCOL_VERSION = 3
 OCR_ENGINE = "rapidocr-3.9.1/onnxruntime/PP-OCRv6"
 
 
-def _pipeline_options() -> PdfPipelineOptions:
+def _pipeline_options(classify_pictures: bool = False) -> PdfPipelineOptions:
     return PdfPipelineOptions(
-        ocr_options=RapidOcrOptions(backend="onnxruntime", use_cls=False)
+        ocr_options=RapidOcrOptions(backend="onnxruntime", use_cls=False),
+        # The bundled DocumentFigureClassifier tells a diagram from a logo before a crop is kept.
+        do_picture_classification=classify_pictures,
     )
 
 
@@ -49,9 +59,11 @@ class FormulaImageExport(BaseItemAndImageEnrichmentModel):
     images_scale = 200 / 72  # 200 dpi, the resolution the OCR bench read (docs/spikes)
     expansion_factor = 0.04
 
-    def __init__(self, directory: Path, limit: int) -> None:
+    def __init__(self, directory: Path, limit: int, keep: bool = False) -> None:
         self.directory = directory
         self.limit = limit
+        # Kept crops get an asset id the markdown links after the formula (`_CROP_LINKS`).
+        self.keep = keep
         self.records: list[dict[str, Any]] = []
         self.skipped = 0
 
@@ -74,45 +86,163 @@ class FormulaImageExport(BaseItemAndImageEnrichmentModel):
             # `orig` keeps the PDF's own text of the formula, which an unread formula's block shows.
             original = item.orig or ""
             item.text = token
+            record: dict[str, Any] = {
+                "index": index,
+                "token": token,
+                "originalText": original,
+                "pageNumber": item.prov[0].page_no if item.prov else None,
+                "imagePath": str(path),
+                "width": element.image.width,
+                "height": element.image.height,
+            }
+            if self.keep:
+                record["assetId"] = str(uuid.uuid4())
+                _CROP_LINKS[item.self_ref] = (record["assetId"], True)
+            self.records.append(record)
+            yield item
+
+
+# The crops kept for the markdown, by the element's `self_ref`: (asset id, shown as the "original"
+# of the text before it). Filled by the enrichment models of one conversion, read by `_markdown`.
+_CROP_LINKS: dict[str, tuple[str, bool]] = {}
+
+
+class ElementImageExport(BaseItemAndImageEnrichmentModel):
+    """Saves the crop of every picture and table worth keeping, one element at a time.
+
+    Runs after Docling's picture classifier, so a picture classed as decoration (a logo, an icon, a
+    signature, a stamp, a code) or smaller than `min_side` points on both sides is left out, as are
+    crops past `limit`. Each kept crop gets an asset id that the markdown links where the picture
+    is (`![](memora-asset:<id>)`), or right after the table (`"original"`).
+    """
+
+    elements_batch_size = 8
+    expansion_factor = 0.02
+
+    def __init__(
+        self,
+        directory: Path,
+        limit: int,
+        min_side: float,
+        skip_classes: set[str],
+        images_scale: float,
+    ) -> None:
+        self.directory = directory
+        self.limit = limit
+        self.min_side = min_side
+        self.skip_classes = skip_classes
+        self.images_scale = images_scale
+        self.records: list[dict[str, Any]] = []
+        self.skipped = 0
+        self.ignored = 0
+
+    def is_processable(self, doc: DoclingDocument, element: NodeItem) -> bool:
+        return isinstance(element, (PictureItem, TableItem))
+
+    def __call__(self, doc: DoclingDocument, element_batch: Any) -> Any:
+        for element in element_batch:
+            assert isinstance(element, ItemAndImageEnrichmentElement)
+            item = element.item
+            kind = "table" if isinstance(item, TableItem) else "picture"
+            label = _top_class(item) if isinstance(item, PictureItem) else None
+            bbox = item.prov[0].bbox if item.prov else None
+            if (label is not None and label in self.skip_classes) or (
+                bbox is not None and max(bbox.width, bbox.height) < self.min_side
+            ):
+                self.ignored += 1
+                yield item
+                continue
+            if element.image is None or len(self.records) >= self.limit:
+                self.skipped += 1
+                yield item
+                continue
+            index = len(self.records)
+            path = self.directory / f"{kind}-{index:05d}.png"
+            element.image.convert("RGB").save(path, "PNG", optimize=True)
+            asset_id = str(uuid.uuid4())
+            caption = item.caption_text(doc) if hasattr(item, "caption_text") else ""
             self.records.append(
                 {
                     "index": index,
-                    "token": token,
-                    "originalText": original,
+                    "assetId": asset_id,
+                    "kind": kind,
+                    "label": label,
+                    "caption": (caption or "")[:1000],
                     "pageNumber": item.prov[0].page_no if item.prov else None,
                     "imagePath": str(path),
                     "width": element.image.width,
                     "height": element.image.height,
                 }
             )
+            _CROP_LINKS[item.self_ref] = (asset_id, kind == "table")
             yield item
 
 
+def _top_class(item: PictureItem) -> str | None:
+    """The picture classifier's first class for a picture, or None when it did not run."""
+    meta = getattr(item, "meta", None)
+    classification = getattr(meta, "classification", None) if meta is not None else None
+    predictions = getattr(classification, "predictions", None) if classification else None
+    if not predictions:
+        return None
+    return str(predictions[0].class_name)
+
+
 def _formula_export(options: Any) -> FormulaImageExport | None:
-    """The formula crops the request asked for: `options.formulaImages = {directory, limit}`."""
+    """The formula crops the request asked for: `options.formulaImages = {directory, limit, keep?}`."""
     request = options.get("formulaImages") if isinstance(options, dict) else None
     if not isinstance(request, dict):
         return None
     directory = Path(str(request.get("directory", "")))
     limit = request.get("limit")
+    keep = request.get("keep", False)
     if not directory.is_absolute() or not directory.is_dir():
         raise ValueError("invalid_formula_image_directory")
     if not isinstance(limit, int) or limit < 1:
         raise ValueError("invalid_formula_image_limit")
-    return FormulaImageExport(directory, limit)
+    if not isinstance(keep, bool):
+        raise ValueError("invalid_formula_image_keep")
+    return FormulaImageExport(directory, limit, keep)
 
 
-def _pipeline_class(formulas: FormulaImageExport | None) -> type[StandardPdfPipeline]:
-    if formulas is None:
+def _element_export(options: Any) -> ElementImageExport | None:
+    """The picture and table crops the request asked for: `options.elementImages`."""
+    request = options.get("elementImages") if isinstance(options, dict) else None
+    if not isinstance(request, dict):
+        return None
+    directory = Path(str(request.get("directory", "")))
+    limit = request.get("limit")
+    min_side = request.get("minSidePoints")
+    skip = request.get("skipClasses")
+    scale = request.get("imagesScale")
+    if not directory.is_absolute() or not directory.is_dir():
+        raise ValueError("invalid_element_image_directory")
+    if not isinstance(limit, int) or limit < 1:
+        raise ValueError("invalid_element_image_limit")
+    if not isinstance(min_side, (int, float)) or min_side < 0:
+        raise ValueError("invalid_element_image_min_side")
+    if not isinstance(skip, list) or not all(isinstance(name, str) for name in skip):
+        raise ValueError("invalid_element_image_skip_classes")
+    if not isinstance(scale, (int, float)) or not 0.5 <= scale <= 4:
+        raise ValueError("invalid_element_image_scale")
+    return ElementImageExport(directory, limit, float(min_side), set(skip), float(scale))
+
+
+def _pipeline_class(
+    formulas: FormulaImageExport | None, elements: ElementImageExport | None = None
+) -> type[StandardPdfPipeline]:
+    extra = [model for model in (formulas, elements) if model is not None]
+    if not extra:
         return ProgressPdfPipeline
 
-    class FormulaPipeline(ProgressPdfPipeline):
+    class CropPipeline(ProgressPdfPipeline):
         def __init__(self, pipeline_options: Any) -> None:
             super().__init__(pipeline_options)
-            self.enrichment_pipe = [*self.enrichment_pipe, formulas]
+            # After Docling's own enrichment, so the picture classifier has already run.
+            self.enrichment_pipe = [*self.enrichment_pipe, *extra]
             self.keep_backend = True
 
-    return FormulaPipeline
+    return CropPipeline
 
 ProgressReporter = Callable[[str, float, int | None, int | None], None]
 _progress_reporter: ProgressReporter | None = None
@@ -189,6 +319,66 @@ class ProgressPdfPipeline(StandardPdfPipeline):
         return context
 
 
+def _crop_link(asset_id: str, original: bool) -> str:
+    return f'![](memora-asset:{asset_id} "original")' if original else f"![](memora-asset:{asset_id})"
+
+
+def _markdown(document: DoclingDocument) -> str:
+    """Docling's markdown, with the kept crops linked and no picture classes written as text.
+
+    A kept picture's link takes the place of its `<!-- image -->` mark; a kept table's or display
+    formula's crop follows it as its "original". Without kept crops the export is Docling's own.
+    """
+    import docling_core.transforms.serializer.markdown as markdown_module
+    from docling_core.transforms.serializer.base import SerializationResult
+    from docling_core.transforms.serializer.common import create_ser_result
+
+    blocked = {"classification"}
+    if not _CROP_LINKS:
+        return document.export_to_markdown(blocked_meta_names=blocked)
+    links = dict(_CROP_LINKS)
+
+    def follow(result: SerializationResult, item: Any) -> SerializationResult:
+        kept = links.get(getattr(item, "self_ref", ""))
+        if kept is None or not result.text:
+            return result
+        return create_ser_result(
+            text=f"{result.text}\n\n{_crop_link(kept[0], True)}", span_source=[result]
+        )
+
+    class CropPictureSerializer(markdown_module.MarkdownPictureSerializer):
+        def _serialize_image_part(self, item: PictureItem, **kwargs: Any) -> SerializationResult:
+            kept = links.get(item.self_ref)
+            if kept is None:
+                return super()._serialize_image_part(item=item, **kwargs)
+            return create_ser_result(text=_crop_link(kept[0], False), span_source=item)
+
+    class CropTableSerializer(markdown_module.MarkdownTableSerializer):
+        def serialize(self, *, item: TableItem, **kwargs: Any) -> SerializationResult:
+            return follow(super().serialize(item=item, **kwargs), item)
+
+    class CropTextSerializer(markdown_module.MarkdownTextSerializer):
+        def serialize(self, *, item: TextItem, **kwargs: Any) -> SerializationResult:
+            result = super().serialize(item=item, **kwargs)
+            if item.label != DocItemLabel.FORMULA or kwargs.get("is_inline_scope"):
+                return result
+            return follow(result, item)
+
+    class CropDocSerializer(markdown_module.MarkdownDocSerializer):
+        text_serializer: Any = CropTextSerializer()
+        table_serializer: Any = CropTableSerializer()
+        picture_serializer: Any = CropPictureSerializer()
+
+    # `export_to_markdown` builds its serializer from this module name: swapping it for one call
+    # keeps every parameter of Docling's own export while the crops are linked.
+    original = markdown_module.MarkdownDocSerializer
+    markdown_module.MarkdownDocSerializer = CropDocSerializer
+    try:
+        return document.export_to_markdown(blocked_meta_names=blocked)
+    finally:
+        markdown_module.MarkdownDocSerializer = original
+
+
 def _block_payload(document_dict: dict[str, Any], markdown: str) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     cursor = 0
@@ -257,17 +447,21 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
 
     _report_progress("loading_engine", 0.02)
     options = request.get("options", {})
+    _CROP_LINKS.clear()
     formulas = _formula_export(options)
-    pipeline = _pipeline_class(formulas)
+    elements = _element_export(options)
+    pipeline = _pipeline_class(formulas, elements)
+    crops = formulas is not None or elements is not None
     converter = DocumentConverter(
         format_options={
             InputFormat.PDF: PdfFormatOption(
-                pipeline_cls=pipeline, pipeline_options=_pipeline_options()
+                pipeline_cls=pipeline,
+                pipeline_options=_pipeline_options(elements is not None),
             ),
-            # An image keeps Docling's own pipeline unless its formulas are read.
+            # An image keeps Docling's own pipeline unless its crops are taken.
             InputFormat.IMAGE: ImageFormatOption(
-                pipeline_cls=pipeline if formulas is not None else StandardPdfPipeline,
-                pipeline_options=_pipeline_options(),
+                pipeline_cls=pipeline if crops else StandardPdfPipeline,
+                pipeline_options=_pipeline_options(elements is not None),
             ),
         }
     )
@@ -289,7 +483,7 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
     )
     _report_progress("serializing", 0.92)
     document = conversion.document
-    markdown = document.export_to_markdown().strip()
+    markdown = _markdown(document).strip()
     if markdown:
         markdown += "\n"
     document_dict = document.export_to_dict()
@@ -342,6 +536,12 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
         result["quality"]["confidence"] = confidence
     if formulas is not None:
         result["formulaImages"] = {"images": formulas.records, "skipped": formulas.skipped}
+    if elements is not None:
+        result["elementImages"] = {
+            "images": elements.records,
+            "skipped": elements.skipped,
+            "ignored": elements.ignored,
+        }
     _report_progress("serializing", 0.99)
     return result
 

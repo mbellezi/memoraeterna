@@ -12,6 +12,7 @@ import { TagBadges } from "../../../components/ui/tag-input";
 import { cn } from "../../../lib/cn";
 import type { resolvePassage } from "../../../lib/object-navigation";
 import { relationPairArrow, relationTypeView, stanceTextClass } from "../../../lib/relation-stance";
+import { readReadingMode, writeReadingMode, type ReadingMode } from "./source-reading-mode";
 import type { CitationOrigin } from "./citation-origin";
 import { useFittedLines } from "../../destinations/fitted-lines";
 import { fitOriginSentence } from "./origin-fit";
@@ -385,6 +386,19 @@ export function ContentTab({
 }) {
   const chunkId = cited?.status === "found" ? cited.chunkId : null;
   useScrollToCitation(chunkId, asked ?? "");
+  // One choice for the tab, kept on this device. A citation's passage is marked in the rendered text
+  // only, so landing on one (a new cited passage) turns the reading on; the person can turn it off
+  // again after, and that choice is the one kept.
+  const [mode, setMode] = useState<ReadingMode>(readReadingMode);
+  const [landedOn, setLandedOn] = useState<string | null>(null);
+  if (chunkId !== landedOn) {
+    setLandedOn(chunkId);
+    if (chunkId) setMode("rendered");
+  }
+  const chooseMode = (next: ReadingMode) => {
+    setMode(next);
+    writeReadingMode(next);
+  };
   const originals = detail.assets.filter((asset) => asset.role !== "cover");
   // The page reads the current text only; a citation into the text an edit replaced (still in use
   // until the update finishes) shows that text too, under a line that says which version it is.
@@ -416,6 +430,19 @@ export function ContentTab({
         </p>
       ) : null}
       {readable.length === 0 ? <Quiet>{t("sourcePage.reader.empty")}</Quiet> : null}
+      {readable.length > 0 ? (
+        <div className="mb-4 flex" data-reading-mode={mode}>
+          <Button
+            type="button"
+            variant="chip"
+            size="sm"
+            aria-pressed={mode === "rendered"}
+            onClick={() => chooseMode(mode === "rendered" ? "markdown" : "rendered")}
+          >
+            {t("sourcePage.reader.readingMode")}
+          </Button>
+        </div>
+      ) : null}
       {readable.map((document) => {
         const range =
           cited?.status === "found" && cited.documentId === document.id ? cited.range : null;
@@ -429,33 +456,46 @@ export function ContentTab({
                 {t("sourcePage.reader.previousVersion")}
               </p>
             )}
-            <div className="font-reading text-reading text-foreground [text-wrap:pretty]">
-              <MarkdownPreview
-                markdown={document.canonicalMarkdown}
-                emptyLabel={t("markdown.emptyPreview")}
-                highlight={
-                  range && cited?.status === "found"
-                    ? {
-                        ...range,
-                        id: "cited-passage",
-                        // A landing from a Question says so in a band above the ruled passage; any
-                        // other landing keeps the quiet caption inside the rule.
-                        ...(origin
-                          ? { band: <OriginBand t={t} origin={origin} onBack={onBack} /> }
-                          : {}),
-                        label: origin
-                          ? undefined
-                          : [
-                              t("objects.citation.cited"),
-                              ...(cited.page
-                                ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
-                                : [])
-                            ].join(" · ")
-                      }
-                    : undefined
-                }
-              />
-            </div>
+            {mode === "markdown" && document.canonicalMarkdown.trim() ? (
+              // The text as stored, read-only and selectable; editing stays in "Editar texto".
+              <pre
+                role="region"
+                aria-label={t("sourcePage.reader.rawText")}
+                data-reading="markdown"
+                className="m-0 font-mono text-sm leading-6 whitespace-pre-wrap text-foreground select-text [overflow-wrap:anywhere]"
+              >
+                {document.canonicalMarkdown}
+              </pre>
+            ) : (
+              <div className="font-reading text-reading text-foreground [text-wrap:pretty]">
+                <MarkdownPreview
+                  t={t}
+                  markdown={document.canonicalMarkdown}
+                  emptyLabel={t("markdown.emptyPreview")}
+                  highlight={
+                    range && cited?.status === "found"
+                      ? {
+                          ...range,
+                          id: "cited-passage",
+                          // A landing from a Question says so in a band above the ruled passage; any
+                          // other landing keeps the quiet caption inside the rule.
+                          ...(origin
+                            ? { band: <OriginBand t={t} origin={origin} onBack={onBack} /> }
+                            : {}),
+                          label: origin
+                            ? undefined
+                            : [
+                                t("objects.citation.cited"),
+                                ...(cited.page
+                                  ? [t("sourcePage.notes.page", { values: { page: cited.page } })]
+                                  : [])
+                              ].join(" · ")
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            )}
             {document.chunks.length > 0 ? (
               <details
                 className="mt-6 rounded-lg border border-border"
@@ -491,6 +531,7 @@ export function ContentTab({
                       {markdownHasText(chunk.content) ? (
                         <MarkdownPreview
                           compact
+                          t={t}
                           markdown={chunk.content}
                           emptyLabel={t("sourcePage.reader.noText")}
                         />

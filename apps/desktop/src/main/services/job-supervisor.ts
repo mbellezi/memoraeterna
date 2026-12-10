@@ -76,7 +76,7 @@ import {
   pendingPredecessorKeepsNotes,
   withTransaction
 } from "@app/db";
-import { chunkMarkdown } from "@app/conversion";
+import { chunkMarkdown, withoutCropLinks } from "@app/conversion";
 
 import { WorkerSupervisor } from "./worker-supervisor.js";
 import { buildCatalogMetadataMarkdown } from "./hierarchical-ingestion-service.js";
@@ -1536,7 +1536,8 @@ export class JobSupervisor {
         const chunkSet = await embedChunkVectors({
           ...stage,
           chunks: persistedChunks,
-          render: (content) => renderPrompt("embedding.content.chunk", { source_text: content })
+          render: (content) =>
+            renderPrompt("embedding.content.chunk", { source_text: withoutCropLinks(content) })
         });
         const chunkVectors = chunkSet.vectors;
         let embeddingIdentity = chunkSet.identity;

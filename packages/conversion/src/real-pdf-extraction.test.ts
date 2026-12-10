@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { resolveFormulaTokens, undecodedFormulaMarkdown } from "./formula-ocr.js
 import { sha256 } from "./markdown-normalizer.js";
 import { extractFileMetadata } from "./metadata-extraction.js";
 import { detectPdfStructure, readPdfPageCount } from "./structure-detection.js";
-import type { MarkdownConversionResult } from "./types.js";
+import { cropLinkIds, type MarkdownConversionResult } from "./types.js";
 
 /**
  * Runs the real extraction code over the public PLOS ONE golden source (Murre and Dros, 2015),
@@ -222,6 +222,88 @@ describe.skipIf(!formulaAvailable)("display formula crops through the bundled Do
     expect(read.markdown.split(undecodedFormulaMarkdown).length - 1).toBe(images.length - 1);
   }, 600_000);
 });
+
+/**
+ * Source figures (F7): two pages of the OCR bench corpus, one with a flowchart and a drawing, one with
+ * a table and a formula. Asked for kept crops, Docling saves one PNG per picture, table and formula
+ * and links each from the markdown by its asset id; with the links taken back out (a picture's link
+ * was its `<!-- image -->` mark) and no formula read, the text is exactly the plain conversion's.
+ */
+const figurePdfs = ["en-diagram.pdf", "en-tables.pdf"].map((name) =>
+  join(repositoryRoot, ".cache/ocr-bench/corpus", name)
+);
+const figuresAvailable =
+  process.env.MEMORA_REAL_DOCLING === "1" &&
+  existsSync(doclingPython) &&
+  existsSync(doclingScript) &&
+  figurePdfs.every((path) => existsSync(path));
+
+describe.skipIf(!figuresAvailable)(
+  "picture, table and formula crops through the bundled Docling",
+  () => {
+    let workDir: string | undefined;
+    afterAll(async () => {
+      if (workDir) await rm(workDir, { recursive: true, force: true });
+    });
+
+    it("links every kept crop and changes no other text", async () => {
+      workDir = await mkdtemp(join(tmpdir(), "memora-figures-"));
+      await mkdir(join(workDir, "home"));
+      await mkdir(join(workDir, "tmp"));
+      const client = new DoclingClient({
+        executablePath: doclingPython,
+        sidecarScriptPath: doclingScript,
+        timeoutMs: 5 * 60_000,
+        env: offlineDoclingEnv(workDir)
+      });
+      const kinds: string[] = [];
+      for (const [index, pdf] of figurePdfs.entries()) {
+        const crops = join(workDir, `crops-${index}`);
+        await mkdir(crops);
+        const plain = await client.convert(pdf);
+        const cropped = await client.convert(pdf, "standard", undefined, undefined, {
+          formulaImages: { directory: crops, limit: 200, keep: true },
+          elementImages: {
+            directory: crops,
+            limit: 100,
+            minSidePoints: 40,
+            skipClasses: ["logo", "icon"],
+            imagesScale: 2
+          }
+        });
+        const kept = [
+          ...cropped.elementImages!.images.map((image) => ({
+            ...image,
+            original: image.kind === "table"
+          })),
+          ...cropped.formulaImages!.images.map((image) => ({
+            ...image,
+            kind: "formula",
+            original: true
+          }))
+        ];
+        expect(kept.length).toBeGreaterThan(0);
+        for (const image of kept) {
+          kinds.push(image.kind);
+          expect(image.imagePath.startsWith(crops)).toBe(true);
+          const bytes = await readFile(image.imagePath);
+          expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+          const link = image.original
+            ? `![](memora-asset:${image.assetId} "original")`
+            : `![](memora-asset:${image.assetId})`;
+          expect(cropped.markdown.split(link).length - 1).toBe(1);
+        }
+        expect(cropLinkIds(cropped.markdown)).toHaveLength(kept.length);
+        const unlinked = resolveFormulaTokens(cropped, new Map()).markdown.replace(
+          /!\[\]\(memora-asset:[0-9a-f-]{36}( "original")?\)/g,
+          (_link, original: string | undefined) => (original ? "\uE000" : "<!-- image -->")
+        );
+        expect(unlinked.replace(/\n\n\uE000/g, "")).toBe(plain.markdown);
+      }
+      expect(new Set(kinds)).toEqual(new Set(["picture", "table", "formula"]));
+    }, 600_000);
+  }
+);
 
 function offlineDoclingEnv(workDir: string): NodeJS.ProcessEnv {
   return {

@@ -20,6 +20,14 @@ import {
 import type { MessageKey, Translator } from "@app/i18n";
 
 import { cn } from "../../lib/cn";
+import {
+  AssetImage,
+  codeBlockClass,
+  DisplayMath,
+  readingTranslator,
+  WithOriginal,
+  type OriginalCrop
+} from "./MarkdownAssets";
 import { ObjectLink, useObjectLinkContext } from "../../workspace/ObjectLink";
 import { markdownObjectLinkSource, parseMarkdownObjectLink } from "../../workspace/ObjectLinkModel";
 import {
@@ -211,7 +219,8 @@ export function MarkdownPreview({
   emptyLabel,
   reference,
   highlight,
-  compact = false
+  compact = false,
+  t
 }: {
   markdown: string;
   emptyLabel: string;
@@ -222,7 +231,10 @@ export function MarkdownPreview({
    * semibold line of the same size, never a display heading inside a card.
    */
   compact?: boolean;
+  /** For the words of the images and formulas; the interface language when left out. */
+  t?: Translator | undefined;
 }) {
+  const labels = t ?? readingTranslator();
   const blocks = parseBlocks(markdown);
   if (blocks.length === 0)
     return <p className="text-sm italic text-muted-foreground">{emptyLabel}</p>;
@@ -235,7 +247,7 @@ export function MarkdownPreview({
   let anchored = false;
   for (let index = 0; index < blocks.length;) {
     if (!cited[index]) {
-      nodes.push(renderBlock(blocks[index]!, index, reference, compact));
+      nodes.push(renderBlock(blocks[index]!, index, labels, reference, compact));
       index += 1;
       continue;
     }
@@ -274,7 +286,7 @@ export function MarkdownPreview({
           ) : null}
           {blocks
             .slice(index, last + 1)
-            .map((block, offset) => renderBlock(block, index + offset, reference, compact))}
+            .map((block, offset) => renderBlock(block, index + offset, labels, reference, compact))}
         </div>
       </div>
     );
@@ -301,7 +313,18 @@ type MarkdownBlock = (
   | { type: "code"; text: string }
   | { type: "list"; list: ListNode }
   | { type: "rule" }
-  | { type: "table"; align: TableAlign[]; header: string[]; rows: string[][] }
+  | {
+      type: "table";
+      align: TableAlign[];
+      header: string[];
+      rows: string[][];
+      /** The crop of the table that follows it in the Markdown, shown on request. */
+      original?: OriginalCrop;
+    }
+  /** A stored image on a line of its own (`![alt](memora-asset:<id>)`). */
+  | { type: "image"; assetId: string; alt: string; original: boolean }
+  /** A display formula: LaTeX between `$$`, on one line or on lines of its own. */
+  | { type: "math"; tex: string; original?: OriginalCrop }
 ) & {
   /** Offsets of the block in the Markdown source, so a SourceSpan can be located in it. */
   start: number;
@@ -429,6 +452,11 @@ function tableDelimiter(line: string): TableAlign[] | null {
   );
 }
 
+/** A line that is only a stored image: its alt text, its id and its title ("original" for a crop). */
+const assetImageLine = /^\s*!\[([^\]]*)\]\(memora-asset:([0-9a-fA-F-]{36})(?:\s+"([^"]*)")?\)\s*$/u;
+/** A line that is only an image of any other address: never drawn, only its alt text is read. */
+const otherImageLine = /^\s*!\[([^\]]*)\]\([^)]*\)\s*$/u;
+
 function parseBlocks(markdown: string): MarkdownBlock[] {
   const lines = splitLines(markdown);
   const blocks: MarkdownBlock[] = [];
@@ -439,10 +467,17 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
   let codeStart = 0;
   /** Inside an HTML comment that spans lines: nothing of it is shown. */
   let comment = false;
+  /**
+   * The number of blocks when the last HTML comment was seen: an "original" crop belongs to the
+   * table or formula right before it, never across a comment (an unread formula's marker).
+   */
+  let commentAt = -1;
   const flushParagraph = () => {
     const text = paragraph
       .join("\n")
       .replace(/<!--[\s\S]*?-->/gu, "")
+      // An image of another address with no alt text leaves nothing to read.
+      .replace(/!\[\s*\]\([^)]*\)/gu, "")
       .trim();
     if (text) blocks.push({ type: "paragraph", text, start: paragraphStart, end: paragraphEnd });
     paragraph = [];
@@ -457,6 +492,7 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
     // An HTML comment (a converter's "<!-- image -->" marker) is markup, never reading text.
     if (!code && /^\s*<!--/u.test(line)) {
       flushParagraph();
+      commentAt = blocks.length;
       const rest = line.slice(line.indexOf("<!--") + 4);
       if (!rest.includes("-->")) comment = true;
       else if (rest.slice(rest.indexOf("-->") + 3).trim() !== "") {
@@ -503,6 +539,41 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
       code.push(line);
       continue;
     }
+    const image = assetImageLine.exec(line);
+    if (image) {
+      flushParagraph();
+      const crop = { assetId: image[2]!, alt: image[1]! };
+      const original = image[3] === "original";
+      const previous = blocks.at(-1);
+      if (
+        original &&
+        (previous?.type === "table" || previous?.type === "math") &&
+        !previous.original &&
+        commentAt !== blocks.length
+      ) {
+        // The crop of the table or formula before it: it goes under that block, not in the text.
+        previous.original = crop;
+        previous.end = end;
+      } else blocks.push({ type: "image", ...crop, original, start, end });
+      continue;
+    }
+    const otherImage = otherImageLine.exec(line);
+    if (otherImage && !otherImage[1]!.trim()) {
+      flushParagraph();
+      continue;
+    }
+    const displayMath = displayMathAt(lines, index);
+    if (displayMath) {
+      flushParagraph();
+      blocks.push({
+        type: "math",
+        tex: displayMath.tex,
+        start,
+        end: displayMath.end
+      });
+      index = displayMath.last;
+      continue;
+    }
     const heading = line.match(/^(#{1,6})\s+(.+)$/);
     if (heading) {
       flushParagraph();
@@ -541,9 +612,39 @@ function parseBlocks(markdown: string): MarkdownBlock[] {
   return blocks;
 }
 
+/**
+ * The display formula that starts at `index`: `$$\frac{a}{b}$$` on one line, or a block whose first
+ * and last lines are `$$` alone. A formula with nothing in it, and an opening `$$` that is never
+ * closed, are no formula (the line reads as text).
+ */
+function displayMathAt(
+  lines: Array<{ text: string; start: number }>,
+  index: number
+): { tex: string; last: number; end: number } | null {
+  const first = lines[index]!;
+  const trimmed = first.text.trim();
+  if (!trimmed.startsWith("$$")) return null;
+  if (trimmed.length > 4 && trimmed.endsWith("$$")) {
+    const tex = trimmed.slice(2, -2).trim();
+    return tex ? { tex, last: index, end: first.start + first.text.length } : null;
+  }
+  if (trimmed !== "$$") return null;
+  for (let at = index + 1; at < lines.length; at += 1) {
+    if (lines[at]!.text.trim() !== "$$") continue;
+    const tex = lines
+      .slice(index + 1, at)
+      .map((line) => line.text)
+      .join("\n")
+      .trim();
+    return tex ? { tex, last: at, end: lines[at]!.start + lines[at]!.text.length } : null;
+  }
+  return null;
+}
+
 function renderBlock(
   block: MarkdownBlock,
   key: number,
+  t: Translator,
   reference?: ((token: string) => ReactNode) | undefined,
   compact = false
 ): ReactNode {
@@ -590,12 +691,26 @@ function renderBlock(
     );
   if (block.type === "code")
     return (
-      <pre
-        key={key}
-        className="overflow-auto rounded-lg border border-border bg-soft p-4 font-mono text-sm leading-6 text-foreground"
-      >
+      <pre key={key} className={codeBlockClass}>
         <code>{block.text}</code>
       </pre>
+    );
+  if (block.type === "image")
+    return (
+      <AssetImage
+        key={key}
+        assetId={block.assetId}
+        alt={block.alt}
+        original={block.original}
+        compact={compact}
+        t={t}
+      />
+    );
+  if (block.type === "math")
+    return (
+      <WithOriginal key={key} original={block.original} compact={compact} t={t}>
+        <DisplayMath tex={block.tex} />
+      </WithOriginal>
     );
   if (block.type === "rule") return <hr key={key} className="border-border" />;
   if (block.type === "table") {
@@ -612,8 +727,8 @@ function renderBlock(
           ? "text-right"
           : "text-left";
     // A wide table scrolls inside the reading measure; the page never scrolls sideways.
-    return (
-      <div key={key} className="max-w-full overflow-x-auto" data-markdown-table="">
+    const table = (
+      <div className="max-w-full overflow-x-auto" data-markdown-table="">
         <table className="w-max min-w-full border-collapse font-sans text-sm leading-5 tabular-nums">
           <thead>
             <tr className="border-b border-border-strong">
@@ -647,6 +762,11 @@ function renderBlock(
           </tbody>
         </table>
       </div>
+    );
+    return (
+      <WithOriginal key={key} original={block.original} compact={compact} t={t}>
+        {table}
+      </WithOriginal>
     );
   }
   return renderList(block.list, key, reference, 0);
@@ -709,6 +829,9 @@ function renderList(
  */
 const inlineTokens = new RegExp(
   `(${[
+    // An image: only its alt text is read, whatever its address (a link to a remote image is never
+    // loaded; a stored image is a block of its own, on its own line).
+    String.raw`!\[[^\]]*\]\([^)]*\)`,
     String.raw`\[[^\]]+\]\(memora:(?:page|source|atomic_note|entity)\/[0-9a-f-]{36}\)`,
     markdownObjectLinkSource,
     String.raw`\[(?:e)?[1-9][0-9]{0,3}\]`,
@@ -742,6 +865,8 @@ function renderInline(
     const resolved = reference?.(token);
     if (resolved !== undefined && resolved !== null)
       return <Fragment key={index}>{resolved}</Fragment>;
+    const image = /^!\[([^\]]*)\]\(/u.exec(token);
+    if (image) return <Fragment key={index}>{image[1]}</Fragment>;
     const objectLink = token.startsWith("[") ? parseMarkdownObjectLink(token) : null;
     if (objectLink) return <MarkdownObjectLink key={index} {...objectLink} />;
     if (token.startsWith("`") && token.endsWith("`"))

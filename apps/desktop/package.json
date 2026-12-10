@@ -34,6 +34,7 @@
     "d3-hierarchy": "3.1.2",
     "graphology": "0.26.0",
     "graphology-communities-louvain": "2.0.2",
+    "katex": "0.19.1",
     "lucide-react": "1.23.0",
     "radix-ui": "1.8.1",
     "react": "19.2.7",

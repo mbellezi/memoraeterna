@@ -38,6 +38,24 @@ export const ImportConfigSchema = z
         /** Crops sent to the OCR route at once; the local lane still runs one call at a time. */
         concurrency: positive(16)
       })
+      .strict(),
+    /**
+     * The crops of pictures, tables and display formulas a PDF conversion keeps as files of the
+     * source and links from its Markdown (`memora-asset:<id>`).
+     */
+    crops: z
+      .object({
+        /** The most picture and table crops one conversion keeps; the rest stay unlinked. */
+        maxElements: positive(100_000),
+        /** A picture whose longer side is shorter than this, in PDF points, is decoration. */
+        minSidePoints: positive(10_000),
+        /** The crop's resolution as a multiple of 72 dpi (2 = 144 dpi). */
+        imagesScale: z.number().min(0.5).max(4),
+        /** The picture classes (Docling's figure classifier) that are never kept. */
+        skipClasses: z.array(z.string().min(1)).max(64),
+        /** A crop no source took within this long (an import left unfinished) is removed. */
+        orphanTtlMs: positive(Number.MAX_SAFE_INTEGER)
+      })
       .strict()
   })
   .strict();
@@ -64,6 +82,13 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       maxPages: 500,
       numThreads: 4
     },
-    formulaOcr: { maxFormulas: 300, concurrency: 4 }
+    formulaOcr: { maxFormulas: 300, concurrency: 4 },
+    crops: {
+      maxElements: 500,
+      minSidePoints: 40,
+      imagesScale: 2,
+      skipClasses: ["logo", "icon", "signature", "stamp", "qr_code", "bar_code", "page_thumbnail"],
+      orphanTtlMs: 24 * 60 * 60_000
+    }
   })
 );
