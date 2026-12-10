@@ -177,6 +177,9 @@ test("F7 Grafo: the panel left out, the picture kept across a note, a right clic
     // Map > Grafo, on the largest area (the lens's own choice when the Map is opened without one).
     await pressShortcut(session, "Meta+5");
     await page.getByRole("tab", { name: "Grafo" }).click();
+    // The Grafo opens on the whole library as a globe (the owner's request of 2026-12-10): this
+    // journey reads one branch.
+    await page.locator("[data-map-graph-scope]").getByRole("button", { name: "Um ramo" }).click();
     await expect(lenses(page), "the Grafo did not reach success").toHaveAttribute(
       "data-state",
       "success",

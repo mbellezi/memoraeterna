@@ -91,10 +91,10 @@ accessibility, visualizations or user-visible backend messages.
   canonical identity; layout physics runs in a renderer Web Worker. The living graph's pins (the notes
   the person left in place) are presentation state too, kept in browser storage, never in the library.
 - Graph views show context around a focus and expand on demand instead of
-  defaulting to a global hairball: the Grafo opens on one branch until the person chooses one of its
-  whole-library views ("Todos os ramos", "Globo 3D"), which are bounded by the read's limits
-  (`relationsLibraryLimits`, the most connected first, the cut said in words) and by level of
-  detail. A relation graph draws a suggestion (suggest band, not kept) dashed and softer than an applied
+  defaulting to a global hairball: the Map opens on the Grafo's "Globo 3D" (the owner, 2026-12-10)
+  and then on the lens, scope and display the person left; the whole-library views are bounded by the
+  read's limits (`relationsLibraryLimits`, the most connected first, the cut said in words) and by
+  level of detail. A relation graph draws a suggestion (suggest band, not kept) dashed and softer than an applied
   or kept one, and an arrow only where the owner or a decider gave the direction.
 - Every chart (the Grafo, its dial and the context panel's and Note page's, the Ramo, the Árvore, the Atlas) shows, while it is
   on screen, the same icon button that fills the app window (a layer inside it, never the OS full screen): at the top

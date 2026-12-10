@@ -21,8 +21,8 @@ export interface LibrarySliderRange {
 }
 
 /**
- * `memora.map.library.pins.v1` and `memora.map.library.teach.v1`: device-local layout keys, not
- * settings (like `memora.workspace.v1`), versioned with their shape.
+ * `memora.map.library.pins.v1`, `memora.map.library.teach.v1` and `memora.map.library.display.v1`:
+ * device-local layout keys, not settings (like `memora.workspace.v1`), versioned with their shape.
  */
 const libraryStorageVersion = 1;
 
@@ -66,6 +66,8 @@ export const libraryConfig = {
   bandGapPx: 8,
   /** The hover card sits this far from the note's dot, and flips sides this near the canvas's edge. */
   hoverCard: { offsetPx: 16, flipPx: 260, topRoomPx: 72 },
+  /** The "Exibição" group as the person left it, versioned like the pins (`library-display.ts`). */
+  displayStorageKey: `memora.map.library.display.v${libraryStorageVersion}`,
   /** The scope of the Grafo the person used last (`relations`, `web` or `globe`). */
   scopeStorageKey: "memora.map.graph.scope",
   /** The sliders, inside `livingForcesSchema`'s ranges. */
@@ -77,11 +79,15 @@ export const libraryConfig = {
   } satisfies Record<LibraryForce, LibrarySliderRange>
 } as const;
 
-/** "Exibição": how the picture is drawn by default, and each slider's range (`LivingDisplay`). */
+/**
+ * "Exibição": how the picture is drawn until the person says otherwise (the owner's choice of
+ * 2026-12-10: names as the scene's, smaller notes, stronger lines), and each slider's range
+ * (`LivingDisplay`). What the person leaves replaces it from then on (`library-display.ts`).
+ */
 export const libraryDisplayDefaults: LivingDisplay = {
   names: 1,
-  noteSize: 1,
-  relationStrength: 1,
+  noteSize: 0.7,
+  relationStrength: 2,
   arrows: true
 };
 

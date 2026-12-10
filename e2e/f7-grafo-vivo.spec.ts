@@ -391,6 +391,18 @@ test("F7 Grafo vivo: the whole library drawn live in the built app, dragged, sea
     const scopes = page.locator("[data-map-graph-scope]");
     await expect(scopes.getByRole("button")).toHaveCount(3);
     await expect(scopes.getByRole("button")).toHaveText(["Um ramo", "Todos os ramos", "Globo 3D"]);
+    // A new workspace's Map is the Grafo, its first tab, with the whole library as a globe (the
+    // owner's request of 2026-12-10); "Um ramo" is one click away.
+    await expect(page.getByRole("tab").first()).toHaveText("Grafo");
+    await expect(scopes.getByRole("button", { name: "Globo 3D" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(surface(page, "map-globe")).toHaveAttribute("data-state", "success", {
+      timeout: 90_000
+    });
+    await snap(page, "0-default-globe");
+    await scopes.getByRole("button", { name: "Um ramo" }).click();
     await expect(surface(page, "map-relations").first()).toHaveAttribute("data-state", "success", {
       timeout: 90_000
     });

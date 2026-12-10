@@ -1,4 +1,4 @@
-import { formatView } from "./route";
+import { formatView, mapDefaultLens } from "./route";
 
 /**
  * The five destinations of the rail, in rail order (docs/f5-decisions.md D8). Settings sits in the
@@ -14,15 +14,16 @@ export function isDestinationId(value: unknown): value is DestinationId {
 }
 
 /**
- * The root surface each destination's stack starts from. Map opens on the tree ("Árvore", the size
- * and health of the whole tree, design record §7.5 `#map`); "Grafo" is one tab away.
+ * The root surface each destination's stack starts from. Map opens on its first tab, the Grafo, with
+ * the whole library as a globe (the owner's request of 2026-12-10); the stored workspace keeps the
+ * root's address, so a Map left on another lens opens there again.
  */
 export const destinationRoots: Readonly<Record<DestinationId, string>> = {
   home: formatView({ view: "home" }),
   explore: formatView({ view: "explore" }),
   library: formatView({ view: "library" }),
   inbox: formatView({ view: "inbox" }),
-  map: formatView({ view: "map", lens: "shape" })
+  map: formatView({ view: "map", lens: mapDefaultLens })
 };
 
 /**

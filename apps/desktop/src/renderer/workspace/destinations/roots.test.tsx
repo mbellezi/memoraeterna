@@ -127,8 +127,8 @@ describe("a root reports its own surface and state", () => {
     expect(
       readMapAddress(formatView({ view: "map", lens: "shape", scope: { kind: "topic", id } }))
     ).toEqual({ lens: "shape", scope: `memora://topic/${id}` });
-    expect(readMapAddress(destinationRoots.map)).toEqual({ lens: "shape", scope: null });
-    expect(readMapAddress(destinationRoots.inbox)).toEqual({ lens: "shape", scope: null });
+    expect(readMapAddress(destinationRoots.map)).toEqual({ lens: "globe", scope: null });
+    expect(readMapAddress(destinationRoots.inbox)).toEqual({ lens: "globe", scope: null });
   });
 
   it("reads the Grafo's centre: a note centres, a topic or no scope does not (F6 T212)", () => {

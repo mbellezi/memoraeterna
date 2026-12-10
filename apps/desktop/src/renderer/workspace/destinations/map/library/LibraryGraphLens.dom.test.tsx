@@ -21,7 +21,8 @@ import { fallbackGraphPalette, readGraphPalette } from "../../../../components/g
 import { notePage } from "../../../../components/note-page/note-page-fixtures";
 import mediumFixture from "./__fixtures__/library-medium.json";
 import tiny from "./__fixtures__/library-tiny.json";
-import { libraryConfig } from "./library-config";
+import { libraryConfig, libraryDisplayDefaults } from "./library-config";
+import { createDisplayStore } from "./library-display";
 import type { SearchOmniInput, SearchOmniResult } from "../../../../../shared/ipc-search";
 import { minConnectionsWords } from "./library-filters";
 import {
@@ -203,6 +204,7 @@ function lens(scene: ReturnType<typeof fakeScene>, overrides: Overrides = {}) {
       createGraph={scene.factory}
       pinStore={memoryPins()}
       teachStore={teachStore()}
+      displayStore={createDisplayStore(null)}
       {...overrides}
     />
   );
@@ -289,7 +291,9 @@ describe("the whole-library lens's states", () => {
       crossAreas: false,
       visible: null
     });
-    expect(options.display).toEqual({ names: 1, noteSize: 1, relationStrength: 1, arrows: true });
+    // The owner's defaults (2026-12-10): names as the scene's, smaller notes, stronger lines.
+    expect(options.display).toEqual({ names: 1, noteSize: 0.7, relationStrength: 2, arrows: true });
+    expect(options.display).toEqual(libraryDisplayDefaults);
     expect(options.pinStore).toBeTruthy();
     expect(scene.named("setActive")).toEqual([[true]]);
     expect(canvas().getAttribute("role")).toBe("application");
@@ -815,9 +819,32 @@ describe("the whole-library lens's panel and canvas tools", () => {
           if (each.textContent === t("mapLibrary.physics.reset")) each.click();
         })
     );
-    expect(scene.named("setDisplay").at(-1)).toEqual([
-      { names: 1, noteSize: 1, relationStrength: 1, arrows: true }
-    ]);
+    expect(scene.named("setDisplay").at(-1)).toEqual([libraryDisplayDefaults]);
+  });
+
+  it("keeps the display the person left, and opens drawn that way the next time", async () => {
+    const kept: Record<string, string> = {};
+    const storage = {
+      getItem: (key: string) => (Object.hasOwn(kept, key) ? kept[key]! : null),
+      setItem: (key: string, value: string) => void (kept[key] = value)
+    };
+    const scene = fakeScene();
+    await dom.render(lens(scene, { displayStore: createDisplayStore(storage) }));
+    await settle();
+    // Nothing is kept until the person moves something.
+    expect(kept).toEqual({});
+    const size = dom.host.querySelector(
+      '[data-library-display-slider="noteSize"]'
+    ) as HTMLInputElement;
+    await dom.act(() => propsOf(size).onChange!({ currentTarget: { value: "1.4" } }));
+    const left = { ...libraryDisplayDefaults, noteSize: 1.4 };
+    expect(JSON.parse(kept[libraryConfig.displayStorageKey]!)).toEqual(left);
+    // The lens opened again (another visit, another start): the scene is built with what was left.
+    await dom.render(<div />);
+    const again = fakeScene();
+    await dom.render(lens(again, { displayStore: createDisplayStore(storage) }));
+    await settle();
+    expect(again.built[0]!.display).toEqual(left);
   });
 
   it("reaches two steps of neighbours on request, back to one when the choice clears; lets a pinned note go", async () => {

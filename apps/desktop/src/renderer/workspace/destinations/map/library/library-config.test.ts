@@ -45,13 +45,14 @@ describe("the whole-library views' typed configuration", () => {
 });
 
 describe("the display group's defaults", () => {
-  it("draws the picture as the scene's defaults and keeps each slider's default inside its range", () => {
+  it("draws the picture as the owner chose (2026-12-10) and keeps each slider's default inside its range", () => {
     expect(libraryDisplayDefaults).toEqual({
       names: 1,
-      noteSize: 1,
-      relationStrength: 1,
+      noteSize: 0.7,
+      relationStrength: 2,
       arrows: true
     });
+    expect(libraryConfig.displayStorageKey).toMatch(/\.display\.v\d+$/u);
     for (const [name, range] of Object.entries(libraryDisplaySliders)) {
       const value = libraryDisplayDefaults[name as keyof typeof libraryDisplaySliders];
       expect(value).toBeGreaterThanOrEqual(range.min);

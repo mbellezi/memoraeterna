@@ -71,7 +71,7 @@ import {
   type HoverPlace,
   type StatusChip
 } from "./library-canvas";
-import { libraryConfig, libraryDisplayDefaults, type LibraryForce } from "./library-config";
+import { libraryConfig, type LibraryForce } from "./library-config";
 import {
   DisplayGroup,
   FiltersSection,
@@ -120,6 +120,7 @@ import {
 } from "./library-panel";
 import { SearchField, SearchResults, searchCountWords } from "./library-search";
 import { createLibraryPinStore } from "./library-pins";
+import { createDisplayStore, type DisplayStore } from "./library-display";
 import { createTeachStore, type TeachStore } from "./library-teach";
 import {
   readLibrary,
@@ -169,6 +170,8 @@ export interface LibraryGraphLensProps {
   pinStore?: LivingPinStore;
   /** Whether the first-time strip was put away; the browser's storage by default. */
   teachStore?: TeachStore;
+  /** The "Exibição" group as the person left it; the browser's storage by default. */
+  displayStore?: DisplayStore;
   /** The screens tool: the surface id, the note chosen and the query asked at first. */
   frame?: { surface?: string; selected?: string; query?: string };
 }
@@ -340,6 +343,7 @@ export function LibraryGraphLens({
   readNote,
   pinStore,
   teachStore,
+  displayStore,
   frame
 }: LibraryGraphLensProps) {
   const { load, retry } = useLibraryRead(active, read ?? readLibrary);
@@ -400,7 +404,16 @@ export function LibraryGraphLens({
   const [filters, setFilters] = useState<FilterState>(restingFilters);
   // The ramos taken out of the picture, by topic id (the group with no place by its own id).
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(noAreas);
-  const [display, setDisplay] = useState<LivingDisplay>(libraryDisplayDefaults);
+  // "Exibição" opens as the person left it, and what they change is kept as they change it.
+  const [displays] = useState(() => displayStore ?? createDisplayStore());
+  const [display, setDisplay] = useState<LivingDisplay>(() => displays.read());
+  const leaveDisplay = useCallback(
+    (next: LivingDisplay) => {
+      displays.write(next);
+      setDisplay(next);
+    },
+    [displays]
+  );
   const [forces, setForces] = useState<Record<LivingMode, LivingForces>>(() => ({
     flat: { ...livingForceDefaults.flat },
     globe: { ...livingForceDefaults.globe }
@@ -1706,7 +1719,7 @@ export function LibraryGraphLens({
                 onClearAll={clearFilters}
               />
               <div className="grid min-w-0 pl-2" data-library-folds="">
-                <DisplayGroup t={t} display={display} onDisplay={setDisplay} onReveal={reveal} />
+                <DisplayGroup t={t} display={display} onDisplay={leaveDisplay} onReveal={reveal} />
                 <ArrangeGroup
                   t={t}
                   forces={modeForces}

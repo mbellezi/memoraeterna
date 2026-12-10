@@ -432,3 +432,12 @@ ratchet` fails on `rendererPollLoops` in `components/onboarding/onboarding-contr
 of 12-07, not this work). The globe with a library of about 70 notes is sparse; the wheel's step is the branch
 Grafo's and takes the eye from the whole ball to its inside in one mouse notch. Not built: saved views, a path
 between two notes, a time axis, undo of a drag by keyboard.
+
+Later the same day (the owner, 11:30 -03): the Grafo is the Map's first tab and the lens a new workspace
+opens on, with the whole library as a globe (`mapDefaultLens`, `defaultGraphScope`; the tree of design record
+§7.5 `#map` is now the second tab); "Exibição" starts at names as the scene's, notes at 70 % and lines at 200 %
+(`libraryDisplayDefaults`); and what the person leaves is what opens next: the lens with the stored workspace
+(the root's address, as before), the Grafo's scope under `memora.map.graph.scope`, and "Exibição" under
+`memora.map.library.display.v1` (`library-display.ts`, presentation state like the pins). `rules/frontend.md`
+says so in place of "the Grafo opens on one branch". A workspace stored before this keeps the lens it was left
+on. Filters, the eyes of the ramos and "Arranjo" still start fresh at each opening.

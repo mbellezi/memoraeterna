@@ -7,7 +7,7 @@ import { subscribeWindowNavigation } from "../../../lib/window-navigation";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
-import { formatView, parseViewAddress, type MapLens } from "../../route";
+import { formatView, mapDefaultLens, parseViewAddress, type MapLens } from "../../route";
 import { AtlasLens } from "./atlas/AtlasLens";
 import { RamoLens, type RamoScope } from "./branch/RamoLens";
 import { libraryConfig } from "./library/library-config";
@@ -20,9 +20,10 @@ import { ShapeScreen } from "./shape/ShapeScreen";
 import { panelDomId, tabDomId, ViewSwitch } from "./shape/ViewSwitch";
 
 /**
- * The Map destination's root (design record §7.5): the title, the three lenses of the tree and the
- * lens itself. The tab is part of the root's address (`memora://view/map/<lens>`), so the stack
- * remembers it. "Árvore" (`shape`) is the size and health of the tree; "Ramo" (`branch`, F6 T216)
+ * The Map destination's root (design record §7.5): the title, the lenses of the tree and the lens
+ * itself. The tab is part of the root's address (`memora://view/map/<lens>`), so the stack
+ * remembers it, across starts too. The Grafo is the first tab and the one a new workspace opens on,
+ * with the whole library as a globe (the owner's request of 2026-12-10). "Árvore" (`shape`) is the size and health of the tree; "Ramo" (`branch`, F6 T216)
  * one branch as an outline with the selected note's connections; "Grafo" (`relations`) the
  * connections among the notes of one branch (a topic, or the source the Map was opened for), or of
  * the whole library (F7, the owner's request of 2026-12-10): its scope switch chooses "Um ramo"
@@ -45,13 +46,16 @@ export type GraphScope = (typeof graphScopes)[number];
 const isGraphScope = (lens: MapLens): lens is GraphScope =>
   (graphScopes as readonly string[]).includes(lens);
 
-/** The scope of the Grafo the person used last on this device; "Um ramo" until one is chosen. */
+/** The scope the Grafo opens on until the person chooses one: the whole library as a globe. */
+export const defaultGraphScope: GraphScope = "globe";
+
+/** The scope of the Grafo the person used last on this device; the globe until one is chosen. */
 export function storedGraphScope(): GraphScope {
   try {
     const stored = window.localStorage.getItem(libraryConfig.scopeStorageKey);
-    return stored === "web" || stored === "globe" ? stored : "relations";
+    return graphScopes.find((scope) => scope === stored) ?? defaultGraphScope;
   } catch {
-    return "relations";
+    return defaultGraphScope;
   }
 }
 
@@ -65,7 +69,7 @@ function storeGraphScope(scope: GraphScope): void {
 
 /**
  * The lens and the object the Map was opened for, read from the root's address; an address that
- * names no Map view lands on the tree, the Map's first tab. A note scope is the dial's centre
+ * names no Map view lands on the lens a new workspace opens on. A note scope is the dial's centre
  * (F6 T212, "Centro: uma nota", the Grafo's default when the Map is opened from a note):
  * `center` names it on every lens, so the switch between lenses keeps it.
  */
@@ -76,7 +80,7 @@ export function readMapAddress(address: string): {
   center?: string;
 } {
   const view = parseViewAddress(address);
-  if (view?.view !== "map") return { lens: "shape", scope: null };
+  if (view?.view !== "map") return { lens: mapDefaultLens, scope: null };
   return {
     lens: view.lens,
     scope: view.scope ? formatObjectAddress({ kind: view.scope.kind, id: view.scope.id }) : null,
@@ -276,11 +280,11 @@ export function MapRoot({
             label={t("map.lens.label")}
             value={graphTab ? "relations" : lens}
             idPrefix={prefix}
-            // The mock's order: Árvore · Ramo · Grafo (F6 T216).
+            // The Grafo first (the owner's request of 2026-12-10), then the mock's order (F6 T216).
             items={[
+              { id: "relations", label: t("map.lens.relations") },
               { id: "shape", label: t("map.lens.shape") },
               { id: "branch", label: t("map.lens.branch") },
-              { id: "relations", label: t("map.lens.relations") },
               { id: "atlas", label: t("map.lens.atlas") }
             ]}
             onChange={openTab}

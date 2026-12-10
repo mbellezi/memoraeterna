@@ -56,6 +56,12 @@ export type LibraryTab = (typeof libraryTabs)[number];
  */
 export const mapLenses = ["relations", "shape", "branch", "atlas", "web", "globe"] as const;
 export type MapLens = (typeof mapLenses)[number];
+/**
+ * The lens the Map opens on until the person leaves another: the Grafo of the whole library as a
+ * globe (the owner's request of 2026-12-10). The Map's root address is kept with the workspace, so
+ * from then on it opens on the lens it was left on.
+ */
+export const mapDefaultLens: MapLens = "globe";
 
 /**
  * The `topic` value of the sources with no place in the tree ("Sem lugar"): the one value that is

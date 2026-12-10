@@ -21,8 +21,9 @@ describe("destinations", () => {
   it("each start from a root view address of their own", () => {
     for (const destination of destinationIds)
       expect(parseViewAddress(destinationRoots[destination])?.view).toBe(destination);
-    // The Map lands on its tree, the first tab (design record §7.5 `#map`), not on the denser graph.
-    expect(destinationRoots.map).toBe("memora://map/shape");
+    // The Map lands on its first tab, the Grafo, with the whole library as a globe (the owner's
+    // request of 2026-12-10, in place of the tree of design record §7.5 `#map`).
+    expect(destinationRoots.map).toBe("memora://map/globe");
   });
 
   it("show the navigator by default in Explore only (design record §20.1 row 30)", () => {

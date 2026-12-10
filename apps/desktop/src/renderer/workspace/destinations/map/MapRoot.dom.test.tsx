@@ -105,18 +105,18 @@ describe("the Árvore is bounded by its page (F6 OVF)", () => {
 });
 
 describe("the Map's lenses (F6 T216; the Atlas, F7)", () => {
-  it("names them in the mock's order, Árvore · Ramo · Grafo, then the Atlas, and opens Ramo by its address", async () => {
+  it("names the Grafo first, then Árvore · Ramo · Atlas, and opens Ramo by its address", async () => {
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
     await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
     const en = createTranslator("en");
     const tabs = [...dom.document.querySelectorAll('[role="tab"]')];
     expect(tabs.map((tab) => tab.textContent)).toEqual([
+      en("map.lens.relations"),
       en("map.lens.shape"),
       en("map.lens.branch"),
-      en("map.lens.relations"),
       en("map.lens.atlas")
     ]);
-    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
     expect(dom.document.querySelector('[data-surface="map-ramo"]')).toBeTruthy();
     // The Ramo is bounded by the page (round 3b): the page, its tab panel and the lens are one
     // height chain, so the lens's sheet and readout scroll inside and the page never does.
@@ -141,9 +141,9 @@ describe("the Map's lenses (F6 T216; the Atlas, F7)", () => {
     const slot = dom.document.querySelector("[data-map-header-slot]");
     expect(slot?.querySelector('[role="group"]')).toBeTruthy();
     expect(ramo?.contains(slot!)).toBe(false);
-    // The Grafo's tab goes to its own address.
-    await dom.act(() => void (tabs[2] as HTMLButtonElement).click());
-    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
+    // The Grafo's tab goes to its own address: the whole library as a globe until a scope is chosen.
+    await dom.act(() => void (tabs[0] as HTMLButtonElement).click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "globe" }));
   });
 });
 
@@ -304,8 +304,8 @@ describe("the Grafo's branch scope is bounded by its page (F6 T214)", () => {
 });
 
 describe("where the Map lands (gate U2)", () => {
-  it("reads an address with no Map view as the tree, the first tab, never the denser graph", () => {
-    expect(readMapAddress(formatView({ view: "home" })).lens).toBe("shape");
+  it("reads an address with no Map view as the lens a new workspace opens on, the Grafo's globe (the owner's request of 2026-12-10)", () => {
+    expect(readMapAddress(formatView({ view: "home" })).lens).toBe("globe");
     expect(readMapAddress(formatView({ view: "map", lens: "relations" })).lens).toBe("relations");
   });
 });
@@ -333,7 +333,7 @@ describe("the Ramo and the Grafo open on the topic chosen in the Árvore (F7 fin
     const tab = (index: number) =>
       dom.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
     // Ramo: on "Literature", not on the largest area ("Memory and learning").
-    await dom.act(() => void tab(1).click());
+    await dom.act(() => void tab(2).click());
     expect(opened.at(-1)).toEqual({
       address: formatView({
         view: "map",
@@ -345,11 +345,11 @@ describe("the Ramo and the Grafo open on the topic chosen in the Árvore (F7 fin
     // The Ramo's address lands; its Grafo tab keeps the branch, and the Árvore gets back the scope
     // it had (none: it marks no "aqui" on a topic the person did not come from).
     await dom.render(<MapRoot {...props(opened.at(-1)!.address)} />);
-    await dom.act(() => void tab(2).click());
+    await dom.act(() => void tab(0).click());
     expect(opened.at(-1)!.address).toBe(
       formatView({ view: "map", lens: "relations", scope: { kind: "topic", id: literature } })
     );
-    await dom.act(() => void tab(0).click());
+    await dom.act(() => void tab(1).click());
     expect(opened.at(-1)!.address).toBe(shape);
   });
 });
@@ -386,7 +386,7 @@ describe("the Grafo's scopes: one branch, all branches, the 3D globe (F7, the ow
     for (const lens of ["relations", "web", "globe"] as const) {
       await dom.render(<MapRoot {...props(formatView({ view: "map", lens }))} />);
       await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
-      expect(tabs()[2]!.getAttribute("aria-selected")).toBe("true");
+      expect(tabs()[0]!.getAttribute("aria-selected")).toBe("true");
       expect(scopeSwitch()?.getAttribute("aria-label")).toBe(en("map.lens.scope.label"));
       expect(scopeItems().map((item) => item.textContent)).toEqual([
         en("map.lens.scope.relations"),
@@ -398,7 +398,7 @@ describe("the Grafo's scopes: one branch, all branches, the 3D globe (F7, the ow
     }
     // The tab panel the Grafo's tab controls is the one on screen.
     expect(dom.document.querySelector('[role="tabpanel"]')?.id).toBe(
-      tabs()[2]!.getAttribute("aria-controls")
+      tabs()[0]!.getAttribute("aria-controls")
     );
   });
 
@@ -414,25 +414,25 @@ describe("the Grafo's scopes: one branch, all branches, the 3D globe (F7, the ow
     });
     // From the Ramo, the Grafo's tab opens the globe again.
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
-    await dom.act(() => void tabs()[2]!.click());
+    await dom.act(() => void tabs()[0]!.click());
     expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "globe" }));
     // Opened for a topic, the tab is that branch, as before.
     const topic = { kind: "topic" as const, id: branchTopics.fermentation };
     await dom.render(
       <MapRoot {...props(formatView({ view: "map", lens: "branch", scope: topic }))} />
     );
-    await dom.act(() => void tabs()[2]!.click());
+    await dom.act(() => void tabs()[0]!.click());
     expect(opened.at(-1)?.address).toBe(
       formatView({ view: "map", lens: "relations", scope: topic })
     );
     // On the globe the tab stays where it is; "Um ramo" goes back to the branch and is remembered.
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "globe" }))} />);
-    await dom.act(() => void tabs()[2]!.click());
+    await dom.act(() => void tabs()[0]!.click());
     expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "globe" }));
     await dom.act(() => void scopeItems()[0]!.click());
     expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
     await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "shape" }))} />);
-    await dom.act(() => void tabs()[2]!.click());
+    await dom.act(() => void tabs()[0]!.click());
     expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
   });
 

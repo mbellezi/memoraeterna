@@ -62,7 +62,7 @@ let filter: LivingFilter = {
   crossAreas: false,
   visible: null
 };
-let display: LivingDisplay = { names: 1, noteSize: 1, relationStrength: 1, arrows: true };
+let display: LivingDisplay = { names: 1, noteSize: 0.7, relationStrength: 2, arrows: true };
 const events: string[] = [];
 const log = (line: string) => {
   events.push(line);

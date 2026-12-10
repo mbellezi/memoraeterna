@@ -38,6 +38,9 @@ test("F7 Grafo names: Shift held names every note, the key says so, and Shift dr
     await expect(surface(page, "shell").first()).toBeVisible({ timeout: 60_000 });
     await pressShortcut(session, "Meta+5");
     await page.getByRole("tab", { name: "Grafo" }).click();
+    // The Grafo opens on the whole library as a globe (the owner's request of 2026-12-10): this
+    // journey reads one branch.
+    await page.locator("[data-map-graph-scope]").getByRole("button", { name: "Um ramo" }).click();
     const lens = page.locator('[data-surface="map-relations"]:visible');
     await expect(lens).toHaveAttribute("data-state", "success", { timeout: 90_000 });
     const canvas = lens.locator('[role="application"]');
