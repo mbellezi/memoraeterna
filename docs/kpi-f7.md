@@ -219,6 +219,9 @@ formulas kept with the source, the reader's images and KaTeX, "Modo leitura"):
   no migration, no dependency, no native change; the trial checked out at `75790cd6c3ada278dd5036f685991091bb7803bc`, `npx tsc -b` clean, a
   start through the launcher on a scratch profile reached "Database status: ready" with its window; the 17:05
   backup still holds.
+- **18:55, then to `09230cdd`** (a page read by its address keeps its pictures): no migration, no dependency,
+  no native change; the trial checked out at `09230cdda8806d75098a68d2eb5cd1ee4d04770a`, `npx tsc -b` clean, the launcher start on a scratch
+  profile reached "Database status: ready" with its window; the 17:05 backup still holds.
 
 ### The Atlas lens (the owner's request, Mon 2026-11-30, 00:07 -03)
 
