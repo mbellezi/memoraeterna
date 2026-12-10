@@ -13,6 +13,7 @@ import {
   fitSphereInset,
   flatPolar,
   insetFrame,
+  keepOnResize,
   viewFromOutside,
   interpolateCamera,
   orbitAbout,
@@ -245,6 +246,39 @@ describe("the living graph's camera", () => {
       expect(-along(right) * ppu).toBeCloseTo(120, 6);
       expect(along(up) * ppu).toBeCloseTo(-45, 6);
     }
+  });
+
+  it("keeps the picture still on the page while the frame changes size (a row under the canvas)", () => {
+    const fov = config.camera.fov;
+    for (const [from, to] of [
+      [
+        { width: 918, height: 688 },
+        { width: 918, height: 648 }
+      ],
+      [
+        { width: 900, height: 600 },
+        { width: 1200, height: 700 }
+      ]
+    ] as const) {
+      const state = flat({ tx: 40, ty: -25, distance: 700 });
+      const points: Array<[number, number, number]> = [
+        [40, -25, 0],
+        [-120, 80, 0],
+        [300, 210, 0],
+        [-260, -190, 0]
+      ];
+      const before = points.map((point) => project(state, point, fov, from.width, from.height));
+      keepOnResize(state, from, to, fov);
+      const after = points.map((point) => project(state, point, fov, to.width, to.height));
+      after.forEach((at, k) => {
+        expect(at.x).toBeCloseTo(before[k]!.x, 6);
+        expect(at.y).toBeCloseTo(before[k]!.y, 6);
+      });
+    }
+    // A frame with no size yet leaves the camera as it is.
+    const state = flat();
+    keepOnResize(state, { width: 0, height: 0 }, { width: 900, height: 600 }, fov);
+    expect(state).toEqual(flat());
   });
 
   it("hugs a lopsided body with its ball: the box's middle, not the centroid", () => {

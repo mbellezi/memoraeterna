@@ -28,6 +28,7 @@ import {
   flatPolar,
   insetFrame,
   type Insets,
+  keepOnResize,
   viewFromOutside,
   orbitAbout,
   orbitBy,
@@ -745,6 +746,11 @@ export function createLivingScene(
     const nextHeight = wrapper.clientHeight;
     if (nextWidth === 0 || nextHeight === 0) return;
     restFit = null;
+    // A view the person moved stays where it is on the page while the frame changes size (the
+    // status line coming under the canvas with a first pin): the notes do not jump. An untouched
+    // view fits the new frame instead (`frame`); a camera already flying lands where it was sent.
+    if (!autoFit && !tween && haveFrame)
+      keepOnResize(cam, { width, height }, { width: nextWidth, height: nextHeight }, viewFov);
     width = nextWidth;
     height = nextHeight;
     pixelRatio = Math.min(window.devicePixelRatio || 1, 2);

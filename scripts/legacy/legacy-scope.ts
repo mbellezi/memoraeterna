@@ -442,6 +442,12 @@ export const legacyScope: LegacyScope = {
         "the notes view's marks as the canvas would draw them, shared by the names and collisions property tests (T214, FULLW)"
     },
     {
+      pattern: `${R}/workspace/destinations/map/relations/__fixtures__/fake-sigma.ts`,
+      reachedBy: "tests",
+      reason:
+        "a Sigma stand-in for the branch canvas's elastic-drag DOM tests (F7, the owner's request of 2026-12-10)"
+    },
+    {
       pattern: `${R}/workspace/panels/import/composer/__fixtures__/textarea-dom.ts`,
       reachedBy: "tests",
       reason:

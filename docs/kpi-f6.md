@@ -1143,7 +1143,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | --- | --- | --- |
 | `MEMORA_LEGACY_WIPE` | T207 | read by nothing; listed only in DEV conflict lists |
 
-**Reachability allowlist** (29; renderer modules that `R/main.tsx` does not reach and that are not legacy):
+**Reachability allowlist** (30; renderer modules that `R/main.tsx` does not reach and that are not legacy):
 
 | Pattern | Reached by | Reason |
 | --- | --- | --- |
@@ -1165,6 +1165,7 @@ sha256 of the sorted keys, one per line: `b53139f1b301187d8306302307445cba19be42
 | `apps/desktop/src/renderer/components/viz/{chart-cursor,motion}.ts` | tests | viz primitives no surface uses yet: the keyboard cursor and the motion helpers (T200); the chart cards wire them |
 | `apps/desktop/src/renderer/components/viz/__fixtures__/dangling-words.ts` | tests | test data for the label wrap's function-word rule (T200) |
 | `apps/desktop/src/renderer/workspace/destinations/map/relations/__fixtures__/canvas-marks.ts` | tests | the notes view's marks as the canvas would draw them, shared by the names and collisions property tests (T214, FULLW) |
+| `apps/desktop/src/renderer/workspace/destinations/map/relations/__fixtures__/fake-sigma.ts` | tests | a Sigma stand-in for the branch canvas's elastic-drag DOM tests (F7, the owner's request of 2026-12-10) |
 | `apps/desktop/src/renderer/workspace/panels/import/composer/__fixtures__/textarea-dom.ts` | tests | a test DOM's text field that keys and pastes reach as in the app, shared by the composer's and the Markdown editor's tests (T236) |
 | `apps/desktop/src/renderer/components/viz/index.ts` | nothing | the viz primitives' public index, written for the chart cards; nothing imports it until T212, T213 or T216 does (the entry then goes) |
 | `apps/desktop/src/renderer/components/ui/{primitives-controls,primitives-settings,primitives-feedback}.tsx` | screens | the controls, settings and feedback galleries their `*.screen.tsx` draw (T199) |

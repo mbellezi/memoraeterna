@@ -364,3 +364,71 @@ back. Replay `20261203T062927Z-batch1203g`: **10 of 10 green** (smoke, J0 second
 Grafo keep, Grafo names, side drag, J5 inbox and readback, J8). The new Codex sign-in was copied into the six bases
 that held the previous one (the owner's word; backups `ai-secrets.json.pre-sync-1203`); the sign-in clone went to
 the Trash.
+
+### The living graph (the owner's request, Thu 2026-12-10, 00:45 to 07:00 -03)
+
+The owner: "Deixe os gráficos mais 'físicos', possibilitando puxar nós com o mouse e reposicionar (com efeito
+elástico e físico, com inércia, elasticidade etc). O grafo deve se estabilizar em novas posições que eu deixo";
+"Crie uma versão que mostra todos os ramos, com cores para separar, fazendo LOD e alpha blending"; "Crie também uma
+versão 3D globular com clusters e que dê para navegar com a câmera"; in every version a click keeps a note, its
+connections and neighbours and fades the rest. During the night he added: the level-of-detail changes must be
+smooth; the globe is the whole spherical volume, not a surface, and has no outline; the turn must keep the ball
+centred; smart filters "como existe no Obsidian"; a search bar on the app's own search engine whose results stay
+lit while the rest fades exactly like a selection.
+
+What was built (commits `e54c4555`, `c3f79718`, `85bd3ece` and the closing one):
+
+- **The Grafo has three scopes** (`workspace/route.ts`: `relations`, `web`, `globe`; the "Ver" switch in the Map
+  header, the last one used kept per device): "Um ramo" (the Sigma canvas), "Todos os ramos" and "Globo 3D" (one
+  lens, `map/library/`, one scene: switching between the two morphs, nothing is rebuilt).
+- **The read** `relations.library` (`app:relations:library`, `shared/ipc-relations-library.ts`): read only, no
+  AI, no migration. Live topics below the root with their hue and area, current notes (topic, degree, creation
+  instant, own source) and the shown relations among them with the branch read's own visibility and order;
+  6,000 notes and 24,000 relations by default, 20,000 and 60,000 at most, the cut said in words. 10,012 notes and
+  32,016 relations answer in about 105 ms.
+- **The layout** (`components/graph/living/`: `physics.ts`, `seeds.ts`, `worker.ts`, `client.ts`): a renderer Web
+  Worker, `d3-force-3d` 3.0.8 for the integration, links and position forces, a first-party typed-array
+  Barnes-Hut for repulsion and collisions. A pulled note trails the pointer on a spring, its neighbours swing, a
+  dropped note lands exactly under the pointer and is pinned there (a flick carries it at most 48 px); pins are
+  presentation state in browser storage. In the plane the ramos settle as separate bodies; in the globe they are
+  packed into one round filled ball (60 directions within ±7 % at 74 notes, ±2 % at 5,000). 5,000 notes and
+  15,000 relations tick in 6 ms (2D) and 10.5 ms (3D).
+- **The scene** (`scene.ts`, `gpu.ts`, `shaders.ts`, three.js): notes as instanced discs from one positions
+  texture; in the plane each ramo is a contoured territory in a colour of its own (`area-colours.ts`: variants
+  inside the six hue families, ΔE2000 ≥ 12, ≥ 3:1), one bundled arc per linked pair of ramos at the overview that
+  cross-fades into the single relations with the zoom, names by a budget that grows with the zoom and the frame;
+  in the globe volumetric clouds per ramo, depth by size and fog, a first-show turn, an orbit that turns the ball
+  about its own centre, a flight through the volume with edge waypoints. A chosen note, a focused ramo and a
+  spotlight (a search's results, a preset) keep their set whole and recede the rest; relation kinds wear their
+  glyph as well as their hue. 5,000 notes draw in 8 ms (plane) and 11 ms (globe) per frame at 1440×900 @2x.
+- **The panel**: the search on `search.omni` (full mode; results listed, lit in the picture, "Só os resultados"
+  as a filter), presets (bridges between ramos, most connected, no connection, with suggestions, new), kinds of
+  connection, minimum connections, an eye per ramo, a focused ramo's links with the others, display and
+  arrangement groups, the chosen note's readout with a neighbourhood of one or two steps.
+- **The branch canvas** (`map/relations/`) takes the same hand: its designed picture is an elastic net
+  (`branch-elastic.ts`, the living physics with rest lengths and anchors), nothing moves until a note is pulled,
+  the pulled note stays, "Soltar notas fixadas" brings everything home. Its pick-only edge program no longer
+  raises a GL error on every draw.
+- **Rules changed** (`rules/frontend.md`): the living graph blends by alpha and recedes by fading (the opacity
+  guard exempts exactly `components/graph/living/` and `map/library/`); the Grafo opens on one branch and its
+  whole-library views are bounded by the read's limits and by level of detail; pins are presentation state.
+
+How it was judged: two pairs of independent critics on captures (an information designer and a product design
+lead each time, bar 4 of 5). First pair: 2 to 3.5. Second pair, on the reworked build: "Todos os ramos" 4, 4, 4,
+3.5 (useful, beautiful, intuitive, professional), the globe 3 to 3.5, verdict "ship after the MUSTs"; their
+MUSTs (light theme colours, fit, framing a selection, the globe's depth cues and orientation, one control
+language in the panel) were then built and seen by the orchestrator, not scored again by a third pair.
+
+Proof: 4,035 renderer, i18n, contrast and screens tests; the screens check of the lens's surfaces in both themes
+and widths; the journey `e2e/f7-grafo-vivo.spec.ts` on a BASE-J clone in the built app (run
+`20261210T093327Z-vivo5`: the real read in 5 to 8 ms, the real worker under the CSP, pins kept across a restart,
+the morph, the orbit, the branch drag, zero console and GL errors, frames at 8.4 ms mean), with `f7-grafo-keep`,
+`f7-grafo-names` and `j8-map-relations` green beside it. The journey's search runs in quick mode (no cassette
+holds a query embedding).
+
+Open: `f7-atlas` is red on a borrowed base whose notes are older than a week (its dot finder looks for "new"
+notes); BASE-J cannot be rebuilt without a record run (12 cassette misses), the owner's word needed. `npm run
+ratchet` fails on `rendererPollLoops` in `components/onboarding/onboarding-controller.ts` (the first-run change
+of 12-07, not this work). The globe with a library of about 70 notes is sparse; the wheel's step is the branch
+Grafo's and takes the eye from the whole ball to its inside in one mouse notch. Not built: saved views, a path
+between two notes, a time axis, undo of a drag by keyboard.

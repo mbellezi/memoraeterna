@@ -20,6 +20,12 @@ export interface LibrarySliderRange {
   step: number;
 }
 
+/**
+ * `memora.map.library.pins.v1` and `memora.map.library.teach.v1`: device-local layout keys, not
+ * settings (like `memora.workspace.v1`), versioned with their shape.
+ */
+const libraryStorageVersion = 1;
+
 export const libraryConfig = {
   /** A burst of pushed changes settles this long before the library is read again in place. */
   rereadDelayMs: 1_000,
@@ -38,11 +44,11 @@ export const libraryConfig = {
   /** One step of the canvas's zoom (its buttons, `+` and `-`). */
   zoomStep: 1.5,
   /** Where the pins are kept, versioned: a new shape takes a new key and the old one is ignored. */
-  pinStorageKey: "memora.map.library.pins.v1",
+  pinStorageKey: `memora.map.library.pins.v${libraryStorageVersion}`,
   /** The most notes kept in place per mode; past it the oldest give way. */
   pinsPerModeMax: 5_000,
   /** Whether the canvas's first-time strip was put away, versioned like the pins. */
-  teachStorageKey: "memora.map.library.teach.v1",
+  teachStorageKey: `memora.map.library.teach.v${libraryStorageVersion}`,
   /** A list of "Atalhos" or of results shows this many notes at a time; "Mostrar mais" adds as many again. */
   findPageRows: 100,
   /** "Mais conectadas": this many notes. */

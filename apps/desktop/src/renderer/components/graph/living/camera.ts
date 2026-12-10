@@ -127,6 +127,24 @@ export function panBy(
 }
 
 /**
+ * Keeps the picture still on the page while its frame changes size, in place: the frame's top-left
+ * corner and the scale stay, so a point of the target's plane is drawn at the same CSS pixel of the
+ * page before and after (a row that comes or goes under the canvas moves no note). The target moves
+ * by half the change, and the distance follows the height so the pixels per unit do not change.
+ */
+export function keepOnResize(
+  state: CameraState,
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+  fov: number
+): CameraState {
+  if (!(from.width > 0 && from.height > 0 && to.width > 0 && to.height > 0)) return state;
+  panBy(state, -(to.width - from.width) / 2, -(to.height - from.height) / 2, from.height, fov);
+  state.distance *= to.height / from.height;
+  return state;
+}
+
+/**
  * Turns the camera rig (eye and target together) rigidly about `pivot`, in place: `azimuth` radians
  * about the world's vertical axis through the pivot, then `polar` radians about the camera's right
  * axis through it (the polar angle clamped short of the poles, no roll). With the pivot on the

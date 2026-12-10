@@ -7,6 +7,12 @@
 /** A branch with more notes than this opens on the topic view; at or under it, on the notes view. */
 export const branchTopicsFirstAbove = 48;
 
+/**
+ * `memora.grafo.branchPins.v1`: a device-local layout key, not a setting (like `memora.workspace.v1`),
+ * versioned with its shape.
+ */
+const branchPinsVersion = 1;
+
 export const branchConfig = {
   topicsFirstAbove: branchTopicsFirstAbove,
   /** The most connected notes of a frame are named at rest, wherever they can be read (B2). */
@@ -153,7 +159,12 @@ export const branchConfig = {
     /** The ring a note left in place wears, in px outside its dot, and its stroke. */
     pinRing: { gap: 1.5, width: 1.5 },
     /** What is kept between openings: the branches (newest first) and the notes of each, and a shift's largest size in layout units. */
-    storage: { key: "memora.grafo.branchPins.v1", scopes: 24, notes: 400, maxShift: 6 }
+    storage: {
+      key: `memora.grafo.branchPins.v${branchPinsVersion}`,
+      scopes: 24,
+      notes: 400,
+      maxShift: 6
+    }
   }
 } as const;
 
