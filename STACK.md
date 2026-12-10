@@ -87,7 +87,7 @@ and AGE are query and projection layers.
 | --- | --- |
 | Web article extraction | `defuddle` `0.19.1` |
 | HTML to Markdown for pasted text in the renderer (the manual-entry composer and the source editor, F6 D46) | `turndown` `7.2.4` (MIT; with its `@mixmark-io/domino` `2.2.0`, BSD-2-Clause), a direct dependency of the desktop app; already installed through `defuddle` |
-| Complex documents and OCR | Docling `2.111.0` in the CPython sidecar |
+| Complex documents and OCR | Docling `2.111.0` in the CPython sidecar; OCR is RapidOCR `3.9.1` on `onnxruntime` `1.32.0` (MIT; with `flatbuffers` `25.12.19`, Apache-2.0, and `protobuf` `7.37.0`, BSD-3-Clause) running the bundled PP-OCRv6 detector and recognizer, which read Portuguese accents that the PyTorch PP-OCRv4 Chinese set dropped |
 | PDF outline and page labels | `pdfjs-dist` `6.1.200` |
 | Textual formats | Native TypeScript converters in `@app/conversion` |
 | ZIP handling | `fflate` `0.8.3` with bounded extraction |

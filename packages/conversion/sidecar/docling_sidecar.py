@@ -13,10 +13,22 @@ from pathlib import Path
 from typing import Any, Callable
 
 from docling.datamodel.base_models import InputFormat
-from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
+from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
 
 PROTOCOL_VERSION = 3
+
+# RapidOCR on onnxruntime runs the bundled PP-OCRv6 detector and recognizer, which read Portuguese
+# accents (Docling's automatic choice fell back to the PyTorch PP-OCRv4 Chinese set, which drops
+# them). The text-line direction classifier stays off: it turned upright lines into noise.
+OCR_ENGINE = "rapidocr-3.9.1/onnxruntime/PP-OCRv6"
+
+
+def _pipeline_options() -> PdfPipelineOptions:
+    return PdfPipelineOptions(
+        ocr_options=RapidOcrOptions(backend="onnxruntime", use_cls=False)
+    )
 
 ProgressReporter = Callable[[str, float, int | None, int | None], None]
 _progress_reporter: ProgressReporter | None = None
@@ -162,7 +174,10 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
     _report_progress("loading_engine", 0.02)
     converter = DocumentConverter(
         format_options={
-            InputFormat.PDF: PdfFormatOption(pipeline_cls=ProgressPdfPipeline)
+            InputFormat.PDF: PdfFormatOption(
+                pipeline_cls=ProgressPdfPipeline, pipeline_options=_pipeline_options()
+            ),
+            InputFormat.IMAGE: ImageFormatOption(pipeline_options=_pipeline_options()),
         }
     )
     _report_progress("loading_engine", 0.07)
@@ -216,7 +231,10 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
         "options": request.get("options", {}),
         "warnings": warnings,
         "quality": {"textCoverage": 0 if requires_ocr else 1},
-        "metadata": {"durationMs": int((time.monotonic() - started) * 1000)},
+        "metadata": {
+            "durationMs": int((time.monotonic() - started) * 1000),
+            "ocrEngine": OCR_ENGINE,
+        },
         "documentStructure": {
             "body": document_dict.get("body", {}).get("children", [])
             if isinstance(document_dict.get("body"), dict)

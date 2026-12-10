@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,7 +18,8 @@ import type { MarkdownConversionResult } from "./types.js";
  * downloaded by `scripts/golden/fetch.ts` into the git-ignored `.cache/golden/sources`. Its math
  * font minus signs come out of Docling as U+0000, which used to abort the import in PostgreSQL.
  * Both blocks skip when the PDF (or, for Docling, the bundled runtime) is not on this machine.
- * The Docling block takes about a minute, so it also needs MEMORA_REAL_DOCLING=1.
+ * The Docling block takes about a minute, so it also needs MEMORA_REAL_DOCLING=1. The OCR block
+ * renders a Portuguese page as an image and reads it back through the same runtime.
  */
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const plosPdf = join(repositoryRoot, ".cache/golden/sources/plos-one-murre-dros-2015.pdf");
@@ -73,19 +75,7 @@ describe.skipIf(!doclingAvailable)("PLOS ONE reference PDF through the bundled D
       sidecarScriptPath: doclingScript,
       timeoutMs: 5 * 60_000,
       conversionOptions: { maxPages: 500 },
-      env: {
-        PATH: join(doclingRoot, "bin"),
-        HOME: join(workDir, "home"),
-        TMPDIR: join(workDir, "tmp"),
-        LANG: "en_US.UTF-8",
-        DOCLING_ARTIFACTS_PATH: join(doclingRoot, "artifacts"),
-        HF_HUB_OFFLINE: "1",
-        TRANSFORMERS_OFFLINE: "1",
-        HTTP_PROXY: "http://127.0.0.1:9",
-        HTTPS_PROXY: "http://127.0.0.1:9",
-        ALL_PROXY: "http://127.0.0.1:9",
-        NO_PROXY: ""
-      }
+      env: offlineDoclingEnv(workDir)
     }).convert(plosPdf);
 
     expect(conversion.markdown).toContain("Ebbinghaus");
@@ -105,6 +95,86 @@ describe.skipIf(!doclingAvailable)("PLOS ONE reference PDF through the bundled D
     expect(hasNul(structure)).toBe(false);
   }, 600_000);
 });
+
+const serifFont = "/System/Library/Fonts/Supplemental/Times New Roman.ttf";
+const ocrAvailable =
+  process.env.MEMORA_REAL_DOCLING === "1" &&
+  existsSync(doclingPython) &&
+  existsSync(doclingScript) &&
+  existsSync(serifFont);
+
+describe.skipIf(!ocrAvailable)("Portuguese page image through the bundled Docling OCR", () => {
+  let workDir: string | undefined;
+  afterAll(async () => {
+    if (workDir) await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("keeps the accents of every line", async () => {
+    workDir = await mkdtemp(join(tmpdir(), "memora-ocr-pt-"));
+    await mkdir(join(workDir, "home"));
+    await mkdir(join(workDir, "tmp"));
+    const lines = [
+      "A memória de longo prazo depende da consolidação sináptica.",
+      "Não há evidência de que a repetição espaçada prejudique a retenção;",
+      "pelo contrário, os resultados indicam ganhos de até 35% em três semanas.",
+      "(São Paulo, Lisboa e Açores), com média de idade de 42,7 anos.",
+      "CONCLUSÕES E LIMITAÇÕES DO ESTUDO"
+    ];
+    const imagePath = join(workDir, "pagina.png");
+    execFileSync(
+      doclingPython,
+      [
+        "-I",
+        "-c",
+        [
+          "import json, os",
+          "from PIL import Image, ImageDraw, ImageFont",
+          "lines = json.loads(os.environ['MEMORA_LINES'])",
+          "image = Image.new('RGB', (1654, 520), 'white')",
+          "font = ImageFont.truetype(os.environ['MEMORA_FONT'], 30)",
+          "draw = ImageDraw.Draw(image)",
+          "[draw.text((90, 60 + 51 * i), line, fill='black', font=font) for i, line in enumerate(lines)]",
+          "image.save(os.environ['MEMORA_IMAGE'])"
+        ].join("\n")
+      ],
+      {
+        env: {
+          PYTHONNOUSERSITE: "1",
+          MEMORA_LINES: JSON.stringify(lines),
+          MEMORA_FONT: serifFont,
+          MEMORA_IMAGE: imagePath
+        }
+      }
+    );
+
+    const conversion = await new DoclingClient({
+      executablePath: doclingPython,
+      sidecarScriptPath: doclingScript,
+      timeoutMs: 5 * 60_000,
+      env: offlineDoclingEnv(workDir)
+    }).convert(imagePath);
+
+    const text = conversion.markdown.normalize("NFC").replace(/\s+/g, " ");
+    for (const line of lines) expect(text).toContain(line);
+    expect(conversion.metadata.ocrEngine).toBe("rapidocr-3.9.1/onnxruntime/PP-OCRv6");
+  }, 600_000);
+});
+
+function offlineDoclingEnv(workDir: string): NodeJS.ProcessEnv {
+  return {
+    PATH: join(doclingRoot, "bin"),
+    HOME: join(workDir, "home"),
+    TMPDIR: join(workDir, "tmp"),
+    LANG: "en_US.UTF-8",
+    DOCLING_ARTIFACTS_PATH: join(doclingRoot, "artifacts"),
+    HF_HUB_OFFLINE: "1",
+    TRANSFORMERS_OFFLINE: "1",
+    HTTP_PROXY: "http://127.0.0.1:9",
+    HTTPS_PROXY: "http://127.0.0.1:9",
+    ALL_PROXY: "http://127.0.0.1:9",
+    NO_PROXY: ""
+  };
+}
 
 function emptyConversion(markdown: string): MarkdownConversionResult {
   return {
