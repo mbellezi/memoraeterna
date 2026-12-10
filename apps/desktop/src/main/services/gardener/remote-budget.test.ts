@@ -329,6 +329,8 @@ describe("the price table and the estimates", () => {
       outputTokens: 512
     });
     expect(attemptTokenEstimate("", "", -5).outputTokens).toBe(0);
+    // A request's images add their planned tokens to the input.
+    expect(attemptTokenEstimate("abc", "", 512, 140).inputTokens).toBe(3 + 140 + 1024);
   });
 
   it("estimates an import on the route that writes its notes and graph", async () => {

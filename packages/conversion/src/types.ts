@@ -7,7 +7,8 @@ export const conversionProgressStageSchema = z.enum([
   "loading_engine",
   "converting_document",
   "processing_pages",
-  "serializing"
+  "serializing",
+  "reading_formulas"
 ]);
 
 export const conversionProgressSchema = z
@@ -89,6 +90,36 @@ export const conversionWarningSchema = z
   })
   .strict();
 
+/** The mark a display formula's text carries until the OCR route reads its crop. */
+export const formulaTokenPattern = /MEMORA-FORMULA-\d{5}/g;
+
+/**
+ * The crops of display formulas Docling saved when the request asked for them
+ * (`options.formulaImages`): each formula's text in the markdown, blocks and structure is its
+ * `token` until the desktop reads the crop and replaces it.
+ */
+export const formulaImagesSchema = z
+  .object({
+    images: z.array(
+      z
+        .object({
+          index: z.number().int().nonnegative(),
+          token: z.string().regex(/^MEMORA-FORMULA-\d{5}$/),
+          /** The PDF's own text of the formula (Docling's `orig`), kept for an unread formula. */
+          originalText: z.string(),
+          pageNumber: z.number().int().positive().nullable(),
+          imagePath: z.string().min(1),
+          width: z.number().int().positive(),
+          height: z.number().int().positive()
+        })
+        .strict()
+    ),
+    /** Formulas left undecoded: no crop, or past the request's limit. */
+    skipped: z.number().int().nonnegative()
+  })
+  .strict();
+export type FormulaImages = z.infer<typeof formulaImagesSchema>;
+
 export const markdownConversionResultSchema = z
   .object({
     status: z.enum(["converted", "requires_ocr"]),
@@ -109,7 +140,8 @@ export const markdownConversionResultSchema = z
       .default({}),
     metadata: z.record(z.string(), z.unknown()).default({}),
     documentStructure: doclingStructureSchema.optional(),
-    rawStructuredResult: z.unknown().optional()
+    rawStructuredResult: z.unknown().optional(),
+    formulaImages: formulaImagesSchema.optional()
   })
   .strict();
 

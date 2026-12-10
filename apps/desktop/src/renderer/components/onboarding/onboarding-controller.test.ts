@@ -17,6 +17,7 @@ import { canStartSetup, OnboardingController, type OnboardingDeps } from "./onbo
 import { failedTestCount } from "./onboarding-model";
 import type { FirstRunOptions } from "./use-first-run";
 import {
+  catalogRows,
   downloadEvent,
   macHardware,
   recordedApi,
@@ -278,10 +279,12 @@ describe("step 2: Hybrid signs in to the writer first", () => {
     const { controller, recorded } = await toMode();
     await signInAndStart(controller);
     expect(controller.getSnapshot().setup.status).toBe("done");
-    expect(recorded.calls).toEqual(hybridSetupSequence("codex").map((call) => call.channel));
+    expect(recorded.calls).toEqual(
+      hybridSetupSequence("codex", { ocr: true }).map((call) => call.channel)
+    );
     // What the harness invokes is the same list without the browser sign-in it cannot play.
     expect(recorded.calls.filter((call) => call !== ipcChannels.aiOpenAiCodexConnect)).toEqual(
-      invokedSetupChannels("codex")
+      invokedSetupChannels("codex", { ocr: true })
     );
   });
 
@@ -295,7 +298,9 @@ describe("step 2: Hybrid signs in to the writer first", () => {
     expect(canStartSetup(controller.getSnapshot())).toBe(true);
     controller.startSetup();
     await settle();
-    expect(recorded.calls).toEqual(hybridSetupSequence("remote").map((call) => call.channel));
+    expect(recorded.calls).toEqual(
+      hybridSetupSequence("remote", { ocr: true }).map((call) => call.channel)
+    );
     expect(recorded.payloads[ipcChannels.aiProvidersSave]).toEqual([
       expect.objectContaining({
         provider: "openai-compatible",
@@ -389,13 +394,14 @@ describe("step 2: Hybrid signs in to the writer first", () => {
 });
 
 describe("step 2: the setup", () => {
-  it("installs the embedder and the ranker, waits for both, applies Hybrid without testing, then tests each class in order", async () => {
+  it("installs the embedder, the ranker and the formula reader, waits for the first two, applies Hybrid without testing, then tests each class in order", async () => {
     const { controller, recorded } = await toMode({ installs: "event" });
-    expect(controller.getSnapshot().mode.ranker).toBe(true);
+    expect(controller.getSnapshot().mode).toMatchObject({ ranker: true, ocr: true });
     await signInAndStart(controller);
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
-      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false }
     ]);
     expect(recorded.payloads[ipcChannels.aiApplyPreset]).toEqual([
       { preset: "hybrid", test: false }
@@ -409,6 +415,7 @@ describe("step 2: the setup", () => {
       tests: "done"
     });
     expect(setup.tests.map((test) => test.state)).toEqual([
+      "passed",
       "passed",
       "passed",
       "passed",
@@ -436,7 +443,8 @@ describe("step 2: the setup", () => {
     );
     expect(controller.getSnapshot().setup.downloads).toEqual([
       expect.objectContaining({ role: "embedder", state: "downloading", etaSeconds: 90 }),
-      expect.objectContaining({ role: "ranker", state: "waiting" })
+      expect.objectContaining({ role: "ranker", state: "waiting" }),
+      expect.objectContaining({ role: "ocr", state: "waiting" })
     ]);
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
     recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
@@ -482,7 +490,7 @@ describe("step 2: the setup", () => {
     await settle();
     let setup = failedInstall.controller.getSnapshot().setup;
     expect(setup).toMatchObject({ status: "done", ranker: "failed" });
-    expect(setup.downloads.at(-1)).toMatchObject({
+    expect(setup.downloads.find((download) => download.role === "ranker")).toMatchObject({
       role: "ranker",
       state: "failed",
       error: "errors.localModels.downloadHttp"
@@ -516,7 +524,8 @@ describe("step 2: the setup", () => {
       calls.indexOf(ipcChannels.aiApplyPreset)
     );
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
-      { catalogId: presetCatalogIds.embedding, acceptLicense: false }
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false }
     ]);
     const setup = controller.getSnapshot().setup;
     expect(setup).toMatchObject({ status: "done", ranker: "off" });
@@ -537,6 +546,72 @@ describe("step 2: the setup", () => {
     await signInAndStart(controller);
     expect(controller.getSnapshot().setup.ranker).toBe("off");
     expect(recorded.calls).not.toContain(ipcChannels.onboardingDeclineRanker);
+  });
+
+  it("offers the formula reader ticked where MLX runs, and nowhere else", async () => {
+    const mac = await toMode();
+    expect(mac.controller.getSnapshot().mode.ocr).toBe(true);
+    expect(mac.controller.ocrToInstall()).toBe(presetCatalogIds.ocrMlx);
+    const windows = await toMode({ hardware: windowsHardware });
+    expect(windows.controller.ocrToInstall()).toBeNull();
+    await signInAndStart(windows.controller);
+    expect(windows.recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerGguf, acceptLicense: false }
+    ]);
+    // Without a reading of this computer, the model list says whether it runs here.
+    const unread = await toMode({ hardware: "error" });
+    expect(unread.controller.ocrToInstall()).toBe(presetCatalogIds.ocrMlx);
+    const elsewhere = await toMode({
+      hardware: "error",
+      models: catalogRows().map((row) =>
+        row.catalogId === presetCatalogIds.ocrMlx ? { ...row, compatible: false } : row
+      )
+    });
+    expect(elsewhere.controller.ocrToInstall()).toBeNull();
+  });
+
+  it("asks for the formula reader with the models and never waits for it: a slow or failed one leaves the setup done", async () => {
+    const { controller, recorded } = await toMode({ installs: "manual" });
+    await controller.signInCodex();
+    controller.startSetup();
+    await settle();
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
+    await settle();
+    let setup = controller.getSnapshot().setup;
+    expect(setup.status).toBe("done");
+    expect(recorded.payloads[ipcChannels.aiTestClassRoute]).toContain("ocr");
+    expect(setup.downloads.find((download) => download.role === "ocr")).toMatchObject({
+      catalogId: presetCatalogIds.ocrMlx,
+      state: "waiting"
+    });
+    recorded.emit(
+      downloadEvent(presetCatalogIds.ocrMlx, "failed", { error: "errors.localModels.downloadHttp" })
+    );
+    setup = controller.getSnapshot().setup;
+    expect(setup.status).toBe("done");
+    expect(setup.failure).toBeNull();
+    expect(setup.downloads.find((download) => download.role === "ocr")).toMatchObject({
+      state: "failed",
+      error: "errors.localModels.downloadHttp"
+    });
+  });
+
+  it("asks for no formula reader when it is unticked, and declines nothing for it", async () => {
+    const { controller, recorded } = await toMode();
+    controller.setOcr(false);
+    expect(controller.getSnapshot().mode.ocr).toBe(false);
+    expect(controller.ocrToInstall()).toBeNull();
+    await signInAndStart(controller);
+    expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
+      { catalogId: presetCatalogIds.embedding, acceptLicense: false },
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
+    ]);
+    expect(recorded.calls).toEqual(hybridSetupSequence("codex").map((call) => call.channel));
+    expect(controller.getSnapshot().setup.downloads.map((download) => download.role)).not.toContain(
+      "ocr"
+    );
   });
 
   it("ignores installs that are not part of the first run", async () => {
@@ -563,6 +638,7 @@ describe("step 2: the setup", () => {
       ["write-fast", "passed"],
       ["write-quality", "failed"],
       ["answer", "passed"],
+      ["ocr", "passed"],
       ["judge", "failed"]
     ]);
     expect(failedTestCount(setup.tests)).toBe(2);
@@ -616,12 +692,13 @@ describe("step 2: the setup", () => {
     expect(recorded.calls).not.toContain(ipcChannels.localModelsDownload);
     controller.continueToSource();
     expect(controller.getSnapshot().phase).toBe("source");
-    // The embedder and the ranker do not need the writer: they are still asked for, and install in
-    // the background.
+    // The embedder, the ranker and the formula reader do not need the writer: they are still asked
+    // for, and install in the background.
     await settle();
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
-      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false }
     ]);
     expect(recorded.calls).not.toContain(ipcChannels.aiApplyPreset);
   });
@@ -640,7 +717,7 @@ describe("step 2: the setup", () => {
     controller.continueToSource();
     await settle();
     expect(recorded.calls.filter((call) => call === ipcChannels.localModelsDownload)).toHaveLength(
-      2
+      3
     );
   });
 
@@ -697,6 +774,7 @@ describe("step 2: the setup", () => {
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
       { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false },
       { catalogId: presetCatalogIds.writerLarge, acceptLicense: false }
     ]);
     expect(recorded.calls.filter((call) => call === ipcChannels.aiApplyPreset)).toHaveLength(2);
@@ -721,6 +799,7 @@ describe("step 2: Local", () => {
       ipcChannels.localModelsDownload,
       ipcChannels.localModelsDownload,
       ipcChannels.localModelsDownload,
+      ipcChannels.localModelsDownload,
       ipcChannels.localModelsList,
       ipcChannels.aiApplyPreset,
       ...firstRunClassTests.map(() => ipcChannels.aiTestClassRoute)
@@ -728,7 +807,8 @@ describe("step 2: Local", () => {
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
       { catalogId: presetCatalogIds.writerLarge, acceptLicense: false },
-      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false }
     ]);
     expect(recorded.payloads[ipcChannels.aiApplyPreset]).toEqual([
       { preset: "local", test: false }
@@ -750,7 +830,8 @@ describe("step 2: Local", () => {
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
       { catalogId: presetCatalogIds.writerSmall, acceptLicense: false },
-      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false }
+      { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false }
     ]);
   });
 
@@ -776,11 +857,12 @@ describe("step 2: Local", () => {
     expect(canStartSetup(controller.getSnapshot())).toBe(true);
     controller.startSetup();
     await settle();
-    // Only the embedder and the ranker (the first the list says runs here) before the setup is
-    // applied, then the one writer the main process names.
+    // Only the embedder, the ranker and the formula reader (the ones the list says run here)
+    // before the setup is applied, then the one writer the main process names.
     expect(recorded.payloads[ipcChannels.localModelsDownload]).toEqual([
       { catalogId: presetCatalogIds.embedding, acceptLicense: false },
       { catalogId: presetCatalogIds.rankerMlx, acceptLicense: false },
+      { catalogId: presetCatalogIds.ocrMlx, acceptLicense: false },
       { catalogId: presetCatalogIds.writerLarge, acceptLicense: false }
     ]);
     expect(controller.getSnapshot().setup.status).toBe("done");

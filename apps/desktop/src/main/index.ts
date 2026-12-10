@@ -86,6 +86,7 @@ import { registerIpcHandlers } from "./ipc";
 import { DatabaseService } from "./services/database-service";
 import { SettingsService } from "./services/settings-service";
 import { AiService } from "./services/ai-service.js";
+import { createFormulaOcrPort } from "./services/formula-ocr-port.js";
 import { IngestionService } from "./services/ingestion-service.js";
 import { HierarchicalIngestionService } from "./services/hierarchical-ingestion-service.js";
 import { createJobEmbeddingGenerators } from "./services/job-embedding.js";
@@ -619,6 +620,8 @@ void app.whenReady().then(() => {
     testModel: (localModelId) => aiService!.testLocalModel(localModelId),
     onModelSettled: (catalogId) => {
       void firstRunRanker?.onModelSettled(catalogId);
+      // An OCR model that arrived after the setup applied takes its `ocr` route (F7).
+      void aiService?.adoptInstalledOcr(catalogId);
       // Tasks waiting for a model download or verification may run now (F4 D7).
       void backgroundPolicy?.blockers.notify("download_settled");
     },
@@ -720,6 +723,8 @@ void app.whenReady().then(() => {
     hierarchicalIngestionService,
     // CHX-1: a capture is made searchable only by a local embedding model that is ready.
     captureEmbeddingReady: () => aiService?.localEmbeddingReady() ?? Promise.resolve(false),
+    // The display formulas of a converted document, read through the OCR route when it has a model.
+    formulaOcr: createFormulaOcrPort(() => aiService ?? null),
     fetchExternalPage: (url, init) =>
       net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     // A video's transcript: captions in the content language, then the interface's (F7).

@@ -16,6 +16,7 @@ import type {
   AiTaskRequest,
   AiTaskResult
 } from "./contracts.js";
+import { aiImageInputSchema } from "./contracts.js";
 import { defaultDecisionsLimits } from "./decisions/limits.js";
 import { embedManyRequest, sumTokenUsage } from "./embed-many.js";
 
@@ -337,7 +338,7 @@ export function aiCassetteRequestKey(
       quantization: text(requirements.quantization)
     },
     parameters: request.parameters ?? {},
-    input: request.input,
+    input: cassetteKeyInput(request.input),
     instruction: text(metadata.applicationInstruction) ?? null,
     schema: metadata.outputSchema ?? null
   };
@@ -351,6 +352,23 @@ export function aiCassetteRequestKey(
     })
   );
   return { key: createHash("sha256").update(canonical).digest("hex"), canonical, ids };
+}
+
+/**
+ * The input as the key holds it: an input with images names each image by its media type and the
+ * SHA-256 of its bytes, so the key follows the image and an entry does not store it again. A text
+ * input is the input itself (its keys are unchanged).
+ */
+function cassetteKeyInput(input: unknown): unknown {
+  const parsed = aiImageInputSchema.safeParse(input);
+  if (!parsed.success) return input;
+  return {
+    text: parsed.data.text,
+    images: parsed.data.images.map((image) => ({
+      mediaType: image.mediaType,
+      sha256: createHash("sha256").update(Buffer.from(image.base64, "base64")).digest("hex")
+    }))
+  };
 }
 
 /** Deterministic JSON: sorted object keys, no whitespace, undefined object members dropped. */

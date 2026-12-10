@@ -153,3 +153,27 @@ A throwaway Swift package with the helper's exact pins (`.cache/ocr-bench/swift-
 - The text reference is the PDF's text layer, whose formulas and ligatures are themselves noisy; scores on formula
   pages are approximate.
 - The Swift check covered three pages for LightOnOCR and five region crops for GLM-OCR, not the whole corpus.
+
+## Adoption (2026-12-10)
+
+The owner adopted LightOnOCR-3-0.8B for display formulas only: Docling keeps reading everything else, and each
+formula it locates is cropped and read through the `ocr` route (the local model, else in Hybrid and Cloud the remote
+writer; nothing in Local without the model). In the helper the two overrides became none on disk: the tokenizer class
+is aliased in memory and the encoder's pixel cap is a per-request option (1,000,000 for a crop). Real chain on the two
+formula pages (Docling crops, helper `ocr`, LaTeX put back into the Markdown): 19 of 19 and 29 of 29 formulas read,
+about 0.17 s per formula after a 1 s load, peak footprint 1.5 GB.
+
+## Remote reader: gpt-5.6-luna (2026-12-10)
+
+The same 48 crops sent to gpt-5.6-luna through the Codex Responses adapter (the owner's ChatGPT sign-in), with the
+`ocr.formula` prompt, beside LightOnOCR in the helper. Both read all 48. Ignoring spaces and `\left`/`\right`, 23 of 48
+answers are identical; most other differences are an equation number one model keeps and the other drops, or a
+trailing comma. Real errors: LightOnOCR put a spurious `\int` before three English equations, read sigma as `s`,
+epsilon squared as `e^2`, and `q_{k\ell}` as `q_\ell`; Luna added `】【。` after one formula (now stripped by
+`normalizeFormulaLatex`). Luna took 1.0 to 10.8 s a formula (median 2.7 s; its reasoning reached 516 tokens) against
+about 0.17 s locally.
+
+Token calibration: Luna's input tokens were 50.7 + 1.197 per 32x32-pixel patch of the image, within 0.4 token for all 48
+crops and the 252x84 test fixture (text-only prompt: about 50 tokens). Output tokens: median 94, 90th percentile 219,
+largest 558. `packages/ai/src/image-tokens.ts` plans a Codex image at 1.25 a patch plus 16; the 48 crops took 5,069
+input and 5,312 output tokens in all.

@@ -28,6 +28,8 @@ const jobName = (t: Translator, job: LeaveJob): string => {
       return t("settingsRegistry.aiRouteWriteQuality.label");
     case "answer":
       return t("settingsRegistry.aiRouteAnswer.label");
+    case "ocr":
+      return t("settingsRegistry.aiRouteOcr.label");
     case "judge":
       return t("settingsRegistry.aiRouteJudge.label");
     case "decisions":

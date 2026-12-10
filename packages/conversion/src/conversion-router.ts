@@ -12,18 +12,38 @@ import {
   convertXml
 } from "./native-converters.js";
 import type { DoclingClient } from "./docling-client.js";
+import { resolveFormulaTokens } from "./formula-ocr.js";
 import type {
   ConversionInput,
   ConversionProgressListener,
+  FormulaImages,
   MarkdownConversionResult
 } from "./types.js";
 import { convertZip } from "./zip-converter.js";
+
+/**
+ * Reads the display formulas of a Docling conversion through the OCR route. `begin` says whether
+ * this conversion reads them at all (null: the route is empty, formulas stay undecoded) and gives
+ * the private folder the sidecar saves their crops in; `read` returns each crop's LaTeX by its mark
+ * (null: no reading); `cleanup` removes the folder, whatever happened.
+ */
+export interface FormulaReader {
+  begin(
+    input: ConversionInput
+  ): Promise<{ directory: string; limit: number; cleanup: () => Promise<void> } | null>;
+  read(
+    crops: FormulaImages,
+    signal: AbortSignal | undefined,
+    onProgress: ConversionProgressListener | undefined
+  ): Promise<ReadonlyMap<string, string | null>>;
+}
 
 export interface ConversionRouterOptions {
   doclingClient?: DoclingClient;
   materializeForDocling?: (
     input: ConversionInput
   ) => Promise<{ path: string; cleanup: () => Promise<void> }>;
+  formulaReader?: FormulaReader;
 }
 
 const complexExtensions = new Set([
@@ -102,14 +122,34 @@ export class ConversionRouter {
       throw new Error("errors.conversion.doclingUnavailable");
     }
     const materialized = await this.options.materializeForDocling(input);
+    const formulas = (await this.options.formulaReader?.begin(input)) ?? null;
     try {
-      return await this.options.doclingClient.convert(
+      const converted = await this.options.doclingClient.convert(
         materialized.path,
         input.profile ?? "standard",
         signal,
-        onProgress
+        onProgress,
+        formulas ? { formulaImages: { directory: formulas.directory, limit: formulas.limit } } : {}
       );
+      if (!formulas || !converted.formulaImages) return converted;
+      const readings =
+        converted.formulaImages.images.length > 0
+          ? await this.options.formulaReader!.read(converted.formulaImages, signal, onProgress)
+          : new Map<string, string | null>();
+      const resolved = resolveFormulaTokens(converted, readings);
+      const read = [...readings.values()].filter((latex) => latex !== null).length;
+      return {
+        ...resolved,
+        metadata: {
+          ...resolved.metadata,
+          formulaOcr: {
+            found: converted.formulaImages.images.length + converted.formulaImages.skipped,
+            read
+          }
+        }
+      };
     } finally {
+      await formulas?.cleanup();
       await materialized.cleanup();
     }
   }

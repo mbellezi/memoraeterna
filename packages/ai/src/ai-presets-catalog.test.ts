@@ -26,4 +26,19 @@ describe("the preset catalog entries (domain constants checked against the catal
         capabilities: expect.arrayContaining(["text-generation", "structured-output"])
       });
   });
+
+  // Stage B of formula OCR adds this entry to the catalog; until then the check waits for it.
+  it.skipIf(!findLocalModelCatalogEntry(presetCatalogIds.ocrMlx))(
+    "names an MLX OCR model that declares document-ocr and no generation",
+    () => {
+      const entry = findLocalModelCatalogEntry(presetCatalogIds.ocrMlx)!;
+      expect(entry).toMatchObject({
+        runtime: "mlx",
+        capabilities: expect.arrayContaining(["document-ocr"])
+      });
+      // A reader that declared text generation would be offered to the write classes and the judge.
+      expect(entry.capabilities).not.toContain("text-generation");
+      expect(entry.capabilities).not.toContain("structured-output");
+    }
+  );
 });

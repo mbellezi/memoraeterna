@@ -31,7 +31,9 @@ export class DoclingClient {
     inputPath: string,
     profile: ConversionProfile = "standard",
     signal?: AbortSignal,
-    onProgress?: ConversionProgressListener
+    onProgress?: ConversionProgressListener,
+    /** Options of this conversion alone, over the client's own (for example `formulaImages`). */
+    extraOptions: Record<string, unknown> = {}
   ): Promise<MarkdownConversionResult> {
     const pageStart = positiveInteger(this.options.conversionOptions?.pageStart);
     const pageEnd = positiveInteger(this.options.conversionOptions?.pageEnd);
@@ -45,7 +47,7 @@ export class DoclingClient {
       ...(pageStart ? { pageStart } : {}),
       ...(pageEnd ? { pageEnd } : {}),
       ...(maxInputBytes ? { maxInputBytes } : {}),
-      options: this.options.conversionOptions ?? {}
+      options: { ...this.options.conversionOptions, ...extraOptions }
     });
     const child = spawn(this.options.executablePath, [this.options.sidecarScriptPath], {
       stdio: ["pipe", "pipe", "pipe"],

@@ -9,3 +9,4 @@ export * from "./chunking.js";
 export * from "./zip-converter.js";
 export * from "./structure-detection.js";
 export * from "./metadata-extraction.js";
+export * from "./formula-ocr.js";

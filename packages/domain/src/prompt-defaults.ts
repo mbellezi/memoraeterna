@@ -814,6 +814,17 @@ export const shippedPromptBodies = [
     keys: ["predicate", "definition"]
   },
   {
+    // F7 formula OCR: sent with one display formula's crop to the `ocr` route's model. A remote
+    // writer reads the image; the caller keeps the answer only when it reads as LaTeX.
+    id: "ocr.formula",
+    template:
+      "Transcribe the mathematical formula in this image as LaTeX. Answer with the LaTeX only, " +
+      "without $$ delimiters, code fences or explanations. " +
+      "If the image holds no formula, answer with an empty line.",
+    caller: "apps/desktop/src/main/services/ai-class-routes.ts:AiClassRouteService.execute",
+    keys: []
+  },
+  {
     id: "diagnostics.local_generation",
     template: "Reply with exactly: OK",
     caller: "AiService.testLocalModel",

@@ -63,9 +63,25 @@ export function offeredRanker(
 }
 
 /**
+ * The local formula reader the card offers (F7, the owner's request of 2026-12-10: on by default in
+ * every setup): the OCR model runs only where MLX runs, and there is no GGUF one. Without a reading
+ * of this computer, the model list says whether it can run here. Null where it cannot: no card.
+ */
+export function offeredOcr(
+  hardware: Pick<OnboardingHardware, "platform" | "nativeArch"> | null,
+  models: readonly LocalModelView[] | null
+): string | null {
+  const id = presetCatalogIds.ocrMlx;
+  if (hardware && !runsMlx(hardware)) return null;
+  if (!models) return hardware ? id : null;
+  return models.find((model) => model.catalogId === id)?.compatible === true ? id : null;
+}
+
+/**
  * The catalog models a setup needs installed before it can be applied: the embedder always (Cloud
  * falls back to it), and for Local the writer the tier table names. The ranker is not among them:
- * it installs on its own once the embedding route exists and never blocks (decision 19). Without a
+ * it installs on its own once the embedding route exists and never blocks (decision 19), and the
+ * formula reader is asked for after them and never waited for. Without a
  * reading of this computer no writer is guessed: the main process names the one it applies
  * (`model_missing`), and the controller installs that, so a model nobody needs is never fetched.
  */
@@ -77,7 +93,7 @@ export function modelsToInstall(
   return writer ? [presetCatalogIds.embedding, writer] : [presetCatalogIds.embedding];
 }
 
-export type ModelRole = "embedder" | "ranker" | "writer";
+export type ModelRole = "embedder" | "ranker" | "writer" | "ocr";
 
 /** Which part of the setup a catalog model is; models the onboarding does not install have none. */
 export function modelRole(catalogId: string): ModelRole | null {
@@ -86,13 +102,15 @@ export function modelRole(catalogId: string): ModelRole | null {
     return "ranker";
   if (catalogId === presetCatalogIds.writerLarge || catalogId === presetCatalogIds.writerSmall)
     return "writer";
+  if (catalogId === presetCatalogIds.ocrMlx) return "ocr";
   return null;
 }
 
 export const modelRoleKeys: Record<ModelRole, MessageKey> = {
   embedder: "onboarding.setup.models.embedder",
   ranker: "onboarding.setup.models.ranker",
-  writer: "onboarding.setup.models.writer"
+  writer: "onboarding.setup.models.writer",
+  ocr: "onboarding.setup.models.ocr"
 };
 
 // --- The tier card ---------------------------------------------------------------------------
@@ -130,8 +148,8 @@ export interface ModeOption {
   refusal: LocalRefusal | null;
   recommended: boolean;
   /**
-   * Bytes the setup still downloads (its models and the ranker that follows), or null when the
-   * model list is unknown or lacks one of them.
+   * Bytes the setup still downloads (its models, the ranker and the formula reader that follow), or
+   * null when the model list is unknown or lacks one of them.
    */
   downloadBytes: number | null;
   /** The informative monthly estimate in US dollars; null when it is not metered or not known. */
@@ -142,17 +160,24 @@ export interface ModeOption {
 
 /**
  * The three setups as the tier card offers them. Without the hardware, Hybrid is the safe lead. The
- * download counts the ranker while it is ticked (`ranker`, on by default).
+ * download counts the ranker and the formula reader while each is ticked (`ranker`, `ocr`, both on
+ * by default); the reader only where it is offered.
  */
 export function modeOptions(
   hardware: OnboardingHardware | null,
   models: readonly LocalModelView[] | null,
-  ranker = true
+  ranker = true,
+  ocr = true
 ): ModeOption[] {
+  const reader = ocr && hardware ? offeredOcr(hardware, models) : null;
   return presetOrder.map((preset) => {
     const refusal = preset === "local" && hardware ? localRefusal(hardware) : null;
     const wanted = hardware
-      ? [...modelsToInstall(preset, hardware), ...(ranker ? [rankerCatalogId(hardware)] : [])]
+      ? [
+          ...modelsToInstall(preset, hardware),
+          ...(ranker ? [rankerCatalogId(hardware)] : []),
+          ...(reader ? [reader] : [])
+        ]
       : null;
     let downloadBytes: number | null = null;
     if (wanted && models) {
@@ -210,6 +235,7 @@ export const classTestNameKeys: Record<AiClassRouteTarget, MessageKey> = {
   "write-fast": "onboarding.setup.tests.names.writeFast",
   "write-quality": "onboarding.setup.tests.names.writeQuality",
   answer: "onboarding.setup.tests.names.answer",
+  ocr: "onboarding.setup.tests.names.ocr",
   judge: "onboarding.setup.tests.names.judge"
 };
 

@@ -215,7 +215,7 @@ describe("the setup", () => {
     await click(byText("Apply and test")!);
     await flush();
     expect(spies["ai.applyPreset"]).toHaveBeenCalledWith({ preset: "cloud", test: false });
-    expect(spies["ai.testClassRoute"]).toHaveBeenCalledTimes(6);
+    expect(spies["ai.testClassRoute"]).toHaveBeenCalledTimes(7);
     expect(dom.document.body.textContent).toContain("Cloud is applied.");
   });
 

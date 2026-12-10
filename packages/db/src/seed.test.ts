@@ -115,7 +115,8 @@ describe("baseline seed", () => {
       "0065_divergence_findings",
       "0066_questions",
       "0067_object_search_indexes",
-      "0068_f6_legacy_drop"
+      "0068_f6_legacy_drop",
+      "0069_ocr_workload_class"
     ]);
   });
 
@@ -202,7 +203,8 @@ describe("baseline seed", () => {
         "0065_divergence_findings",
         "0066_questions",
         "0067_object_search_indexes",
-        "0068_f6_legacy_drop"
+        "0068_f6_legacy_drop",
+        "0069_ocr_workload_class"
       ]
     });
     expect(pool.queries.some((query) => query.text === "begin")).toBe(true);

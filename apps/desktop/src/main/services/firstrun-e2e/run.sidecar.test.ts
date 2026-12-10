@@ -149,7 +149,7 @@ describe.skipIf(!sidecarAvailable)(
         expect(setup).toEqual(
           [
             "app:ai:class-routes:apply-preset x1",
-            "app:ai:class-routes:test x6",
+            "app:ai:class-routes:test x7",
             "app:ai:profiles:create x1",
             "app:ai:profiles:update x1",
             "app:ai:providers:save x1",
@@ -183,6 +183,7 @@ describe.skipIf(!sidecarAvailable)(
           "class:write-fast": "writer",
           "class:write-quality": "writer",
           "class:answer": "writer",
+          "class:ocr": "writer",
           "structured-output": "writer"
         });
         expect(models.embedding).toMatchObject({ installed: true, status: "ready" });
@@ -192,6 +193,7 @@ describe.skipIf(!sidecarAvailable)(
           catalogId: models.ranker.catalogId
         });
         expect(pass.report.reported.setup!.tests.map((test) => test.state)).toEqual([
+          "passed",
           "passed",
           "passed",
           "passed",

@@ -1,6 +1,12 @@
 import { totalmem } from "node:os";
 
-import { findLocalModelCatalogEntry, isRankerCatalogEntry, redactSensitiveText } from "@app/ai";
+import {
+  findLocalModelCatalogEntry,
+  isRankerCatalogEntry,
+  ocrFormulaFixture,
+  readsOcrFixture,
+  redactSensitiveText
+} from "@app/ai";
 import {
   createAiConfigRepository,
   createLocalModelRepository,
@@ -9,6 +15,7 @@ import {
   workloadClassRouteKey,
   withTransaction,
   type AiProfileRecord,
+  type AiProviderConfigRecord,
   type LocalModelRecord,
   type PgClient,
   type PgPool
@@ -20,6 +27,7 @@ import {
   NoteDeciderModeSchema,
   planAiPreset,
   relationsDeciderModeSettingKey,
+  supportsDocumentOcr,
   supportsTask,
   type AiCapability,
   type AiClassId,
@@ -57,7 +65,7 @@ import { buildBatchRerankPrompt, parseBatchRerankOutput } from "./knowledge-proc
 import { renderPrompt } from "./prompt-runtime.js";
 
 /**
- * Settings › AI over the workload classes (F3 D34, spec 3.6): which model serves each of the five
+ * Settings › AI over the workload classes (F3 D34, spec 3.6): which model serves each of the six
  * classes and the generative judge, the Local, Hybrid and Cloud presets that seed them, and one
  * test call per class. The class routes are `class:<class>` rows of `ai_task_profile_routes`; the
  * judge is the four generative-decide `op:` routes plus the legacy `reranking` task route, which
@@ -86,7 +94,7 @@ const StoredTestSchema = z
 type StoredTest = z.infer<typeof StoredTestSchema>;
 
 /** What the class tests and the preset flow need of the AI service. */
-export type ClassRoutesAi = Pick<AiService, "runDefaultTask" | "rank"> & {
+export type ClassRoutesAi = Pick<AiService, "runDefaultTask" | "runImageTask" | "rank"> & {
   listProfiles(): Promise<AiProfile[]>;
   createProfile(input: AiProfileCreate): Promise<AiProfile>;
   updateProfile(input: AiProfileUpdate): Promise<AiProfile>;
@@ -198,6 +206,41 @@ export class AiClassRouteService {
     return { routes, deciderMode: planned.plan.deciderMode };
   }
 
+  /**
+   * A local model's download settled (`LocalModelService.onModelSettled`): an OCR model that is
+   * ready now takes `class:ocr` as applying the setup again would, when a setup (not Custom) owns
+   * the routes and its OCR target is the installed local reader. In Hybrid and Cloud it replaces the
+   * remote writer the route fell back to; in Local it fills the empty route. A Custom route, a model
+   * that reads no formulas and a route already on it are left alone. Returns whether it changed.
+   */
+  public async adoptInstalledOcr(catalogId: string): Promise<boolean> {
+    if (!findLocalModelCatalogEntry(catalogId)?.capabilities.includes("document-ocr")) return false;
+    await this.options.ensureLegacyMapping?.();
+    const state = await this.readState();
+    if (state.preset === null || state.preset === "custom") return false;
+    const planned = planAiPreset(state.preset, this.machine());
+    const target = planned.ok ? planned.plan.classes.ocr : null;
+    if (target?.kind !== "installed-ocr") return false;
+    const local = await this.installedOcr(
+      state.profiles,
+      createLocalModelRepository(this.requirePool()),
+      target.catalogId
+    );
+    if (!local) return false;
+    const key = workloadClassRouteKey("ocr");
+    if ("profile" in local && state.routes.get(key) === local.profile.id) return false;
+    const { ocr: profile } = await this.createMissingProfiles({
+      resolved: { ocr: local },
+      blocked: []
+    });
+    if (!profile) return false;
+    await withTransaction(this.requirePool(), async (client) => {
+      await this.pointRoutes(createAiConfigRepository(client), state.routes, [key], profile.id);
+    });
+    this.options.logger?.info(`AI_CLASS_ROUTES ocr: the installed ${catalogId} reads formulas now`);
+    return true;
+  }
+
   /** Runs one test call for a class (or the judge) and records the outcome. */
   public async testClassRoute(route: RouteName): Promise<AiClassRoutes> {
     await this.options.ensureLegacyMapping?.();
@@ -215,7 +258,8 @@ export class AiClassRouteService {
     const profile = state.profiles.find((candidate) => candidate.id === input.profileId);
     if (!profile || profile.status !== "active" || !profile.modelId)
       throw new Error("errors.ai.noCompatibleModel");
-    if (!profileFitsRoute(profile, input.route)) throw new Error("errors.ai.noCompatibleModel");
+    if (!profileFitsRoute(profile, input.route, state.providers))
+      throw new Error("errors.ai.noCompatibleModel");
     await withTransaction(this.requirePool(), async (client) => {
       const config = createAiConfigRepository(client);
       await this.pointRoutes(config, state.routes, routeKeysOf(input.route), profile.id);
@@ -284,7 +328,8 @@ export class AiClassRouteService {
           error: stored.error
         };
       return {
-        state: route === "decide" && !current ? "none" : "untested",
+        // A ranker still waiting and an empty OCR route have nothing to test (neither blocks).
+        state: (route === "decide" || route === "ocr") && !current ? "none" : "untested",
         model: null,
         ms: null,
         at: null,
@@ -364,6 +409,16 @@ export class AiClassRouteService {
         return null;
       }
       if (target.kind === "installed-ranker") return this.installedRanker(state.profiles, models);
+      if (target.kind === "installed-ocr") {
+        // An OCR model that is missing never blocks: the route takes the remote writer when the
+        // preset allows it, else stays empty and formulas stay undecoded (Local sends nothing out).
+        const local = await this.installedOcr(state.profiles, models, target.catalogId);
+        if (local || !target.remoteFallback) return local;
+        const remote = chooseRemoteWriter(state.profiles, (profile) =>
+          profileFitsRoute(profile, "ocr", state.providers)
+        );
+        return remote ? { profile: remote } : null;
+      }
       if (target.kind === "provider-embedding") {
         const remote = state.profiles.find(
           (profile) =>
@@ -443,6 +498,41 @@ export class AiClassRouteService {
     return model ? { create: model } : null;
   }
 
+  /**
+   * The installed local OCR model: one that declares `document-ocr` and runs on this machine, the
+   * preset's catalog entry first. A profile that already serves it is reused.
+   */
+  private async installedOcr(
+    profiles: readonly AiProfileRecord[],
+    models: ReturnType<typeof createLocalModelRepository>,
+    catalogId: string
+  ): Promise<Resolved | null> {
+    const machine = this.machine();
+    const mlx = machine.platform === "darwin" && machine.arch === "arm64";
+    const ready = (await models.listModels())
+      .filter(
+        (model) =>
+          model.status === "ready" &&
+          model.capabilities.includes("document-ocr") &&
+          (model.runtime !== "mlx" || mlx)
+      )
+      .toSorted(
+        (left, right) =>
+          Number(right.catalogId === catalogId) - Number(left.catalogId === catalogId)
+      );
+    for (const model of ready) {
+      const existing = profiles.find(
+        (profile) =>
+          profile.localModelId === model.id &&
+          profile.status === "active" &&
+          profile.modelId &&
+          profileFitsRoute(profile, "ocr")
+      );
+      if (existing) return { profile: existing };
+    }
+    return ready[0] ? { create: ready[0] } : null;
+  }
+
   /** Gives each installed local model without a profile the profile the Settings flow creates. */
   private async createMissingProfiles(resolution: Resolution): Promise<Profiles> {
     const profiles: Profiles = {};
@@ -491,6 +581,9 @@ export class AiClassRouteService {
       for (const classId of aiClassIds) {
         const profile = profiles[classId];
         if (profile) await this.pointRoutes(config, state.routes, routeKeysOf(classId), profile.id);
+        // A setup without an OCR model empties the route: Local never keeps a remote OCR route.
+        else if (classId === "ocr" && state.routes.has(workloadClassRouteKey("ocr")))
+          await config.deleteTaskRoute(workloadClassRouteKey("ocr"));
       }
       // The judge: the four generative-decide routes and the `reranking` task route they mirror.
       if (profiles.judge)
@@ -634,6 +727,17 @@ export class AiClassRouteService {
       if (relevant === undefined || other === undefined || !(relevant > other)) throw invalid();
       return;
     }
+    if (route === "ocr") {
+      const result = await ai.runImageTask(
+        "document-ocr",
+        { text: renderPrompt("ocr.formula"), images: [ocrFormulaFixture] },
+        { ...context, operation: "class_test", workloadClass: "ocr" },
+        signal,
+        { maxOutputTokens: 1024 }
+      );
+      if (typeof result.output !== "string" || !readsOcrFixture(result.output)) throw invalid();
+      return;
+    }
     if (route === "judge") {
       const result = await ai.runDefaultTask(
         "reranking",
@@ -669,7 +773,7 @@ export class AiClassRouteService {
   }
 }
 
-/** The five classes and the judge, in the order Settings lists and tests them. */
+/** The six classes and the judge, in the order Settings lists and tests them. */
 export const routeNames: readonly RouteName[] = [...aiClassIds, "judge"];
 
 /** The route keys a class (or the judge) lives under. */
@@ -691,9 +795,27 @@ function asMappingProfile(profile: AiProfileRecord): RouteMappingProfile {
   };
 }
 
-/** Whether a profile can be the model of a route (the check Custom and the ranker lookup apply). */
-export function profileFitsRoute(profile: AiProfileRecord, route: RouteName): boolean {
+/**
+ * Whether a profile can be the model of a route (the check Custom and the ranker lookup apply). The
+ * OCR route reads the provider kind of a remote profile from `providers`; without it, only a local
+ * profile can fit OCR.
+ */
+export function profileFitsRoute(
+  profile: AiProfileRecord,
+  route: RouteName,
+  providers: ReadonlyArray<Pick<AiProviderConfigRecord, "id" | "provider">> = []
+): boolean {
   if (route === "embed") return supportsTask("embedding", profile.capabilities);
+  if (route === "ocr")
+    return supportsDocumentOcr({
+      capabilities: profile.capabilities,
+      provider:
+        profile.providerConfigId === null
+          ? profile.localModelId === null
+            ? ""
+            : null
+          : (providers.find((provider) => provider.id === profile.providerConfigId)?.provider ?? "")
+    });
   const generative = isGenerativeProfile(asMappingProfile(profile));
   // `class:decide` holds validated dedicated rankers only (D16): a generative or a decision-only
   // remote model is the judge's, never the ranker's.
@@ -705,8 +827,14 @@ export function profileFitsRoute(profile: AiProfileRecord, route: RouteName): bo
   return supportsTask("structured-output", profile.capabilities);
 }
 
-/** The user's remote profile for the write classes: the default one when remote, else the oldest. */
-export function chooseRemoteWriter(profiles: readonly AiProfileRecord[]): AiProfileRecord | null {
+/**
+ * The user's remote profile for the write classes: the default one when remote, else the oldest.
+ * `fits` narrows the candidates (the OCR route takes a writer whose provider sends images).
+ */
+export function chooseRemoteWriter(
+  profiles: readonly AiProfileRecord[],
+  fits: (profile: AiProfileRecord) => boolean = () => true
+): AiProfileRecord | null {
   return (
     profiles
       .filter(
@@ -714,7 +842,8 @@ export function chooseRemoteWriter(profiles: readonly AiProfileRecord[]): AiProf
           profile.status === "active" &&
           profile.providerConfigId !== null &&
           profile.modelId !== null &&
-          supportsTask("structured-output", profile.capabilities)
+          supportsTask("structured-output", profile.capabilities) &&
+          fits(profile)
       )
       .toSorted(
         (left, right) =>

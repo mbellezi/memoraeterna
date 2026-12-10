@@ -161,10 +161,11 @@ export interface RemoteBudgetOptions {
 export function attemptTokenEstimate(
   input: string,
   instruction: string,
-  maxOutputTokens: number
+  maxOutputTokens: number,
+  imageTokens = 0
 ): AttemptTokenEstimate {
   return {
-    inputTokens: estimateAiPlanningTokens(input, instruction, 0),
+    inputTokens: estimateAiPlanningTokens(input, instruction, 0, imageTokens),
     outputTokens: Math.max(0, Math.floor(maxOutputTokens))
   };
 }

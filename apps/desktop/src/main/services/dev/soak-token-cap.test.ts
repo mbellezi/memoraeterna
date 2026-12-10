@@ -5,6 +5,7 @@ import {
   type AiTaskResult
 } from "@app/ai";
 import { describe, expect, it } from "vitest";
+import { estimateImageInputTokens, ocrFormulaFixture } from "@app/ai";
 
 import { currentSoakCallContext } from "./soak-call-context.js";
 import { MemoryEventSink } from "./soak-records.js";
@@ -87,6 +88,14 @@ describe("the harness token cap", () => {
     expect(
       estimateCallTokens({ ...request(), metadata: { applicationInstruction: "i".repeat(300) } })
     ).toBe(201 + 900);
+  });
+
+  it("estimates an image call from its text and the image's planned tokens, never its base64", () => {
+    const image = { mediaType: "image/png" as const, base64: ocrFormulaFixture.base64 };
+    const text = "t".repeat(300);
+    expect(
+      estimateCallTokens({ ...request(), input: { text, images: [image] }, parameters: {} })
+    ).toBe(100 + estimateImageInputTokens(image, "openai-codex") + 8_192);
   });
 
   it("admits a call only while spent, reserved and its own estimate fit the cap", () => {

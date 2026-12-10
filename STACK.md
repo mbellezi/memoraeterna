@@ -121,6 +121,13 @@ for files, sizes and checksums):
 | Qwen3-Reranker-0.6B | MLX, bf16 safetensors on the MLX Swift LM helper | `Qwen/Qwen3-Reranker-0.6B` @ `e61197ed45024b0ed8a2d74b80b4d909f1255473`; `model.safetensors` 1,191,588,280 B, sha256 `27cd75a4…5e65b` |
 | Qwen3-Reranker-0.6B Q8_0 | GGUF through `node-llama-cpp` (fallback) | `ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF` @ `a02f48bb4f057028298c21fa033da2b30d7742d5`; 639,153,184 B, sha256 `22c9979c…23429a48` |
 
+Document OCR (Apache-2.0, optional download, the display formulas of imports;
+bench in `docs/spikes/ocr-models-2026-12.md`):
+
+| Model | Runtime | Pin |
+| --- | --- | --- |
+| LightOnOCR-3-0.8B 8-bit | MLX safetensors on the MLX Swift LM helper (`ocr`, MLXVLM `qwen3_5`) | `prithivMLmods/LightOnOCR-3-0.8B-MLX` folder `8bit` @ `8b51c20e64c1dec96c34b6c09cadf191c9bbb510`; `model.safetensors` 1,001,176,434 B, sha256 `d686fa26…b28a7a` |
+
 The opt-in remote relation decider, the OpenAI Decisions API (plan decision 30),
 is a `fetch` adapter (`packages/ai/src/decisions/adapter.ts`) and adds no
 dependency.

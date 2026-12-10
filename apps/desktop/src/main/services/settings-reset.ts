@@ -342,7 +342,7 @@ async function applySetup(context: Context, preset: AiPresetId): Promise<void> {
   if (!result.applied) throw new Error("errors.ai.noCompatibleModel");
 }
 
-/** Every setting a setup writes: the setup, the six routes and the note decider mode. */
+/** Every setting a setup writes: the setup, the seven routes and the note decider mode. */
 const setupMoves = [
   "ai.preset.v1",
   "ai.route.embed",
@@ -350,6 +350,7 @@ const setupMoves = [
   "ai.route.write-fast",
   "ai.route.write-quality",
   "ai.route.answer",
+  "ai.route.ocr",
   "ai.route.judge",
   "relations.deciderMode"
 ] as const;

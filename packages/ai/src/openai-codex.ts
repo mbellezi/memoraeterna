@@ -10,7 +10,13 @@ import type {
   AiTaskResult
 } from "./contracts.js";
 import { createTextDeltaStream } from "./contracts.js";
-import { readServerSentEvents, readText, streamedProgress } from "./openai-compatible.js";
+import {
+  imageDataUrl,
+  readImages,
+  readServerSentEvents,
+  readText,
+  streamedProgress
+} from "./openai-compatible.js";
 import { outputSchemaIdentity } from "./output-schema-identity.js";
 import { openAiCodexParameterCapabilities } from "./parameter-capabilities.js";
 import { providerHttpError, providerStreamError, type AiProviderError } from "./provider-error.js";
@@ -95,7 +101,9 @@ const generationTasks = new Set<AiTaskType>([
   "claim-extraction",
   "knowledge-graph-generation",
   "reranking",
-  "writing-assistance"
+  "writing-assistance",
+  // Formula OCR: the text with the formula's image (`readImages`).
+  "document-ocr"
 ]);
 
 export class OpenAiCodexAdapter implements AiModelAdapter {
@@ -449,7 +457,18 @@ function codexRequestBody(
         typeof request.metadata.applicationInstruction === "string"
           ? request.metadata.applicationInstruction
           : "",
-      input: [{ role: "user", content: [{ type: "input_text", text: readText(request.input) }] }],
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: readText(request.input) },
+            ...readImages(request.input).map((image) => ({
+              type: "input_image",
+              image_url: imageDataUrl(image)
+            }))
+          ]
+        }
+      ],
       text: {
         // A strict schema the backend accepts; the answer is validated by its consumer all the same.
         ...(withSchema && request.outputSchema

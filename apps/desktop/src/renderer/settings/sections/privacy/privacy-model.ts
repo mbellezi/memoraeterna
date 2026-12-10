@@ -9,7 +9,15 @@ import type { AiClassRoutes, AiProviderConfig } from "../../../../shared/ipc";
  */
 
 export type LeaveJob =
-  "embed" | "decide" | "writeFast" | "writeQuality" | "answer" | "judge" | "decisions" | "books";
+  | "embed"
+  | "decide"
+  | "writeFast"
+  | "writeQuality"
+  | "answer"
+  | "ocr"
+  | "judge"
+  | "decisions"
+  | "books";
 
 export type LookupService = "openLibrary" | "googleBooks" | "crossref";
 
@@ -63,7 +71,8 @@ const classJobs = {
   decide: "decide",
   "write-fast": "writeFast",
   "write-quality": "writeQuality",
-  answer: "answer"
+  answer: "answer",
+  ocr: "ocr"
 } as const satisfies Record<AiClassRoutes["classes"][number]["id"], LeaveJob>;
 
 const routeWhere = (

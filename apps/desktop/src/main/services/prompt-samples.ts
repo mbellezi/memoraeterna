@@ -642,9 +642,10 @@ export function promptSampleCases(ids: string[]): SampleCase[] {
         id: prefix === "consultation" ? "consultation.answer" : prefix,
         root: prefix === "consultation" ? "consultation.answer" : prefix
       });
-    } else if (!id.startsWith("shared.") && !rankerInstructionIds.has(id))
+    } else if (!id.startsWith("shared.") && !rankerInstructionIds.has(id) && !id.startsWith("ocr."))
       // A dedicated ranker's instruction runs only in its decide validation or its gate: the
       // sample routes send text to generative models, which can neither score nor validate it.
+      // An OCR instruction reads an image a text sample cannot send; the `ocr` class test runs it.
       add({ id, root: id });
   }
   if (!cases.size) throw new Error("prompts.errors.sample");

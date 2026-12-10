@@ -9,7 +9,7 @@ import { Skeleton } from "../../../components/ui/skeleton";
 import { InlineAction } from "../../InlineAction";
 import { SettingRow } from "../../SettingRow";
 import type { AiSnapshot } from "./ai-controller";
-import { routeOfEntryId, routeView, testLine, type RouteView } from "./ai-model";
+import { providerKindsOf, routeOfEntryId, routeView, testLine, type RouteView } from "./ai-model";
 import { NativeSelect, StatusLine } from "./ai-parts";
 import { useRowProps } from "./ai-rows";
 import { providerNamesOf } from "./provider-names";
@@ -36,8 +36,11 @@ export function RouteRow({
   /** Null until the routes are read: the row shows a bar where its select will be. */
   routes: AiClassRoutes | null;
   profiles: readonly AiProfile[];
-  /** The stored providers: the judge's provider is named as the Privacy table names it. */
-  providers: readonly { provider: string; displayName: string }[];
+  /**
+   * The stored providers: the judge's provider is named as the Privacy table names it, and their
+   * kinds say which provider's models can read formulas.
+   */
+  providers: readonly { id: string; provider: string; displayName: string }[];
   waiting: boolean;
   snapshot: Pick<AiSnapshot, "pendingJudge" | "testing" | "writing">;
   onChoose: (profileId: string) => void;
@@ -59,7 +62,7 @@ export function RouteRow({
         }
       />
     );
-  const view = routeView(routes, profiles, route);
+  const view = routeView(routes, profiles, route, providerKindsOf(providers));
   const testing = snapshot.testing.includes(route);
   const busy = snapshot.writing || snapshot.testing.length > 0;
   const pending =
@@ -112,7 +115,15 @@ export function RouteRow({
               {t("settingsAi.routes.noRanker")}
             </span>
           ) : null}
-          {view.options.length === 0 && view.profileId === null && route !== "decide" ? (
+          {route === "ocr" && view.profileId === null ? (
+            <span className="text-muted-foreground [text-wrap:pretty]">
+              {t("settingsAi.routes.noOcr")}
+            </span>
+          ) : null}
+          {view.options.length === 0 &&
+          view.profileId === null &&
+          route !== "decide" &&
+          route !== "ocr" ? (
             <span className="text-muted-foreground [text-wrap:pretty]">
               {t("settingsAi.routes.noModelsAvailable")}
             </span>

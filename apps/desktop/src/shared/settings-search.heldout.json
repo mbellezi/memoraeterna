@@ -725,6 +725,13 @@
     "fr": ["quel modele repond a mes questions", "route du modele de repon"],
     "it": ["quale modello risponde alle mie domande", "rotta del modello di ripsosta"]
   },
+  "ai.route.ocr": {
+    "en": ["which model reads the math formulas in my PDFs", "formula ocr modle"],
+    "pt-BR": ["qual modelo lê as fórmulas matemáticas dos meus PDFs", "ocr de formulsa"],
+    "es": ["que modelo lee las formulas matematicas de mis PDF", "ocr de formluas"],
+    "fr": ["quel modele lit les formules mathematiques de mes PDF", "ocr des fromules"],
+    "it": ["quale modello legge le formule matematiche dei miei PDF", "ocr delle fromule"]
+  },
   "ai.provider.google": {
     "en": ["add my Gemini key", "Goog AI key"],
     "pt-BR": ["adicionar minha chave do Gemini", "chave do Gogole AI"],

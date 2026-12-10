@@ -373,7 +373,8 @@ export async function runSoakSetup(
     }
     view = await options.ai.classRoutes();
     for (const route of [...view.classes, { ...view.judge, id: "judge" }])
-      if (route.test.state !== "passed")
+      // An empty OCR route (Local without the OCR model) has no test and blocks nothing.
+      if (route.test.state !== "passed" && !(route.id === "ocr" && route.test.state === "none"))
         problems.push(
           `${route.id}: test ${route.test.state}${route.test.error ? ` (${route.test.error})` : ""}`
         );

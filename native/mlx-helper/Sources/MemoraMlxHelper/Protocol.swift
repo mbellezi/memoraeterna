@@ -6,9 +6,10 @@ let protocolVersion = 1
 /// What this helper adds to protocol 1, announced in `health`: `cancel {requestId}` stops a running
 /// request (checked per generated token and per scoring batch), `unload {slot}` drops one slot's
 /// model, `generate {stream: true}` emits the text as `delta` lines, and `generate {schema}`
-/// constrains decoding to a JSON Schema (F4 D24). A host falls back to killing the helper when
-/// `cancel` or `unload` is missing (an older build), and sends no schema without `schema`.
-let helperCapabilities = ["cancel", "schema", "stream", "unload"]
+/// constrains decoding to a JSON Schema (F4 D24), and `ocr {modelPath, image}` reads the text of one
+/// image with a vision model. A host falls back to killing the helper when `cancel` or `unload` is
+/// missing (an older build), sends no schema without `schema`, and no image without `ocr`.
+let helperCapabilities = ["cancel", "ocr", "schema", "stream", "unload"]
 
 struct GenerationParameters: Codable {
     let maxTokens: Int
@@ -47,7 +48,7 @@ struct Request: Codable {
     let texts: [String]?
     let normalize: Bool?
     let dimensions: Int?
-    // embed + score
+    // embed + score + ocr
     let maxTokens: Int?
     let batchSize: Int?
     // score
@@ -55,6 +56,9 @@ struct Request: Codable {
     let query: String?
     let documents: [String]?
     let pairs: [ScorePair]?
+    // ocr: the image (PNG or JPEG, base64) and the most pixels the vision encoder sees
+    let image: String?
+    let maxPixels: Int?
 }
 
 /// The fields the stdin reader looks at before it hands a line to the worker.

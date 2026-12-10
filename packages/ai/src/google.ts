@@ -22,6 +22,7 @@ import {
 import { googleParameterCapabilities } from "./parameter-capabilities.js";
 import {
   parseResponse,
+  readImages,
   readServerSentEvents,
   readText,
   streamedProgress
@@ -62,7 +63,9 @@ const generationTasks = new Set<AiTaskType>([
   "claim-extraction",
   "knowledge-graph-generation",
   "reranking",
-  "writing-assistance"
+  "writing-assistance",
+  // Formula OCR: the text with the formula's image (`readImages`).
+  "document-ocr"
 ]);
 
 /** Tasks whose answer is JSON: they ask for the JSON mime type at least. */
@@ -378,7 +381,17 @@ export class GoogleGeminiAdapter implements AiModelAdapter {
 
   private generationBody(request: AiTaskRequest, modelId: string): Record<string, unknown> {
     return {
-      contents: [{ role: "user", parts: [{ text: readText(request.input) }] }],
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { text: readText(request.input) },
+            ...readImages(request.input).map((image) => ({
+              inlineData: { mimeType: image.mediaType, data: image.base64 }
+            }))
+          ]
+        }
+      ],
       generationConfig: {
         ...(request.outputSchema
           ? {

@@ -72,6 +72,7 @@ import { AssetStorageService, type StoredAsset } from "./asset-storage-service.j
 import { publishObjectKindChanged } from "./object-events.js";
 import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
+import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
 import {
   HierarchicalIngestionService,
   structureBoundaries
@@ -102,6 +103,8 @@ export interface IngestionServiceOptions {
    * embedding model is read from the database (the route the embedding stage resolves).
    */
   captureEmbeddingReady?: () => Promise<boolean>;
+  /** The OCR route, which reads the display formulas of converted documents; absent, they stay undecoded. */
+  formulaOcr?: FormulaOcrPort;
 }
 
 export type CaptureNotice = IntegrationCaptureNotice;
@@ -162,8 +165,19 @@ export class IngestionService {
       options.hierarchicalIngestionService ??
       new HierarchicalIngestionService({ getPool: options.getPool });
     const docling = resolveDoclingRuntime(options);
+    const { formulaOcr } = resolveImportConfig(process.env);
     this.router = new ConversionRouter({
       ...(docling ? { doclingClient: new DoclingClient(docling) } : {}),
+      ...(options.formulaOcr
+        ? {
+            formulaReader: createFormulaReader({
+              port: options.formulaOcr,
+              conversionDirectory: join(options.userDataPath, "tmp", "conversion"),
+              maxFormulas: formulaOcr.maxFormulas,
+              concurrency: formulaOcr.concurrency
+            })
+          }
+        : {}),
       materializeForDocling: async (input) => {
         if (input.sourcePath && existsSync(input.sourcePath)) {
           return { path: resolve(input.sourcePath), cleanup: async () => undefined };

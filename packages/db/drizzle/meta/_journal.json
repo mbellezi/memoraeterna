@@ -484,6 +484,13 @@
       "when": 1795290165102,
       "tag": "0068_f6_legacy_drop",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796927925526,
+      "tag": "0069_ocr_workload_class",
+      "breakpoints": true
     }
   ]
 }

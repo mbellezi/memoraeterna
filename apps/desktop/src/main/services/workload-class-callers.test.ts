@@ -6,6 +6,7 @@ import {
   f3Operations,
   internalOperations,
   legacyOperations,
+  ocrOperations,
   rankerOperations
 } from "./ai-route-mapping.js";
 import {
@@ -232,6 +233,7 @@ describe("every operation of the product code is known to the route mapping", ()
     ...embedOperations,
     ...rankerOperations,
     ...f3Operations,
+    ...ocrOperations,
     ...internalOperations
   ]);
 

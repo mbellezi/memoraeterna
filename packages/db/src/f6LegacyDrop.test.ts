@@ -97,7 +97,7 @@ describe("F6 legacy drop (migration 0068)", () => {
     );
   });
 
-  it("follows 0067 in the journal and closes the seed manifest", async () => {
+  it("follows 0067 in the journal and is in the seed manifest", async () => {
     const journal = JSON.parse(
       await readFile(join(drizzleFolder, "meta/_journal.json"), "utf8")
     ) as { entries: Array<{ tag: string }> };
@@ -106,7 +106,7 @@ describe("F6 legacy drop (migration 0068)", () => {
     const manifest = JSON.parse(
       await readFile(resolve(import.meta.dirname, "../seed/manifest.json"), "utf8")
     ) as { includedMigrations: string[] };
-    expect(manifest.includedMigrations.at(-1)).toBe("0068_f6_legacy_drop");
+    expect(manifest.includedMigrations).toContain("0068_f6_legacy_drop");
   });
 
   it("leaves no claims table and none of the dropped columns in the schema", () => {

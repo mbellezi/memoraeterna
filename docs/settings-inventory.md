@@ -480,6 +480,7 @@ reads is removed.
 | `ai.route.write-fast` | ai › routes | select | route: `class:write-fast` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.route.write-quality` | ai › routes | select | route: `class:write-quality` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.route.answer` | ai › routes | select | route: `class:answer` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
+| `ai.route.ocr` | ai › routes | select | route: `class:ocr` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.route.judge` | ai › routes | select | route: `judge` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.models` | ai › models | page | none | unset | none | `M/services/local-model-service.ts` LocalModelService |
 | `local-models.repository-token-ref` | ai › models | credential | settings: `local-models.repository-token-ref` | unset | credential | `M/services/local-model-service.ts` LocalModelService.getRepositoryToken |

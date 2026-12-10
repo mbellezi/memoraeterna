@@ -189,7 +189,10 @@ describe("parameters", () => {
         expect(text, `${locale} ${routeClass}`).toContain(noun);
         expect(text).not.toContain("{routeClass}");
       }
-    expect(Object.keys(gardenerStatusRouteClassKeys).sort()).toEqual([...aiClassIds].sort());
+    // `ocr` never holds work, so no message names it.
+    expect(Object.keys(gardenerStatusRouteClassKeys).sort()).toEqual(
+      aiClassIds.filter((id) => id !== "ocr").sort()
+    );
   });
 
   it("falls back to the embedding class for a route class it does not know", () => {

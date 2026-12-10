@@ -101,7 +101,8 @@ export const catalogRows = (): LocalModelView[] => [
   modelRow(presetCatalogIds.rankerMlx, 0.64 * gib),
   modelRow(presetCatalogIds.rankerGguf, 0.64 * gib),
   modelRow(presetCatalogIds.writerLarge, 5.5 * gib),
-  modelRow(presetCatalogIds.writerSmall, 2.4 * gib)
+  modelRow(presetCatalogIds.writerSmall, 2.4 * gib),
+  modelRow(presetCatalogIds.ocrMlx, 0.95 * gib)
 ];
 
 export interface RecordedOptions {
@@ -162,7 +163,7 @@ export const downloadEvent = (
   ...extra
 });
 
-const classIds = ["embed", "decide", "write-fast", "write-quality", "answer"] as const;
+const classIds = ["embed", "decide", "write-fast", "write-quality", "answer", "ocr"] as const;
 
 function routesView(
   tests: Partial<Record<AiClassRouteTarget, "passed" | "failed" | "none">>

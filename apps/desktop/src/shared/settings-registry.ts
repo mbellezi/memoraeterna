@@ -217,6 +217,8 @@ const settingKeywords: Readonly<Record<string, string>> = {
   "ai.route.write-quality":
     "careful writing quality model notes entities knowledge graph best writer large model",
   "ai.route.answer": "answers ask questions model chat answer model responses question answering",
+  "ai.route.ocr":
+    "formula ocr formulas equations math latex pdf read images scanned model reader recognition",
   "ai.route.judge":
     "generative judge decide relations when no ranker writing model judge sources relate decider fallback",
   "ai.models":
@@ -556,6 +558,7 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
   route("write-fast", "class:write-fast"),
   route("write-quality", "class:write-quality"),
   route("answer", "class:answer"),
+  route("ocr", "class:ocr"),
   route("judge", "judge"),
   tool(
     "ai.models",

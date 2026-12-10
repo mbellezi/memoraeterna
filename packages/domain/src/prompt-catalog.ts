@@ -51,6 +51,7 @@ export const PromptDefinitionSchema = z
       "structured-output",
       "embedding",
       "text-generation",
+      "document-ocr",
       "fragment"
     ]),
     supportsDomain: z.boolean(),

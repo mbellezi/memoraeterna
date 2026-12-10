@@ -85,14 +85,14 @@ Every response line echoes the `requestId` (uppercase UUID text) and has
 → { …, "kind": "result", "ok": true, "output": "…", "durationMs": 812, "inputTokens": 12, "outputTokens": 3 }
 ```
 
-### Capabilities: `cancel`, `schema`, `stream`, `unload`
+### Capabilities: `cancel`, `ocr`, `schema`, `stream`, `unload`
 
 `health` announces what this build adds to protocol 1; a host treats a helper
 that announces nothing as an older build and kills it instead.
 
 ```jsonc
 { "protocolVersion": 1, "requestId": "…", "command": "health" }
-→ { …, "kind": "result", "ok": true, "output": "ok", "durationMs": 0, "capabilities": ["cancel", "schema", "stream", "unload"] }
+→ { …, "kind": "result", "ok": true, "output": "ok", "durationMs": 0, "capabilities": ["cancel", "ocr", "schema", "stream", "unload"] }
 
 // Stops the running (or queued) request with this requestId; no answer of its own.
 { "protocolVersion": 1, "requestId": "<the request to stop>", "command": "cancel" }
@@ -235,11 +235,38 @@ the Query and the Instruct provided. Note that the answer can only be "yes" or
   weights). Batch shape changes bf16 kernel numerics: `logOdds` can move by up
   to ~0.25 (score by ~0.05) between batch sizes for the same pair.
 
+### `ocr`
+
+The text of one image, read greedily by a vision model (LightOnOCR-3 for display
+formulas). The model loads through `MLXVLM` and holds the `generate` slot: the
+generation model leaves first, and `unload {slot: "generate"}` drops it. The
+image travels as base64 and is decoded in memory; `maxPixels` (3,136 to
+16,000,000; 2,000,000 by default) caps what the vision encoder sees, which
+bounds memory (about 1.5 GB for a formula crop with the 8-bit model).
+
+```jsonc
+{ "protocolVersion": 1, "requestId": "…", "command": "ocr", "modelPath": "/abs/LightOnOCR-3-0.8B/8bit",
+  "image": "<PNG or JPEG, base64>",
+  "prompt": "",            // optional: the model's own convention (empty for LightOnOCR)
+  "maxPixels": 2000000,    // optional
+  "maxTokens": 1024 }      // optional, 1-8192
+→ { …, "kind": "result", "ok": true, "durationMs": 167, "outputTokens": 46,
+    "output": "```latex\n\\Rightarrow \\omega^2 \\epsilon \\mu_0 = …\n```" }
+```
+
+- A tokenizer class swift-transformers 1.3.3 does not list is read under the
+  class it shares a tokenizer with (`tokenizerClassAliases`: LightOnOCR-3's
+  `Qwen3_5Tokenizer` as `Qwen2Tokenizer`), in memory; the model files are never
+  rewritten, and any other unknown class is refused.
+- The answer is the model's text as it wrote it (LightOnOCR wraps LaTeX in a
+  `latex` fence); the desktop normalizes it.
+
 ### Model caching
 
-The helper keeps at most one model per command kind loaded (`generate`,
-`embed`, `score`) and reuses it while requests name the same `modelPath`.
+The helper keeps at most one model per command kind loaded (`generate`, which
+`ocr` shares, `embed`, `score`) and reuses it while requests name the same
+`modelPath`.
 A different `modelPath` replaces that kind's model (a generation model leaves
-before the next one loads). A failed `generate` drops the generation model;
+before the next one loads). A failed `generate` or `ocr` drops the generation model;
 failed `embed`/`score` requests and cancelled requests keep loaded models.
 `unload {slot}` drops one kind's model.

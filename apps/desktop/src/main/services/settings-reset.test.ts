@@ -410,7 +410,7 @@ describe("settings.describe", () => {
     const all = (await reset.describe()).entries.filter((entry) =>
       entry.id.startsWith("ai.route.")
     );
-    expect(all).toHaveLength(6);
+    expect(all).toHaveLength(7);
     expect(all.every((entry) => !entry.changed)).toBe(true);
     // One route edited by hand: only that one is changed.
     world.state.routes["write-fast"] = "p-other";
@@ -663,6 +663,7 @@ describe("settings.reset", () => {
           "ai.route.write-fast",
           "ai.route.write-quality",
           "ai.route.answer",
+          "ai.route.ocr",
           "ai.route.judge",
           "relations.deciderMode"
         ]

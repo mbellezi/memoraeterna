@@ -15,6 +15,7 @@ import {
   tierIds
 } from "./ai-fixtures";
 import {
+  providerKindsOf,
   codexDisconnect,
   decisionsLine,
   detectedLabel,
@@ -61,6 +62,34 @@ describe("which profiles a job may be given", () => {
       "answer",
       "judge"
     ]);
+  });
+
+  it("offers formula OCR to a provider's writer that sends images and to a local model that declares it", () => {
+    const kinds = providerKindsOf(providersFixture);
+    const writer = profile(ids.profileCodex);
+    expect(profileOffered(writer, "ocr", kinds)).toBe(true);
+    // Without the providers' kinds, no provider's model is offered.
+    expect(profileOffered(writer, "ocr")).toBe(false);
+    expect(profileOffered(profile(ids.profileEmbed), "ocr", kinds)).toBe(false);
+    const localWriter = {
+      ...writer,
+      providerConfigId: null,
+      localModelId: ids.profileEmbed,
+      runtime: "mlx" as const
+    };
+    expect(profileOffered(localWriter, "ocr", kinds)).toBe(false);
+    expect(
+      profileOffered({ ...localWriter, capabilities: ["document-ocr", "offline"] }, "ocr", kinds)
+    ).toBe(true);
+    // An OCR reader writes nothing else.
+    expect(
+      routeOrder.filter((route) =>
+        profileOffered({ ...localWriter, capabilities: ["document-ocr"] }, route, kinds)
+      )
+    ).toEqual(["ocr"]);
+    expect(routeView(routesFixture, profilesFixture, "ocr", kinds).options.length).toBeGreaterThan(
+      0
+    );
   });
 
   it("offers nothing from a profile that is not active or has no model", () => {
@@ -113,6 +142,8 @@ describe("how a test reads", () => {
       text: "Not tested"
     });
     expect(testLine(en, test({ state: "none" }), "decide").text).toBe("No ranker");
+    expect(testLine(en, test({ state: "none" }), "ocr").text).toBe("No OCR model");
+    expect(testLine(ptBR, test({ state: "none" }), "ocr").text).toBe("Sem modelo de OCR");
   });
   it("takes the localized message of a stored error key", () => {
     const failed = testLine(

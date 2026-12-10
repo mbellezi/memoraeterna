@@ -29,6 +29,11 @@ Load for providers, routing, parameters, local models, prompts or AI audit.
   workload-class route the caller states, then the task route; that model decides where execution
   happens. An unavailable or incompatible model fails visibly; never fall back silently to another model.
 - Missing routes are seeded only from profiles no less private than the default.
+- Formula OCR (`class:ocr`) takes a local model that declares `document-ocr`, else a remote writer
+  whose adapter sends images; the Local preset never routes it remotely. It is never seeded nor read
+  from another route: an empty route fails visibly, leaves formulas undecoded and blocks nothing.
+  Under a preset (not Custom), a local OCR model that becomes ready later takes the route.
+  Images go only to the route's own model and never into audit parameters.
 - Profile, model identity and parameters are pinned at admission; later edits affect new work only.
 - Generated user-visible content uses the global content language, separate from the interface
   language. Internal identifiers, predicates, keys and enums stay English. Model-facing language

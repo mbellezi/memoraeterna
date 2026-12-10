@@ -103,7 +103,8 @@ export interface SetupStepProps {
 /**
  * Step 2, after the choice: the writer, the models on this computer, the setup applied and one
  * check per part. A failure stays here with a retry and a way on. The local ranker the card ticked
- * installs with the models and is always waited for (its install and validation end the wait).
+ * installs with the models and is always waited for (its install and validation end the wait); the
+ * formula reader installs after them and is never waited for, so its row may still be under way.
  */
 export function SetupStep({ t, setup, actions }: SetupStepProps) {
   const failedCount = failedTestCount(setup.tests);
@@ -193,6 +194,7 @@ function Downloads({
   ranker: SetupState["ranker"];
 }) {
   const titleId = useId();
+  const reader = downloads.find((download) => download.role === "ocr");
   return (
     <section aria-labelledby={titleId} className="grid gap-2">
       <h3 id={titleId} className="text-sm font-medium text-foreground">
@@ -211,6 +213,11 @@ function Downloads({
           }
         >
           {t(rankerKeys[ranker])}
+        </p>
+      ) : null}
+      {reader && reader.state !== "ready" && reader.state !== "failed" ? (
+        <p data-onboarding-ocr="" className="text-xs text-secondary-foreground">
+          {t("onboarding.setup.ocr.background")}
         </p>
       ) : null}
     </section>

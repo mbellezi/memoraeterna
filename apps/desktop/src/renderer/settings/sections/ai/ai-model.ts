@@ -1,5 +1,6 @@
 import {
   aiClassIds,
+  supportsDocumentOcr,
   supportsTask,
   type AiCapability,
   type AiClassId,
@@ -32,7 +33,7 @@ import type {
 // ---------------------------------------------------------------------------
 // Routes
 
-/** The five workload classes and the generative judge, in the order the section lists them. */
+/** The six workload classes and the generative judge, in the order the section lists them. */
 export const routeOrder: readonly AiClassRouteTarget[] = [...aiClassIds, "judge"];
 
 /** The registry id of a route's row: `ai.route.<name>` (the data-setting-id a link finds it by). */
@@ -44,11 +45,24 @@ export function routeOfEntryId(id: string): AiClassRouteTarget | null {
   return routeOrder.find((route) => route === name) ?? null;
 }
 
+/** The provider kind of each stored provider configuration, by its id. */
+export type ProviderKinds = ReadonlyMap<string, string>;
+
+export const providerKindsOf = (
+  providers: readonly { id: string; provider: string }[]
+): ProviderKinds => new Map(providers.map((provider) => [provider.id, provider.provider]));
+
 /**
  * Whether a profile can be offered for a route; the main process checks the choice again. A profile
- * serves a job by what its model can do: a ranker only decides, a writer writes and judges.
+ * serves a job by what its model can do: a ranker only decides, a writer writes and judges. Formula
+ * OCR takes a local model that declares it, or a provider's writer whose kind sends images
+ * (`providerKinds`; without it no provider's model is offered for OCR).
  */
-export function profileOffered(profile: AiProfile, route: AiClassRouteTarget): boolean {
+export function profileOffered(
+  profile: AiProfile,
+  route: AiClassRouteTarget,
+  providerKinds: ProviderKinds = new Map()
+): boolean {
   if (profile.status !== "active" || !profile.modelId) return false;
   const generates = profile.capabilities.some((capability) =>
     ["text-generation", "structured-output", "summarization", "embedding"].includes(capability)
@@ -56,6 +70,16 @@ export function profileOffered(profile: AiProfile, route: AiClassRouteTarget): b
   const generative =
     profile.providerConfigId !== null || (profile.localModelId !== null && generates);
   if (route === "embed") return supportsTask("embedding", profile.capabilities);
+  if (route === "ocr")
+    return supportsDocumentOcr({
+      capabilities: profile.capabilities,
+      provider:
+        profile.providerConfigId === null
+          ? profile.localModelId === null
+            ? ""
+            : null
+          : (providerKinds.get(profile.providerConfigId) ?? "")
+    });
   if (route === "decide")
     return (
       profile.localModelId !== null && !generative && profile.capabilities.includes("reranking")
@@ -111,7 +135,9 @@ export function testLine(
     text:
       test.state === "none" && route === "decide"
         ? t("settingsAi.test.none")
-        : t("settingsAi.test.untested")
+        : test.state === "none" && route === "ocr"
+          ? t("settingsAi.test.noneOcr")
+          : t("settingsAi.test.untested")
   };
 }
 
@@ -141,9 +167,10 @@ export interface RouteView {
 export function routeView(
   routes: AiClassRoutes,
   profiles: readonly AiProfile[],
-  route: AiClassRouteTarget
+  route: AiClassRouteTarget,
+  providerKinds: ProviderKinds = new Map()
 ): RouteView {
-  const options = profiles.filter((profile) => profileOffered(profile, route));
+  const options = profiles.filter((profile) => profileOffered(profile, route, providerKinds));
   if (route === "judge")
     return {
       route,

@@ -46,6 +46,9 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   of empty content never identifies a duplicate.
 - Docling runs offline over Zod-validated JSONL on stdin/stdout, exposes no
   port, never uses system Python, and cleans its temporary files.
+- Display formulas are read through the OCR route only when it has a model: the sidecar saves one
+  crop per formula in a private folder removed after the conversion, and an unread formula stays
+  exactly as Docling's plain conversion gives it.
 - Chunks are always produced from the current normalized document, never from a
   summary; reprocessing is idempotent.
 

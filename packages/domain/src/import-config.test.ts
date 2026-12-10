@@ -15,7 +15,8 @@ describe("the import caps (F6 D34, T190)", () => {
         maxOutputBytes: 256 * 1024 * 1024,
         maxPages: 500,
         numThreads: 4
-      }
+      },
+      formulaOcr: { maxFormulas: 300, concurrency: 4 }
     });
   });
 

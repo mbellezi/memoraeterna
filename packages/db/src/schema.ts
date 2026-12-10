@@ -1481,7 +1481,7 @@ export const aiTaskRuns = pgTable(
     ),
     classCheck: check(
       "ai_task_runs_workload_class",
-      sql`${table.workloadClass} is null or ${table.workloadClass} in ('embed','decide','write-fast','write-quality','answer')`
+      sql`${table.workloadClass} is null or ${table.workloadClass} in ('embed','decide','write-fast','write-quality','answer','ocr')`
     ),
     priorityCheck: check(
       "ai_task_runs_priority",

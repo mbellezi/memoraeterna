@@ -1129,6 +1129,7 @@
       "oauthTimedOut": "ChatGPT authentication timed out.",
       "oauthNotConnected": "Sign in with ChatGPT before saving this model.",
       "contextWindowLimit": "The configured context exceeds the discovered model limit.",
+      "ocrRouteEmpty": "No model reads formulas: the formula OCR route is empty.",
       "oauthRefreshFailed": "The ChatGPT session expired. Sign in again.",
       "oauthCredentialInvalid": "The stored ChatGPT credential is invalid.",
       "oauthTokenResponseInvalid": "ChatGPT returned an invalid authentication response.",
@@ -1154,6 +1155,8 @@
       "invalidGguf": "Choose a valid GGUF model file.",
       "rankerInvalid": "This model is not a supported reranker.",
       "rankerSmokeFailed": "The reranker failed its validation test.",
+      "ocrUnsupported": "This version of the local runtime cannot read images. Update the app to use the OCR model.",
+      "ocrSmokeFailed": "The OCR model did not read the test formula.",
       "rankerNotValidated": "Run the validation test on this reranker before using it.",
       "rankerUncalibrated": "A runtime update moved this reranker's scores beyond its calibration. It is paused for automatic decisions until it is calibrated again."
     }
@@ -1240,6 +1243,11 @@
         "detailNoSize": "Qwen3 Reranker 0.6B · runs on this computer",
         "hint": "Memora needs it to work in full: it checks the connections between notes and decides which topic each note goes into. The setup waits for the install and checks the classifier before it goes on.",
         "offHint": "Without it, Memora does not work in full: checking the connections between notes waits or falls to the cloud model, and notes that fit more than one topic start new topics. You can install it later under Models in Settings."
+      },
+      "ocr": {
+        "label": "Read formulas in PDFs",
+        "detail": "Installs a local OCR model ({size}) that reads the formulas of imported articles. Without it, formulas stay unread in the Local setup; in the Hybrid and Cloud setups they are read by the remote model.",
+        "detailNoSize": "Installs a local OCR model that reads the formulas of imported articles. Without it, formulas stay unread in the Local setup; in the Hybrid and Cloud setups they are read by the remote model."
       }
     },
     "setup": {
@@ -1271,6 +1279,7 @@
         "ranker": "Relations ranker",
         "connectionsModel": "Local connections classifier",
         "writer": "Writing model on this computer",
+        "ocr": "Formula reader",
         "waiting": "Waiting to start",
         "downloading": "Downloading",
         "verifying": "Verifying",
@@ -1285,6 +1294,7 @@
           "decide": "Checking connections",
           "embed": "Search by meaning",
           "judge": "Checking connections with the writing model",
+          "ocr": "Reading formulas",
           "writeFast": "Quick writing",
           "writeQuality": "Careful writing"
         },
@@ -1319,6 +1329,9 @@
         "installing": "Memora needs the local connections classifier for all of its features. The setup goes on once it is installed and checked.",
         "validating": "Checking the local connections classifier on this computer…",
         "failed": "The local connections classifier could not be installed or checked, so part of Memora stays limited until it works. You can try again under Models in Settings."
+      },
+      "ocr": {
+        "background": "The formula reader installs in the background: the setup does not wait for it."
       }
     },
     "source": {
@@ -1412,6 +1425,7 @@
         "convertingDocument": "Converting the document…",
         "processingPages": "Processing pages…",
         "serializing": "Organizing the converted content…",
+        "readingFormulas": "Reading the formulas…",
         "extractingMetadata": "Extracting metadata…",
         "storingCover": "Saving the embedded cover…",
         "completed": "File preparation completed"
@@ -4214,7 +4228,8 @@
       "consultation": "Cited consultation",
       "diagnostics": "Model diagnostics",
       "topic": "Topic names, Areas and overviews",
-      "transcripts": "Video transcripts"
+      "transcripts": "Video transcripts",
+      "ocr": "Formula OCR"
     },
     "labels": {
       "patch": "Extend an overview",
@@ -4266,7 +4281,8 @@
       "areas": "Group into Areas",
       "gate": "Placement gate",
       "instruction": "Ranker instruction",
-      "tidy": "Tidy a transcript"
+      "tidy": "Tidy a transcript",
+      "formula": "Read a formula"
     },
     "variables": {
       "overview_paragraphs": "The overview's paragraphs, kept as they are",
@@ -4344,7 +4360,8 @@
       "consultation": "Answers a question using only the admitted scope and original citations.",
       "diagnostics": "Runs only when an explicit model diagnostic is requested.",
       "topic": "Names topics, groups them into Areas, writes their cited overviews and tells a ranker what a topic is and whether a passage supports a sentence. Names and overviews always use the content language.",
-      "transcripts": "Punctuates, capitalizes and paragraphs a video’s transcript when asked, keeping every spoken word."
+      "transcripts": "Punctuates, capitalizes and paragraphs a video’s transcript when asked, keeping every spoken word.",
+      "ocr": "Transcribes the display formulas of imported PDFs as LaTeX, one formula image at a time."
     }
   },
   "prompts": {
@@ -5911,6 +5928,7 @@
         "decisions": "Title, idea and start of the text of the notes compared",
         "embed": "Excerpts of your sources and notes",
         "judge": "Notes and excerpts compared",
+        "ocr": "Images of the formulas in your PDFs",
         "writeFast": "Excerpts of sources and summaries",
         "writeQuality": "Excerpts of sources"
       }
@@ -6008,6 +6026,10 @@
     "aiRouteJudge": {
       "help": "A writing model that decides note relations when no ranker does, and judges how sources relate.",
       "label": "Generative judge"
+    },
+    "aiRouteOcr": {
+      "help": "Reads the formulas of imported PDFs. In Local mode, only with the model installed on this computer.",
+      "label": "Formula OCR"
     },
     "aiRouteWriteFast": {
       "help": "Summaries, topic names and short explanations.",
@@ -7561,6 +7583,7 @@
       "aiRouteDecide": "ranking ranker rerank decide relations related notes scoring judge matching model decider",
       "aiRouteEmbed": "embeddings embedding vectors search model semantic similarity topics matching index",
       "aiRouteJudge": "generative judge decide relations when no ranker writing model sources relate decider fallback",
+      "aiRouteOcr": "formula ocr formulas equations math latex pdf read images model reader recognition",
       "aiRouteWriteFast": "quick writing fast model summaries topic names short explanations cheap small writer",
       "aiRouteWriteQuality": "careful writing quality model notes entities knowledge graph best writer large",
       "aiThisMac": "this mac hardware chip memory ram apple silicon recommended setup tier specs which models fit",
@@ -8056,6 +8079,7 @@
       "introCustom": "Each job keeps the model you chose. To start over, pick a setup above.",
       "noModel": "No model chosen",
       "noModelsAvailable": "No models to choose from. Add a provider or install a local model below.",
+      "noOcr": "No OCR model chosen. Formulas in imported PDFs stay unread until one is.",
       "noRanker": "No ranker installed yet. Relations wait for one unless the generative judge decides.",
       "partial": "Some routes of the judge are missing. Choose a model to set them all.",
       "where": {
@@ -8077,6 +8101,7 @@
       "failed": "Test failed",
       "failedWith": "Test failed: {reason}",
       "none": "No ranker",
+      "noneOcr": "No OCR model",
       "passed": "Test passed",
       "passedMs": "Test passed in {ms} ms",
       "passedSeconds": "Test passed in {seconds} s",

@@ -30,8 +30,8 @@ function plan(preset: AiPresetId, machine: PresetMachine) {
 }
 
 describe("the AI presets", () => {
-  it("names the five classes, the three presets and the three note decider modes", () => {
-    expect(aiClassIds).toEqual(["embed", "decide", "write-fast", "write-quality", "answer"]);
+  it("names the six classes, the three presets and the three note decider modes", () => {
+    expect(aiClassIds).toEqual(["embed", "decide", "write-fast", "write-quality", "answer", "ocr"]);
     expect(aiPresetIds).toEqual(["local", "hybrid", "cloud"]);
     expect(noteDeciderModes).toEqual(["ranker", "ranker-else-generative", "generative"]);
     expect(generativeDecideOperations).toEqual([
@@ -165,5 +165,14 @@ describe("the AI presets", () => {
         expect(result.plan.generativeDecide).toBeDefined();
         expect(["local-model", "remote-writer"]).toContain(result.plan.generativeDecide.kind);
       }
+  });
+
+  it("plans formula OCR on the local OCR model, with the remote writer only outside Local", () => {
+    const local = { kind: "installed-ocr", catalogId: presetCatalogIds.ocrMlx };
+    // Local sends nothing out: without the OCR model the route stays empty.
+    expect(plan("local", mac(16)).classes.ocr).toEqual({ ...local, remoteFallback: false });
+    for (const preset of ["hybrid", "cloud"] as const)
+      for (const machine of [mac(16), intel, windows])
+        expect(plan(preset, machine).classes.ocr).toEqual({ ...local, remoteFallback: true });
   });
 });

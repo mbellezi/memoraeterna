@@ -10,12 +10,14 @@ import { z } from "zod";
  * `unload` (`unload {slot}` drops one slot's model), `stream` (`generate {stream: true}` sends
  * `delta` lines before its result) and `schema` (F4 D24: `generate {schema}` decodes the answer
  * under a JSON Schema and its result says `schemaMode` `grammar`, or `none` with the reason in
- * `grammar.refusal`). A helper that announces none is an older build: the host kills it instead of
- * cancelling or unloading, and sends no schema to a helper without `schema`.
+ * `grammar.refusal`) and `ocr` (`ocr {modelPath, image}` reads one image with a vision model held in
+ * the `generate` slot). A helper that announces none is an older build: the host kills it instead of
+ * cancelling or unloading, sends no schema to a helper without `schema` and no image to one without
+ * `ocr`.
  */
 
 /** Capabilities a helper may announce in `health`. Unknown ones are kept and ignored. */
-export const mlxHelperCapabilities = ["cancel", "schema", "stream", "unload"] as const;
+export const mlxHelperCapabilities = ["cancel", "ocr", "schema", "stream", "unload"] as const;
 export type MlxHelperCapability = (typeof mlxHelperCapabilities)[number];
 
 /** The helper keeps one model per command kind; `unload` names the kind. */
@@ -125,6 +127,32 @@ export const mlxHelperScoreRequestSchema = z
     { message: "score takes either query with documents, or pairs" }
   );
 
+/** The largest image an `ocr` request carries, as base64 characters (about 12 MiB of PNG). */
+export const mlxHelperMaxImageBase64 = 16 * 1024 * 1024;
+
+/**
+ * `ocr` (capability `ocr`): the text of one PNG or JPEG image, read greedily by the vision model at
+ * `modelPath`, which takes the `generate` slot. `prompt` is the model's own convention (empty for
+ * LightOnOCR); `maxPixels` bounds what the vision encoder sees, and with it the memory.
+ */
+export const mlxHelperOcrRequestSchema = z
+  .object({
+    protocolVersion: z.literal(1),
+    requestId: requestIdSchema,
+    command: z.literal("ocr"),
+    modelPath: z.string().min(1),
+    image: z
+      .string()
+      .min(8)
+      .max(mlxHelperMaxImageBase64)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u),
+    prompt: z.string().max(maxTextCharacters).optional(),
+    maxPixels: z.number().int().min(3_136).max(16_000_000).optional(),
+    maxTokens: z.number().int().min(1).max(8_192).optional(),
+    stream: z.boolean().optional()
+  })
+  .strict();
+
 export const mlxHelperRequestSchema = z.discriminatedUnion("command", [
   z
     .object({
@@ -153,6 +181,7 @@ export const mlxHelperRequestSchema = z.discriminatedUnion("command", [
     .strict(),
   mlxHelperEmbedRequestSchema,
   mlxHelperScoreRequestSchema,
+  mlxHelperOcrRequestSchema,
   z
     .object({
       protocolVersion: z.literal(1),

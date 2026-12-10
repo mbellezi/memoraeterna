@@ -11,6 +11,7 @@ import {
   GoogleGeminiAdapter,
   MlxAdapter,
   NodeLlamaCppAdapter,
+  createDownloadUrl,
   OpenAiCompatibleAdapter,
   detectLocalRuntimeCompatibility,
   downloadLocalModel,
@@ -258,7 +259,20 @@ describe("AI adapters", () => {
   });
 
   it("keeps the local catalog pinned, checksummed, without unvalidated multimodal capabilities and without reranking tags on generative models", () => {
-    expect(localModelCatalog).toHaveLength(8);
+    expect(localModelCatalog).toHaveLength(9);
+    // The one OCR model reads images through the helper's `ocr` command and generates no text.
+    const ocrModels = localModelCatalog.filter((entry) =>
+      entry.capabilities.includes("document-ocr")
+    );
+    expect(ocrModels.map((entry) => entry.id)).toEqual(["mlx-lightonocr-3-0.8b-8bit"]);
+    expect(ocrModels[0]).toMatchObject({
+      runtime: "mlx",
+      repository: "prithivMLmods/LightOnOCR-3-0.8B-MLX",
+      repositoryDirectory: "8bit",
+      license: "Apache-2.0",
+      requiresLicenseAcceptance: false
+    });
+    expect(ocrModels[0]!.capabilities).not.toContain("text-generation");
     const embeddingModels = localModelCatalog.filter((entry) =>
       entry.capabilities.includes("embedding")
     );
@@ -745,3 +759,20 @@ function testCatalogEntry(bytes: Uint8Array) {
     files: [{ path: "model.bin", sizeBytes: bytes.byteLength, sha256: sha256(bytes) }]
   });
 }
+
+describe("local model download URLs", () => {
+  it("puts a repository folder in the URL only, the files landing flat in the model's folder", () => {
+    const ocr = localModelCatalog.find((entry) => entry.id === "mlx-lightonocr-3-0.8b-8bit")!;
+    expect(createDownloadUrl(ocr, "config.json")).toBe(
+      "https://huggingface.co/prithivMLmods/LightOnOCR-3-0.8B-MLX/resolve/8b51c20e64c1dec96c34b6c09cadf191c9bbb510/8bit/config.json"
+    );
+    const ranker = localModelCatalog.find((entry) => entry.id === "mlx-qwen3-reranker-0.6b")!;
+    expect(createDownloadUrl(ranker, "config.json")).toBe(
+      "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B/resolve/e61197ed45024b0ed8a2d74b80b4d909f1255473/config.json"
+    );
+    for (const bad of ["../8bit", "8bit/..", "/8bit", "8bit/", "a b"])
+      expect(
+        localModelCatalogEntrySchema.safeParse({ ...ocr, repositoryDirectory: bad }).success
+      ).toBe(false);
+  });
+});

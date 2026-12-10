@@ -19,6 +19,7 @@ import {
   formatUsd,
   localRefusalKeys,
   modeOptions,
+  offeredOcr,
   offeredRanker,
   presetHintKeys,
   presetNameKeys,
@@ -41,6 +42,7 @@ export type ModeActions = Pick<
   | "startSetup"
   | "back"
   | "setRanker"
+  | "setOcr"
 >;
 
 export interface ModeStepProps {
@@ -54,7 +56,7 @@ export interface ModeStepProps {
 export function ModeStep({ t, mode, canStart, actions }: ModeStepProps) {
   const hardware = mode.hardware.status === "ready" ? mode.hardware.value : null;
   const models = mode.catalog.status === "ready" ? mode.catalog.value : null;
-  const options = modeOptions(hardware, models, mode.ranker);
+  const options = modeOptions(hardware, models, mode.ranker, mode.ocr);
   const needsWriter = mode.selected !== "local";
   return (
     <form
@@ -87,6 +89,7 @@ export function ModeStep({ t, mode, canStart, actions }: ModeStepProps) {
         ) : null}
       </fieldset>
       <RankerOffer t={t} mode={mode} onChange={(on) => actions.setRanker(on)} />
+      <OcrOffer t={t} mode={mode} onChange={(on) => actions.setOcr(on)} />
       <p className="text-xs text-secondary-foreground">
         {t(needsWriter ? "onboarding.mode.privacyRemote" : "onboarding.mode.privacyLocal")}
       </p>
@@ -151,6 +154,48 @@ function RankerOffer({
       <p className={cn("pl-6 text-xs", mode.ranker ? "text-secondary-foreground" : "text-warning")}>
         {t(mode.ranker ? "onboarding.mode.ranker.hint" : "onboarding.mode.ranker.offHint")}
       </p>
+    </section>
+  );
+}
+
+/**
+ * The local formula reader (OCR), ticked by default in every setup (F7, the owner's request of
+ * 2026-12-10). It runs only where MLX runs, so nothing is offered elsewhere. Its size is the model
+ * list's (the catalog's pinned files); the setup asks for it and never waits for it.
+ */
+function OcrOffer({
+  t,
+  mode,
+  onChange
+}: {
+  t: Translator;
+  mode: OnboardingSnapshot["mode"];
+  onChange: (on: boolean) => void;
+}) {
+  const hardware = mode.hardware.status === "ready" ? mode.hardware.value : null;
+  const models = mode.catalog.status === "ready" ? mode.catalog.value : null;
+  const catalogId = offeredOcr(hardware, models);
+  if (catalogId === null) return null;
+  const row = models?.find((model) => model.catalogId === catalogId);
+  const size =
+    row && row.status !== "ready" && row.expectedSizeBytes > 0
+      ? formatSize(t.locale, row.expectedSizeBytes)
+      : null;
+  return (
+    <section
+      data-onboarding-ocr-offer=""
+      className="grid gap-2 rounded-lg border border-border bg-surface px-4 py-3"
+    >
+      <Checkbox
+        checked={mode.ocr}
+        onCheckedChange={onChange}
+        label={<span className="font-medium">{t("onboarding.mode.ocr.label")}</span>}
+        description={
+          size === null
+            ? t("onboarding.mode.ocr.detailNoSize")
+            : t("onboarding.mode.ocr.detail", { values: { size } })
+        }
+      />
     </section>
   );
 }

@@ -9,7 +9,10 @@
 // classifier) is offered on the card, ticked by default (F7, the owner's request of 2026-12-07: every
 // feature works from the start): the setup installs it with the other models, waits for it and its
 // validation (no way on without it: the app's features depend on it, the owner, 2026-12-08), and
-// tests `decide`; an unticked ranker is declined, so the first run installs none.
+// tests `decide`; an unticked ranker is declined, so the first run installs none. Where MLX runs, the
+// local formula reader (OCR) is offered too, ticked by default (the owner's request of 2026-12-10):
+// it is asked for after the other models and never waited for, so a slow or failed download only
+// leaves formulas unread until it is ready (the main process then gives it the `ocr` route).
 import type { AiPresetId } from "@app/domain";
 import type { LanguageCode, MessageKey } from "@app/i18n";
 
@@ -40,6 +43,7 @@ import {
   modeOptions,
   modelRole,
   modelsToInstall,
+  offeredOcr,
   offeredRanker,
   waitingTests,
   type ClassTestView,
@@ -157,6 +161,8 @@ export interface OnboardingSnapshot {
     writer: WriterState;
     /** The local ranker is ticked (the default): the setup installs it and waits for it. */
     ranker: boolean;
+    /** The local formula reader is ticked (the default): the setup asks for it, never waits. */
+    ocr: boolean;
   };
   setup: SetupState;
   /**
@@ -194,7 +200,7 @@ class StepFailure extends Error {
   }
 }
 
-const roleOrder: readonly ModelRole[] = ["embedder", "writer", "ranker"];
+const roleOrder: readonly ModelRole[] = ["embedder", "writer", "ranker", "ocr"];
 
 /** Whether the writer panel holds everything the chosen method needs to sign in. */
 export function writerReady(writer: WriterState): boolean {
@@ -259,7 +265,8 @@ export class OnboardingController {
         selected: "hybrid",
         refusal: null,
         writer: initialWriter(),
-        ranker: true
+        ranker: true,
+        ocr: true
       },
       setup: initialSetup(),
       openedSourceId: null,
@@ -375,7 +382,8 @@ export class OnboardingController {
     const options = modeOptions(
       hardwareLoad.status === "ready" ? hardwareLoad.value : null,
       catalogLoad.status === "ready" ? catalogLoad.value : null,
-      this.snapshot.mode.ranker
+      this.snapshot.mode.ranker,
+      this.snapshot.mode.ocr
     );
     this.update({
       mode: {
@@ -419,6 +427,22 @@ export class OnboardingController {
     const { hardware, catalog, ranker } = this.snapshot.mode;
     if (!ranker) return null;
     return offeredRanker(
+      hardware.status === "ready" ? hardware.value : null,
+      catalog.status === "ready" ? catalog.value : null
+    );
+  }
+
+  /** Ticks or unticks the local formula reader on the card. */
+  public setOcr(on: boolean): void {
+    if (this.snapshot.phase !== "mode") return;
+    this.update({ mode: { ...this.snapshot.mode, ocr: on } });
+  }
+
+  /** The formula reader the setup asks for: the one the card offers, while it is ticked. */
+  public ocrToInstall(): string | null {
+    const { hardware, catalog, ocr } = this.snapshot.mode;
+    if (!ocr) return null;
+    return offeredOcr(
       hardware.status === "ready" ? hardware.value : null,
       catalog.status === "ready" ? catalog.value : null
     );
@@ -711,9 +735,10 @@ export class OnboardingController {
   }
 
   /**
-   * Asks for the models the setup needs, the ticked ranker after them, and waits for them;
-   * progress comes from `model.download`. An unticked ranker is declined before the preset, which
-   * would otherwise start the first-run ranker. The ranker's own failure never stops the setup.
+   * Asks for the models the setup needs, the ticked ranker and formula reader after them, and waits
+   * for all but the reader; progress comes from `model.download`. An unticked ranker is declined
+   * before the preset, which would otherwise start the first-run ranker. The ranker's own failure
+   * never stops the setup.
    */
   private async runModels(): Promise<void> {
     const ids = this.setupModels();
@@ -730,6 +755,8 @@ export class OnboardingController {
             () => false
           )
         : Promise.resolve(false);
+    const reader = this.ocrToInstall();
+    if (reader) await this.requestUnwaited(reader);
     if (!(await rankerAsked) && ranker !== null && this.snapshot.setup.ranker === "waiting")
       this.patchSetup({ ranker: "failed" });
     await Promise.all(ids.map((catalogId) => this.waitFor(catalogId)));
@@ -780,12 +807,29 @@ export class OnboardingController {
       await this.api()
         .onboarding.declineRanker()
         .catch(() => undefined);
-    for (const catalogId of [...this.setupModels(), ...(ranker ? [ranker] : [])]) {
+    const reader = this.ocrToInstall();
+    for (const catalogId of [
+      ...this.setupModels(),
+      ...(ranker ? [ranker] : []),
+      ...(reader ? [reader] : [])
+    ]) {
       try {
         await this.request(catalogId);
       } catch {
         // Nothing waits for it here: the model's row keeps the error and Settings retries it.
       }
+    }
+  }
+
+  /**
+   * Asks for a model nothing waits for (the formula reader): its row follows `model.download`, and
+   * a refused request shows on its row instead of stopping the setup.
+   */
+  private async requestUnwaited(catalogId: string): Promise<void> {
+    try {
+      await this.request(catalogId);
+    } catch (error) {
+      this.settleDownload(catalogId, "failed", error instanceof Error ? error.message : null);
     }
   }
 

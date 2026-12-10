@@ -1,4 +1,6 @@
+import CoreImage
 import Foundation
+import Hub
 import MLX
 import MLXHuggingFace
 import MLXLLM
@@ -10,6 +12,34 @@ import Tokenizers
 /// Tokenizer loader shared by every command (swift-transformers `AutoTokenizer`).
 func makeTokenizerLoader() -> any TokenizerLoader {
     #huggingFaceTokenizerLoader()
+}
+
+/// Tokenizer classes swift-transformers 1.3.3 does not list, read as the class they share a tokenizer
+/// with. LightOnOCR-3 declares `Qwen3_5Tokenizer`, a byte-level BPE tokenizer like Qwen2's.
+let tokenizerClassAliases = ["Qwen3_5Tokenizer": "Qwen2Tokenizer"]
+
+/// Tokenizer loader of `ocr`: the model folder's tokenizer as `AutoTokenizer.from(modelFolder:)`
+/// reads it (the chat template merged in), with an aliased class swapped in memory. The model's
+/// files are read as downloaded; nothing is rewritten, and an unknown class is still refused.
+struct AliasingTokenizerLoader: TokenizerLoader {
+    func load(from directory: URL) async throws -> any MLXLMCommon.Tokenizer {
+        let configuration = LanguageModelConfigurationFromHub(modelFolder: directory)
+        guard var tokenizerConfig = try await configuration.tokenizerConfig else {
+            throw HelperError.invalidRequest("tokenizer_config.json missing")
+        }
+        if var entries = tokenizerConfig.dictionary(),
+            let declared = entries["tokenizer_class"]?.string(),
+            let alias = tokenizerClassAliases[declared]
+        {
+            entries["tokenizer_class"] = .init(alias)
+            tokenizerConfig = Config(entries)
+        }
+        let upstream = try PreTrainedTokenizer(
+            tokenizerConfig: tokenizerConfig,
+            tokenizerData: try await configuration.tokenizerData,
+            strict: true)
+        return #adaptHuggingFaceTokenizer(upstream)
+    }
 }
 
 /// Model used by `generate`; kept across requests and dropped after a failed generation or an
@@ -133,6 +163,8 @@ private final class Worker {
                 try await Embedder.embed(request, cache: embedders)
             case "score":
                 try await Scorer.score(request, cache: scorers, cancellation: cancellation)
+            case "ocr":
+                try await ocr(request)
             case "unload":
                 try unload(request)
             default:
@@ -145,7 +177,9 @@ private final class Worker {
             Output.failure(failedId, error)
             // A cancelled generation keeps its model; any other failure drops it.
             let cancelled = (error as? HelperError)?.isCancellation ?? false
-            if !cancelled && (command == nil || command == "generate") { generation.reset() }
+            if !cancelled && (command == nil || command == "generate" || command == "ocr") {
+                generation.reset()
+            }
         }
         return .next
     }
@@ -240,6 +274,57 @@ private final class Worker {
         ))
     }
 
+    /// `ocr`: the text of one image, read by a vision model that holds the `generate` slot (the slot's
+    /// previous model leaves first: never two generative models). The image is decoded in memory; the
+    /// vision encoder sees at most `maxPixels` pixels (2,000,000 by default), which bounds memory.
+    /// Decoding is greedy. The prompt is the model's own convention (empty for LightOnOCR).
+    private func ocr(_ request: Request) async throws {
+        guard let modelPath = request.modelPath, let encoded = request.image else {
+            throw HelperError.invalidRequest("ocr requires modelPath and image")
+        }
+        guard let data = Data(base64Encoded: encoded), CIImage(data: data) != nil else {
+            throw HelperError.invalidRequest("ocr image is not a PNG or JPEG")
+        }
+        let maxPixels = request.maxPixels ?? 2_000_000
+        guard maxPixels >= 3_136 && maxPixels <= 16_000_000 else {
+            throw HelperError.invalidRequest("ocr maxPixels out of range")
+        }
+        let maxTokens = request.maxTokens ?? 1_024
+        guard maxTokens >= 1 && maxTokens <= 8_192 else {
+            throw HelperError.invalidRequest("ocr maxTokens out of range")
+        }
+        let requestId = request.requestId
+        let startedAt = ContinuousClock.now
+        Output.progress(requestId, 0.05, "localModels.progress.loading")
+        if generation.model == nil || generation.modelPath != modelPath {
+            generation.reset()
+            Memory.clearCache()
+            generation.model = try await VLMModelFactory.shared.loadContainer(
+                from: URL(filePath: modelPath), using: AliasingTokenizerLoader())
+            generation.modelPath = modelPath
+        }
+        guard let model = generation.model else { throw HelperError.invalidRequest("model not loaded") }
+        try cancellation.throwIfCancelled(requestId)
+        Output.progress(requestId, 0.65, "localModels.progress.generating")
+        let output = try await Generator.respond(
+            model: model, prompt: request.prompt ?? "",
+            parameters: GenerateParameters(maxTokens: maxTokens, temperature: 0),
+            enableThinking: false, grammar: nil, stream: request.stream ?? false,
+            requestId: requestId, cancellation: cancellation,
+            imageData: data,
+            processing: .init(resize: nil, maxPixels: maxPixels)
+        )
+        let tokenizer = await model.tokenizer
+        let outputTokenCount = tokenizer.encode(text: output, addSpecialTokens: false).count
+        Output.progress(requestId, 1, "localModels.progress.completed")
+        Output.emit(Message(
+            protocolVersion: protocolVersion, requestId: requestId,
+            kind: "result", ok: true,
+            output: output, durationMs: max(0, Int(elapsedMs(since: startedAt).rounded())),
+            outputTokens: outputTokenCount
+        ))
+    }
+
     /// The grammar of a request's schema, or why there is none: thinking on (the reasoning before the
     /// answer is free text), a tokenizer that is not byte-level BPE, or a schema outside the subset.
     /// A refused schema leaves the generation exactly as it is without one.
@@ -288,14 +373,18 @@ enum Generator {
     static func respond(
         model: ModelContainer, prompt: String, parameters: GenerateParameters,
         enableThinking: Bool, grammar: GrammarSession?, stream: Bool, requestId: UUID,
-        cancellation: CancellationRegistry
+        cancellation: CancellationRegistry, imageData: Data? = nil,
+        processing: UserInput.Processing = .init(resize: CGSize(width: 512, height: 512))
     ) async throws -> String {
         let additionalContext: [String: any Sendable] = ["enable_thinking": enableThinking]
         let output = try await model.perform { context in
+            // The image is decoded here: `UserInput.Image` does not cross into the model's context.
+            let images: [UserInput.Image] =
+                imageData.flatMap { CIImage(data: $0) }.map { [.ciImage($0)] } ?? []
             let input = try await context.processor.prepare(
                 input: UserInput(
-                    chat: [Chat.Message(role: .user, content: prompt)],
-                    processing: .init(resize: CGSize(width: 512, height: 512)),
+                    chat: [Chat.Message(role: .user, content: prompt, images: images)],
+                    processing: processing,
                     tools: nil,
                     additionalContext: additionalContext
                 ))

@@ -4,6 +4,8 @@ import { AiCapabilities, AiTaskTypes } from "./ai.js";
 import {
   capabilitiesForTask,
   generativeDeciderCapabilities,
+  imageInputProviders,
+  supportsDocumentOcr,
   supportsTask
 } from "./ai-task-support.js";
 
@@ -52,5 +54,31 @@ describe("which models can serve a task", () => {
         continue;
       expect(supportsTask("reranking", [capability])).toBe(false);
     }
+  });
+
+  it("serves formula OCR from a local model that declares it or a remote writer that sends images", () => {
+    expect(capabilitiesForTask("document-ocr")).toEqual(["document-ocr"]);
+    expect(supportsTask("document-ocr", ["document-ocr"])).toBe(true);
+    // Local: only by declaring `document-ocr`; a local writer reads no images.
+    expect(supportsDocumentOcr({ capabilities: ["document-ocr"], provider: null })).toBe(true);
+    expect(
+      supportsDocumentOcr({
+        capabilities: ["text-generation", "structured-output"],
+        provider: null
+      })
+    ).toBe(false);
+    // Remote: a generative model of a provider whose adapter sends images.
+    expect([...imageInputProviders].toSorted()).toEqual([
+      "google",
+      "openai-codex",
+      "openai-compatible"
+    ]);
+    for (const provider of imageInputProviders) {
+      expect(supportsDocumentOcr({ capabilities: ["structured-output"], provider })).toBe(true);
+      expect(supportsDocumentOcr({ capabilities: ["embedding"], provider })).toBe(false);
+    }
+    expect(
+      supportsDocumentOcr({ capabilities: ["text-generation"], provider: "openai-decisions" })
+    ).toBe(false);
   });
 });

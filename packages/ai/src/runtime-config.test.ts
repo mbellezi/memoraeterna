@@ -24,7 +24,8 @@ describe("resolveAiLaneRuntimeConfig", () => {
       decide: 10_000,
       "write-fast": 140_000,
       "write-quality": 350_000,
-      answer: 300_000
+      answer: 300_000,
+      ocr: 60_000
     });
     expect(localDeadlineMs(config.localDeadlines, "decide")).toBe(10_000);
     // One step of disposing a GGUF runtime waits at most 2 s (F4 D23).

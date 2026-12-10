@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { DoclingClient } from "./docling-client.js";
+import { resolveFormulaTokens, undecodedFormulaMarkdown } from "./formula-ocr.js";
 import { sha256 } from "./markdown-normalizer.js";
 import { extractFileMetadata } from "./metadata-extraction.js";
 import { detectPdfStructure, readPdfPageCount } from "./structure-detection.js";
@@ -157,6 +158,68 @@ describe.skipIf(!ocrAvailable)("Portuguese page image through the bundled Doclin
     const text = conversion.markdown.normalize("NFC").replace(/\s+/g, " ");
     for (const line of lines) expect(text).toContain(line);
     expect(conversion.metadata.ocrEngine).toBe("rapidocr-3.9.1/onnxruntime/PP-OCRv6");
+  }, 600_000);
+});
+
+/**
+ * A page of display formulas from the OCR bench (`docs/spikes/ocr-models-2026-12.md`, a CC BY RBEF
+ * article page in the git-ignored `.cache/ocr-bench/corpus`). Asked for formula crops, Docling saves
+ * one image per formula and marks its text; with no reading, the marks resolve back to exactly what
+ * the conversion without crops returns.
+ */
+const formulaPdf = join(repositoryRoot, ".cache/ocr-bench/corpus/pt-formulas.pdf");
+const formulaAvailable =
+  process.env.MEMORA_REAL_DOCLING === "1" &&
+  existsSync(doclingPython) &&
+  existsSync(doclingScript) &&
+  existsSync(formulaPdf);
+
+describe.skipIf(!formulaAvailable)("display formula crops through the bundled Docling", () => {
+  let workDir: string | undefined;
+  afterAll(async () => {
+    if (workDir) await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("saves one crop per formula and resolves unread ones to the plain conversion", async () => {
+    workDir = await mkdtemp(join(tmpdir(), "memora-formulas-"));
+    await mkdir(join(workDir, "home"));
+    await mkdir(join(workDir, "tmp"));
+    await mkdir(join(workDir, "crops"));
+    const client = new DoclingClient({
+      executablePath: doclingPython,
+      sidecarScriptPath: doclingScript,
+      timeoutMs: 5 * 60_000,
+      env: offlineDoclingEnv(workDir)
+    });
+    const plain = await client.convert(formulaPdf);
+    const cropped = await client.convert(formulaPdf, "standard", undefined, undefined, {
+      formulaImages: { directory: join(workDir, "crops"), limit: 200 }
+    });
+
+    const images = cropped.formulaImages!.images;
+    expect(images.length).toBeGreaterThan(5);
+    expect(cropped.formulaImages!.skipped).toBe(0);
+    expect(plain.markdown.split(undecodedFormulaMarkdown).length - 1).toBe(images.length);
+    for (const image of images) {
+      expect(existsSync(image.imagePath)).toBe(true);
+      expect(image.imagePath.startsWith(join(workDir, "crops"))).toBe(true);
+      expect(cropped.markdown).toContain(image.token);
+    }
+    const unread = resolveFormulaTokens(cropped, new Map());
+    expect(unread.markdown).toBe(plain.markdown);
+    expect(unread.contentHash).toBe(plain.contentHash);
+    // The same blocks with the same text; an unread formula's block spans its undecoded comment.
+    expect(unread.blocks.map((block) => [block.id, block.type, block.text])).toEqual(
+      plain.blocks.map((block) => [block.id, block.type, block.text])
+    );
+    for (const block of unread.blocks) {
+      const span = unread.markdown.slice(block.markdownStart, block.markdownEnd);
+      if (block.type === "formula") expect(span).toBe(undecodedFormulaMarkdown);
+    }
+
+    const read = resolveFormulaTokens(cropped, new Map([[images[0]!.token, "x^2"]]));
+    expect(read.markdown).toContain("$$x^2$$");
+    expect(read.markdown.split(undecodedFormulaMarkdown).length - 1).toBe(images.length - 1);
   }, 600_000);
 });
 

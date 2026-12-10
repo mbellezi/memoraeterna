@@ -106,6 +106,28 @@ describe("what leaves this Mac, by job", () => {
     expect(named[5]?.where).toEqual({ kind: "cloud", name: "Assinatura ChatGPT" });
   });
 
+  it("says formula images leave with a provider's OCR route, and nothing with a local or empty one", () => {
+    const withOcr = (ocr: ReturnType<typeof route>) =>
+      leaveRows(
+        input({
+          routes: {
+            ...routes(),
+            classes: [...routes().classes, ocr]
+          } as unknown as LeavesInput["routes"]
+        })
+      ).find((row) => row.job === "ocr");
+    expect(withOcr(route("ocr", true, "ChatGPT subscription"))).toEqual({
+      job: "ocr",
+      where: { kind: "cloud", name: "ChatGPT subscription" },
+      leaves: true
+    });
+    expect(withOcr(route("ocr", false))).toMatchObject({ where: { kind: "local" }, leaves: false });
+    expect(withOcr(route("ocr", false, null))).toMatchObject({
+      where: { kind: "noModel" },
+      leaves: false
+    });
+  });
+
   it("names every service a metadata lookup contacts: articles always go to Crossref", () => {
     const services = (bookLookup: string) => {
       const books = leaveRows(input({ bookLookup })).at(-1)!;

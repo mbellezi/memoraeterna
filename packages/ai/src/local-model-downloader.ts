@@ -287,7 +287,10 @@ export function resolveManagedModelPath(root: string, relativePath: string): str
 }
 
 export function createDownloadUrl(entry: LocalModelCatalogEntry, filePath: string): string {
-  const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
+  const repositoryPath = entry.repositoryDirectory
+    ? `${entry.repositoryDirectory}/${filePath}`
+    : filePath;
+  const encodedPath = repositoryPath.split("/").map(encodeURIComponent).join("/");
   return `https://huggingface.co/${entry.repository}/resolve/${entry.revision}/${encodedPath}`;
 }
 

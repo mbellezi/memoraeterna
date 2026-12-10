@@ -48,14 +48,17 @@ export const gardenerStatusStateKeys = {
   running: "gardener.status.running"
 } as const satisfies Record<"idle" | "running", MessageKey>;
 
-/** The route class a `no_route` message names, as a lower-case noun (`{routeClass}`). */
+/**
+ * The route class a `no_route` message names, as a lower-case noun (`{routeClass}`). `ocr` is never
+ * named: an empty OCR route leaves formulas undecoded and holds no work.
+ */
 export const gardenerStatusRouteClassKeys = {
   embed: "gardener.status.routeClass.embed",
   decide: "gardener.status.routeClass.decide",
   "write-fast": "gardener.status.routeClass.writeFast",
   "write-quality": "gardener.status.routeClass.writeQuality",
   answer: "gardener.status.routeClass.answer"
-} as const satisfies Record<AiClassId, MessageKey>;
+} as const satisfies Record<Exclude<AiClassId, "ocr">, MessageKey>;
 
 /** The label of each action. */
 export const gardenerStatusActionKeys = {
@@ -143,7 +146,7 @@ function formatUsd(locale: LanguageCode, value: number): string {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }).format(value);
 }
 
-const isRouteClass = (value: unknown): value is AiClassId =>
+const isRouteClass = (value: unknown): value is keyof typeof gardenerStatusRouteClassKeys =>
   typeof value === "string" && Object.hasOwn(gardenerStatusRouteClassKeys, value);
 
 const isMessageKeyOfReason = (value: string): value is keyof typeof gardenerStatusMessageKeys =>

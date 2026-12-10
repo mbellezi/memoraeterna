@@ -12,10 +12,12 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from docling.datamodel.base_models import InputFormat
+from docling.datamodel.base_models import InputFormat, ItemAndImageEnrichmentElement
 from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
 from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
+from docling.models.base_model import BaseItemAndImageEnrichmentModel
 from docling.pipeline.standard_pdf_pipeline import StandardPdfPipeline
+from docling_core.types.doc import DocItemLabel, DoclingDocument, NodeItem, TextItem
 
 PROTOCOL_VERSION = 3
 
@@ -29,6 +31,88 @@ def _pipeline_options() -> PdfPipelineOptions:
     return PdfPipelineOptions(
         ocr_options=RapidOcrOptions(backend="onnxruntime", use_cls=False)
     )
+
+
+# A display formula Docling cannot decode keeps this mark as its text until the desktop reads its
+# crop through the OCR route and puts the LaTeX in its place (or Docling's undecoded comment back).
+FORMULA_TOKEN_PREFIX = "MEMORA-FORMULA-"
+
+
+class FormulaImageExport(BaseItemAndImageEnrichmentModel):
+    """Saves the crop of every display formula, one element at a time, and marks its text.
+
+    Docling hands each enrichment model the element already cropped from its page, so no page image
+    is kept for the whole document. Crops past `limit` are left undecoded.
+    """
+
+    elements_batch_size = 8
+    images_scale = 200 / 72  # 200 dpi, the resolution the OCR bench read (docs/spikes)
+    expansion_factor = 0.04
+
+    def __init__(self, directory: Path, limit: int) -> None:
+        self.directory = directory
+        self.limit = limit
+        self.records: list[dict[str, Any]] = []
+        self.skipped = 0
+
+    def is_processable(self, doc: DoclingDocument, element: NodeItem) -> bool:
+        return isinstance(element, TextItem) and element.label == DocItemLabel.FORMULA
+
+    def __call__(self, doc: DoclingDocument, element_batch: Any) -> Any:
+        for element in element_batch:
+            assert isinstance(element, ItemAndImageEnrichmentElement)
+            item = element.item
+            if element.image is None or len(self.records) >= self.limit:
+                self.skipped += 1
+                yield item
+                continue
+            index = len(self.records)
+            path = self.directory / f"formula-{index:05d}.png"
+            element.image.convert("RGB").save(path, "PNG")
+            token = f"{FORMULA_TOKEN_PREFIX}{index:05d}"
+            assert isinstance(item, TextItem)
+            # `orig` keeps the PDF's own text of the formula, which an unread formula's block shows.
+            original = item.orig or ""
+            item.text = token
+            self.records.append(
+                {
+                    "index": index,
+                    "token": token,
+                    "originalText": original,
+                    "pageNumber": item.prov[0].page_no if item.prov else None,
+                    "imagePath": str(path),
+                    "width": element.image.width,
+                    "height": element.image.height,
+                }
+            )
+            yield item
+
+
+def _formula_export(options: Any) -> FormulaImageExport | None:
+    """The formula crops the request asked for: `options.formulaImages = {directory, limit}`."""
+    request = options.get("formulaImages") if isinstance(options, dict) else None
+    if not isinstance(request, dict):
+        return None
+    directory = Path(str(request.get("directory", "")))
+    limit = request.get("limit")
+    if not directory.is_absolute() or not directory.is_dir():
+        raise ValueError("invalid_formula_image_directory")
+    if not isinstance(limit, int) or limit < 1:
+        raise ValueError("invalid_formula_image_limit")
+    return FormulaImageExport(directory, limit)
+
+
+def _pipeline_class(formulas: FormulaImageExport | None) -> type[StandardPdfPipeline]:
+    if formulas is None:
+        return ProgressPdfPipeline
+
+    class FormulaPipeline(ProgressPdfPipeline):
+        def __init__(self, pipeline_options: Any) -> None:
+            super().__init__(pipeline_options)
+            self.enrichment_pipe = [*self.enrichment_pipe, formulas]
+            self.keep_backend = True
+
+    return FormulaPipeline
 
 ProgressReporter = Callable[[str, float, int | None, int | None], None]
 _progress_reporter: ProgressReporter | None = None
@@ -172,16 +256,22 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("input_size_limit_exceeded")
 
     _report_progress("loading_engine", 0.02)
+    options = request.get("options", {})
+    formulas = _formula_export(options)
+    pipeline = _pipeline_class(formulas)
     converter = DocumentConverter(
         format_options={
             InputFormat.PDF: PdfFormatOption(
-                pipeline_cls=ProgressPdfPipeline, pipeline_options=_pipeline_options()
+                pipeline_cls=pipeline, pipeline_options=_pipeline_options()
             ),
-            InputFormat.IMAGE: ImageFormatOption(pipeline_options=_pipeline_options()),
+            # An image keeps Docling's own pipeline unless its formulas are read.
+            InputFormat.IMAGE: ImageFormatOption(
+                pipeline_cls=pipeline if formulas is not None else StandardPdfPipeline,
+                pipeline_options=_pipeline_options(),
+            ),
         }
     )
     _report_progress("loading_engine", 0.07)
-    options = request.get("options", {})
     max_pages = options.get("maxPages") if isinstance(options, dict) else None
     page_start = request.get("pageStart")
     page_end = request.get("pageEnd")
@@ -250,6 +340,8 @@ def convert(request: dict[str, Any]) -> dict[str, Any]:
     }
     if confidence is not None:
         result["quality"]["confidence"] = confidence
+    if formulas is not None:
+        result["formulaImages"] = {"images": formulas.records, "skipped": formulas.skipped}
     _report_progress("serializing", 0.99)
     return result
 

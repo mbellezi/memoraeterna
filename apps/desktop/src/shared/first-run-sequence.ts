@@ -10,7 +10,10 @@
 // the embedder and the local ranker (offered on the card and on by default since F7, the owner's
 // request of 2026-12-07: the person waits for both, then the model list says the ranker passed its
 // decide validation), the preset, then one test per class that has a route, `decide` included;
-// (3) the first source, which is the user phase of the run and is not part of this sequence.
+// (3) the first source, which is the user phase of the run and is not part of this sequence. Where
+// MLX runs the card also offers the local formula reader, ticked by default (the owner's request of
+// 2026-12-10): it is asked for after the ranker and never waited for (`ocr`). The end-to-end harness
+// plays the card with it unticked, so a measured run fetches no OCR model it does not test.
 import type { AiClassRouteTarget } from "./ipc.js";
 import { ipcChannels } from "./ipc.js";
 
@@ -31,7 +34,8 @@ export interface SetupCall {
 /**
  * The classes tested right after the preset, in the order Settings lists them. `decide` is tested
  * when the ranker was installed with the setup; a person who declined it, or went on without
- * waiting for it, has no `decide` route yet ({@link firstRunClassTestsFor}).
+ * waiting for it, has no `decide` route yet ({@link firstRunClassTestsFor}). An empty `ocr` route
+ * (Local without the OCR model) answers its test with `none`.
  */
 export const firstRunClassTests: readonly AiClassRouteTarget[] = [
   "embed",
@@ -39,6 +43,7 @@ export const firstRunClassTests: readonly AiClassRouteTarget[] = [
   "write-fast",
   "write-quality",
   "answer",
+  "ocr",
   "judge"
 ];
 
@@ -49,8 +54,14 @@ export function firstRunClassTestsFor(ranker: boolean): readonly AiClassRouteTar
 
 export type WriterKind = "codex" | "remote";
 
-/** The setup calls of the first run in Hybrid, in order, for a writer signed in with `writer`. */
-export function hybridSetupSequence(writer: WriterKind): readonly SetupCall[] {
+/**
+ * The setup calls of the first run in Hybrid, in order, for a writer signed in with `writer`; with
+ * `ocr`, the formula reader the card ticked is asked for too.
+ */
+export function hybridSetupSequence(
+  writer: WriterKind,
+  { ocr = false }: { ocr?: boolean } = {}
+): readonly SetupCall[] {
   return [
     { step: "state", channel: ipcChannels.onboardingState },
     { step: "languages", channel: ipcChannels.appSettingsUpdate },
@@ -68,9 +79,11 @@ export function hybridSetupSequence(writer: WriterKind): readonly SetupCall[] {
     { step: "writer", channel: ipcChannels.aiProvidersSave },
     { step: "writer", channel: ipcChannels.aiProfilesCreate },
     { step: "writer", channel: ipcChannels.aiProfilesUpdate },
-    // The embedder, then the ranker; once both are installed, the list says the ranker is validated.
+    // The embedder, then the ranker (and the formula reader, never waited for); once both are
+    // installed, the list says the ranker is validated.
     { step: "models", channel: ipcChannels.localModelsDownload },
     { step: "models", channel: ipcChannels.localModelsDownload },
+    ...(ocr ? [{ step: "models" as const, channel: ipcChannels.localModelsDownload }] : []),
     { step: "models", channel: ipcChannels.localModelsList },
     { step: "preset", channel: ipcChannels.aiApplyPreset },
     ...firstRunClassTests.map((): SetupCall => ({
@@ -81,8 +94,11 @@ export function hybridSetupSequence(writer: WriterKind): readonly SetupCall[] {
 }
 
 /** The channels the harness invokes in the setup phase: the sequence without what it substitutes. */
-export function invokedSetupChannels(writer: WriterKind): string[] {
-  return hybridSetupSequence(writer)
+export function invokedSetupChannels(
+  writer: WriterKind,
+  options: { ocr?: boolean } = {}
+): string[] {
+  return hybridSetupSequence(writer, options)
     .filter((call) => !call.substitutedByHarness)
     .map((call) => call.channel);
 }

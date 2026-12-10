@@ -20,7 +20,8 @@ export const promptCategoryLabels = Object.fromEntries(
     "consultation",
     "diagnostics",
     "topic",
-    "transcripts"
+    "transcripts",
+    "ocr"
   ].map((key) => [key, promptMetadataLabels("categories", key)])
 );
 export function promptLabel(key: string) {
@@ -277,7 +278,9 @@ export const promptDefinitions: PromptDefinition[] = shippedPromptBodies.map((ro
                       ? "fragment"
                       : family === "transcripts"
                         ? "text-generation"
-                        : "structured-output";
+                        : family === "ocr"
+                          ? "document-ocr"
+                          : "structured-output";
   const title = promptLabel(parts.at(-1)!);
   return PromptDefinitionSchema.parse({
     version: "prompt-catalog-v1",
@@ -428,6 +431,8 @@ for (const definition of promptDefinitions) {
     !id.startsWith("shared.") &&
     !id.startsWith("embedding.") &&
     !id.startsWith("diagnostics.") &&
+    // A formula's transcription is LaTeX, written in no content language.
+    !id.startsWith("ocr.") &&
     // A ranker instruction is plain English text: rankers (and the Decisions API) get no language instruction.
     id !== "topic.gate.instruction" &&
     id !== "topic.overview.support" &&

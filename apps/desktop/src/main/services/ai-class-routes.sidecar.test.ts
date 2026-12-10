@@ -183,8 +183,13 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       return { output: "OK" };
     });
     const rank = vi.fn(async () => ({ scores: [0.9, 0.1] }));
+    const runImageTask = vi.fn(async () => {
+      if (overrides["document-ocr"] instanceof Error) throw overrides["document-ocr"];
+      return { output: "h'(M) = \\frac{\\partial h(MN)}{\\partial M}" };
+    });
     const ai = {
       runDefaultTask,
+      runImageTask,
       rank,
       listProfiles: async () =>
         (await config.listProfiles()).map((p) => ({
@@ -203,7 +208,7 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
         return { ...profile, createdAt: undefined, updatedAt: undefined };
       }
     };
-    return { ai: ai as unknown as ClassRoutesAi, runDefaultTask, rank };
+    return { ai: ai as unknown as ClassRoutesAi, runDefaultTask, runImageTask, rank };
   }
 
   function service(
@@ -383,11 +388,12 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       const ids = await splitLibrary();
       const ranker = await localProfile(presetCatalogIds.rankerMlx, "mlx", ["reranking"]);
       await route("class:decide", ranker);
-      const { ai, runDefaultTask, rank } = fakeAi();
+      const { ai, runDefaultTask, runImageTask, rank } = fakeAi();
       const result = await service(ai).applyPreset({ preset: "cloud" });
       expect(result.applied).toBe(true);
       const after = await routes();
-      for (const key of ["write-fast", "write-quality", "answer"])
+      // OCR takes the remote writer too: no OCR model is installed and its provider sends images.
+      for (const key of ["write-fast", "write-quality", "answer", "ocr"])
         expect(after[`class:${key}`]).toBe(ids.summary);
       // The remote embedding model serves embed when the provider has one; the ranker stays.
       expect(after["class:embed"]).toBe(ids.embed);
@@ -402,7 +408,7 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
         classMapSettingKey
       );
       expect(state?.releasedClasses.toSorted()).toEqual(
-        ["answer", "decide", "embed", "write-fast", "write-quality"].toSorted()
+        ["answer", "decide", "embed", "ocr", "write-fast", "write-quality"].toSorted()
       );
       expect(Object.keys(after)).not.toContain("op:graph_atomic_notes");
       expect(await mapLegacyRoutesV1(createRouteMappingStore(pool))).toEqual({
@@ -412,7 +418,14 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       // One test per class, each on its own class route, recorded with its model.
       expect(runDefaultTask).toHaveBeenCalledTimes(5);
       expect(rank).toHaveBeenCalledTimes(1);
+      expect(runImageTask).toHaveBeenCalledTimes(1);
+      expect(runImageTask.mock.calls[0]?.slice(0, 3)).toMatchObject([
+        "document-ocr",
+        { images: [{ mediaType: "image/png" }] },
+        { workloadClass: "ocr", operation: "class_test" }
+      ]);
       expect(result.view.classes.map((entry) => entry.test.state)).toEqual([
+        "passed",
         "passed",
         "passed",
         "passed",
@@ -525,6 +538,85 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       expect(
         new Set(["write-fast", "write-quality", "answer"].map((k) => after[`class:${k}`])).size
       ).toBe(1);
+    }, 60_000);
+
+    it("routes OCR in Local only to an installed OCR model, and empties a remote OCR route", async () => {
+      const ids = await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      await installed(presetCatalogIds.writerLarge, "mlx", [...generative, "offline"]);
+      await route("class:ocr", ids.summary);
+      const { ai } = fakeAi();
+      // No OCR model: the remote route goes and nothing blocks the setup.
+      const without = await service(ai).applyPreset({ preset: "local", test: false });
+      expect(without).toMatchObject({ applied: true, blocked: [] });
+      expect((await routes())["class:ocr"]).toBeUndefined();
+      expect(without.view.classes.find((entry) => entry.id === "ocr")).toMatchObject({
+        profileId: null,
+        test: { state: "none" }
+      });
+      // The local writer reads no images: it never serves OCR.
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      const withModel = await service(ai).applyPreset({ preset: "local", test: false });
+      expect(withModel.applied).toBe(true);
+      const ocrRoute = (await routes())["class:ocr"];
+      const profile = (await config.listProfiles()).find((entry) => entry.id === ocrRoute);
+      expect(profile).toMatchObject({ localModelId: ocr.id, providerConfigId: null });
+    }, 60_000);
+
+    it("prefers the installed OCR model to the remote writer in Hybrid, and refuses a writer that reads no images", async () => {
+      await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      const ocr = await localProfile(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      const { ai } = fakeAi();
+      const result = await service(ai).applyPreset({ preset: "hybrid", test: false });
+      expect(result.applied).toBe(true);
+      expect((await routes())["class:ocr"]).toBe(ocr);
+      const localWriter = await localProfile(presetCatalogIds.writerSmall, "mlx", generative);
+      await expect(
+        service(ai).setClassRoute({ route: "ocr", profileId: localWriter })
+      ).rejects.toThrow("errors.ai.noCompatibleModel");
+    }, 60_000);
+
+    it("gives an OCR model that arrives after the setup its route: in place of the remote writer, never over Custom", async () => {
+      const ids = await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      const { ai } = fakeAi();
+      expect((await service(ai).applyPreset({ preset: "hybrid", test: false })).applied).toBe(true);
+      expect((await routes())["class:ocr"]).toBe(ids.summary);
+      // A model that reads no formulas, or an OCR model not installed yet, changes nothing.
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.embedding)).toBe(false);
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.ocrMlx)).toBe(false);
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.ocrMlx)).toBe(true);
+      const ocrRoute = (await routes())["class:ocr"];
+      expect((await config.listProfiles()).find((entry) => entry.id === ocrRoute)).toMatchObject({
+        localModelId: ocr.id,
+        providerConfigId: null
+      });
+      // Already on it: nothing more; a Custom route stays the person's.
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.ocrMlx)).toBe(false);
+      await service(ai).setClassRoute({ route: "ocr", profileId: ids.summary });
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.ocrMlx)).toBe(false);
+      expect((await routes())["class:ocr"]).toBe(ids.summary);
+    }, 60_000);
+
+    it("fills the empty OCR route of Local when its OCR model arrives after the setup", async () => {
+      await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      await installed(presetCatalogIds.writerLarge, "mlx", [...generative, "offline"]);
+      const { ai } = fakeAi();
+      expect((await service(ai).applyPreset({ preset: "local", test: false })).applied).toBe(true);
+      expect((await routes())["class:ocr"]).toBeUndefined();
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      expect(await service(ai).adoptInstalledOcr(presetCatalogIds.ocrMlx)).toBe(true);
+      const ocrRoute = (await routes())["class:ocr"];
+      expect((await config.listProfiles()).find((entry) => entry.id === ocrRoute)).toMatchObject({
+        localModelId: ocr.id
+      });
     }, 60_000);
 
     it("writes nothing when a model the setup needs is missing, and names it", async () => {
@@ -664,6 +756,25 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       expect((await svc.setDeciderMode(null)).judge.deciderMode).toBeNull();
       expect(await settings.get(deciderModeSettingKey)).toBeNull();
     }, 60_000);
+
+    it("tests nothing for an empty OCR route, reads it as none, and fails a test that reads no formula", async () => {
+      const { ai, runImageTask } = fakeAi();
+      const empty = await service(ai).testClassRoute("ocr");
+      expect(runImageTask).not.toHaveBeenCalled();
+      expect(empty.classes.find((entry) => entry.id === "ocr")).toMatchObject({
+        profileId: null,
+        test: { state: "none" }
+      });
+      const writer = await remote("ocr-writer", generative);
+      await service(ai).setClassRoute({ route: "ocr", profileId: writer });
+      const prose = fakeAi();
+      prose.runImageTask.mockResolvedValueOnce({ output: "A picture of letters" });
+      const failed = await service(prose.ai).testClassRoute("ocr");
+      expect(failed.classes.find((entry) => entry.id === "ocr")?.test).toMatchObject({
+        state: "failed",
+        error: "settings.ai.classes.errors.invalidOutput"
+      });
+    });
 
     it("tests nothing for a class without a route", async () => {
       const { ai, runDefaultTask } = fakeAi();

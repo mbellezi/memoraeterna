@@ -244,6 +244,20 @@ const constants: Constant[] = [
     literal: /NUM_THREADS, 4/u
   },
   {
+    name: "formula crops per conversion",
+    file: ingestion,
+    key: "import.formulaOcr.maxFormulas",
+    value: 300,
+    reads: ["formulaOcr.maxFormulas"]
+  },
+  {
+    name: "formula crops read at once",
+    file: ingestion,
+    key: "import.formulaOcr.concurrency",
+    value: 4,
+    reads: ["formulaOcr.concurrency"]
+  },
+  {
     name: "chunk target (conversion)",
     file: "packages/conversion/src/chunking.ts",
     key: "chunking.targetCharacters",

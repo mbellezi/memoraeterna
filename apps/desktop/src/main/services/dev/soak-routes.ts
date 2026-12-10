@@ -10,6 +10,7 @@ import {
   embedOperations,
   f3Operations,
   legacyOperations,
+  ocrOperations,
   rankerOperations,
   resolveRoute,
   type RouteMappingFacts
@@ -20,7 +21,7 @@ import {
  * the soak's safety check). A soak must call no real provider, and a profile cloned from the owner's
  * DEV profile can still point at one. The check resolves, with the product's own route chain, every
  * call the product makes: each legacy operation as a caller that states its class, the generative
- * decide operations, the F3 operations, the ranker and embedding operations, and the five class
+ * decide operations, the F3 operations, the ranker, embedding and OCR operations, and the six class
  * routes. A stored route the chain never chooses (the legacy task routes a preset leaves behind) is
  * reported apart: nothing the product calls reaches it. The default profile serves a task that no
  * route names, so a real remote default profile is reported on its own.
@@ -52,6 +53,7 @@ export function productProbes(): Probe[] {
     ...legacyOperations.map((entry) => classed(entry.operation, entry.class, entry.task)),
     ...generativeDecideOperations.map((operation) => classed(operation, "decide", "reranking")),
     ...f3Operations.map((operation) => classed(operation, "write-fast", "structured-output")),
+    ...ocrOperations.map((operation) => classed(operation, "ocr", "document-ocr")),
     ...rankerOperations.map((operation) => ({
       call: operation,
       keys: [workloadClassRouteKey("decide")],

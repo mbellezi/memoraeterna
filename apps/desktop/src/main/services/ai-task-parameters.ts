@@ -140,15 +140,20 @@ export function discoveredModelLimits(limits: Record<string, unknown>): JsonObje
   );
 }
 
-/** Conservative planning/reservation bound, not reported token usage or a provider tokenizer. */
+/**
+ * Conservative planning/reservation bound, not reported token usage or a provider tokenizer: text
+ * at a byte a token, the request's images at their planned tokens (`estimateImageInputTokens`).
+ */
 export function estimateAiPlanningTokens(
   input: string,
   adapterInstruction: string,
-  outputTokens: number
+  outputTokens: number,
+  imageTokens = 0
 ): number {
   return (
     Buffer.byteLength(input, "utf8") +
     Buffer.byteLength(adapterInstruction, "utf8") +
+    imageTokens +
     outputTokens +
     1024
   );

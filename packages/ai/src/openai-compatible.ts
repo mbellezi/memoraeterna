@@ -4,6 +4,7 @@ import type { AiCapability, AiReasoningLevel, AiSchemaMode, AiTaskType } from "@
 import type {
   AiEmbedManyOptions,
   AiEmbedManyResult,
+  AiInputImage,
   AiModelAdapter,
   AiModelDescriptor,
   AiProgressListener,
@@ -11,7 +12,7 @@ import type {
   AiTaskRequest,
   AiTaskResult
 } from "./contracts.js";
-import { createTextDeltaStream, embedManyLimits } from "./contracts.js";
+import { aiImageInputSchema, createTextDeltaStream, embedManyLimits } from "./contracts.js";
 import {
   chunkTexts,
   embedManyDimensions,
@@ -93,7 +94,9 @@ const generationTasks = new Set<AiTaskType>([
   "claim-extraction",
   "knowledge-graph-generation",
   "reranking",
-  "writing-assistance"
+  "writing-assistance",
+  // Formula OCR: the text with the formula's image (`readImages`).
+  "document-ocr"
 ]);
 
 export class OpenAiCompatibleAdapter implements AiModelAdapter {
@@ -448,7 +451,7 @@ export class OpenAiCompatibleAdapter implements AiModelAdapter {
     const schema = request.outputSchema;
     return {
       model: request.modelId ?? this.options.modelId,
-      messages: [{ role: "user", content: readText(request.input) }],
+      messages: [{ role: "user", content: chatContent(request.input) }],
       ...(stream
         ? { stream: true, ...(includeUsage ? { stream_options: { include_usage: true } } : {}) }
         : {}),
@@ -599,6 +602,31 @@ function qwenGenerationReasoningParameters(
     };
   }
   return { chat_template_kwargs: { enable_thinking: enabled } };
+}
+
+/**
+ * The content of the chat request's user message: the text alone, as before images, or the text
+ * followed by an `image_url` part per image.
+ */
+function chatContent(input: unknown): string | Array<Record<string, unknown>> {
+  const text = readText(input);
+  const images = readImages(input);
+  if (images.length === 0) return text;
+  return [
+    { type: "text", text },
+    ...images.map((image) => ({ type: "image_url", image_url: { url: imageDataUrl(image) } }))
+  ];
+}
+
+/** The images a request input carries (an {@link AiImageInput}); none for any other input. */
+export function readImages(input: unknown): AiInputImage[] {
+  const parsed = aiImageInputSchema.safeParse(input);
+  return parsed.success ? parsed.data.images : [];
+}
+
+/** A `data:` URL of an input image, as the OpenAI wire formats take it. */
+export function imageDataUrl(image: AiInputImage): string {
+  return `data:${image.mediaType};base64,${image.base64}`;
 }
 
 export function readText(input: unknown): string {

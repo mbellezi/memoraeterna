@@ -126,7 +126,7 @@ describe("the AI step", () => {
     expect(html).toContain("Apple M4 Max, 48 GB of memory");
     expect(html.match(/name="onboarding-setup"/g)).toHaveLength(3);
     expect(html).toContain("Recommended for this computer");
-    expect(html).toContain("Downloads 1.2 GB");
+    expect(html).toContain("Downloads 2.2 GB");
     expect(html).toContain("No cost: it runs on this computer.");
     expect(html).toContain("About $0.39 a month with an API key");
     expect(html).toContain("About $0.45 a month with an API key");
@@ -140,13 +140,35 @@ describe("the AI step", () => {
     expect(html).toContain("Qwen3 Reranker 0.6B · 655 MB · runs on this computer");
     expect(html).toContain("Memora needs it to work in full");
     expect(html).toMatch(/role="checkbox"[^>]*aria-checked="true"/u);
-    // The download counts it while it is ticked: 1.2 GB with it, 614 MB without.
-    expect(html).toContain("Downloads 1.2 GB");
+    // The download counts it while it is ticked: 2.2 GB with it (and the formula reader), 1.5 GB without.
+    expect(html).toContain("Downloads 2.2 GB");
     controller.setRanker(false);
     html = render(controller);
     expect(html).toMatch(/role="checkbox"[^>]*aria-checked="false"/u);
     expect(html).toContain("Without it, Memora does not work in full");
-    expect(html).toContain("Downloads 614 MB");
+    expect(html).toContain("Downloads 1.5 GB");
+  });
+
+  it("offers the formula reader ticked, with the size the model list gives, and counts it only while ticked", async () => {
+    const { controller } = await atMode();
+    let html = render(controller);
+    expect(html).toContain("data-onboarding-ocr-offer");
+    expect(html).toContain("Read formulas in PDFs");
+    expect(html).toContain("Installs a local OCR model (973 MB) that reads the formulas");
+    expect(html).toContain("in the Hybrid and Cloud setups they are read by the remote model");
+    expect(html.match(/role="checkbox"[^>]*aria-checked="true"/gu)).toHaveLength(2);
+    expect(html).toContain("Downloads 2.2 GB");
+    controller.setOcr(false);
+    html = render(controller);
+    expect(html.match(/role="checkbox"[^>]*aria-checked="false"/gu)).toHaveLength(1);
+    expect(html).toContain("Downloads 1.2 GB");
+  });
+
+  it("offers no formula reader where MLX does not run", async () => {
+    const { controller } = await atMode({ hardware: windowsHardware });
+    const html = render(controller);
+    expect(html).not.toContain("data-onboarding-ocr-offer");
+    expect(html).not.toContain("Read formulas in PDFs");
   });
 
   it("asks for the writer first: the sign-in is there, and starting waits for it", async () => {
@@ -313,6 +335,23 @@ describe("the setup", () => {
     expect(html).not.toContain("All set");
   });
 
+  it("finishes before the formula reader, and says it installs in the background", async () => {
+    const { controller, recorded } = await running();
+    recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.rankerMlx, "ready"));
+    recorded.emit(downloadEvent(presetCatalogIds.ocrMlx, "downloading", { totalBytes: 600 }));
+    await settle();
+    let html = render(controller);
+    expect(controller.getSnapshot().setup.status).toBe("done");
+    expect(html).toContain("All set");
+    expect(html).toContain("Formula reader");
+    expect(html).toContain("data-onboarding-ocr");
+    expect(html).toContain("The formula reader installs in the background");
+    recorded.emit(downloadEvent(presetCatalogIds.ocrMlx, "ready"));
+    html = render(controller);
+    expect(html).not.toContain("The formula reader installs in the background");
+  });
+
   it("says when the ranker could not be installed, and the setup still finishes", async () => {
     const { controller, recorded } = await running();
     recorded.emit(downloadEvent(presetCatalogIds.embedding, "ready"));
@@ -375,6 +414,17 @@ describe("the copy, in every language", () => {
       seen.push(render(controller));
       controller.continueToSource();
       seen.push(render(controller));
+      // On Apple silicon: the formula reader's card, ticked and not, and its row in the setup.
+      const mac = await atMode({ installs: "manual" }, language);
+      seen.push(render(mac.controller));
+      mac.controller.setOcr(false);
+      seen.push(render(mac.controller));
+      mac.controller.setOcr(true);
+      await mac.controller.signInCodex();
+      mac.controller.startSetup();
+      await settle();
+      mac.recorded.emit(downloadEvent(presetCatalogIds.ocrMlx, "downloading"));
+      seen.push(render(mac.controller));
       for (const html of seen) expect(html, language).not.toContain("[[missing:");
     }
   });

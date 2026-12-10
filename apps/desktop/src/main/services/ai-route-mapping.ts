@@ -132,6 +132,12 @@ export const f3Operations: readonly string[] = [
 ];
 
 /**
+ * Operations of formula OCR (`document-ocr`, F7): a display formula's crop on `class:ocr`. They
+ * have no legacy route and never fall back to a task route or the default profile.
+ */
+export const ocrOperations: readonly string[] = ["formula_ocr"];
+
+/**
  * Operations that choose their model apart from the routes: settings diagnostics, which run the
  * model under test or the legacy task route of a prompt sample, and the DEV probes of a task
  * route's backend (the lane probe on `reranking`, the strict-schema probe on `structured-output`),
@@ -148,8 +154,14 @@ export const internalOperations: readonly string[] = [
   "decisions_key_test"
 ];
 
-/** The legacy tasks each class takes its route from, in order; `decide` is never mapped. */
-export const legacyClassChains: Record<Exclude<AiClassId, "decide">, readonly LegacyTask[]> = {
+/**
+ * The legacy tasks each class takes its route from, in order; `decide` is never mapped, and `ocr`
+ * came after the legacy routes (a preset or the person routes it).
+ */
+export const legacyClassChains: Record<
+  Exclude<AiClassId, "decide" | "ocr">,
+  readonly LegacyTask[]
+> = {
   embed: ["embedding"],
   "write-fast": ["summarization", "structured-output"],
   "write-quality": ["atomic-note-generation"],
@@ -278,7 +290,7 @@ export function planLegacyRouteMapping(
       ?.parameters ?? {};
 
   for (const [classId, chain] of Object.entries(legacyClassChains) as Array<
-    [Exclude<AiClassId, "decide">, readonly LegacyTask[]]
+    [Exclude<AiClassId, "decide" | "ocr">, readonly LegacyTask[]]
   >) {
     const key = workloadClassRouteKey(classId);
     if (released.has(classId) || routes.has(key)) continue;

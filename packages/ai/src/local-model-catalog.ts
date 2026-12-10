@@ -41,6 +41,16 @@ export const localModelCatalogEntrySchema = z
     variant: z.string().min(1),
     runtime: localModelRuntimeSchema,
     repository: z.string().min(3),
+    /**
+     * The folder inside the repository that holds the files, for a repository with one variant per
+     * folder; it is part of each file's download URL only, and the files land flat in the model's
+     * own folder.
+     */
+    repositoryDirectory: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/)
+      .refine((value) => !value.split("/").some((part) => part === "." || part === ".."))
+      .optional(),
     revision: z.string().regex(/^[a-f0-9]{40}$/),
     format: z.enum(["safetensors", "gguf"]),
     quantization: z.string().min(1),
@@ -151,6 +161,13 @@ const textCapabilities = [
  */
 const rankerCapabilities = ["reranking", "offline", "local-files"] as const;
 
+/**
+ * Capabilities of a document OCR model: it reads the text of an image (the formula crops of an
+ * import, `class:ocr`) and nothing generative from a text prompt, so no writer or decider route takes
+ * it.
+ */
+const ocrCapabilities = ["document-ocr", "cancellation", "offline", "local-files"] as const;
+
 export const localModelCatalog = localModelCatalogEntrySchema.array().parse([
   {
     id: "gguf-qwen3-embedding-0.6b-q8-0",
@@ -251,6 +268,70 @@ export const localModelCatalog = localModelCatalogEntrySchema.array().parse([
         path: "tokenizer_config.json",
         sizeBytes: 9_706,
         sha256: "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+      }
+    ]
+  },
+  {
+    // LightOnOCR-3 0.8B, 8-bit MLX conversion, read by the helper's `ocr` command (MLXVLM `qwen3_5`)
+    // for the display formulas of an import (`class:ocr`). Only the files the helper loads are pinned:
+    // the directory with just these seven passed the real-model smoke (formula crops read as LaTeX).
+    // Its `Qwen3_5Tokenizer` class is read as Qwen2's in memory (`tokenizerClassAliases`); the files
+    // stay as downloaded. Memory: peak footprint 1.5 GB per formula crop (M4 Max, 2026-12-10); the
+    // vision encoder is capped at 1,000,000 pixels per crop, and a full page at 2,000,000 peaked at
+    // 6.4 GB, so 4 GiB minimum and 8 GiB recommended. Bench: docs/spikes/ocr-models-2026-12.md.
+    id: "mlx-lightonocr-3-0.8b-8bit",
+    displayName: "LightOnOCR-3-0.8B",
+    family: "LightOnOCR",
+    variant: "0.8B 8-bit",
+    runtime: "mlx",
+    repository: "prithivMLmods/LightOnOCR-3-0.8B-MLX",
+    repositoryDirectory: "8bit",
+    revision: "8b51c20e64c1dec96c34b6c09cadf191c9bbb510",
+    format: "safetensors",
+    quantization: "8bit",
+    capabilities: ocrCapabilities,
+    parameterCapabilities: {},
+    defaultParameters: {},
+    minimumMemoryBytes: 4 * gib,
+    recommendedMemoryBytes: 8 * gib,
+    license: "Apache-2.0",
+    licenseUrl: "https://www.apache.org/licenses/LICENSE-2.0",
+    requiresLicenseAcceptance: false,
+    files: [
+      {
+        path: "config.json",
+        sizeBytes: 3_619,
+        sha256: "78b90a0764970808c1020885f7362242fdee369920955998d6aeb173071e72ff"
+      },
+      {
+        path: "model.safetensors",
+        sizeBytes: 1_001_176_434,
+        sha256: "d686fa261725caa60c7ab2e25496ee5577c34026e4d584070d530f21d2b28a7a"
+      },
+      {
+        path: "tokenizer.json",
+        sizeBytes: 19_989_339,
+        sha256: "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f"
+      },
+      {
+        path: "tokenizer_config.json",
+        sizeBytes: 1_190,
+        sha256: "7d884d6eaf8142a3343a933ca5ab6ccc2fa93d52591cdbbe2ea33559bb2b503a"
+      },
+      {
+        path: "chat_template.jinja",
+        sizeBytes: 7_755,
+        sha256: "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80"
+      },
+      {
+        path: "preprocessor_config.json",
+        sizeBytes: 390,
+        sha256: "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516"
+      },
+      {
+        path: "generation_config.json",
+        sizeBytes: 205,
+        sha256: "b1cfebea5837fc69aa89c3e2210dbe6494bb29a04e1e88beb227ddad53b9dfc1"
       }
     ]
   },
@@ -630,7 +711,7 @@ export const localModelCatalog = localModelCatalogEntrySchema.array().parse([
   }
 ]);
 
-export const localModelCatalogVersion = "2026-10-15.2";
+export const localModelCatalogVersion = "2026-12-10.1";
 
 export function findLocalModelCatalogEntry(id: string): LocalModelCatalogEntry | undefined {
   return localModelCatalog.find((entry) => entry.id === id);

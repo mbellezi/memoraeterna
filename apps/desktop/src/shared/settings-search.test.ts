@@ -279,8 +279,8 @@ const heldOutRows = Object.entries(heldOutQueries).flatMap(([id, byLocale]) => {
 });
 
 describe("the held-out queries (X9, held-out part)", () => {
-  it("has 5 locales and 2 queries for each of the 97 ids, and every id is an entry, mapped or marked", () => {
-    expect(Object.keys(heldOutQueries)).toHaveLength(97);
+  it("has 5 locales and 2 queries for each of the 98 ids, and every id is an entry, mapped or marked", () => {
+    expect(Object.keys(heldOutQueries)).toHaveLength(98);
     for (const [id, byLocale] of Object.entries(heldOutQueries)) {
       expect(Object.keys(byLocale).sort(), id).toEqual([...localesOfX9].sort());
       for (const locale of localesOfX9) expect(byLocale[locale], `${id} ${locale}`).toHaveLength(2);
@@ -312,7 +312,7 @@ describe("the held-out queries (X9, held-out part)", () => {
           .join("; ")}`
       ).toBeGreaterThanOrEqual(0.9);
     }
-    // 970 searches over the real registry: 1.9 s alone, over 10 times that on a loaded machine.
+    // 980 searches over the real registry: 1.9 s alone, over 10 times that on a loaded machine.
   }, 30_000);
 
   it("puts the two queries the review found at rank six in the top five by their entry's keywords (T188 R8)", () => {

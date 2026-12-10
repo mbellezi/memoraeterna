@@ -29,6 +29,15 @@ export const ImportConfigSchema = z
         /** The threads the sidecar uses (`MEMORA_DOCLING_NUM_THREADS`). */
         numThreads: positive(Number.MAX_SAFE_INTEGER)
       })
+      .strict(),
+    /** Display formulas a conversion reads through the OCR route; the rest stay undecoded. */
+    formulaOcr: z
+      .object({
+        /** The most formula crops one conversion saves and reads. */
+        maxFormulas: positive(10_000),
+        /** Crops sent to the OCR route at once; the local lane still runs one call at a time. */
+        concurrency: positive(16)
+      })
       .strict()
   })
   .strict();
@@ -54,6 +63,7 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       maxOutputBytes: 256 * 1024 * 1024,
       maxPages: 500,
       numThreads: 4
-    }
+    },
+    formulaOcr: { maxFormulas: 300, concurrency: 4 }
   })
 );

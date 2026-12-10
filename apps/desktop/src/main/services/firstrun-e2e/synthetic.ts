@@ -91,9 +91,9 @@ function rankOutput(input: string): RankResult | null {
 
 /**
  * The topics e2e stand-in plus what the first run asks of the other models: a ranker scores pairs by
- * the words they share, the writer answers the class tests (`OK`, a one-candidate judgement), and
- * the embedding and topic names come from the base stand-in. The cassette wraps it, so a recording
- * keeps the answers and a replay reads them back.
+ * the words they share, the writer answers the class tests (`OK`, a one-candidate judgement, the
+ * formula's LaTeX), and the embedding and topic names come from the base stand-in. The cassette
+ * wraps it, so a recording keeps the answers and a replay reads them back.
  */
 export function hybridSyntheticProvider(
   adapter: AiModelAdapter,
@@ -107,6 +107,9 @@ export function hybridSyntheticProvider(
       output = rankOutput(input) ?? JSON.stringify({ results: [[1, 85, "related"]] });
     } else if (/Reply with exactly: OK/u.test(input)) {
       output = "OK";
+    } else if (request.taskType === "document-ocr") {
+      // The OCR class test's formula, read as the writer would.
+      output = "h'(M) = \\frac{\\partial h(MN)}{\\partial M}";
     } else {
       return base.run(request);
     }

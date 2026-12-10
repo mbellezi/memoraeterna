@@ -1,5 +1,7 @@
 import {
   AiProviderError,
+  aiImageInputSchema,
+  estimateImagesInputTokens,
   remoteCallReport,
   type AiAdapterDecorator,
   type AiModelAdapter,
@@ -56,19 +58,25 @@ export class HarnessCapRefusal extends AiProviderError {
 
 /**
  * One request's tokens as it promises them: its input and the adapter's instruction (the Codex
- * `instructions` field) at three bytes a token, plus its output ceiling.
+ * `instructions` field) at three bytes a token, its images at their planned Codex tokens (never
+ * their base64 text), plus its output ceiling.
  */
 export function estimateCallTokens(request: AiTaskRequest): number {
   const instruction = request.metadata?.applicationInstruction;
+  const image = aiImageInputSchema.safeParse(request.input);
+  const text = image.success ? image.data.text : JSON.stringify(request.input ?? "");
+  const imageTokens = image.success
+    ? estimateImagesInputTokens(image.data.images, "openai-codex")
+    : 0;
   const input =
-    Buffer.byteLength(JSON.stringify(request.input ?? ""), "utf8") +
+    Buffer.byteLength(text, "utf8") +
     (typeof instruction === "string" ? Buffer.byteLength(instruction, "utf8") : 0);
   const maxTokens = request.parameters.maxTokens;
   const output =
     typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0
       ? maxTokens
       : 8_192;
-  return Math.ceil(input / 3) + Math.ceil(output);
+  return Math.ceil(input / 3) + imageTokens + Math.ceil(output);
 }
 
 export interface CapSnapshot {

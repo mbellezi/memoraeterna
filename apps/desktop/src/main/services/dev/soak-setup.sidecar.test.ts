@@ -177,6 +177,7 @@ describe.skipIf(!sidecarInstalled)("the soak profile setup on a real PostgreSQL 
     const strip = (profile: object) => ({ ...profile, createdAt: undefined, updatedAt: undefined });
     const fake = {
       runDefaultTask,
+      runImageTask: vi.fn(async () => ({ output: "x = \\frac{a}{b}" })),
       rank: vi.fn(async () => ({ scores: [0.9, 0.1] })),
       listProfiles: async () => (await config.listProfiles()).map(strip),
       createProfile: async (input: Parameters<typeof config.createProfile>[0]) =>
@@ -246,7 +247,9 @@ describe.skipIf(!sidecarInstalled)("the soak profile setup on a real PostgreSQL 
       ["decide", false, "passed"],
       ["write-fast", false, "passed"],
       ["write-quality", false, "passed"],
-      ["answer", false, "passed"]
+      ["answer", false, "passed"],
+      // No OCR model installed: Local leaves formula OCR off, which blocks nothing.
+      ["ocr", false, "none"]
     ]);
     expect(file.classes.find((entry) => entry.id === "write-fast")?.model).toBe(
       presetCatalogIds.writerLarge
@@ -436,7 +439,8 @@ describe.skipIf(!sidecarInstalled)("the soak profile setup on a real PostgreSQL 
         ["decide", false, "passed"],
         ["write-fast", true, "passed"],
         ["write-quality", true, "passed"],
-        ["answer", true, "passed"]
+        ["answer", true, "passed"],
+        ["ocr", true, "passed"]
       ]);
       expect(file.judge).toMatchObject({ remote: true, routed: true, deciderMode: "ranker" });
       // The result is the data root's, not the worktree's.

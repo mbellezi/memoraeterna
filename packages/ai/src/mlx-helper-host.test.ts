@@ -87,6 +87,15 @@ for await (const line of lines) {
       : String(process.pid);
     send(request, { kind: "progress", progress: 0.5, messageKey: "localModels.progress.generating" });
     send(request, { kind: "result", ok: true, output, durationMs: 1, inputTokens: 3, outputTokens: 1 });
+  } else if (request.command === "ocr") {
+    if (request.image === "ZmFpbA==") {
+      send(request, { kind: "result", ok: false,
+        error: { code: "HelperError", messageKey: "errors.localModels.runtimeFailed", recoverable: true } });
+      continue;
+    }
+    send(request, { kind: "result", ok: true, durationMs: 2, outputTokens: 4,
+      output: JSON.stringify({ image: request.image, prompt: request.prompt ?? null,
+        maxPixels: request.maxPixels ?? null, maxTokens: request.maxTokens ?? null }) });
   } else if (request.command === "embed") {
     process.stdout.write("MLX diagnostic outside the protocol\\n");
     send(request, { kind: "progress", progress: 0.1, messageKey: "localModels.progress.embedding" });
@@ -171,6 +180,31 @@ describe("MlxHelperHost", () => {
     expect(entries.map((entry) => entry[1])).toEqual(["health", "generate", "embed", "score"]);
     expect(new Set(entries.map((entry) => entry[0]))).toEqual(new Set([String(pid)]));
     expect(host.capabilities).toEqual(new Set());
+  });
+
+  it("reads an image with a vision model that holds the generative slot", async () => {
+    const { helperPath, log } = await createFakeHelper();
+    const host = createHost(helperPath);
+    await host.generate({ modelPath: "/writer", prompt: "a" });
+    expect(host.loadedModel("generate")).toBe("/writer");
+    const result = await host.ocr({
+      modelPath: "/ocr",
+      image: "aW1hZ2U=",
+      prompt: "",
+      maxPixels: 2_000_000,
+      maxTokens: 256
+    });
+    expect(JSON.parse(result.output)).toEqual({
+      image: "aW1hZ2U=",
+      prompt: "",
+      maxPixels: 2_000_000,
+      maxTokens: 256
+    });
+    expect(host.loadedModel("generate")).toBe("/ocr");
+    await expect(host.ocr({ modelPath: "/ocr", image: "ZmFpbA==" })).rejects.toThrow();
+    expect(host.loadedModel("generate")).toBeUndefined();
+    await expect(host.ocr({ modelPath: "/ocr", image: "not base64!" })).rejects.toThrow();
+    expect((await log()).map((entry) => entry[1])).toEqual(["health", "generate", "ocr", "ocr"]);
   });
 
   it("reports a helper failure without killing the helper", async () => {

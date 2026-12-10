@@ -48,7 +48,9 @@ export function resolvePromptLayers(
 }
 function requiresSample(id: string) {
   const d = promptDefinition(id);
-  return d.task !== "embedding" && !id.endsWith(".guidance");
+  // An OCR instruction reads an image, which a text sample cannot send: the `ocr` class test is its
+  // check.
+  return d.task !== "embedding" && d.task !== "document-ocr" && !id.endsWith(".guidance");
 }
 export class PromptService {
   private rows: PromptRevision[] = [];

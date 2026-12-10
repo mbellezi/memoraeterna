@@ -17,6 +17,7 @@ import {
   modeOptions,
   modelRole,
   modelsToInstall,
+  offeredOcr,
   rankerCatalogId,
   waitingTests
 } from "./onboarding-model";
@@ -77,6 +78,7 @@ describe("the models a setup installs", () => {
     expect(modelRole(presetCatalogIds.rankerGguf)).toBe("ranker");
     expect(modelRole(presetCatalogIds.writerLarge)).toBe("writer");
     expect(modelRole(presetCatalogIds.writerSmall)).toBe("writer");
+    expect(modelRole(presetCatalogIds.ocrMlx)).toBe("ocr");
     expect(modelRole("gguf-something-else")).toBeNull();
   });
 
@@ -84,24 +86,59 @@ describe("the models a setup installs", () => {
     expect(rankerCatalogId(macHardware)).toBe(presetCatalogIds.rankerMlx);
     expect(rankerCatalogId(windowsHardware)).toBe(presetCatalogIds.rankerGguf);
   });
+
+  it("offers the formula reader only where MLX runs, or where the list says it runs", () => {
+    expect(offeredOcr(macHardware, catalogRows())).toBe(presetCatalogIds.ocrMlx);
+    expect(offeredOcr(macHardware, null)).toBe(presetCatalogIds.ocrMlx);
+    expect(offeredOcr(windowsHardware, catalogRows())).toBeNull();
+    expect(offeredOcr({ platform: "darwin", nativeArch: "x64" }, null)).toBeNull();
+    expect(offeredOcr(null, catalogRows())).toBe(presetCatalogIds.ocrMlx);
+    const incompatible = catalogRows().map((row) =>
+      row.catalogId === presetCatalogIds.ocrMlx ? { ...row, compatible: false } : row
+    );
+    expect(offeredOcr(null, incompatible)).toBeNull();
+    expect(offeredOcr(macHardware, incompatible)).toBeNull();
+    expect(offeredOcr(null, null)).toBeNull();
+  });
 });
 
 describe("the three setups on the tier card", () => {
-  it("adds up what each still downloads: its models and the ranker that follows", () => {
+  it("adds up what each still downloads: its models, the ranker and the formula reader that follow", () => {
     const options = modeOptions(macHardware, catalogRows());
     const embedder = 0.6 * gib;
     const ranker = 0.64 * gib;
+    const reader = 0.95 * gib;
     expect(options.map((option) => option.preset)).toEqual(["local", "hybrid", "cloud"]);
-    expect(options[1]!.downloadBytes).toBeCloseTo(embedder + ranker, 0);
-    expect(options[2]!.downloadBytes).toBeCloseTo(embedder + ranker, 0);
-    expect(options[0]!.downloadBytes).toBeCloseTo(embedder + ranker + 5.5 * gib, 0);
+    expect(options[1]!.downloadBytes).toBeCloseTo(embedder + ranker + reader, 0);
+    expect(options[2]!.downloadBytes).toBeCloseTo(embedder + ranker + reader, 0);
+    expect(options[0]!.downloadBytes).toBeCloseTo(embedder + ranker + reader + 5.5 * gib, 0);
+  });
+
+  it("counts the formula reader only while it is ticked, and only where it runs", () => {
+    const embedder = 0.6 * gib;
+    const ranker = 0.64 * gib;
+    const unticked = modeOptions(macHardware, catalogRows(), true, false);
+    expect(unticked[1]!.downloadBytes).toBeCloseTo(embedder + ranker, 0);
+    expect(unticked[0]!.downloadBytes).toBeCloseTo(embedder + ranker + 5.5 * gib, 0);
+    expect(modeOptions(macHardware, catalogRows(), false, false)[1]!.downloadBytes).toBeCloseTo(
+      embedder,
+      0
+    );
+    // No reader runs on Windows: the ticked default adds nothing there.
+    expect(modeOptions(windowsHardware, catalogRows())[1]!.downloadBytes).toBeCloseTo(
+      embedder + ranker,
+      0
+    );
   });
 
   it("does not count what is installed already", () => {
     const rows = catalogRows().map((row) =>
       row.catalogId === presetCatalogIds.embedding ? { ...row, status: "ready" as const } : row
     );
-    expect(modeOptions(macHardware, rows)[1]!.downloadBytes).toBeCloseTo(0.64 * gib, 0);
+    expect(modeOptions(macHardware, rows)[1]!.downloadBytes).toBeCloseTo(
+      0.64 * gib + 0.95 * gib,
+      0
+    );
     const allReady = rows.map((row) => ({ ...row, status: "ready" as const }));
     expect(modeOptions(macHardware, allReady)[1]!.downloadBytes).toBe(0);
   });
@@ -137,7 +174,7 @@ describe("the three setups on the tier card", () => {
     expect(small.map((option) => option.refusal)).toEqual(["memory", null, null]);
     // The MLX ranker still runs there: the other setups download it.
     expect(rankerCatalogId(smallMacHardware)).toBe(presetCatalogIds.rankerMlx);
-    expect(small[1]!.downloadBytes).toBeCloseTo(0.6 * gib + 0.64 * gib, 0);
+    expect(small[1]!.downloadBytes).toBeCloseTo(0.6 * gib + 0.64 * gib + 0.95 * gib, 0);
   });
 
   it("leads with Hybrid when the computer is not known, and with the table's pick when it is", () => {
@@ -193,7 +230,12 @@ describe("the copy the model names", () => {
       ...Object.values(classTestNameKeys),
       "onboarding.setup.models.embedder",
       "onboarding.setup.models.ranker",
-      "onboarding.setup.models.writer"
+      "onboarding.setup.models.writer",
+      "onboarding.setup.models.ocr",
+      "onboarding.mode.ocr.label",
+      "onboarding.mode.ocr.detail",
+      "onboarding.mode.ocr.detailNoSize",
+      "onboarding.setup.ocr.background"
     ] as const;
     for (const locale of ["en", "pt-BR", "it", "fr", "es"] as const) {
       const t = createTranslator(locale);

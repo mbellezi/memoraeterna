@@ -78,6 +78,17 @@ export interface MlxHelperCallOptions {
   stallMs?: number;
 }
 
+/** One image for `ocr` (capability `ocr`); the model takes the `generate` slot. */
+export interface MlxOcrInput {
+  modelPath: string;
+  /** PNG or JPEG bytes, base64. */
+  image: string;
+  /** The model's own prompt convention; empty for LightOnOCR. */
+  prompt?: string;
+  maxPixels?: number;
+  maxTokens?: number;
+}
+
 export interface MlxGenerateInput {
   modelPath: string;
   prompt: string;
@@ -203,6 +214,22 @@ export class MlxHelperHost {
         ...(input.parameters ? { parameters: input.parameters } : {}),
         ...(input.stream ? { stream: true } : {}),
         ...(input.schema ? { schema: input.schema } : {})
+      },
+      mlxHelperTextResultSchema,
+      options
+    );
+  }
+
+  /** Reads one image with a vision model; an older helper without `ocr` answers it as unsupported. */
+  public ocr(input: MlxOcrInput, options: MlxHelperCallOptions = {}): Promise<MlxHelperTextResult> {
+    return this.call(
+      {
+        command: "ocr",
+        modelPath: input.modelPath,
+        image: input.image,
+        ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+        ...(input.maxPixels !== undefined ? { maxPixels: input.maxPixels } : {}),
+        ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {})
       },
       mlxHelperTextResultSchema,
       options
@@ -541,7 +568,7 @@ export class MlxHelperHost {
             return;
           }
           if (!message.ok) {
-            forgetSlot(request.command === "generate");
+            forgetSlot(request.command === "generate" || request.command === "ocr");
             finish(() =>
               reject(
                 new MlxHelperError(
@@ -665,6 +692,8 @@ function withoutUnannounced(
 
 /** The model slot an inference request uses; null for the other commands. */
 function requestSlot(request: HelperRequest): MlxHelperSlot | null {
+  // A vision model reading an image holds the generative slot: never two generative models.
+  if (request.command === "ocr") return "generate";
   return request.command === "generate" ||
     request.command === "embed" ||
     request.command === "score"

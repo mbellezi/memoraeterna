@@ -405,3 +405,31 @@ describe("schema (F4 D24)", () => {
     expect(() => mlxHelperTextResultSchema.parse({ ...result, grammar: { unknown: 1 } })).toThrow();
   });
 });
+
+describe("ocr", () => {
+  it("announces the capability and takes one base64 image with bounded pixels and tokens", () => {
+    expect(mlxHelperCapabilities).toContain("ocr");
+    const request = {
+      protocolVersion: 1,
+      requestId,
+      command: "ocr",
+      modelPath: "/models/ocr",
+      image: Buffer.from("a png image").toString("base64"),
+      prompt: "",
+      maxPixels: 2_000_000,
+      maxTokens: 512
+    };
+    expect(mlxHelperRequestSchema.parse(request)).toEqual(request);
+    for (const bad of [
+      { image: "not base64!" },
+      { image: "" },
+      { maxPixels: 100 },
+      { maxPixels: 20_000_000 },
+      { maxTokens: 0 },
+      { parameters: { maxTokens: 5 } },
+      { schema: { type: "object" } }
+    ])
+      expect(() => mlxHelperRequestSchema.parse({ ...request, ...bad })).toThrow();
+    expect(() => mlxHelperRequestSchema.parse({ ...request, modelPath: undefined })).toThrow();
+  });
+});

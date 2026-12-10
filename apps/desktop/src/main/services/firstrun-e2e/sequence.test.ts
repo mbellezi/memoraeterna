@@ -36,6 +36,7 @@ describe("the IPC sequence of the first run in Hybrid", () => {
       "tests",
       "tests",
       "tests",
+      "tests",
       "tests"
     ]);
     expect(invokedSetupChannels("codex")).toEqual([
@@ -91,6 +92,7 @@ describe("the IPC sequence of the first run in Hybrid", () => {
       "write-fast",
       "write-quality",
       "answer",
+      "ocr",
       "judge"
     ]);
     expect([...firstRunClassTests].toSorted()).toEqual([...aiClassIds, "judge"].toSorted());
@@ -100,6 +102,7 @@ describe("the IPC sequence of the first run in Hybrid", () => {
       "write-fast",
       "write-quality",
       "answer",
+      "ocr",
       "judge"
     ]);
   });

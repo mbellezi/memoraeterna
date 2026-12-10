@@ -1129,6 +1129,7 @@
       "oauthTimedOut": "La autenticación con ChatGPT expiró.",
       "oauthNotConnected": "Inicia sesión con ChatGPT antes de guardar este modelo.",
       "contextWindowLimit": "El contexto configurado supera el límite descubierto del modelo.",
+      "ocrRouteEmpty": "Ningún modelo lee fórmulas: la ruta de OCR de fórmulas está vacía.",
       "oauthRefreshFailed": "La sesión de ChatGPT expiró. Inicia sesión de nuevo.",
       "oauthCredentialInvalid": "La credencial guardada de ChatGPT no es válida.",
       "oauthTokenResponseInvalid": "ChatGPT devolvió una respuesta de autenticación no válida.",
@@ -1154,6 +1155,8 @@
       "invalidGguf": "Elige un archivo de modelo GGUF válido.",
       "rankerInvalid": "Este modelo no es un reranker compatible.",
       "rankerSmokeFailed": "El reranker no superó la prueba de validación.",
+      "ocrUnsupported": "Esta versión del motor local no lee imágenes. Actualiza la app para usar el modelo de OCR.",
+      "ocrSmokeFailed": "El modelo de OCR no leyó la fórmula de prueba.",
       "rankerNotValidated": "Ejecuta la prueba de validación de este reranker antes de usarlo.",
       "rankerUncalibrated": "Una actualización del runtime desplazó las puntuaciones de este reranker más allá de su calibración. Queda en pausa para las decisiones automáticas hasta que se calibre de nuevo."
     }
@@ -1240,6 +1243,11 @@
         "detailNoSize": "Qwen3 Reranker 0.6B · se ejecuta en este equipo",
         "hint": "Memora lo necesita para funcionar por completo: comprueba las conexiones entre las notas y decide en qué tema entra cada nota. La configuración espera la instalación y comprueba el clasificador antes de seguir.",
         "offHint": "Sin él, Memora no funciona por completo: la comprobación de las conexiones entre notas espera o pasa al modelo en la nube, y las notas que caben en más de un tema abren temas nuevos. Puedes instalarlo más tarde en Modelos, dentro de Ajustes."
+      },
+      "ocr": {
+        "label": "Leer fórmulas de los PDF",
+        "detail": "Instala un modelo de OCR local ({size}) que lee las fórmulas de los artículos importados. Sin él, en la configuración Local las fórmulas quedan sin leer; en las configuraciones Híbrida y Nube, las lee el modelo remoto.",
+        "detailNoSize": "Instala un modelo de OCR local que lee las fórmulas de los artículos importados. Sin él, en la configuración Local las fórmulas quedan sin leer; en las configuraciones Híbrida y Nube, las lee el modelo remoto."
       }
     },
     "setup": {
@@ -1271,6 +1279,7 @@
         "ranker": "Clasificador de relaciones",
         "connectionsModel": "Clasificador local de conexiones",
         "writer": "Modelo de escritura en este ordenador",
+        "ocr": "Lector de fórmulas",
         "waiting": "Esperando para empezar",
         "downloading": "Descargando",
         "verifying": "Verificando",
@@ -1285,6 +1294,7 @@
           "decide": "Comprobación de las conexiones",
           "embed": "Búsqueda por significado",
           "judge": "Comprobación de las conexiones con el modelo de redacción",
+          "ocr": "Lectura de fórmulas",
           "writeFast": "Redacción rápida",
           "writeQuality": "Redacción cuidadosa"
         },
@@ -1319,6 +1329,9 @@
         "installing": "Memora necesita el clasificador local de conexiones para todas sus funciones. La configuración sigue cuando esté instalado y comprobado.",
         "validating": "Comprobando el clasificador local de conexiones en este equipo…",
         "failed": "No se pudo instalar o comprobar el clasificador local de conexiones, así que parte de Memora queda limitada hasta que funcione. Puedes volver a intentarlo en Modelos, dentro de Ajustes."
+      },
+      "ocr": {
+        "background": "El lector de fórmulas se instala en segundo plano: la configuración no lo espera."
       }
     },
     "source": {
@@ -1412,6 +1425,7 @@
         "convertingDocument": "Convirtiendo el documento…",
         "processingPages": "Procesando páginas…",
         "serializing": "Organizando el contenido convertido…",
+        "readingFormulas": "Leyendo las fórmulas…",
         "extractingMetadata": "Extrayendo metadatos…",
         "storingCover": "Guardando la portada incrustada…",
         "completed": "Preparación del archivo completada"
@@ -4214,7 +4228,8 @@
       "consultation": "Consulta fundamentada",
       "diagnostics": "Diagnóstico de modelos",
       "topic": "Nombres de temas, Áreas y visiones generales",
-      "transcripts": "Transcripciones de vídeo"
+      "transcripts": "Transcripciones de vídeo",
+      "ocr": "OCR de fórmulas"
     },
     "labels": {
       "patch": "Ampliar una visión general",
@@ -4266,7 +4281,8 @@
       "areas": "Agrupar en Áreas",
       "gate": "Decisión de ubicación",
       "instruction": "Instrucción del ranker",
-      "tidy": "Ajustar una transcripción"
+      "tidy": "Ajustar una transcripción",
+      "formula": "Leer una fórmula"
     },
     "variables": {
       "overview_paragraphs": "Los párrafos de la visión general, que se conservan tal cual",
@@ -4344,7 +4360,8 @@
       "consultation": "Responde a una pregunta usando solo el ámbito admitido y citas originales.",
       "diagnostics": "Se ejecuta solo cuando se solicita explícitamente un diagnóstico del modelo.",
       "topic": "Nombra temas, los agrupa en Áreas, escribe sus visiones generales con citas y le dice a un ranker qué es un tema y si un pasaje respalda una frase. Los nombres y las visiones generales usan siempre el idioma del contenido.",
-      "transcripts": "Puntúa, corrige las mayúsculas y divide en párrafos la transcripción de un vídeo cuando se pide, conservando cada palabra dicha."
+      "transcripts": "Puntúa, corrige las mayúsculas y divide en párrafos la transcripción de un vídeo cuando se pide, conservando cada palabra dicha.",
+      "ocr": "Transcribe en LaTeX las fórmulas de los PDF importados, una imagen de fórmula cada vez."
     }
   },
   "prompts": {
@@ -5911,6 +5928,7 @@
         "decisions": "Título, idea y comienzo del texto de las notas comparadas",
         "embed": "Fragmentos de tus fuentes y notas",
         "judge": "Notas y fragmentos comparados",
+        "ocr": "Imágenes de las fórmulas de tus PDF",
         "writeFast": "Fragmentos de las fuentes y resúmenes",
         "writeQuality": "Fragmentos de las fuentes"
       }
@@ -6008,6 +6026,10 @@
     "aiRouteJudge": {
       "help": "Un modelo de redacción que decide las relaciones entre notas cuando no hay clasificador y juzga cómo se relacionan las fuentes.",
       "label": "Juez generativo"
+    },
+    "aiRouteOcr": {
+      "help": "Lee las fórmulas de los PDF importados. En el modo Local, solo con el modelo instalado en este ordenador.",
+      "label": "OCR de fórmulas"
     },
     "aiRouteWriteFast": {
       "help": "Resúmenes, nombres de temas y explicaciones breves.",
@@ -7561,6 +7583,7 @@
       "aiRouteDecide": "clasificación clasificador reordenar decidir relaciones notas relacionadas puntuación juez modelo decisor",
       "aiRouteEmbed": "embeddings vectores búsqueda modelo semejanza semántica similitud temas comparación índice",
       "aiRouteJudge": "juez generativo decidir relaciones sin clasificador modelo de escritura fuentes relacionar decisor respaldo",
+      "aiRouteOcr": "ocr fórmulas fórmula ecuaciones matemáticas latex pdf leer imágenes modelo lector reconocimiento",
       "aiRouteWriteFast": "escritura rápida modelo resúmenes nombres de temas explicaciones cortas barato pequeño redactor",
       "aiRouteWriteQuality": "escritura cuidadosa calidad modelo notas entidades grafo de conocimiento mejor redactor grande",
       "aiThisMac": "este mac ordenador equipo hardware chip memoria ram apple silicon configuración recomendada capacidad qué puede ejecutar especificaciones qué modelos caben",
@@ -8056,6 +8079,7 @@
       "introCustom": "Cada tarea conserva el modelo que elegiste. Para empezar de nuevo, elige una configuración arriba.",
       "noModel": "Ningún modelo elegido",
       "noModelsAvailable": "No hay modelos para elegir. Añade un proveedor o instala un modelo local abajo.",
+      "noOcr": "Ningún modelo de OCR elegido. Las fórmulas de los PDF importados quedan sin leer hasta que se elija uno.",
       "noRanker": "No hay un reordenador instalado. Las conexiones esperan a uno, salvo que decida el juez generativo.",
       "partial": "Faltan algunas rutas del juez. Elige un modelo para definirlas todas.",
       "where": {
@@ -8077,6 +8101,7 @@
       "failed": "La prueba falló",
       "failedWith": "La prueba falló: {reason}",
       "none": "Sin reordenador",
+      "noneOcr": "Sin modelo de OCR",
       "passed": "Prueba superada",
       "passedMs": "Prueba superada en {ms} ms",
       "passedSeconds": "Prueba superada en {seconds} s",

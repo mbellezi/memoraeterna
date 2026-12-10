@@ -25,8 +25,12 @@ import {
   isRankerCatalogEntry,
   localParameterCapabilities,
   MlxAdapter,
+  MlxOcrAdapter,
+  estimateImagesInputTokens,
   MlxHelperHost,
   MlxRerankerAdapter,
+  ocrFormulaFixture,
+  readsOcrFixture,
   mlxHelperBuild,
   NodeLlamaCppAdapter,
   NodeLlamaRankerAdapter,
@@ -48,7 +52,11 @@ import {
   runsStreaming,
   scoreRankerParityReference,
   validateCatalogRankerArtifact,
+  aiImageInputSchema,
+  type AiImageInput,
+  type AiInputImage,
   type AiModelAdapter,
+  type AiModelDescriptor,
   type AiProgressEvent,
   type AiProgressStep,
   type AiTextDelta,
@@ -129,6 +137,7 @@ import {
   outputSchemaForContract,
   capabilitiesForTask,
   generativeDeciderCapabilities,
+  supportsDocumentOcr,
   supportsTask,
   remoteBudgetRefusalOf,
   routedModelDownloadBlocker,
@@ -599,7 +608,8 @@ type RoutedTask =
   | "knowledge-graph-generation"
   | "atomic-note-generation"
   | "reranking"
-  | "structured-output";
+  | "structured-output"
+  | "document-ocr";
 type TaskSelection = NonNullable<
   Awaited<ReturnType<ReturnType<typeof createAiConfigRepository>["getDefaultTask"]>>
 >;
@@ -619,6 +629,25 @@ interface PromptAdmission {
   keepLocalEmbeddingLoaded?: boolean;
   /** Admission to execution start on the lane, set when execution starts. */
   queueMs?: number;
+  /**
+   * The images an image task sends with its text (formula OCR). The request input is then
+   * `{ text, images }`; the audit hashes them with the text and never stores their bytes.
+   */
+  images?: AiInputImage[];
+}
+
+/** The audit's input hash: the composed text, with the SHA-256 of each image an image task sends. */
+function admissionInputHash(admission: Pick<PromptAdmission, "input" | "images">): string {
+  if (!admission.images?.length) return sha256(admission.input);
+  return sha256(
+    JSON.stringify({
+      text: admission.input,
+      images: admission.images.map((image) => ({
+        mediaType: image.mediaType,
+        sha256: sha256(Buffer.from(image.base64, "base64"))
+      }))
+    })
+  );
 }
 
 /**
@@ -1224,6 +1253,19 @@ export class AiService {
     return this.classRouteService().presetDefaults(preset);
   }
 
+  /**
+   * A local model's download settled: an OCR model now ready takes the `ocr` route the setup gives
+   * it (the onboarding asks for it and never waits, F7). Never throws: a failure is logged and the
+   * route keeps what it had.
+   */
+  public async adoptInstalledOcr(catalogId: string): Promise<void> {
+    try {
+      await this.classRouteService().adoptInstalledOcr(catalogId);
+    } catch (error) {
+      this.options.logger?.error("Routing the installed OCR model failed", error);
+    }
+  }
+
   public testClassRoute(route: AiClassRouteTarget): Promise<AiClassRoutes> {
     return this.classRouteService().testClassRoute(route);
   }
@@ -1549,6 +1591,34 @@ export class AiService {
   }
 
   /**
+   * Runs a task that reads images with its text (formula OCR) on the route of its class. Only the
+   * stated class route (or an operation override) serves it: an empty `class:ocr` route fails with
+   * `errors.ai.ocrRouteEmpty`, never reaching the default profile or another route, and the caller
+   * reads that as "OCR off". The images go to the model of the route only, remote or local.
+   */
+  public async runImageTask(
+    taskType: "document-ocr",
+    input: AiImageInput,
+    logContext: AiTaskLogContext & { workloadClass: "ocr" },
+    signal?: AbortSignal,
+    limits?: { maxOutputTokens: number }
+  ): Promise<DefaultAiTaskResult> {
+    const parsed = aiImageInputSchema.parse(input);
+    const result = await this.admitTask(
+      taskType,
+      parsed.text,
+      logContext,
+      signal,
+      limits,
+      undefined,
+      undefined,
+      parsed.images
+    );
+    if (!result) throw new Error("errors.ai.ocrRouteEmpty");
+    return result;
+  }
+
+  /**
    * Embeds several texts with the routed embedding model (F3 D37). The texts are split into batches
    * of at most {@link embedManyLimits.perExecution}; each batch is one lane request, so a P0 call
    * waits for at most one bounded batch, and one audit row with the number of texts. A route whose
@@ -1613,9 +1683,13 @@ export class AiService {
     // The class routes exist before the first call resolves one (D34).
     await this.ensureLegacyRouteMapping();
     let found = await this.defaultTask(task, pinned?.profileId, routeKeys);
+    // OCR runs only on a route that names it (`class:ocr` or an operation override), never on the
+    // default profile's own task, and is never seeded: an empty route leaves formulas undecoded.
+    const imageTask = task === "document-ocr";
+    if (imageTask && found && !/^(class|op):/u.test(found.routeKey)) found = null;
     // A task without a route is routed to the first configured profile that can serve it. A concurrent
     // call may have created the route first, so the task is looked up again whatever this call seeded.
-    if (!found && !pinned) {
+    if (!found && !pinned && !imageTask) {
       await this.seedTaskRoutes(repository);
       found = await this.defaultTask(task, undefined, routeKeys);
     }
@@ -1660,7 +1734,8 @@ export class AiService {
               selection.repository,
               context.embeddingInputType
             )
-          : audit.some((s) => s.promptId.startsWith("diagnostics."))
+          : // A diagnostic or a transcription (LaTeX) writes no content in a language.
+            task === "document-ocr" || audit.some((s) => s.promptId.startsWith("diagnostics."))
             ? text
             : withOutputLanguageInstruction(text, language);
       const instruction =
@@ -1706,7 +1781,9 @@ export class AiService {
     signal?: AbortSignal,
     limits?: { maxOutputTokens: number },
     pinned?: OrganizationProfile,
-    beforeProvider?: () => Promise<void>
+    beforeProvider?: () => Promise<void>,
+    /** The images of an image task (`runImageTask`), sent with the text. */
+    images?: readonly AiInputImage[]
   ): Promise<DefaultAiTaskResult | null> {
     const pin = capturePromptPin(),
       baseAudit =
@@ -1731,6 +1808,7 @@ export class AiService {
         signal
       );
       if (!admission) return null;
+      if (images?.length) admission.images = [...images];
       const { lane, remoteKind } = executionLane(this.executionTarget(admission.selection));
       const priority = aiTaskPriority(context);
       const workloadClass = requestWorkloadClass({
@@ -1868,6 +1946,10 @@ export class AiService {
         this.recordUnstartedTask(taskType, logContext, signal, pinned, admission, error, lane);
     }
     const plannedOutputTokens = parameters.maxTokens ?? 16384;
+    // A remote model's images at their planned tokens; a local reader's are bounded by its encoder.
+    const plannedImageTokens = selection.localModelId
+      ? 0
+      : estimateImagesInputTokens(admission.images, selection.provider);
     const outputLanguage = admission.language;
     const taskInput = admission.input;
     // One audit row per execution: a batch says how many texts it embedded.
@@ -1917,7 +1999,8 @@ export class AiService {
         const plannedTokens = estimateAiPlanningTokens(
           taskInput,
           selection.provider === "openai-codex" ? admission.instruction : "",
-          plannedOutputTokens
+          plannedOutputTokens,
+          plannedImageTokens
         );
         if (plannedTokens > parameters.contextWindow)
           throw new Error("errors.ai.contextWindowLimit");
@@ -1933,7 +2016,7 @@ export class AiService {
         ? await this.createLocalAdapter(selection.localModelId)
         : await this.createAdapter(selection.providerConfigId ?? "");
       const descriptor = configuredAdapter.describe();
-      const requiredCapabilities = requiredCapabilitiesForRun(taskType, descriptor.capabilities);
+      const requiredCapabilities = requiredCapabilitiesForRun(taskType, descriptor);
       parameters = normalizeAiModelParameters(parameters, descriptor.parameterCapabilities);
       if (
         structuredLogContext.jobId &&
@@ -1974,7 +2057,12 @@ export class AiService {
       const request: AiTaskRequest = {
         taskType,
         // A batch's texts travel as `embedMany`'s own argument; the request is the template of each.
-        input: batch ? "" : taskInput,
+        // An image task sends its images with the text.
+        input: batch
+          ? ""
+          : admission.images
+            ? { text: taskInput, images: admission.images }
+            : taskInput,
         profileId: selection.profileId,
         modelId: selection.modelId,
         requiredCapabilities,
@@ -1991,7 +2079,8 @@ export class AiService {
       budget = await this.openRemoteBudget(permit, selection, logContext, {
         input: taskInput,
         instruction: admission.instruction,
-        maxOutputTokens: taskType === "embedding" ? 0 : (parameters.maxTokens ?? 16384)
+        maxOutputTokens: taskType === "embedding" ? 0 : (parameters.maxTokens ?? 16384),
+        imageTokens: plannedImageTokens
       });
       if (budget.metered) {
         const ticket = budget;
@@ -2084,7 +2173,7 @@ export class AiService {
           quantization: selection.quantization,
           parameters: audited(result.requestOptions),
           promptCompositions: admission.compositions,
-          inputHash: sha256(taskInput),
+          inputHash: admissionInputHash(admission),
           outputHash: sha256(JSON.stringify(result.output)),
           ...(result.inputTokens !== undefined ? { inputTokens: result.inputTokens } : {}),
           ...(result.outputTokens !== undefined ? { outputTokens: result.outputTokens } : {}),
@@ -2149,7 +2238,7 @@ export class AiService {
           quantization: selection.quantization,
           parameters: audited(failedReport?.requestOptions),
           promptCompositions: admission.compositions,
-          inputHash: sha256(taskInput),
+          inputHash: admissionInputHash(admission),
           durationMs,
           ...queueAndAttempt(admission, logContext),
           ...failedUsage,
@@ -2206,7 +2295,7 @@ export class AiService {
     permit: Pick<LanePermit, "lane" | "priority">,
     selection: Pick<TaskSelection, "provider" | "modelId">,
     context: Pick<AiTaskLogContext, "budgetClass">,
-    estimate: { input: string; instruction: string; maxOutputTokens: number }
+    estimate: { input: string; instruction: string; maxOutputTokens: number; imageTokens?: number }
   ): Promise<RemoteBudgetTicket> {
     const remoteBudget = this.options.remoteBudget;
     if (!remoteBudget || permit.lane === "local") return unmeteredBudgetTicket;
@@ -2216,7 +2305,12 @@ export class AiService {
       modelId: selection.modelId,
       budgetClass: context.budgetClass ?? null,
       priority: priorityNumber(permit.priority),
-      estimate: attemptTokenEstimate(estimate.input, estimate.instruction, estimate.maxOutputTokens)
+      estimate: attemptTokenEstimate(
+        estimate.input,
+        estimate.instruction,
+        estimate.maxOutputTokens,
+        estimate.imageTokens ?? 0
+      )
     });
   }
 
@@ -2263,7 +2357,7 @@ export class AiService {
         ...(admission.inputs ? { items: admission.inputs.length } : {})
       },
       promptCompositions: admission.compositions,
-      inputHash: sha256(admission.input),
+      inputHash: admissionInputHash(admission),
       durationMs: 0,
       ...queueAndAttempt(admission, context),
       ...lane({ error }),
@@ -3066,6 +3160,105 @@ export class AiService {
     }
   }
 
+  /**
+   * The test of a local document OCR model: the formula fixture read through the helper's `ocr`
+   * command, on the local lane and audited like every call (the image by its hash only). It passes
+   * when the answer reads as the formula; otherwise it fails with `errors.localModels.ocrSmokeFailed`.
+   */
+  private async executeLocalOcrTest(
+    model: LocalModelRecord,
+    adapter: AiModelAdapter,
+    permit: LanePermit,
+    deadlineMs: number
+  ): Promise<string> {
+    const taskType = "document-ocr" as const;
+    const requiredCapabilities = ["document-ocr" as const];
+    const repository = createAiConfigRepository(this.requirePool());
+    const imageHash = sha256(ocrFormulaFixture.base64);
+    const inputHash = sha256(`ocr-fixture:${imageHash}`);
+    const lane = (failure?: { error: unknown }) =>
+      laneAudit(permit, deadlineMs, {}, undefined, failure);
+    const started = Date.now();
+    const capture = await this.options.monitoring?.start({
+      kind: "ai",
+      operation: "local_model_test",
+      taskType,
+      stage: "local_model_test",
+      context: { origin: "settings", localModelId: model.id },
+      sourceItemIds: [],
+      provider: adapter.describe().providerId,
+      modelId: model.modelId,
+      runtime: model.runtime,
+      parameters: {},
+      input: `[image ${ocrFormulaFixture.mediaType} sha256:${imageHash}]`
+    });
+    const common = {
+      taskType,
+      runtime: model.runtime,
+      adapter: localAdapterName(model.runtime),
+      repository: model.repository,
+      revision: model.revision,
+      quantization: model.quantization,
+      capabilitiesUsed: [...requiredCapabilities, "offline" as const],
+      parameters: {},
+      inputHash
+    };
+    try {
+      const result = await this.withLocalModelUsage(model.id, async () => {
+        await this.beforeLocalGeneration(model.id, adapter);
+        return adapter.run({
+          taskType,
+          workloadClass: "ocr",
+          input: { text: "", images: [ocrFormulaFixture] },
+          modelId: adapter.describe().modelId,
+          requiredCapabilities,
+          parameters: {},
+          metadata: { purpose: "local-model-test" }
+        });
+      });
+      const answer = typeof result.output === "string" ? result.output : "";
+      if (!readsOcrFixture(answer)) throw new Error("errors.localModels.ocrSmokeFailed");
+      const aiTaskRunId = await repository.recordTaskRun({
+        ...common,
+        provider: result.providerId,
+        modelId: result.modelId,
+        outputHash: sha256(JSON.stringify(result.output)),
+        ...(result.outputTokens !== undefined ? { outputTokens: result.outputTokens } : {}),
+        costEstimate: 0,
+        durationMs: result.durationMs,
+        ...lane(),
+        status: "succeeded"
+      });
+      await this.options.monitoring?.finish(capture, {
+        status: "succeeded",
+        aiTaskRunId,
+        durationMs: Date.now() - started,
+        tokenUsage: monitoringUsage(result),
+        costEstimate: 0,
+        output: answer
+      });
+      return answer;
+    } catch (error) {
+      const aiTaskRunId = await repository.recordTaskRun({
+        ...common,
+        provider: `local-${model.runtime}`,
+        modelId: model.modelId,
+        durationMs: Date.now() - started,
+        ...lane({ error }),
+        status: "failed",
+        error: redactSensitiveText(error)
+      });
+      await this.options.monitoring?.finish(capture, {
+        status: "failed",
+        aiTaskRunId,
+        durationMs: Date.now() - started,
+        error: redactSensitiveText(error)
+      });
+      this.holdWedgedLocalLane(permit, error);
+      throw error;
+    }
+  }
+
   private async executeLocalModelTest(
     localModelId: string,
     permit: LanePermit,
@@ -3082,6 +3275,8 @@ export class AiService {
       laneAudit(permit, deadlineMs, {}, undefined, failure);
     const configuredAdapter = await this.createLocalAdapter(localModelId);
     const descriptor = configuredAdapter.describe();
+    if (workloadClass === "ocr")
+      return this.executeLocalOcrTest(model, configuredAdapter, permit, deadlineMs);
     const embeddingOnly =
       model.capabilities.includes("embedding") && !model.capabilities.includes("text-generation");
     const taskType = embeddingOnly ? ("embedding" as const) : ("text-generation" as const);
@@ -3705,6 +3900,14 @@ export class AiService {
       ...localAdapterOptions(model, capabilities, this.laneConfig.localDeadlines),
       parameterCapabilities: localModelParameterCapabilities(model, capabilities)
     };
+    // A document OCR model reads images through the helper's `ocr` command, never a text prompt.
+    if (model.runtime === "mlx" && capabilities.includes("document-ocr"))
+      return new MlxOcrAdapter({
+        ...options,
+        parameterCapabilities: {},
+        helperPath: this.resolveMlxHelperPath(),
+        host: this.mlxHelper()
+      });
     return model.runtime === "mlx"
       ? new MlxAdapter({
           ...options,
@@ -3982,12 +4185,19 @@ export interface DefaultAiTaskResult extends AiTaskResult {
 /** What the adapter has to declare to run the task: a generative decider needs generation only. */
 function requiredCapabilitiesForRun(
   taskType: AiTaskRequest["taskType"],
-  available: readonly string[]
+  descriptor: Pick<AiModelDescriptor, "capabilities" | "providerId" | "runtime">
 ): AiCapability[] {
+  const available = descriptor.capabilities;
   const required = capabilitiesForTask(taskType);
   if (required.every((capability) => available.includes(capability))) return required;
+  // A remote generative model reads formulas when its adapter sends images (`supportsDocumentOcr`);
+  // a local model only by declaring `document-ocr`.
+  const remoteReader =
+    taskType === "document-ocr" &&
+    descriptor.runtime === "remote" &&
+    supportsDocumentOcr({ capabilities: available, provider: descriptor.providerId });
   const decider =
-    taskType === "reranking"
+    taskType === "reranking" || remoteReader
       ? generativeDeciderCapabilities.find((capability) => available.includes(capability))
       : undefined;
   return decider ? [decider] : required;
@@ -4195,6 +4405,7 @@ function withCapabilities(
 
 /** The class a settings test of a local model runs in: rankers decide, embedders embed. */
 function localModelTestClass(model: LocalModelRecord): AiWorkloadClass {
+  if (model.capabilities.includes("document-ocr")) return "ocr";
   const entry = findLocalModelCatalogEntry(model.catalogId);
   if (
     entry ? isRankerCatalogEntry(entry) : isDedicatedRanker(parseCapabilities(model.capabilities))

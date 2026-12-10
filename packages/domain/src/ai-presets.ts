@@ -9,8 +9,18 @@ import type { NoteDeciderMode } from "./relations-config.js";
  * the profiles it has, so nothing here reads a database or the disk.
  */
 
-/** The five workload classes a person routes (the scheduler's classes, `packages/ai/contracts`). */
-export const aiClassIds = ["embed", "decide", "write-fast", "write-quality", "answer"] as const;
+/**
+ * The six workload classes a person routes (the scheduler's classes, `packages/ai/contracts`).
+ * `ocr` reads the display formulas of imported PDFs; an empty `ocr` route leaves them undecoded.
+ */
+export const aiClassIds = [
+  "embed",
+  "decide",
+  "write-fast",
+  "write-quality",
+  "answer",
+  "ocr"
+] as const;
 export const AiClassIdSchema = z.enum(aiClassIds);
 export type AiClassId = z.infer<typeof AiClassIdSchema>;
 
@@ -44,7 +54,9 @@ export const presetCatalogIds = {
   rankerMlx: "mlx-qwen3-reranker-0.6b",
   rankerGguf: "gguf-qwen3-reranker-0.6b-q8-0",
   writerLarge: "mlx-qwen3.5-9b-4bit",
-  writerSmall: "mlx-qwen3-4b-instruct-2507-4bit"
+  writerSmall: "mlx-qwen3-4b-instruct-2507-4bit",
+  /** The local formula reader (`document-ocr`), MLX only. */
+  ocrMlx: "mlx-lightonocr-3-0.8b-8bit"
 } as const;
 
 /** Memory from which the Local preset's writer is the 9B model (C6), else the 4B one. */
@@ -82,7 +94,13 @@ export type PresetTarget =
   /** The remote provider's embedding model, else the local embedding model. */
   | { kind: "provider-embedding"; fallbackCatalogId: string }
   /** Whichever ranker is installed and validated (decision 19). */
-  | { kind: "installed-ranker" };
+  | { kind: "installed-ranker" }
+  /**
+   * The local formula reader when it is installed and declares `document-ocr`; without it, the
+   * person's remote writer when `remoteFallback`, else nothing: the route stays empty, formulas stay
+   * undecoded and nothing blocks the preset.
+   */
+  | { kind: "installed-ocr"; catalogId: string; remoteFallback: boolean };
 
 export interface AiPresetPlan {
   preset: AiPresetId;
@@ -131,7 +149,9 @@ export function planAiPreset(preset: AiPresetId, machine: PresetMachine): AiPres
           decide: rankerLocal,
           "write-fast": writer,
           "write-quality": writer,
-          answer: writer
+          answer: writer,
+          // Nothing leaves the computer in Local: no OCR model installed, no OCR.
+          ocr: { kind: "installed-ocr", catalogId: presetCatalogIds.ocrMlx, remoteFallback: false }
         },
         generativeDecide: writer,
         deciderMode: "ranker"
@@ -151,7 +171,8 @@ export function planAiPreset(preset: AiPresetId, machine: PresetMachine): AiPres
         decide: preset === "hybrid" ? rankerLocal : { kind: "installed-ranker" },
         "write-fast": remote,
         "write-quality": remote,
-        answer: remote
+        answer: remote,
+        ocr: { kind: "installed-ocr", catalogId: presetCatalogIds.ocrMlx, remoteFallback: true }
       },
       generativeDecide: remote,
       deciderMode: preset === "hybrid" ? "ranker" : "ranker-else-generative"

@@ -176,7 +176,8 @@ export const aiLaneRuntimeConfigSchema = z
             decide: laneMilliseconds,
             "write-fast": laneMilliseconds,
             "write-quality": laneMilliseconds,
-            answer: laneMilliseconds
+            answer: laneMilliseconds,
+            ocr: laneMilliseconds
           })
           .strict(),
         /** Longest silence between tokens of a streamed local generation, once it started. */
@@ -237,6 +238,7 @@ const gib = 1_024 ** 3;
  * ran away to the 32,768-token cap for ~10 min) -> 350 s; decide 1.0 s for the MLX ranker (141
  * calls) but 6.1 s for the 9B generative decider (117 calls), so the cap binds. Embed batches and
  * local answers are not recorded yet and keep their caps. Lane values (cal.): B5 measures Codex.
+ * OCR reads one formula crop per call: 60 s is a cap, not yet a measured p99.
  */
 export const defaultAiLaneRuntimeConfig: AiLaneRuntimeConfig = {
   mode: "product",
@@ -256,7 +258,8 @@ export const defaultAiLaneRuntimeConfig: AiLaneRuntimeConfig = {
       decide: 10_000,
       "write-fast": 140_000,
       "write-quality": 350_000,
-      answer: 300_000
+      answer: 300_000,
+      ocr: 60_000
     },
     tokenStallMs: 60_000,
     graceMs: 2_000,

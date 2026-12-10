@@ -40,9 +40,32 @@ export const aiWorkloadClassSchema = z.enum([
   "decide",
   "write-fast",
   "write-quality",
-  "answer"
+  "answer",
+  "ocr"
 ]);
 export type AiWorkloadClass = z.infer<typeof aiWorkloadClassSchema>;
+
+/** An image sent with the text of a generation request (formula OCR), as base64 without a prefix. */
+export const aiInputImageSchema = z
+  .object({
+    mediaType: z.enum(["image/png", "image/jpeg"]),
+    base64: z
+      .string()
+      .min(1)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/u)
+  })
+  .strict();
+export type AiInputImage = z.infer<typeof aiInputImageSchema>;
+
+/**
+ * The input of a request that carries images: the prompt text and the images it reads. Only the
+ * remote adapters that send images (Codex Responses, OpenAI-compatible chat, Gemini) and local
+ * models that declare `document-ocr` take it; a text-only request keeps a plain string input.
+ */
+export const aiImageInputSchema = z
+  .object({ text: z.string(), images: z.array(aiInputImageSchema).min(1) })
+  .strict();
+export type AiImageInput = z.infer<typeof aiImageInputSchema>;
 
 export const aiTaskRequestSchema = z
   .object({

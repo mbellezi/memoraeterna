@@ -31,6 +31,8 @@ export function aiWorkloadClass(taskType: AiTaskType): AiWorkloadClass {
     case "atomic-note-generation":
     case "knowledge-graph-generation":
       return "write-quality";
+    case "document-ocr":
+      return "ocr";
     default:
       return "answer";
   }
@@ -107,7 +109,8 @@ export const aiRuntimeConfigSchema = z
             decide: milliseconds.optional(),
             "write-fast": milliseconds.optional(),
             "write-quality": milliseconds.optional(),
-            answer: milliseconds.optional()
+            answer: milliseconds.optional(),
+            ocr: milliseconds.optional()
           })
           .strict(),
         /** Multiplies the total deadline of servers on this machine, which are slower to answer. */
@@ -118,7 +121,8 @@ export const aiRuntimeConfigSchema = z
             decide: milliseconds,
             "write-fast": milliseconds,
             "write-quality": milliseconds,
-            answer: milliseconds
+            answer: milliseconds,
+            ocr: milliseconds
           })
           .strict()
       })
@@ -164,7 +168,9 @@ export const defaultAiRuntimeConfig: AiRuntimeConfig = {
       decide: 45_000,
       "write-fast": 120_000,
       "write-quality": 300_000,
-      answer: 180_000
+      answer: 180_000,
+      // One formula crop per call; three attempts of the 30 s answer-start bound fit inside it.
+      ocr: 90_000
     }
   },
   retry: { maxAttempts: 3, baseDelayMs: 500, maxDelayMs: 8_000, maxInlineRetryAfterMs: 5_000 }
