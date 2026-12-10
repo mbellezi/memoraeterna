@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Globe, Network, Waypoints } from "lucide-react";
 import { formatObjectAddress, parseObjectAddress } from "@app/domain";
 
 import { anyLayerOpen } from "../../../lib/page-layers";
 import { subscribeWindowNavigation } from "../../../lib/window-navigation";
 import type { PanelLoadState } from "../../PanelFrame";
 import type { PanelProps } from "../../PanelStack";
+import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group";
 import { formatView, parseViewAddress, type MapLens } from "../../route";
 import { AtlasLens } from "./atlas/AtlasLens";
 import { RamoLens, type RamoScope } from "./branch/RamoLens";
+import { libraryConfig } from "./library/library-config";
+import { LibraryGraphLens } from "./library/LibraryGraphLens";
+import type { LivingLayoutFactory } from "../../../components/graph/living/contract";
 import type { BranchScope } from "./relations/branch-model";
 import type { BranchLayoutFactory } from "./relations/RelationsCanvas";
 import { RelationsLens } from "./relations/RelationsLens";
@@ -19,9 +24,12 @@ import { panelDomId, tabDomId, ViewSwitch } from "./shape/ViewSwitch";
  * lens itself. The tab is part of the root's address (`memora://view/map/<lens>`), so the stack
  * remembers it. "Árvore" (`shape`) is the size and health of the tree; "Ramo" (`branch`, F6 T216)
  * one branch as an outline with the selected note's connections; "Grafo" (`relations`) the
- * connections among the notes of one branch (a topic, or the source the Map was opened for). As
- * the previous panel the root shows the tree's table whatever the tab. The root
- * reports its own `data-surface` and `data-state`, as the stack draws no frame around a root.
+ * connections among the notes of one branch (a topic, or the source the Map was opened for), or of
+ * the whole library (F7, the owner's request of 2026-12-10): its scope switch chooses "Um ramo"
+ * (`relations`), "Todos os ramos" (`web`) or "Globo 3D" (`globe`), and the tab opens the scope the
+ * person used last unless the Map was opened for an object. As the previous panel the root shows the
+ * tree's table whatever the tab. The root reports its own `data-surface` and `data-state`, as the
+ * stack draws no frame around a root.
  */
 
 export const surfaceId = "destination-map";
@@ -29,6 +37,31 @@ export const surfaceId = "destination-map";
 export const compactSurfaceId = "destination-map-compact";
 /** The screens tool's one-level tree (the live library's shape), reported as a surface of its own. */
 export const oneLevelSurfaceId = "destination-map-one-level";
+
+/** The Grafo's scopes: one branch, the whole library in the plane, the whole library as a globe. */
+export const graphScopes = ["relations", "web", "globe"] as const satisfies readonly MapLens[];
+export type GraphScope = (typeof graphScopes)[number];
+
+const isGraphScope = (lens: MapLens): lens is GraphScope =>
+  (graphScopes as readonly string[]).includes(lens);
+
+/** The scope of the Grafo the person used last on this device; "Um ramo" until one is chosen. */
+export function storedGraphScope(): GraphScope {
+  try {
+    const stored = window.localStorage.getItem(libraryConfig.scopeStorageKey);
+    return stored === "web" || stored === "globe" ? stored : "relations";
+  } catch {
+    return "relations";
+  }
+}
+
+function storeGraphScope(scope: GraphScope): void {
+  try {
+    window.localStorage.setItem(libraryConfig.scopeStorageKey, scope);
+  } catch {
+    // The choice is a convenience of this device: without storage it lasts the visit.
+  }
+}
 
 /**
  * The lens and the object the Map was opened for, read from the root's address; an address that
@@ -81,12 +114,15 @@ export function MapRoot({
   onOpen,
   current,
   surface = surfaceId,
-  relationsLayout
+  relationsLayout,
+  libraryLayout
 }: PanelProps & {
   /** The surface the root reports in its full form; only the screens tool names another. */
   surface?: string;
   /** The Grafo's layout engine (the worker by default); only the screens tool settles it another way. */
   relationsLayout?: BranchLayoutFactory;
+  /** The whole library's layout engine (the worker by default); only the screens tool settles it. */
+  libraryLayout?: LivingLayoutFactory;
 }) {
   const { lens, scope, center } = readMapAddress(address);
   const originTopic = scope !== null && parseObjectAddress(scope)?.kind === "topic" ? scope : null;
@@ -96,6 +132,7 @@ export function MapRoot({
   const [relationsState, setRelationsState] = useState<PanelLoadState>("loading");
   const [branchState, setBranchState] = useState<PanelLoadState>("loading");
   const [atlasState, setAtlasState] = useState<PanelLoadState>("loading");
+  const [libraryState, setLibraryState] = useState<PanelLoadState>("loading");
   const compact = mode === "compact";
   const showsTree = lens === "shape" || compact;
   const state: PanelLoadState = showsTree
@@ -104,7 +141,9 @@ export function MapRoot({
       ? branchState
       : lens === "atlas"
         ? atlasState
-        : relationsState;
+        : lens === "web" || lens === "globe"
+          ? libraryState
+          : relationsState;
   useEffect(() => {
     onState(state);
   }, [onState, state]);
@@ -142,6 +181,18 @@ export function MapRoot({
   const origin = originTopic
     ? { topicId: parseObjectAddress(originTopic)!.id, title: originTitle }
     : null;
+  // The Grafo tab: already on one of its scopes it stays; opened for an object (an address with a
+  // scope, or a topic chosen in the Árvore) it is that branch; otherwise the scope used last.
+  const openTab = (next: MapLens) => {
+    if (next !== "relations") return openLens(next);
+    if (isGraphScope(lens)) return openLens(lens);
+    const forObject = scope !== null || (lens === "shape" && chosenInTree.current !== null);
+    openLens(forObject ? "relations" : storedGraphScope());
+  };
+  const chooseScope = (next: GraphScope) => {
+    storeGraphScope(next);
+    if (next !== lens) openLens(next);
+  };
 
   // The Grafo centred on a note from a branch (a right click, "Centrar nesta nota") remembers where
   // it came from: Back (the mouse's button, the shortcut) and Esc go there again, to the branch's
@@ -189,11 +240,22 @@ export function MapRoot({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [canStepBack, stepBack]);
-  // The branch the centred note was reached from stays drawn beneath it, hidden, as it was left.
+  // The branch the centred note was reached from stays drawn beneath it, hidden, as it was left; so
+  // does the whole library, plane or globe, when the note was centred from there.
   const reachedFrom = steps[0] ? readMapAddress(steps[0].from) : null;
   const keepsBranch =
     !center || (reachedFrom?.lens === "relations" && reachedFrom.center === undefined);
   const branchShown = branchScope(center ? (reachedFrom?.scope ?? null) : scope);
+  const libraryShown = lens === "web" || lens === "globe";
+  const libraryBeneath =
+    lens === "relations" &&
+    center !== undefined &&
+    (reachedFrom?.lens === "web" || reachedFrom?.lens === "globe");
+  const libraryMode =
+    (libraryShown ? lens : libraryBeneath ? reachedFrom?.lens : null) === "globe"
+      ? "globe"
+      : "flat";
+  const graphTab = isGraphScope(lens);
 
   return (
     <section
@@ -212,7 +274,7 @@ export function MapRoot({
         {compact ? null : (
           <ViewSwitch
             label={t("map.lens.label")}
-            value={lens}
+            value={graphTab ? "relations" : lens}
             idPrefix={prefix}
             // The mock's order: Árvore · Ramo · Grafo (F6 T216).
             items={[
@@ -221,8 +283,36 @@ export function MapRoot({
               { id: "relations", label: t("map.lens.relations") },
               { id: "atlas", label: t("map.lens.atlas") }
             ]}
-            onChange={openLens}
+            onChange={openTab}
           />
+        )}
+        {compact || !graphTab ? null : (
+          // The Grafo's views, said as such ("Ver: Um ramo | Todos os ramos | Globo 3D"), right after
+          // the tab they belong to.
+          <div className="flex items-center gap-2" data-map-graph-scope-row="">
+            <span aria-hidden="true" className="text-sm text-secondary-foreground">
+              {t("map.lens.scope.label")}
+            </span>
+            <ToggleGroup
+              label={t("map.lens.scope.label")}
+              value={lens}
+              onValueChange={chooseScope}
+              data-map-graph-scope=""
+            >
+              <ToggleGroupItem value="relations">
+                <Waypoints aria-hidden="true" />
+                {t("map.lens.scope.relations")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="web">
+                <Network aria-hidden="true" />
+                {t("map.lens.scope.web")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="globe">
+                <Globe aria-hidden="true" />
+                {t("map.lens.scope.globe")}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         )}
         {/* The lens's own display control (Árvore: "Gráfico e tabela" / "Só tabela") lands here (T213). */}
         {compact ? null : <div data-map-header-slot="" className="ml-auto flex items-center" />}
@@ -233,8 +323,8 @@ export function MapRoot({
           ? {}
           : {
               role: "tabpanel",
-              id: panelDomId(prefix, lens),
-              "aria-labelledby": tabDomId(prefix, lens)
+              id: panelDomId(prefix, graphTab ? "relations" : lens),
+              "aria-labelledby": tabDomId(prefix, graphTab ? "relations" : lens)
             })}
         // The Ramo, the Árvore and the Grafo (both scopes) are bounded by the page: their card, readout
         // and tables scroll inside it (F6 T216 round 3b, OVF, T214; the dial's, FULLW).
@@ -310,6 +400,29 @@ export function MapRoot({
               }
               onState={setRelationsState}
               {...(relationsLayout ? { createLayout: relationsLayout } : {})}
+            />
+          </div>
+        ) : null}
+        {/* The whole library, plane and globe, is one lens: the switch between them morphs the
+            picture, and it stays mounted while a note opened or centred from it is on screen. */}
+        {libraryShown || libraryBeneath ? (
+          <div
+            key="library"
+            hidden={compact || !libraryShown}
+            className={
+              compact || !libraryShown ? undefined : "flex min-h-0 min-w-0 flex-1 flex-col"
+            }
+          >
+            <LibraryGraphLens
+              t={t}
+              active={active && !compact && libraryShown}
+              mode={libraryMode}
+              onOpenNote={(noteId) => onOpen(formatObjectAddress({ kind: "note", id: noteId }))}
+              onOpenTopic={(topicId) => onOpen(formatObjectAddress({ kind: "topic", id: topicId }))}
+              onOpenObject={(objectAddress) => onOpen(objectAddress)}
+              onCentreNote={centre}
+              {...(libraryLayout ? { createLayout: libraryLayout } : {})}
+              onState={setLibraryState}
             />
           </div>
         ) : null}

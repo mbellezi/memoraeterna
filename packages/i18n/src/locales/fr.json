@@ -6598,6 +6598,12 @@
       "branch": "Branche",
       "label": "Vues de la carte",
       "relations": "Graphe",
+      "scope": {
+        "globe": "Globe 3D",
+        "label": "Voir",
+        "relations": "Une branche",
+        "web": "Toutes les branches"
+      },
       "shape": "Arbre"
     },
     "ramo": {
@@ -6960,6 +6966,243 @@
       "dismiss": "Écarter"
     }
   },
+  "mapLibrary": {
+    "announce": {
+      "area": "Branche mise en avant : {area}, {notes}",
+      "areaCleared": "Aucune branche mise en avant",
+      "chosen": "Note choisie : {title} · {counts}",
+      "cleared": "Aucune note choisie",
+      "spotlight": "{title} : {count} en évidence",
+      "spotlightCleared": "Mise en évidence retirée",
+      "walk": "{title} : {phrase} ({position} sur {total})"
+    },
+    "areas": {
+      "clear": "Ne plus mettre cette branche en avant",
+      "cross": {
+        "focus": "Mettre en avant {area}",
+        "none": "Aucune connexion avec une autre branche dans le dessin pour l’instant.",
+        "title": "Liens avec les autres branches"
+      },
+      "hide": "Masquer {area}",
+      "noPlace": "Sans place",
+      "notesHeader": "notes",
+      "show": "Afficher {area}",
+      "showAll": "Tout afficher",
+      "title": "Branches"
+    },
+    "chart": {
+      "hint": "Cliquez sur une note pour la choisir. Une note choisie, les flèches parcourent les notes qui lui sont liées, Espace choisit celle où vous êtes, Entrée ouvre la note et Échap efface le choix. La recherche du panneau choisit aussi une note. La touche / mène à la recherche du panneau et Home cadre tout.",
+      "label": "{title} : {counts}"
+    },
+    "controls": {
+      "fit": "Tout cadrer"
+    },
+    "count": {
+      "areasOne": "{count} branche",
+      "areasOther": "{count} branches"
+    },
+    "display": {
+      "arrows": "Flèches",
+      "names": "Noms",
+      "namesHelp": "Combien de noms de notes s’affichent ; tout à gauche, seul celui de la note choisie.",
+      "noteSize": "Taille des notes",
+      "noteSizeHelp": "La taille de tous les points ; les plus connectés restent les plus grands.",
+      "relationStrength": "Intensité des lignes",
+      "relationStrengthHelp": "La netteté des lignes au repos.",
+      "title": "Affichage"
+    },
+    "empty": {
+      "body": "Le graphe de toute la bibliothèque apparaît quand vos sources deviennent des notes. Ajoutez une source pour commencer.",
+      "noConnections": "Les connexions apparaissent au fil de la lecture de la bibliothèque. Pour l’instant, les notes sont dessinées sans liens.",
+      "title": "Il n’y a pas encore de notes à dessiner"
+    },
+    "error": {
+      "kept": "Vos notes sont en sécurité ; rien n’a été modifié.",
+      "title": "La bibliothèque n’a pas pu être lue"
+    },
+    "failure": {
+      "context": "Cet ordinateur n’a offert aucune accélération graphique (WebGL) pour le dessin.",
+      "kept": "Le panneau à côté liste les mêmes notes, branches et connexions.",
+      "layout": "La disposition des notes s’est arrêtée en chemin.",
+      "retry": "Dessiner à nouveau"
+    },
+    "filters": {
+      "activeOne": "{count} actif",
+      "activeOther": "{count} actifs",
+      "clearAll": "Effacer les filtres",
+      "crossAreas": "Seulement les liens entre branches",
+      "kindHide": "Masquer les {kind} dans le dessin",
+      "kindShow": "Afficher les {kind} dans le dessin",
+      "kinds": "Types de connexion",
+      "minAll": "toutes",
+      "minConnections": "Connexions minimales",
+      "minConnectionsHelp": "Les notes qui ont moins de connexions dans le dessin le quittent.",
+      "notes": "Notes",
+      "orphans": "Notes sans connexion",
+      "orphansOff": "Masquées",
+      "orphansOn": "Visibles",
+      "section": "Filtres",
+      "suggestions": "Suggestions",
+      "suggestionsOff": "Masquées",
+      "suggestionsOn": "Visibles",
+      "title": "Connexions"
+    },
+    "inside": {
+      "here": "Dans le globe",
+      "near": "Dans le globe · près de {area}",
+      "out": "Voir tout le globe"
+    },
+    "key": {
+      "arrow": "flèche : n’apparaît que si le sens est connu",
+      "arrowsDoes": "parcourent les notes liées à la note choisie",
+      "click": "Clic",
+      "clickDoes": "choisit la note ; sur le fond, efface le choix",
+      "colour": "couleur : la branche de la note",
+      "dashed": "trait pointillé : une suggestion qui attend votre décision",
+      "dot": "point : une note, plus grand quand elle a plus de connexions",
+      "doubleClick": "Double clic",
+      "doubleClickDoes": "ouvre la note",
+      "dragFlat": "Glisser le fond",
+      "dragFlatDoes": "déplace le plan",
+      "dragGlobe": "Glisser le fond",
+      "dragGlobeDoes": "fait tourner le globe",
+      "dragNote": "Glisser une note",
+      "dragNoteDoes": "tire la note et ses voisines ; elle reste là où vous la lâchez",
+      "enterDoes": "ouvre la note mise en avant",
+      "escapeDoes": "annule une étape : l’astuce, la liste, le choix, la mise en avant",
+      "homeDoes": "cadre tout",
+      "line": "trait : une connexion",
+      "pin": "épingle : une note que vous avez laissée en place",
+      "rightClickDoes": "centre le Graphe sur la note",
+      "ring": "anneau : la note choisie",
+      "shiftDoes": "maintenue, affiche le nom de toutes les notes qui tiennent",
+      "shiftDrag": "Maj + glisser",
+      "shiftDragDoes": "déplace le globe",
+      "shortcuts": "Raccourcis",
+      "slashDoes": "va à la recherche",
+      "space": "Espace",
+      "spaceDoes": "choisit la note où les flèches se sont arrêtées",
+      "wheel": "Défiler",
+      "wheelFlatDoes": "zoome et dézoome",
+      "wheelGlobeDoes": "zoome ; continuez pour entrer dans le globe"
+    },
+    "kicker": {
+      "flat": "Graphe · toutes les branches",
+      "globe": "Graphe · globe 3D"
+    },
+    "loading": "Lecture de la bibliothèque…",
+    "note": {
+      "centre": "Centrer dans le Graphe",
+      "choose": "Choisir cette note dans le dessin",
+      "clear": "Effacer le choix",
+      "depth": "Voisinage",
+      "depthHint": "2 montre aussi les voisins des voisins",
+      "kicker": "Note choisie",
+      "label": "Note choisie",
+      "none": "Cette note n’a pas encore de connexions dans le dessin.",
+      "open": "Ouvrir la note",
+      "openNamed": "Ouvrir {title}",
+      "openOne": "Ouvrir la note",
+      "unpin": "Libérer cette note"
+    },
+    "panel": {
+      "label": "Lecture du graphe"
+    },
+    "physics": {
+      "default": "par défaut",
+      "gravity": "Attraction vers le centre",
+      "gravityHelp": "La force qui attire tout vers le milieu ; plus haut rassemble les branches.",
+      "help": "Glissez une note dans le dessin pour la laisser en place ; les autres s’installent autour.",
+      "linkDistance": "Longueur des connexions",
+      "linkDistanceHelp": "La longueur que chaque connexion cherche à garder ; plus haut éloigne les notes liées.",
+      "linkStrength": "Fermeté des connexions",
+      "linkStrengthHelp": "La fermeté avec laquelle une connexion tient ses deux notes à cette longueur.",
+      "reheat": "Réorganiser",
+      "repulsion": "Écart entre les notes",
+      "repulsionHelp": "La force avec laquelle les notes se repoussent ; plus haut étale le dessin.",
+      "reset": "Rétablir les réglages",
+      "title": "Disposition"
+    },
+    "presets": {
+      "bridges": "Ponts entre branches",
+      "bridgesHelp": "Notes liées à au moins deux autres branches ; celles qui en atteignent le plus d’abord.",
+      "daysOne": "{count} jour",
+      "daysOther": "{count} jours",
+      "hubs": "Les plus connectées",
+      "hubsHelp": "Les {count} notes qui ont le plus de connexions dans le dessin.",
+      "more": "Afficher {count} de plus",
+      "noneBridges": "Aucune note ne relie encore deux autres branches ou plus.",
+      "noneHubs": "Aucune note n’a encore de connexion dans le dessin.",
+      "noneOrphans": "Chaque note a au moins une connexion.",
+      "noneRecent": "Aucune note n’a été créée pendant cette période.",
+      "noneSuggested": "Aucune suggestion n’attend de décision.",
+      "orphans": "Sans connexion",
+      "orphansHelp": "Notes encore sans connexion dans le dessin, par branche.",
+      "period": "Période",
+      "reachOne": "relie {count} branche",
+      "reachOther": "relie {count} branches",
+      "recent": "Nouvelles",
+      "recentHelp": "Notes créées ces {days} derniers jours, les plus récentes d’abord.",
+      "showList": "Voir la liste",
+      "suggested": "Avec suggestions",
+      "suggestedHelp": "Notes avec une suggestion qui attend votre décision ; celles qui en ont le plus d’abord.",
+      "title": "Vues rapides"
+    },
+    "search": {
+      "backToFilters": "Retour aux filtres",
+      "backToResults": "Résultats ({count})",
+      "clear": "Effacer la recherche",
+      "failed": "La recherche n’a pas répondu.",
+      "groupNotes": "Notes",
+      "groupSources": "Sources",
+      "groupTopics": "Sujets",
+      "label": "Rechercher dans la bibliothèque",
+      "loading": "Recherche…",
+      "none": "Rien trouvé pour « {query} »",
+      "notesInOne": "{count} note dans le dessin",
+      "notesInOther": "{count} notes dans le dessin",
+      "only": "Résultats seulement",
+      "onlyHelp": "Activé : le reste quitte le dessin. Désactivé : le reste s’efface seulement.",
+      "openSource": "Ouvrir la source",
+      "outside": "hors du dessin",
+      "placeholder": "Rechercher notes, sujets et sources",
+      "results": "Résultats"
+    },
+    "status": {
+      "clear": "Effacer",
+      "focus": "Mise en avant : {area}",
+      "hiddenAreasOne": "{count} branche masquée",
+      "hiddenAreasOther": "{count} branches masquées",
+      "kindsHidden": "Masquées : {kinds}",
+      "label": "Ce que le dessin montre",
+      "minConnections": "Connexions minimales : {count}",
+      "noOrphans": "Notes sans connexion masquées",
+      "noSuggestions": "Suggestions masquées",
+      "pinnedOne": "{count} note épinglée",
+      "pinnedOther": "{count} notes épinglées",
+      "preset": "Vue rapide : {name}",
+      "running": "Organisation…",
+      "search": "Recherche : « {query} » · {count}",
+      "spotBridges": "En évidence : ponts entre branches",
+      "spotOrphans": "En évidence : notes sans connexion",
+      "unfocus": "Retirer",
+      "unpin": "Libérer",
+      "unpinLabel": "Libérer les notes épinglées"
+    },
+    "teach": {
+      "dismiss": "Compris",
+      "globe": "glisser le fond pour tourner · faire défiler pour entrer",
+      "label": "Astuce",
+      "notes": "Clic : choisir · double clic : ouvrir · glisser pour déplacer : la note reste où vous la lâchez",
+      "reopen": "Mode d’emploi"
+    },
+    "truncated": {
+      "notesOne": "Affiche la note la plus connectée sur {total}",
+      "notesOther": "Affiche les {count} notes les plus connectées sur {total}",
+      "relationsOne": "Affiche la relation la plus forte sur {total}",
+      "relationsOther": "Affiche les {count} relations les plus fortes sur {total}"
+    }
+  },
   "mapRelations": {
     "canvas": {
       "bundled": "Entre les thèmes, les liens sont regroupés ; choisissez une note ou un type pour les voir un à un.",
@@ -6975,6 +7218,7 @@
     },
     "controls": {
       "fit": "Cadrer",
+      "unpin": "Libérer les notes épinglées",
       "zoomIn": "Zoomer",
       "zoomOut": "Dézoomer"
     },
@@ -6994,6 +7238,11 @@
       "description": "« {first} » {verb} « {second} ».",
       "linked": "« {first} » et « {second} » : {linked}.",
       "suggested": "Suggérée : pas encore confirmée."
+    },
+    "elastic": {
+      "freed": "{note} a repris sa place.",
+      "freedAll": "Les notes épinglées ont repris leur place.",
+      "pinned": "{note} reste où vous l’avez laissée."
     },
     "empty": {
       "body": "Les connexions apparaissent ici quand des notes de cette branche se relient entre elles. Choisissez une autre branche ou voyez l’Arbre.",
@@ -7039,6 +7288,8 @@
       "colours": "en choisissant une note ou un type, les couleurs indiquent le type de connexion",
       "dashed": "ligne en tirets = suggestion",
       "disc": "disque = thème, aire = nombre de notes",
+      "drag": "une note : elle change de place et reste où vous la lâchez",
+      "dragKey": "glisser",
       "drill": "seules les notes de {topic} et les connexions entre elles sont dessinées ; les {count} avec d’autres thèmes sont dans la liste à côté",
       "emphasis": "points clairs = notes liées au choix ; la couleur des lignes est le type de connexion · Échap efface",
       "hueShared": "Certains thèmes partagent une couleur : les noms les distinguent.",
@@ -7046,6 +7297,8 @@
       "line": "ligne = connexion, de la couleur du type au survol",
       "linesKind": "les nombres sur les lignes ne comptent que les connexions de {kind}",
       "linesSuggested": "les nombres sur les lignes ne comptent que les suggestions (en pointillé)",
+      "optionClick": "clic : libère la note",
+      "optionKey": "touche Option",
       "rightClick": "clic droit",
       "rim": "tout petit point = note sans connexion dans cette branche",
       "shift": "maintenir : le nom de toutes les notes",

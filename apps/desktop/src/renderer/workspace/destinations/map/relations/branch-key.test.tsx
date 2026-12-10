@@ -338,7 +338,7 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     expect(chosen).toContain(en("mapRelations.key.emphasis"));
   });
 
-  it("reminds of Shift and of the right click in a group of their own, on the notes view only", () => {
+  it("reminds of Shift, the right click, the drag and Option-click in a group of their own, on the notes view only", () => {
     const key = (view: "notes" | "topics") =>
       renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} view={view} />);
     expect(marks(false)).not.toContain(en("mapRelations.key.shift"));
@@ -351,8 +351,14 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     expect(notes).toContain(`aria-label="${en("mapRelations.key.shiftKey")}"`);
     expect(notes).toContain(">⇧</kbd>");
     expect(notes).toContain(`aria-label="${en("mapRelations.key.rightClick")}"`);
-    expect(notes.split("<kbd").length - 1).toBe(2);
-    expect(notes.split("data-key-unit").length - 1).toBe(2);
+    // A note dragged stays where it is let go; Option-click frees it (F7).
+    expect(notes).toContain(`aria-label="${en("mapRelations.key.dragKey")}"`);
+    expect(notes).toContain(en("mapRelations.key.drag"));
+    expect(notes).toContain(`aria-label="${en("mapRelations.key.optionKey")}"`);
+    expect(notes).toContain(">⌥</kbd>");
+    expect(notes).toContain(en("mapRelations.key.optionClick"));
+    expect(notes.split("<kbd").length - 1).toBe(4);
+    expect(notes.split("data-key-unit").length - 1).toBe(4);
   });
 });
 

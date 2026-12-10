@@ -106,7 +106,48 @@ export const branchConfig = {
    * that distance; the least on-screen gap between two dots of one topic is `dotGapPx`.
    */
   spreadRoom: { perRoot: 0.7, base: 0.5 },
-  dotGapPx: 2
+  dotGapPx: 2,
+  /**
+   * The notes view as an elastic net (F7, the owner's request of 2026-12-10: pull a note, it stays
+   * where it is left). The physics runs in px at the fit's scale (`branch-elastic.ts`).
+   */
+  elastic: {
+    /** A press on a note becomes a drag past this travel, in px; under it, it is a click. */
+    dragPx: 4,
+    /** The pointer's velocity at the release is read over this last stretch of its path, in ms. */
+    throwWindowMs: 72,
+    /** One tick of the physics, in ms: the release's velocity is in px per tick. */
+    tickMs: 16,
+    /** A frame that moves no note further than this, in px, is still: the names stay planned. */
+    stillPx: 0.15,
+    /** A double click within this long of a drag's end is the drag's, not an opening. */
+    afterDragMs: 400,
+    /**
+     * The net's forces (`LivingForces`): only the anchor (a spring to each note's home), the
+     * relations at their drawn lengths and a small collision. No repulsion, gravity or cluster pull,
+     * so the picture as drawn is the net's rest and nothing moves until a note is pulled. The
+     * collision is kept under half the nearest two notes' distance (no note moves at a grab).
+     * Both springs act at constant strength (`physics.ts`, the elastic net), so their ratio is the
+     * lean a note left far from home keeps in its neighbours: a one-relation neighbour rests about
+     * 10–25 % of the way, a well-connected one less, two hops ~1 %, three hops nothing visible
+     * (`branch-elastic.test.ts`); the damping leaves one or two swings on the way to rest.
+     */
+    forces: {
+      repulsion: 0,
+      linkDistance: 30,
+      linkStrength: 0.025,
+      gravity: 0,
+      cluster: 0,
+      shell: 0,
+      collide: 4,
+      anchor: 0.6,
+      damping: 0.2
+    },
+    /** The ring a note left in place wears, in px outside its dot, and its stroke. */
+    pinRing: { gap: 1.5, width: 1.5 },
+    /** What is kept between openings: the branches (newest first) and the notes of each, and a shift's largest size in layout units. */
+    storage: { key: "memora.grafo.branchPins.v1", scopes: 24, notes: 400, maxShift: 6 }
+  }
 } as const;
 
 /** The radius of a note's dot in the notes view, from its connections (`branchConfig.dot`). */

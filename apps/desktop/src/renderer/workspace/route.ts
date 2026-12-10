@@ -49,10 +49,12 @@ export type LibraryStatus = (typeof libraryStatuses)[number];
 export const libraryTabs = ["sources", "questions"] as const;
 export type LibraryTab = (typeof libraryTabs)[number];
 /**
- * The Map's lenses: "Grafo" (`relations`), "Árvore" (`shape`), "Ramo" (`branch`, F6 T216) and
- * "Atlas" (`atlas`, F7: the whole library as a land with relief).
+ * The Map's lenses: "Grafo" (`relations`), "Árvore" (`shape`), "Ramo" (`branch`, F6 T216),
+ * "Atlas" (`atlas`, F7: the whole library as a land with relief) and the Grafo's whole-library
+ * scopes (F7, the owner's request of 2026-12-10): "Todos os ramos" (`web`, the plane) and "Globo
+ * 3D" (`globe`).
  */
-export const mapLenses = ["relations", "shape", "branch", "atlas"] as const;
+export const mapLenses = ["relations", "shape", "branch", "atlas", "web", "globe"] as const;
 export type MapLens = (typeof mapLenses)[number];
 
 /**

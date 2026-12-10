@@ -59,6 +59,7 @@ files executed directly by Node.
 | Fonts (OFL-1.1, bundled offline) | `@fontsource-variable/inter` `5.3.0` (interface) and `@fontsource-variable/source-serif-4` `5.3.0` (reading), imported through `wght.css` only |
 | Interactive graph rendering | `sigma` `3.0.3` with `graphology` `0.26.0` |
 | Graph communities and layout | `graphology-communities-louvain` `2.0.2`; `d3-force` `3.0.0` in a renderer Web Worker; `@types/d3-force` `3.0.10` |
+| Living graph layout | `d3-force-3d` `3.0.8` (MIT; ships its own types): the Map › Grafo's whole-library and globe lenses (F7, the owner's request of 2026-12-10), 2D or 3D in a renderer Web Worker; its simulation, links and position forces only, with a first-party typed-array Barnes–Hut for repulsion and collisions (`components/graph/living/physics.ts`) |
 | Shape icicle layout | `d3-hierarchy` `3.1.2` (ISC) with `@types/d3-hierarchy` `3.1.7` (MIT); the layout only, rendered as DOM controls; also orders Ramo's outline, drawn with its SVG elbows (F6 T216) |
 | Atlas relief map | `three` `0.187.0` (MIT; no dependencies) with `@types/three` `0.187.0` (MIT, dev): the Map's Atlas lens only (F7, the owner's request of 2026-11-30), the renderer core plus `MapControls` and the fat lines from `three/addons`; no react-three-fiber, drei or troika; the layout is first-party (`apps/desktop/src/main/services/atlas/layout/`), computed in a worker thread of the main process |
 | Desktop packaging | `electron-builder` `26.15.3` |

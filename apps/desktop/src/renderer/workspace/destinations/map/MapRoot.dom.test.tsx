@@ -6,6 +6,8 @@ import { createTranslator } from "@app/i18n";
 import type { PanelProps } from "../../PanelStack";
 import { formatView } from "../../route";
 import { MapRoot, readMapAddress } from "./MapRoot";
+import { RelationsLibraryResultSchema } from "../../../../shared/ipc-relations-library";
+import tinyLibrary from "./library/__fixtures__/library-tiny.json";
 import { branchNotes, branchTopics, sampleBranch } from "./relations/branch-fixtures";
 import { sample, sampleShape, shapeId } from "./shape/shape-fixtures";
 
@@ -349,5 +351,180 @@ describe("the Ramo and the Grafo open on the topic chosen in the Árvore (F7 fin
     );
     await dom.act(() => void tab(0).click());
     expect(opened.at(-1)!.address).toBe(shape);
+  });
+});
+
+describe("the Grafo's scopes: one branch, all branches, the 3D globe (F7, the owner's request of 2026-12-10)", () => {
+  const en = createTranslator("en");
+  let stored: Record<string, string>;
+  beforeEach(() => {
+    stored = {};
+    const storage = {
+      getItem: (key: string) => (Object.hasOwn(stored, key) ? stored[key]! : null),
+      setItem: (key: string, value: string) => void (stored[key] = value)
+    };
+    for (const target of [dom.window, globalThis])
+      Object.defineProperty(target, "localStorage", {
+        value: storage,
+        configurable: true,
+        writable: true
+      });
+    // The library never answers: the lens stays in its loading state.
+    (dom.window as unknown as { app: { relations: Record<string, unknown> } }).app.relations = {
+      branch: () => Promise.resolve(sampleBranch()),
+      library: () => new Promise(() => undefined)
+    };
+  });
+  const scopeSwitch = () => dom.document.querySelector("[data-map-graph-scope]");
+  const scopeItems = () => [...(scopeSwitch()?.querySelectorAll("button") ?? [])];
+  const tabs = () => [...dom.document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+
+  it("draws the scope switch on the Grafo tab only, the tab selected for each of its three scopes", async () => {
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(scopeSwitch()).toBeNull();
+    for (const lens of ["relations", "web", "globe"] as const) {
+      await dom.render(<MapRoot {...props(formatView({ view: "map", lens }))} />);
+      await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+      expect(tabs()[2]!.getAttribute("aria-selected")).toBe("true");
+      expect(scopeSwitch()?.getAttribute("aria-label")).toBe(en("map.lens.scope.label"));
+      expect(scopeItems().map((item) => item.textContent)).toEqual([
+        en("map.lens.scope.relations"),
+        en("map.lens.scope.web"),
+        en("map.lens.scope.globe")
+      ]);
+      const pressed = scopeItems().find((item) => item.getAttribute("aria-pressed") === "true");
+      expect(pressed?.textContent).toBe(en(`map.lens.scope.${lens}`));
+    }
+    // The tab panel the Grafo's tab controls is the one on screen.
+    expect(dom.document.querySelector('[role="tabpanel"]')?.id).toBe(
+      tabs()[2]!.getAttribute("aria-controls")
+    );
+  });
+
+  it("remembers the scope chosen, and the Grafo's tab opens it unless the Map was opened for an object", async () => {
+    const app = (dom.window as unknown as { app: { topics: Record<string, unknown> } }).app;
+    app.topics = { ...app.topics, shape: () => new Promise(() => undefined) };
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "relations" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    await dom.act(() => void scopeItems()[2]!.click());
+    expect(opened.at(-1)).toEqual({
+      address: formatView({ view: "map", lens: "globe" }),
+      options: { replace: true }
+    });
+    // From the Ramo, the Grafo's tab opens the globe again.
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "branch" }))} />);
+    await dom.act(() => void tabs()[2]!.click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "globe" }));
+    // Opened for a topic, the tab is that branch, as before.
+    const topic = { kind: "topic" as const, id: branchTopics.fermentation };
+    await dom.render(
+      <MapRoot {...props(formatView({ view: "map", lens: "branch", scope: topic }))} />
+    );
+    await dom.act(() => void tabs()[2]!.click());
+    expect(opened.at(-1)?.address).toBe(
+      formatView({ view: "map", lens: "relations", scope: topic })
+    );
+    // On the globe the tab stays where it is; "Um ramo" goes back to the branch and is remembered.
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "globe" }))} />);
+    await dom.act(() => void tabs()[2]!.click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "globe" }));
+    await dom.act(() => void scopeItems()[0]!.click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "shape" }))} />);
+    await dom.act(() => void tabs()[2]!.click());
+    expect(opened.at(-1)?.address).toBe(formatView({ view: "map", lens: "relations" }));
+  });
+
+  it("keeps one lens for the plane and the globe, so the switch morphs the picture instead of drawing it again", async () => {
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "web" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-library"]');
+    expect(lens).toBeTruthy();
+    expect(lens?.getAttribute("data-state")).toBe("loading");
+    await dom.render(<MapRoot {...props(formatView({ view: "map", lens: "globe" }))} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    // The same element, now the globe's.
+    expect(dom.document.querySelector('[data-surface="map-globe"]')).toBe(lens);
+    expect(dom.document.querySelector("[data-map-graph-scope]")).toBeTruthy();
+  });
+
+  it("keeps the whole library mounted, hidden, while a note opened from it folds the Map to its list", async () => {
+    const app = (dom.window as unknown as { app: { topics: Record<string, unknown> } }).app;
+    app.topics = { ...app.topics, shape: () => new Promise(() => undefined) };
+    const address = formatView({ view: "map", lens: "web" });
+    await dom.render(<MapRoot {...props(address)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-library"]');
+    expect(lens).toBeTruthy();
+    await dom.render(<MapRoot {...props(address)} mode="compact" />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(dom.document.querySelector('[data-surface="map-library"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(true);
+    expect(dom.document.querySelector("[data-map-graph-scope]")).toBeNull();
+    await dom.render(<MapRoot {...props(address)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(dom.document.querySelector('[data-surface="map-library"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(false);
+  });
+
+  it("keeps the whole library beneath a note centred from it, and Esc goes back to it", async () => {
+    const answer = RelationsLibraryResultSchema.parse(tinyLibrary);
+    const app = dom.window as unknown as { app: Record<string, Record<string, unknown>> };
+    app.app.relations = { ...app.app.relations, library: () => Promise.resolve(answer) };
+    app.app.objects = {
+      ...app.app.objects,
+      neighborhood: () => new Promise(() => undefined),
+      locate: () => new Promise(() => undefined)
+    };
+    app.app.notes = { page: () => new Promise(() => undefined) };
+    app.app.system = { subscribeNavigation: () => () => undefined };
+    const web = formatView({ view: "map", lens: "web" });
+    await dom.render(<MapRoot {...props(web)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    const lens = dom.document.querySelector('[data-surface="map-library"]');
+    expect(lens?.getAttribute("data-state")).toBe("success");
+    // A note chosen from the panel's "Most connected", then "Centre in the Graph".
+    await dom.act(
+      () =>
+        void (
+          dom.document.querySelector('[data-library-preset="hubs"]') as HTMLButtonElement
+        ).click()
+    );
+    const first = dom.document.querySelector("[data-library-preset-note]") as HTMLButtonElement;
+    const note = { id: first.getAttribute("data-library-preset-note")! };
+    await dom.act(() => void first.click());
+    const centreButton = [...dom.document.querySelectorAll("button")].find(
+      (button) => button.textContent === en("mapLibrary.note.centre")
+    );
+    await dom.act(() => void centreButton!.click());
+    const centred = formatView({
+      view: "map",
+      lens: "relations",
+      scope: { kind: "note", id: note.id }
+    });
+    expect(opened.at(-1)?.address).toBe(centred);
+    await dom.render(<MapRoot {...props(centred)} />);
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(dom.document.querySelector('[data-surface="map-library"]')).toBe(lens);
+    expect((lens?.parentElement as HTMLElement | null)?.hidden).toBe(true);
+    expect(dom.document.querySelector("[data-map-graph-scope]")).toBeTruthy();
+    await dom.act(() => void dom.key(dom.document.body, "Escape"));
+    expect(opened.at(-1)?.address).toBe(web);
+  });
+
+  it("reports the whole library's state as the Map's", async () => {
+    const states: string[] = [];
+    await dom.render(
+      <MapRoot
+        {...props(formatView({ view: "map", lens: "globe" }))}
+        onState={(state) => void states.push(state)}
+      />
+    );
+    await dom.act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    expect(
+      dom.document.querySelector('[data-surface="destination-map"]')?.getAttribute("data-state")
+    ).toBe("loading");
+    expect(states.at(-1)).toBe("loading");
   });
 });

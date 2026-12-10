@@ -582,6 +582,11 @@ export interface BranchCarry {
   camera: { x: number; y: number; ratio: number; angle: number };
   /** The person moved the camera: it is no longer fitted to the notes as they settle. */
   interacted: boolean;
+  /**
+   * The notes the person left in place, as shifts from their gathered homes in units of the topic
+   * layout (`branch-elastic.ts`): they stay where they were left across the rebuild.
+   */
+  pins: ReadonlyMap<string, { dx: number; dy: number }>;
 }
 
 export const branchCarryKey = (model: Pick<BranchModel, "scope">): string =>
@@ -647,18 +652,43 @@ export function shapeToFrame(
   positions: ArrayLike<number>,
   frame: { width: number; height: number }
 ): Float32Array {
-  const out = Float32Array.from(positions as ArrayLike<number>);
-  const count = out.length / 2;
-  if (count < 2) return out;
+  const stretch = frameStretch(positions, frame);
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i + 1 < positions.length; i += 2) {
+    const point = stretchPoint(stretch, positions[i]!, positions[i + 1]!);
+    out[i] = point.x;
+    out[i + 1] = point.y;
+  }
+  return out;
+}
+
+/**
+ * The stretch `shapeToFrame` applies, as an affine map about the extent's centre: `x` scaled by
+ * `fx`, `y` by `fy` (one of them 1). It is a function of the gathered homes, so a note pulled out of
+ * the extent (the elastic branch) moves alone and never re-stretches the rest of the picture.
+ */
+export interface FrameStretch {
+  cx: number;
+  cy: number;
+  fx: number;
+  fy: number;
+}
+
+export function frameStretch(
+  positions: ArrayLike<number>,
+  frame: { width: number; height: number }
+): FrameStretch {
+  const count = Math.floor(positions.length / 2);
+  if (count < 2) return { cx: 0, cy: 0, fx: 1, fy: 1 };
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
   let y1 = -Infinity;
   for (let i = 0; i < count; i += 1) {
-    x0 = Math.min(x0, out[i * 2]!);
-    x1 = Math.max(x1, out[i * 2]!);
-    y0 = Math.min(y0, out[i * 2 + 1]!);
-    y1 = Math.max(y1, out[i * 2 + 1]!);
+    x0 = Math.min(x0, positions[i * 2]!);
+    x1 = Math.max(x1, positions[i * 2]!);
+    y0 = Math.min(y0, positions[i * 2 + 1]!);
+    y1 = Math.max(y1, positions[i * 2 + 1]!);
   }
   const width = Math.max(1e-6, x1 - x0);
   const height = Math.max(1e-6, y1 - y0);
@@ -666,12 +696,32 @@ export function shapeToFrame(
   const k = wanted / (width / height);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  if (k > 1) {
-    const f = Math.min(k, branchConfig.stretchMax);
-    for (let i = 0; i < count; i += 1) out[i * 2] = cx + (out[i * 2]! - cx) * f;
-  } else if (k < 1) {
-    const f = Math.min(1 / k, branchConfig.stretchMax);
-    for (let i = 0; i < count; i += 1) out[i * 2 + 1] = cy + (out[i * 2 + 1]! - cy) * f;
-  }
-  return out;
+  if (k > 1) return { cx, cy, fx: Math.min(k, branchConfig.stretchMax), fy: 1 };
+  if (k < 1) return { cx, cy, fx: 1, fy: Math.min(1 / k, branchConfig.stretchMax) };
+  return { cx, cy, fx: 1, fy: 1 };
+}
+
+/** A gathered point in the frame's shape (graph space). */
+export function stretchPoint(
+  stretch: FrameStretch,
+  x: number,
+  y: number
+): { x: number; y: number } {
+  // The unstretched axis is passed through as it is: no rounding moves a note that does not move.
+  return {
+    x: stretch.fx === 1 ? x : stretch.cx + (x - stretch.cx) * stretch.fx,
+    y: stretch.fy === 1 ? y : stretch.cy + (y - stretch.cy) * stretch.fy
+  };
+}
+
+/** A graph-space point back in gathered space: `stretchPoint`'s inverse. */
+export function unstretchPoint(
+  stretch: FrameStretch,
+  x: number,
+  y: number
+): { x: number; y: number } {
+  return {
+    x: stretch.fx === 1 ? x : stretch.cx + (x - stretch.cx) / stretch.fx,
+    y: stretch.fy === 1 ? y : stretch.cy + (y - stretch.cy) / stretch.fy
+  };
 }

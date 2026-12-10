@@ -6598,6 +6598,12 @@
       "branch": "Ramo",
       "label": "Visões do mapa",
       "relations": "Grafo",
+      "scope": {
+        "globe": "Globo 3D",
+        "label": "Ver",
+        "relations": "Um ramo",
+        "web": "Todos os ramos"
+      },
       "shape": "Árvore"
     },
     "ramo": {
@@ -6960,6 +6966,243 @@
       "dismiss": "Dispensar"
     }
   },
+  "mapLibrary": {
+    "announce": {
+      "area": "Ramo em foco: {area}, {notes}",
+      "areaCleared": "Nenhum ramo em foco",
+      "chosen": "Nota escolhida: {title} · {counts}",
+      "cleared": "Nenhuma nota escolhida",
+      "spotlight": "{title}: {count} em destaque",
+      "spotlightCleared": "Destaque limpo",
+      "walk": "{title}: {phrase} ({position} de {total})"
+    },
+    "areas": {
+      "clear": "Tirar o foco do ramo",
+      "cross": {
+        "focus": "Pôr o foco em {area}",
+        "none": "Nenhuma conexão com outro ramo no desenho por enquanto.",
+        "title": "Ligações com outros ramos"
+      },
+      "hide": "Ocultar {area}",
+      "noPlace": "Sem lugar",
+      "notesHeader": "notas",
+      "show": "Mostrar {area}",
+      "showAll": "Mostrar todos",
+      "title": "Ramos"
+    },
+    "chart": {
+      "hint": "Clique numa nota para escolhê-la. Com uma nota escolhida, as setas percorrem as notas ligadas a ela, Espaço escolhe a nota em que você está, Enter abre a nota e Esc limpa a escolha. A busca do painel também escolhe uma nota. A tecla / leva à busca do painel e Home enquadra tudo.",
+      "label": "{title}: {counts}"
+    },
+    "controls": {
+      "fit": "Enquadrar tudo"
+    },
+    "count": {
+      "areasOne": "{count} ramo",
+      "areasOther": "{count} ramos"
+    },
+    "display": {
+      "arrows": "Setas",
+      "names": "Nomes",
+      "namesHelp": "Quantos nomes de notas aparecem; no início, só o da nota escolhida.",
+      "noteSize": "Tamanho das notas",
+      "noteSizeHelp": "O tamanho de todos os pontos; os mais conectados continuam os maiores.",
+      "relationStrength": "Força das linhas",
+      "relationStrengthHelp": "Quanto as linhas aparecem em repouso.",
+      "title": "Exibição"
+    },
+    "empty": {
+      "body": "O grafo de toda a biblioteca aparece quando suas fontes viram notas. Adicione uma fonte para começar.",
+      "noConnections": "As conexões aparecem conforme a biblioteca é lida. Por enquanto, as notas estão desenhadas sem ligações.",
+      "title": "Ainda não há notas para desenhar"
+    },
+    "error": {
+      "kept": "Suas notas estão a salvo; nada foi alterado.",
+      "title": "Não foi possível ler a biblioteca"
+    },
+    "failure": {
+      "context": "Este computador não ofereceu aceleração gráfica (WebGL) para o desenho.",
+      "kept": "O painel ao lado lista as mesmas notas, ramos e conexões.",
+      "layout": "O arranjo das notas parou no meio do caminho.",
+      "retry": "Desenhar de novo"
+    },
+    "filters": {
+      "activeOne": "{count} ativo",
+      "activeOther": "{count} ativos",
+      "clearAll": "Limpar filtros",
+      "crossAreas": "Só ligações entre ramos",
+      "kindHide": "Ocultar {kind} no desenho",
+      "kindShow": "Mostrar {kind} no desenho",
+      "kinds": "Tipos de conexão",
+      "minAll": "todas",
+      "minConnections": "Conexões mínimas",
+      "minConnectionsHelp": "Notas com menos conexões no desenho saem dele.",
+      "notes": "Notas",
+      "orphans": "Notas sem conexão",
+      "orphansOff": "Ocultas",
+      "orphansOn": "Visíveis",
+      "section": "Filtros",
+      "suggestions": "Sugestões",
+      "suggestionsOff": "Ocultas",
+      "suggestionsOn": "Visíveis",
+      "title": "Conexões"
+    },
+    "inside": {
+      "here": "Dentro do globo",
+      "near": "Dentro do globo · perto de {area}",
+      "out": "Ver o globo inteiro"
+    },
+    "key": {
+      "arrow": "seta: só aparece quando a direção é conhecida",
+      "arrowsDoes": "percorrem as notas ligadas à nota escolhida",
+      "click": "Clique",
+      "clickDoes": "escolhe a nota; no fundo, limpa a escolha",
+      "colour": "cor: o ramo da nota",
+      "dashed": "linha tracejada: uma sugestão que aguarda sua decisão",
+      "dot": "ponto: uma nota, maior quanto mais conexões tem",
+      "doubleClick": "Clique duplo",
+      "doubleClickDoes": "abre a nota",
+      "dragFlat": "Arrastar o fundo",
+      "dragFlatDoes": "move o plano",
+      "dragGlobe": "Arrastar o fundo",
+      "dragGlobeDoes": "gira o globo",
+      "dragNote": "Arrastar uma nota",
+      "dragNoteDoes": "puxa a nota e as vizinhas; ela fica onde você a soltar",
+      "enterDoes": "abre a nota em foco",
+      "escapeDoes": "desfaz um passo: a dica, a lista, a escolha, o foco do ramo",
+      "homeDoes": "enquadra tudo",
+      "line": "linha: uma conexão",
+      "pin": "alfinete: uma nota que você deixou no lugar",
+      "rightClickDoes": "centra o Grafo na nota",
+      "ring": "anel: a nota escolhida",
+      "shiftDoes": "segurado, mostra o nome de todas as notas que cabem",
+      "shiftDrag": "Shift + arrastar",
+      "shiftDragDoes": "move o globo de lugar",
+      "shortcuts": "Atalhos",
+      "slashDoes": "leva à busca",
+      "space": "Espaço",
+      "spaceDoes": "escolhe a nota em que as setas pararam",
+      "wheel": "Rolar",
+      "wheelFlatDoes": "aproxima e afasta",
+      "wheelGlobeDoes": "aproxima; continue para entrar no globo"
+    },
+    "kicker": {
+      "flat": "Grafo · todos os ramos",
+      "globe": "Grafo · globo 3D"
+    },
+    "loading": "Lendo a biblioteca…",
+    "note": {
+      "centre": "Centrar no Grafo",
+      "choose": "Escolher esta nota no desenho",
+      "clear": "Limpar escolha",
+      "depth": "Vizinhança",
+      "depthHint": "2 mostra também os vizinhos dos vizinhos",
+      "kicker": "Nota escolhida",
+      "label": "Nota escolhida",
+      "none": "Esta nota ainda não tem conexões no desenho.",
+      "open": "Abrir nota",
+      "openNamed": "Abrir {title}",
+      "openOne": "Abrir a nota",
+      "unpin": "Soltar esta nota"
+    },
+    "panel": {
+      "label": "Leitura do grafo"
+    },
+    "physics": {
+      "default": "padrão",
+      "gravity": "Atração para o centro",
+      "gravityHelp": "Quanto tudo é puxado para o meio; mais alto aproxima os ramos.",
+      "help": "Arraste uma nota no desenho para deixá-la no lugar; as outras se acomodam em volta.",
+      "linkDistance": "Comprimento das conexões",
+      "linkDistanceHelp": "O tamanho que cada conexão tenta manter; mais alto afasta as notas ligadas.",
+      "linkStrength": "Firmeza das conexões",
+      "linkStrengthHelp": "Com que firmeza uma conexão segura suas duas notas nesse tamanho.",
+      "reheat": "Reorganizar",
+      "repulsion": "Afastamento entre notas",
+      "repulsionHelp": "Quanto as notas se empurram umas às outras; mais alto espalha o desenho.",
+      "reset": "Restaurar padrão",
+      "title": "Arranjo"
+    },
+    "presets": {
+      "bridges": "Pontes entre ramos",
+      "bridgesHelp": "Notas ligadas a dois ou mais outros ramos; as que alcançam mais ramos primeiro.",
+      "daysOne": "{count} dia",
+      "daysOther": "{count} dias",
+      "hubs": "Mais conectadas",
+      "hubsHelp": "As {count} notas com mais conexões no desenho.",
+      "more": "Mostrar mais {count}",
+      "noneBridges": "Nenhuma nota liga dois ou mais outros ramos por enquanto.",
+      "noneHubs": "Nenhuma nota tem conexão no desenho por enquanto.",
+      "noneOrphans": "Todas as notas têm ao menos uma conexão.",
+      "noneRecent": "Nenhuma nota foi criada nesse período.",
+      "noneSuggested": "Nenhuma sugestão esperando decisão.",
+      "orphans": "Sem conexão",
+      "orphansHelp": "Notas ainda sem nenhuma conexão no desenho, por ramo.",
+      "period": "Período",
+      "reachOne": "liga {count} ramo",
+      "reachOther": "liga {count} ramos",
+      "recent": "Novas",
+      "recentHelp": "Notas criadas nos últimos {days} dias, as mais novas primeiro.",
+      "showList": "Ver a lista",
+      "suggested": "Com sugestões",
+      "suggestedHelp": "Notas com alguma sugestão esperando sua decisão; as que têm mais primeiro.",
+      "title": "Atalhos"
+    },
+    "search": {
+      "backToFilters": "Voltar aos filtros",
+      "backToResults": "Resultados ({count})",
+      "clear": "Limpar a busca",
+      "failed": "A busca não respondeu.",
+      "groupNotes": "Notas",
+      "groupSources": "Fontes",
+      "groupTopics": "Tópicos",
+      "label": "Buscar na biblioteca",
+      "loading": "Buscando…",
+      "none": "Nada encontrado para “{query}”",
+      "notesInOne": "{count} nota no desenho",
+      "notesInOther": "{count} notas no desenho",
+      "only": "Só os resultados",
+      "onlyHelp": "Ligado: o resto sai do desenho. Desligado: o resto só recua.",
+      "openSource": "Abrir a fonte",
+      "outside": "fora do desenho",
+      "placeholder": "Buscar notas, tópicos e fontes",
+      "results": "Resultados"
+    },
+    "status": {
+      "clear": "Limpar",
+      "focus": "Foco: {area}",
+      "hiddenAreasOne": "{count} ramo oculto",
+      "hiddenAreasOther": "{count} ramos ocultos",
+      "kindsHidden": "Ocultas: {kinds}",
+      "label": "O que o desenho mostra agora",
+      "minConnections": "Conexões mínimas: {count}",
+      "noOrphans": "Notas sem conexão ocultas",
+      "noSuggestions": "Sugestões ocultas",
+      "pinnedOne": "{count} nota fixada",
+      "pinnedOther": "{count} notas fixadas",
+      "preset": "Atalho: {name}",
+      "running": "Organizando…",
+      "search": "Busca: “{query}” · {count}",
+      "spotBridges": "Destaque: pontes entre ramos",
+      "spotOrphans": "Destaque: notas sem conexão",
+      "unfocus": "Tirar o foco",
+      "unpin": "Soltar",
+      "unpinLabel": "Soltar as notas fixadas"
+    },
+    "teach": {
+      "dismiss": "Entendi",
+      "globe": "arraste o fundo para girar · role para entrar",
+      "label": "Dica",
+      "notes": "Clique escolhe · duplo clique abre · arraste para mover: a nota fica onde você soltar",
+      "reopen": "Como usar"
+    },
+    "truncated": {
+      "notesOne": "Mostrando a nota mais conectada de {total}",
+      "notesOther": "Mostrando as {count} notas mais conectadas de {total}",
+      "relationsOne": "Mostrando a relação mais forte de {total}",
+      "relationsOther": "Mostrando as {count} relações mais fortes de {total}"
+    }
+  },
   "mapRelations": {
     "canvas": {
       "bundled": "Entre tópicos, as ligações aparecem agrupadas; escolha uma nota ou um tipo para vê-las uma a uma.",
@@ -6975,6 +7218,7 @@
     },
     "controls": {
       "fit": "Enquadrar",
+      "unpin": "Soltar notas fixadas",
       "zoomIn": "Aproximar",
       "zoomOut": "Afastar"
     },
@@ -6994,6 +7238,11 @@
       "description": "“{first}” {verb} “{second}”.",
       "linked": "“{first}” e “{second}”: {linked}.",
       "suggested": "Sugerida: ainda não confirmada."
+    },
+    "elastic": {
+      "freed": "{note} voltou ao seu lugar.",
+      "freedAll": "As notas fixadas voltaram aos seus lugares.",
+      "pinned": "{note} ficou onde você a deixou."
     },
     "empty": {
       "body": "As conexões aparecem aqui quando notas deste ramo se ligam umas às outras. Escolha outro ramo ou veja a Árvore.",
@@ -7039,6 +7288,8 @@
       "colours": "ao escolher uma nota ou um tipo, as cores passam a indicar o tipo de conexão",
       "dashed": "linha tracejada = sugestão",
       "disc": "disco = tópico, área = número de notas",
+      "drag": "uma nota: muda de lugar e fica onde você soltar",
+      "dragKey": "arrastar",
       "drill": "só as notas de {topic} e as conexões entre elas estão desenhadas; as {count} com outros tópicos estão na lista ao lado",
       "emphasis": "pontos claros = notas ligadas à escolha; a cor das linhas é o tipo de conexão · Esc limpa",
       "hueShared": "Alguns tópicos repetem uma cor: os nomes dizem quem é quem.",
@@ -7046,6 +7297,8 @@
       "line": "linha = conexão, na cor do tipo ao apontar",
       "linesKind": "os números das linhas contam só as conexões de {kind}",
       "linesSuggested": "os números das linhas contam só as sugestões (tracejadas)",
+      "optionClick": "clique: solta a nota",
+      "optionKey": "tecla Option",
       "rightClick": "clique direito",
       "rim": "ponto minúsculo = nota sem conexão neste ramo",
       "shift": "segure: o nome de todas as notas",

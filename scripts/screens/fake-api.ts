@@ -47,7 +47,8 @@ interface HueTopic {
  * order of creation); a first-level topic (its parent not among the topics: the root) takes
  * `rank % 6`, a deeper one `(parent's hue + 1 + rank % 5) % 6`, so a child never shares its parent's
  * hue. The topics are the ones of the screen's `topics.shape` (the root left out) and
- * `relations.branch` fixtures.
+ * `relations.branch` fixtures. A `relations.library` fixture (the Grafo's whole-library views, F7)
+ * carries each topic's hue as the read answers it: its topics keep their own, after the others.
  */
 export function fixtureHues(
   fixtures: Readonly<Record<string, unknown>>
@@ -89,7 +90,18 @@ export function fixtureHues(
     hueById.set(id, hue);
     return hue;
   };
-  return order.map((id) => ({ topicId: id, hue: hueOf(id) }));
+  const hues = order.map((id) => ({ topicId: id, hue: hueOf(id) }));
+  for (const topic of listed(read("relations.library"), "topics") as (HueTopic & {
+    hue?: unknown;
+  })[])
+    if (
+      typeof topic?.id === "string" &&
+      typeof topic.hue === "number" &&
+      !seen.has(topic.id) &&
+      !hues.some((known) => known.topicId === topic.id)
+    )
+      hues.push({ topicId: topic.id, hue: topic.hue });
+  return hues;
 }
 
 export function createFakeApi(

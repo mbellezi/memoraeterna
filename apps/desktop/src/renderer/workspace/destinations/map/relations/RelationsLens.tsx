@@ -16,6 +16,7 @@ import { useAppEvent } from "../../../../lib/app-events";
 import { useStableCallback } from "../../../../lib/stable-callback";
 import { ObjectKindGlyph } from "../../../../components/ui/glyphs";
 import { isWebGLAvailable } from "../../../../components/graph/webgl";
+import type { LivingLayoutFactory } from "../../../../components/graph/living/contract";
 import { Button } from "../../../../components/ui/button";
 import {
   DropdownMenu,
@@ -154,6 +155,8 @@ export interface RelationsLensProps {
   onState?: (state: PanelLoadState) => void;
   /** The canvas's layout engine (the worker by default). */
   createLayout?: BranchLayoutFactory;
+  /** The elastic net a pulled note moves (the worker by default; a screen module settles it). */
+  createElastic?: LivingLayoutFactory;
   /** What the screens tool names this frame, and how it opens (a screen module's business). */
   frame?: {
     surface: string;
@@ -332,6 +335,7 @@ function BranchLens({
   onCenter: centerBeyond,
   onState,
   createLayout,
+  createElastic,
   frame
 }: RelationsLensProps & { scope: BranchScope | null }) {
   const [chosen, setChosen] = useState<BranchScope | null>(null);
@@ -730,6 +734,7 @@ function BranchLens({
       showTopicRequest={showRequest}
       refitOn={full.open}
       {...(createLayout ? { createLayout } : {})}
+      {...(createElastic ? { createElastic } : {})}
       // Stacked it has a height of its own; beside the readout (or over a disclosure, in the full
       // window) it takes what the card leaves.
       className={

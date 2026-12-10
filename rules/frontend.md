@@ -22,6 +22,9 @@ accessibility, visualizations or user-visible backend messages.
 - Colour carries meaning (object type, relation kind, state; ordered quantities through `--viz-seq-*`, `--viz-cell-*`
   and `--viz-loss-*`; on the branch graph's note dots, topic) and is never the only signal: pair it with a glyph, icon
   or label. Receding marks step down the ink ranks, never a runtime opacity (a 0-or-1 fade is none; viz folders: no alpha form).
+  The one exception, by the owner's request of 2026-12-10: the Grafo's whole-library views (the living graph,
+  `components/graph/living/`, and its lens, `map/library/`) blend by alpha and recede by fading
+  (`alphaBlendedFolders` in `scripts/contrast/contrast.ts`); everywhere else the ink ranks stand.
 - Text meets WCAG AA contrast (4.5:1, glyphs, boundaries and large text 3:1) in light and dark; `npm run contrast`
   (part of `npm run check`) enforces it for every token pair and prints D21's one registered exception (the dial's
   13-40 leaders at 2:1) apart. Fields and buttons bound themselves with `--border-strong`, never `--border-subtle`.
@@ -85,10 +88,13 @@ accessibility, visualizations or user-visible backend messages.
 ## Visualizations
 
 - Layout, positions and community assignments are presentation state, never
-  canonical identity; layout physics runs in a renderer Web Worker.
+  canonical identity; layout physics runs in a renderer Web Worker. The living graph's pins (the notes
+  the person left in place) are presentation state too, kept in browser storage, never in the library.
 - Graph views show context around a focus and expand on demand instead of
-  defaulting to a global hairball; global views stay bounded. A relation graph
-  draws a suggestion (suggest band, not kept) dashed and softer than an applied
+  defaulting to a global hairball: the Grafo opens on one branch until the person chooses one of its
+  whole-library views ("Todos os ramos", "Globo 3D"), which are bounded by the read's limits
+  (`relationsLibraryLimits`, the most connected first, the cut said in words) and by level of
+  detail. A relation graph draws a suggestion (suggest band, not kept) dashed and softer than an applied
   or kept one, and an arrow only where the owner or a decider gave the direction.
 - Every chart (the Grafo, its dial and the context panel's and Note page's, the Ramo, the Árvore, the Atlas) shows, while it is
   on screen, the same icon button that fills the app window (a layer inside it, never the OS full screen): at the top

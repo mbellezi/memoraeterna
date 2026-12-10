@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeApi, isSubscription } from "./fake-api";
+import { createFakeApi, fixtureHues, isSubscription } from "./fake-api";
 
 type App = {
   inbox: { list(query: unknown): Promise<unknown> };
@@ -102,6 +102,38 @@ describe("the fake window.app", () => {
     expect(isSubscription("onAppEvent")).toBe(true);
     expect(isSubscription("once")).toBe(false);
     expect(isSubscription("online")).toBe(false);
+  });
+
+  it("answers topics.hues with a whole-library read's own hues, after the tree's (F7)", async () => {
+    const library = {
+      topics: [
+        { id: "area", parentId: null, depth: 1, hue: 4 },
+        { id: "child", parentId: "area", depth: 2, hue: 0 },
+        { id: "shared", parentId: "area", depth: 2, hue: 3 }
+      ]
+    };
+    const shape = {
+      nodes: [
+        { id: "root", parentId: null, depth: 0 },
+        { id: "shared", parentId: "root", depth: 1 }
+      ]
+    };
+    expect(fixtureHues({ "relations.library": library })).toEqual([
+      { topicId: "area", hue: 4 },
+      { topicId: "child", hue: 0 },
+      { topicId: "shared", hue: 3 }
+    ]);
+    // A topic the tree already gives keeps the tree's hue.
+    expect(fixtureHues({ "topics.shape": shape, "relations.library": () => library })).toEqual([
+      { topicId: "shared", hue: 0 },
+      { topicId: "area", hue: 4 },
+      { topicId: "child", hue: 0 }
+    ]);
+    const fake = createFakeApi("success", { "relations.library": () => library });
+    expect(await (fake.app as { topics: { hues(): Promise<unknown> } }).topics.hues()).toHaveLength(
+      3
+    );
+    expect(fake.missing()).toEqual([]);
   });
 
   it("is never thenable, so awaiting a namespace does not hang", async () => {

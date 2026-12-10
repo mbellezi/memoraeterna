@@ -286,6 +286,66 @@ export const surfaces: readonly SurfaceEntry[] = [
     ),
     openLayer
   ),
+  // Map › Grafo › "Todos os ramos" and "Globo 3D" (F7, the owner's request of 2026-12-10): the
+  // whole library as a living graph, in the plane and as a globe, with its panel.
+  withStanding(
+    entry(
+      "map-library",
+      "destination",
+      "workspace/destinations/map/library/LibraryGraphLens.tsx",
+      "workspace/destinations/map/library/library.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "map-globe",
+      "destination",
+      "workspace/destinations/map/library/__fixtures__/library-screen-fixtures.tsx",
+      "workspace/destinations/map/library/library-globe.screen.tsx"
+    ),
+    openLayer
+  ),
+  // The plane with a note chosen, and a small library with two notes left in place by the person.
+  withStanding(
+    entry(
+      "map-library-selected",
+      "destination",
+      "workspace/destinations/map/library/library-model.ts",
+      "workspace/destinations/map/library/library-selected.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "map-library-tiny",
+      "destination",
+      "workspace/destinations/map/library/library-pins.ts",
+      "workspace/destinations/map/library/library-tiny.screen.tsx"
+    ),
+    openLayer
+  ),
+  // The plane with a query in the panel's search (the app's engine, its results held up), and the
+  // Map's header over the lens: the Grafo tab with the switch of its views.
+  withStanding(
+    entry(
+      "map-library-search",
+      "destination",
+      "workspace/destinations/map/library/library-search.tsx",
+      "workspace/destinations/map/library/library-search.screen.tsx"
+    ),
+    openLayer
+  ),
+  withStanding(
+    entry(
+      "destination-map-library",
+      "destination",
+      // The Map itself is `destination-map`'s; this state is the route that opens it on the plane.
+      "workspace/route.ts",
+      "workspace/destinations/map/library/library-map.screen.tsx"
+    ),
+    openLayer
+  ),
 
   // Panels, one file per kind (the object kinds show the path ribbon).
   panel("source", true),

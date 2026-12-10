@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type Sigma from "sigma";
-import { LocateFixed, Minus, Plus } from "lucide-react";
+import { LocateFixed, Minus, PinOff, Plus } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -34,6 +34,13 @@ import {
   graphLabelLayout
 } from "../../../../components/graph/labels";
 import { KnowledgeGraphLayout } from "../../../../components/graph/layout";
+import { createWorkerLayout } from "../../../../components/graph/living/client";
+import type {
+  LivingLayout,
+  LivingLayoutFactory,
+  LivingLayoutFrame
+} from "../../../../components/graph/living/contract";
+import { createSettledLayout } from "../../../../components/graph/living/settled-layout";
 import {
   graphLayoutRadius,
   type GraphForceSettings,
@@ -66,10 +73,27 @@ import {
   relationOf,
   superEdgeThickness,
   type BranchCarry,
-  shapeToFrame,
+  frameStretch,
+  stretchPoint,
+  unstretchPoint,
   type BranchGraph,
-  type BranchTarget
+  type BranchTarget,
+  type FrameStretch
 } from "./branch-sigma";
+import {
+  branchPinStorage,
+  displacedHomes,
+  elasticInit,
+  pointerVelocity,
+  readBranchPins,
+  shiftsOf,
+  toElastic,
+  toGathered,
+  writeBranchPins,
+  type ElasticSpace,
+  type PinShift,
+  type PointerSample
+} from "./branch-elastic";
 import { branchConfig, branchTopicsFirstAbove } from "./branch-config";
 import { planNotesFit } from "./branch-fit";
 import { glyphSpot } from "./glyph-spot";
@@ -181,6 +205,11 @@ export interface RelationsCanvasProps {
   refitOn?: boolean;
   /** The layout engine; the worker unless a screen module settles it another way. */
   createLayout?: BranchLayoutFactory;
+  /**
+   * The elastic net a pulled note moves (F7): the living physics in its worker, started at the first
+   * drag; a test or a screen module settles it on the main thread.
+   */
+  createElastic?: LivingLayoutFactory;
   className?: string;
 }
 
@@ -195,6 +224,19 @@ interface CameraSave {
 }
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+
+/**
+ * The elastic net a pulled note moves (`branch-elastic.ts`), over the homes as they stood when it
+ * started (`homes`, gathered space); `last` is the picture it drew last (elastic space, `count * 3`),
+ * `held` the note in the hand and its target (less motion draws it there at once).
+ */
+interface ElasticSession {
+  layout: LivingLayout;
+  space: ElasticSpace;
+  homes: Float32Array;
+  last: Float32Array;
+  held: { index: number; x: number; y: number } | null;
+}
 
 /**
  * The controls' box, in CSS pixels, that labels keep out of: the stack at the top right. The view
@@ -248,6 +290,7 @@ export function RelationsCanvas({
   showTopicRequest = null,
   refitOn,
   createLayout = workerLayout,
+  createElastic = createWorkerLayout,
   className
 }: RelationsCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -267,6 +310,8 @@ export function RelationsCanvas({
     setTopic: (topic: string | null) => void;
     setCursorTopic: (topic: string | null) => void;
     showTopic: (topic: string) => void;
+    /** Frees the notes left in place: every one (null), or one; they swing back home. */
+    unpin: (id: string | null) => void;
   } | null>(null);
   // The full window opened or closed: the camera is fitted to the larger frame and given back (V7).
   useFrameRefit(refitOn, model, api);
@@ -277,6 +322,8 @@ export function RelationsCanvas({
   // Focus is on the canvas: with no cursor yet it shows where the keys start.
   const [focused, setFocused] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  // How many notes the person left in place: the control that frees them shows while there are some.
+  const [pinnedCount, setPinnedCount] = useState(0);
   const openNote = useStableCallback(onOpenNote);
   const centreNote = useStableCallback((noteId: string) => onCentreNote?.(noteId));
   const unavailable = useStableCallback(onUnavailable);
@@ -663,7 +710,8 @@ export function RelationsCanvas({
       };
       const controlZones = () => {
         const { width } = renderer.getDimensions();
-        const stack = hasTopics ? 4 : 3;
+        // The control that frees the notes left in place stands under the others while there are some.
+        const stack = (hasTopics ? 4 : 3) + (currentView === "notes" && pins.size > 0 ? 1 : 0);
         return [
           {
             x0: width - controlsRight.width,
@@ -994,6 +1042,11 @@ export function RelationsCanvas({
           drawTopicsView(context);
           return;
         }
+        // The net came to rest since the last plan: the names and the bands are planned once for it.
+        if (elasticMoved && !moving()) {
+          elasticMoved = false;
+          layoutTicks += 1;
+        }
         const { width, height } = renderer.getDimensions();
         const target = effective();
         const marks: BranchLabelMark[] = [];
@@ -1180,6 +1233,25 @@ export function RelationsCanvas({
         }
         // The arrowheads of the directed lines this frame draws them for, at the object's end.
         drawArrowHeads(context);
+        // A note left in place wears a quiet ring in the names' ink, under the chosen note's (F7).
+        if (pins.size > 0) {
+          const { gap, width: stroke } = branchConfig.elastic.pinRing;
+          context.save();
+          for (const mark of marks) {
+            if (!pins.has(mark.id)) continue;
+            context.lineWidth = gap + stroke;
+            context.strokeStyle = palette.canvas;
+            context.beginPath();
+            context.arc(mark.x, mark.y, mark.r + (gap + stroke) / 2, 0, Math.PI * 2);
+            context.stroke();
+            context.lineWidth = stroke;
+            context.strokeStyle = palette.label;
+            context.beginPath();
+            context.arc(mark.x, mark.y, mark.r + gap + stroke / 2, 0, Math.PI * 2);
+            context.stroke();
+          }
+          context.restore();
+        }
         // The chosen note wears the focus ring (design §4.3): accent, with a gap of the canvas.
         const chosenMark =
           chosen?.type === "node" ? marks.find((mark) => mark.id === chosen!.key) : undefined;
@@ -1341,19 +1413,86 @@ export function RelationsCanvas({
       // and not of when the layout happened to settle.
       let gathered: ArrayLike<number> | null = null;
       let shapedFor = "";
+      // The stretch of the gathered homes to this frame (`shapeToFrame`'s), applied to every place
+      // drawn: a note pulled out of the picture never re-stretches the rest of it.
+      let stretch: FrameStretch | null = null;
+      // The notes the person left in place (F7): shifts from their gathered homes, kept with the
+      // branch (the carry within a session, `localStorage` between openings).
+      const pinStorage = branchPinStorage();
+      const drawnNotes = new Set(model.nodes.map((node) => node.id));
+      let pins = new Map<string, PinShift>(
+        [...(carried?.pins ?? readBranchPins(pinStorage, branchCarryKey(model)))].filter(([id]) =>
+          drawnNotes.has(id)
+        )
+      );
+      // The elastic net the person pulls (`ElasticSession`), started at the first drag.
+      let elastic: ElasticSession | null = null;
+      // A frame of the net moved the picture since its names and bands were last planned.
+      let elasticMoved = false;
+      /** A press on a note: a click until it travels `dragPx`, a drag after. */
+      let press: {
+        index: number;
+        from: { x: number; y: number };
+        drag: {
+          session: ElasticSession;
+          start: { x: number; y: number };
+          note: { x: number; y: number };
+          samples: PointerSample[];
+        } | null;
+      } | null = null;
+      // A drag's own click and double click choose and open nothing.
+      let swallowClick = false;
+      let dragEndedAt = Number.NEGATIVE_INFINITY;
+      /** Writes every note's place to the graph: the net's frame while it runs, else home plus shift. */
+      const drawNotes = () => {
+        if (gathered === null || stretch === null) return;
+        const frame = stretch;
+        const session = elastic;
+        const resting = session ? null : displacedHomes(gathered, notes, pins, unit);
+        graph.updateEachNodeAttributes(
+          (id, attributes) => {
+            const position = index.get(id);
+            if (position === undefined) return attributes;
+            let gx: number;
+            let gy: number;
+            if (session) {
+              const held = session.held?.index === position ? session.held : null;
+              const at = toGathered(
+                session.space,
+                held ? held.x : session.last[position * 3]!,
+                held ? held.y : session.last[position * 3 + 1]!
+              );
+              gx = at.x;
+              gy = at.y;
+            } else {
+              gx = resting![position * 2]!;
+              gy = resting![position * 2 + 1]!;
+            }
+            const point = stretchPoint(frame, gx, gy);
+            attributes.x = point.x;
+            attributes.y = point.y;
+            return attributes;
+          },
+          { attributes: ["x", "y"] }
+        );
+      };
+      const dropElastic = () => {
+        const session = elastic;
+        elastic = null;
+        if (!session) return;
+        session.layout.kill();
+        // Where its last frame left the notes is kept, even when the net had not come to rest.
+        writeBranchPins(pinStorage, branchCarryKey(model), pins);
+      };
+      disposer.add(dropElastic);
       const reshape = () => {
         if (gathered === null) return;
         const { width, height } = renderer.getDimensions();
         const key = `${width}x${height}`;
         if (key === shapedFor) return;
         shapedFor = key;
-        const shaped = shapeToFrame(gathered, { width, height });
-        notes.forEach((id, position) => {
-          graph.mergeNodeAttributes(id, {
-            x: shaped[position * 2]!,
-            y: shaped[position * 2 + 1]!
-          });
-        });
+        stretch = frameStretch(gathered, { width, height });
+        drawNotes();
       };
       const fitTo = (ids: readonly string[], margin = 96, withDots = false, withNames = false) => {
         reshape();
@@ -1543,7 +1682,16 @@ export function RelationsCanvas({
       renderer.getMouseCaptor().on("mousemove", (event) => hoverIntent.move(event));
       renderer.getMouseCaptor().on("mouseleave", () => hoverIntent.clear());
       // A click chooses a note (the readout and the table follow); a double click opens it.
-      renderer.on("clickNode", ({ node }) => {
+      renderer.on("clickNode", ({ node, event }) => {
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
+        // Option-click frees a note left in place (F7); it chooses nothing.
+        if ((event.original as MouseEvent).altKey && pins.has(node)) {
+          unpin(node);
+          return;
+        }
         const item: BranchCursorItem = { type: "node", id: node };
         chosen = { type: "node", key: node };
         renderer.scheduleRefresh();
@@ -1553,7 +1701,13 @@ export function RelationsCanvas({
       });
       renderer.on("doubleClickNode", ({ node, event }) => {
         event.preventSigmaDefault();
+        // A click right after a drag is counted with the drag's own: it opens nothing.
+        if (performance.now() - dragEndedAt < branchConfig.elastic.afterDragMs) return;
         openNote(node);
+      });
+      renderer.on("doubleClickStage", ({ event }) => {
+        if (performance.now() - dragEndedAt < branchConfig.elastic.afterDragMs)
+          event.preventSigmaDefault();
       });
       // A right click on a note centres the Grafo on it, the menu of the page left closed.
       renderer.on("rightClickNode", ({ node, event }) => {
@@ -1573,6 +1727,10 @@ export function RelationsCanvas({
         setAnnouncement(describe(item));
       });
       renderer.on("clickStage", () => {
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
         hoverIntent.clear();
         if (chosen === null) return;
         chosen = null;
@@ -1582,6 +1740,8 @@ export function RelationsCanvas({
         select(null);
       });
       renderer.on("downStage", () => {
+        swallowClick = false;
+        press = null;
         interacted = true;
         hoverIntent.clear();
       });
@@ -1695,6 +1855,9 @@ export function RelationsCanvas({
           isolated: (id) => lone.has(id)
         });
         turn = null;
+        // New homes: the net (if any) goes, and the next drag starts one over them; each note left
+        // in place keeps its shift from its own home.
+        dropElastic();
         // The layout takes the frame's shape (B1), at the frame's size when the camera is fitted.
         gathered = positions;
         shapedFor = "";
@@ -1730,7 +1893,8 @@ export function RelationsCanvas({
         turn,
         radius,
         camera: camera.getState(),
-        interacted
+        interacted,
+        pins: new Map(pins)
       });
       if (carried) {
         const flat = new Float32Array(seeds.length * 2);
@@ -1757,6 +1921,234 @@ export function RelationsCanvas({
         }
       );
       disposer.add(() => layout.kill());
+
+      // The elastic branch (F7, the owner's request of 2026-12-10): a note pulled with the pointer
+      // moves the finished picture as an elastic net (`branch-elastic.ts`); it stays where it is left.
+      const elasticEdges = model.edges.filter((edge) => index.has(edge.a) && index.has(edge.b));
+      const scopeKey = branchCarryKey(model);
+      setPinnedCount(pins.size);
+      /** Px of the fit per gathered unit: the net runs in about a pixel a unit, as the physics was tuned. */
+      const elasticScale = () => {
+        const cameraState = camera.getState();
+        const origin = renderer.graphToViewport({ x: 0, y: 0 }, { cameraState });
+        const step = renderer.graphToViewport({ x: 1, y: 0 }, { cameraState });
+        const perGraphUnit =
+          Math.hypot(step.x - origin.x, step.y - origin.y) * (cameraState.ratio / fitRatio);
+        const scale = perGraphUnit * (stretch ? Math.sqrt(stretch.fx * stretch.fy) : 1);
+        return Number.isFinite(scale) && scale > 0 ? scale : 1;
+      };
+      const noteTitle = (position: number) => nodesById.get(notes[position] ?? "")?.title ?? "";
+      /** Notes freed while a frame that still holds them pinned may be on its way. */
+      const freeing = new Set<number>();
+      const onElasticFrame = (session: ElasticSession, frame: LivingLayoutFrame) => {
+        if (elastic !== session || disposer.disposed) return;
+        let moved = 0;
+        const last = session.last;
+        for (let i = 0; i < frame.positions.length; i += 1)
+          moved = Math.max(moved, Math.abs(frame.positions[i]! - last[i]!));
+        last.set(frame.positions);
+        const pinnedNow = Array.from(frame.pinned);
+        for (const position of [...freeing])
+          if (!pinnedNow.includes(position)) freeing.delete(position);
+        const next = shiftsOf({
+          ids: notes,
+          positions: frame.positions,
+          homes: session.homes,
+          pinned: pinnedNow.filter((position) => !freeing.has(position)),
+          space: session.space
+        });
+        const added = [...next.keys()].filter((id) => !pins.has(id));
+        const countChanged = next.size !== pins.size;
+        pins = next;
+        if (countChanged) setPinnedCount(pins.size);
+        if (added.length === 1)
+          setAnnouncement(
+            t("mapRelations.elastic.pinned", { values: { note: noteTitle(index.get(added[0]!)!) } })
+          );
+        drawNotes();
+        if (moved > branchConfig.elastic.stillPx) {
+          // The picture moves: names and bands follow their marks and are planned once it is still.
+          cameraMovedAt = performance.now();
+          if (!elasticMoved) {
+            elasticMoved = true;
+            layoutTicks += 1;
+          }
+        }
+        if (!frame.running) {
+          writeBranchPins(pinStorage, scopeKey, pins);
+          layoutTicks += 1;
+        }
+        renderer.scheduleRefresh();
+      };
+      /** The net over the homes as they stand, started at the first drag; null before the notes are placed. */
+      const ensureElastic = () => {
+        if (elastic) return elastic;
+        if (gathered === null || stretch === null) return null;
+        const homes = Float32Array.from(gathered);
+        const space: ElasticSpace = { scale: elasticScale(), unit };
+        const drawn = displacedHomes(homes, notes, pins, unit);
+        const last = new Float32Array(notes.length * 3);
+        notes.forEach((_, position) => {
+          last[position * 3] = drawn[position * 2]! * space.scale;
+          last[position * 3 + 1] = drawn[position * 2 + 1]! * space.scale;
+        });
+        let session: ElasticSession | null = null;
+        // Someone who prefers less motion: the same net, settled at once, never swinging.
+        const factory = reducedMotion ? createSettledLayout : createElastic;
+        const layout = factory(
+          elasticInit({ ids: notes, homes, edges: elasticEdges, pins, space }),
+          (frame) => {
+            if (session) onElasticFrame(session, frame);
+          },
+          () => {
+            // The net failed: the picture stays as it was drawn, and the next drag tries again.
+            if (!session || elastic !== session) return;
+            elastic = null;
+            drawNotes();
+            renderer.scheduleRefresh();
+          }
+        );
+        freeing.clear();
+        session = {
+          layout,
+          space,
+          homes,
+          last,
+          held: null
+        };
+        elastic = session;
+        return session;
+      };
+      /** The pointer (viewport px) in the net's space: through the camera, the frame's stretch and the scale. */
+      const pointerAt = (session: ElasticSession, point: { x: number; y: number }) => {
+        const inGraph = renderer.viewportToGraph(point);
+        const inGathered = stretch ? unstretchPoint(stretch, inGraph.x, inGraph.y) : inGraph;
+        return toElastic(session.space, inGathered.x, inGathered.y);
+      };
+      const startDrag = (current: NonNullable<typeof press>, point: { x: number; y: number }) => {
+        const session = ensureElastic();
+        if (!session) return false;
+        const note = {
+          x: session.last[current.index * 3]!,
+          y: session.last[current.index * 3 + 1]!
+        };
+        const start = pointerAt(session, point);
+        current.drag = { session, start, note, samples: [{ t: performance.now(), ...start }] };
+        hoverIntent.suspend();
+        container.style.cursor = "grabbing";
+        if (reducedMotion) session.held = { index: current.index, ...note };
+        // Taken where it is drawn: the first frame of the drag is the picture before it.
+        session.layout.grab(current.index, note.x, note.y, 0);
+        return true;
+      };
+      const moveDrag = (current: NonNullable<typeof press>, point: { x: number; y: number }) => {
+        const drag = current.drag!;
+        const at = pointerAt(drag.session, point);
+        const now = performance.now();
+        drag.samples.push({ t: now, ...at });
+        while (
+          drag.samples.length > 2 &&
+          now - drag.samples[0]!.t > branchConfig.elastic.throwWindowMs * 2
+        )
+          drag.samples.shift();
+        const x = drag.note.x + at.x - drag.start.x;
+        const y = drag.note.y + at.y - drag.start.y;
+        if (reducedMotion) drag.session.held = { index: current.index, x, y };
+        drag.session.layout.drag(current.index, x, y, 0);
+      };
+      const endDrag = () => {
+        const current = press;
+        press = null;
+        if (!current?.drag) return;
+        swallowClick = true;
+        dragEndedAt = performance.now();
+        container.style.cursor = "";
+        hoverIntent.resume();
+        const { session } = current.drag;
+        if (elastic !== session) return;
+        const target = session.held;
+        if (target) {
+          // Less motion: the note is left where it is drawn, at once (the hand catches up first).
+          for (let step = 0; step < 24; step += 1) {
+            const at = session.last;
+            if (
+              Math.hypot(at[target.index * 3]! - target.x, at[target.index * 3 + 1]! - target.y) <
+              0.5
+            )
+              break;
+            session.layout.drag(target.index, target.x, target.y, 0);
+          }
+          session.held = null;
+          session.layout.release(current.index, { x: 0, y: 0, z: 0 }, true);
+          return;
+        }
+        const velocity = pointerVelocity(current.drag.samples, performance.now());
+        session.layout.release(current.index, { x: velocity.x, y: velocity.y, z: 0 }, true);
+      };
+      renderer.on("downNode", ({ node, event }) => {
+        swallowClick = false;
+        press = null;
+        const original = event.original as MouseEvent;
+        const position = index.get(node);
+        if (currentView !== "notes" || original.button !== 0 || original.altKey) return;
+        if (position !== undefined)
+          press = { index: position, from: { x: event.x, y: event.y }, drag: null };
+      });
+      renderer.getMouseCaptor().on("mousemovebody", (event) => {
+        const current = press;
+        if (!current) return;
+        // A pressed note never pans the camera: the press is a click or a drag.
+        event.preventSigmaDefault();
+        if (!current.drag) {
+          if (
+            Math.hypot(event.x - current.from.x, event.y - current.from.y) <
+            branchConfig.elastic.dragPx
+          )
+            return;
+          if (!startDrag(current, event)) {
+            press = null;
+            return;
+          }
+        } else if (elastic !== current.drag.session) {
+          // The homes changed under the drag (a new frame's spacing): the note is drawn there.
+          press = null;
+          container.style.cursor = "";
+          hoverIntent.resume();
+          return;
+        }
+        moveDrag(current, event);
+      });
+      renderer.getMouseCaptor().on("mouseup", endDrag);
+      // A window that loses the pointer lets the note go where it is.
+      window.addEventListener("blur", endDrag);
+      disposer.add(() => window.removeEventListener("blur", endDrag));
+      /** Frees the notes left in place (all, or one): they swing back home and the net settles. */
+      const unpin = (id: string | null) => {
+        const freed = id === null ? [...pins.keys()] : pins.has(id) ? [id] : [];
+        if (freed.length === 0) return;
+        const positions = freed.map((note) => index.get(note)!);
+        // The net over the homes with the freed notes still pinned in it (started now if none runs):
+        // a note's home is its seed, never its pin (`physics.ts`), so it swings home from where it
+        // stands in every case.
+        const session = ensureElastic();
+        for (const note of freed) pins.delete(note);
+        setPinnedCount(pins.size);
+        writeBranchPins(pinStorage, scopeKey, pins);
+        setAnnouncement(
+          id === null
+            ? t("mapRelations.elastic.freedAll")
+            : t("mapRelations.elastic.freed", { values: { note: noteTitle(positions[0]!) } })
+        );
+        if (session) {
+          for (const position of positions) freeing.add(position);
+          session.layout.unpin(id === null ? null : positions[0]!);
+          return;
+        }
+        // The notes are not placed yet: they will be drawn at home.
+        drawNotes();
+        layoutTicks += 1;
+        renderer.scheduleRefresh();
+      };
 
       api.current = {
         fit: () => {
@@ -1838,6 +2230,7 @@ export function RelationsCanvas({
           cursorTopic = next;
           renderer.scheduleRefresh();
         },
+        unpin,
         showTopic: (id) => {
           topicId = id;
           switchView("notes");
@@ -1855,7 +2248,7 @@ export function RelationsCanvas({
     }
     // `selected` is applied by its own effect; the canvas is built again only for a new model.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, retry, openNote, unavailable, createLayout]);
+  }, [model, retry, openNote, unavailable, createLayout, createElastic]);
 
   const stand = (next: number | null) => {
     setCursor(next);
@@ -1982,6 +2375,14 @@ export function RelationsCanvas({
         >
           <Minus aria-hidden="true" />
         </CanvasControl>
+        {view === "notes" && pinnedCount > 0 ? (
+          <CanvasControl
+            label={t("mapRelations.controls.unpin")}
+            onClick={() => api.current?.unpin(null)}
+          >
+            <PinOff aria-hidden="true" />
+          </CanvasControl>
+        ) : null}
       </div>
       {failure ? (
         <div className="absolute inset-0 grid place-content-center bg-background p-6">

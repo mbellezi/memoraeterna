@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import { MouseRight } from "lucide-react";
+import { HandGrab, MouseRight } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import { cn } from "../../../../lib/cn";
@@ -414,7 +414,8 @@ export function KindKey({ t, model }: { t: Translator; model: BranchModel }) {
 
 /**
  * "Atalhos": what the pointer's quiet moves do on the notes view, said once and apart from the
- * marks (the owner's requests of 2026-11-30): Shift held names every note, a right click centres.
+ * marks (the owner's requests of 2026-11-30): Shift held names every note, a right click centres;
+ * and since F7 (2026-12-10) a note dragged stays where it is let go, and Option-click frees it.
  * Each is its keycap and a few words, as the app's other key hints draw them (2026-12-03); a keycap
  * and its words are one unit, so a wrap never splits them.
  */
@@ -447,6 +448,18 @@ export function ShortcutKey({ t }: { t: Translator }) {
             <MouseRight aria-hidden="true" className="size-3" />
           </Kbd>
           {t("mapRelations.key.centre")}
+        </span>
+        <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Kbd aria-label={t("mapRelations.key.dragKey")} title={t("mapRelations.key.dragKey")}>
+            <HandGrab aria-hidden="true" className="size-3" />
+          </Kbd>
+          {t("mapRelations.key.drag")}
+        </span>
+        <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Kbd aria-label={t("mapRelations.key.optionKey")} title={t("mapRelations.key.optionKey")}>
+            ⌥
+          </Kbd>
+          {t("mapRelations.key.optionClick")}
         </span>
       </span>
     </section>

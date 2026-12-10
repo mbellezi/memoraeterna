@@ -243,7 +243,8 @@ describe("a Grafo built again for the same branch", () => {
       turn,
       radius: 300,
       camera: { x: 0.4, y: 0.6, ratio: 0.3, angle: 0 },
-      interacted: true
+      interacted: true,
+      pins: new Map()
     });
     expect(seeds.find((seed) => seed.id === kept)).toMatchObject({ x: 10, y: 0 });
     expect(seeds.find((seed) => seed.id === fresh)).toMatchObject(freshSeed);

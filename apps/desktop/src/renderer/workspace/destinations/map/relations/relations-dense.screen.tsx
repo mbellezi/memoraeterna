@@ -1,3 +1,4 @@
+import { createSettledLayout } from "../../../../components/graph/living/settled-layout";
 import { screenLocale, screenTranslator } from "../../../screen-locale";
 import type { ScreenModule } from "../../../surfaces";
 import { toBranchResult, type DensityInput } from "./__fixtures__/density-fixtures";
@@ -112,6 +113,7 @@ export function render() {
         onOpenNote={noop}
         onShowTree={noop}
         createLayout={settledLayout}
+        createElastic={createSettledLayout}
         frame={{ surface }}
       />
     </div>

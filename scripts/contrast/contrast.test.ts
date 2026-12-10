@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  alphaBlendedFolders,
   checkRuntimeOpacity,
   checkTokens,
   contract,
@@ -1024,6 +1025,38 @@ describe("runtimeOpacityAllowlist", () => {
       "apps/desktop/src/renderer/components/inbox/inbox-diff-model.ts",
       "apps/desktop/src/renderer/components/inbox/risk-meter.ts"
     ]);
+  });
+
+  it("leaves out exactly the living graph and its lens, where the owner asked for alpha blending (F7, 2026-12-10)", () => {
+    expect([...alphaBlendedFolders]).toEqual([
+      "apps/desktop/src/renderer/components/graph/living/",
+      "apps/desktop/src/renderer/workspace/destinations/map/library/"
+    ]);
+    const lines = [
+      "const receded = { opacity: 0.12 };",
+      'const glow = "rgba(255, 255, 255, 0.4)";',
+      '<div className="bg-surface/95 opacity-60" />',
+      "ctx.globalAlpha = 0.04;"
+    ];
+    for (const folder of alphaBlendedFolders) {
+      expect(kindsOf(`${folder}scene.ts`, ...lines)).toEqual([]);
+      expect(kindsOf(`${folder}deeper/labels.tsx`, ...lines)).toEqual([]);
+    }
+    // Their neighbours keep the rule: the other graph folders, the Map's other lenses, a name that
+    // only starts like one of them.
+    for (const path of [
+      "apps/desktop/src/renderer/components/graph/labels.ts",
+      "apps/desktop/src/renderer/components/graph/living-old/a.ts",
+      "apps/desktop/src/renderer/workspace/destinations/map/relations/a.tsx",
+      "apps/desktop/src/renderer/workspace/destinations/map/library.tsx",
+      "apps/desktop/src/renderer/workspace/destinations/map/MapRoot.tsx"
+    ])
+      expect(kindsOf(path, ...lines)).toEqual([
+        "1 opacity",
+        "2 rgba",
+        "3 viz-opacity",
+        "4 globalAlpha"
+      ]);
   });
 
   it("lets a listed line allow one occurrence, so a second copy fails (F6)", () => {

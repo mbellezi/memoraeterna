@@ -1116,6 +1116,16 @@ export const vizFolders = [
   "apps/desktop/src/renderer/components/inbox/risk-meter.ts"
 ] as const;
 
+/**
+ * The Grafo's whole-library views (the living graph and its lens, F7): the owner asked for alpha
+ * blending there on 2026-12-10, so their marks recede by fading (`rules/frontend.md`, Visual language)
+ * and the scan leaves exactly these two folders out. Everywhere else the ink ranks stand.
+ */
+export const alphaBlendedFolders = [
+  "apps/desktop/src/renderer/components/graph/living/",
+  "apps/desktop/src/renderer/workspace/destinations/map/library/"
+] as const;
+
 /** An opacity property or assignment and its right-hand side up to the next `,` `;` or `}`. */
 const opacityAssignment = /(?<![\w$-])[A-Za-z]*[Oo]pacity\s*(?::|=(?![=>]))\s*([^,;}]*)/gu;
 /** A numeric literal (not part of a name or of another number), with its percent sign if any. */
@@ -1237,6 +1247,7 @@ export function findRuntimeOpacity(files: readonly SourceFile[]): RuntimeOpacity
   const tracked = new Set<string>(trackedOpacityConstants);
   const findings: RuntimeOpacityFinding[] = [];
   for (const file of files) {
+    if (alphaBlendedFolders.some((folder) => file.path.startsWith(folder))) continue;
     const viz = vizFolders.some((folder) => file.path.startsWith(folder));
     const source = file.text.split("\n");
     const code = blankComments(file.text);

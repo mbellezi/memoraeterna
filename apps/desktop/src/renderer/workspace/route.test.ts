@@ -62,6 +62,13 @@ describe("parseAddress", () => {
         `memora://map/shape?scope=${encodeURIComponent(`memora://topic/${topic}`)}`,
         { view: "map", lens: "shape", scope: { kind: "topic", id: topic } }
       ],
+      // The Grafo's whole-library scopes (F7): the plane and the globe, a branch kept for the way back.
+      ["memora://map/web", { view: "map", lens: "web" }],
+      ["memora://map/globe", { view: "map", lens: "globe" }],
+      [
+        `memora://map/web?scope=${encodeURIComponent(`memora://topic/${topic}`)}`,
+        { view: "map", lens: "web", scope: { kind: "topic", id: topic } }
+      ],
       ["memora://settings", { view: "settings" }],
       ["memora://settings/privacy", { view: "settings", section: "privacy" }],
       [
@@ -130,6 +137,8 @@ describe("parseAddress", () => {
       "memora://map/relations/extra",
       "memora://map/branch/extra",
       "memora://map/ramo",
+      "memora://map/globe/extra",
+      "memora://map/sphere",
       `memora://map/relations?scope=memora://topic/${topic}#passage=${id}`,
       `memora://map/relations?scope=${encodeURIComponent(`memora://topic/${topic}#passage=${id}`)}`,
       "memora://map/relations?scope=memora%3A%2F%2Fwiki%2Fx",
@@ -207,6 +216,10 @@ describe("formatView", () => {
     { view: "map", lens: "branch" },
     { view: "map", lens: "branch", scope: { kind: "topic", id: topic } },
     { view: "map", lens: "branch", scope: { kind: "note", id } },
+    // The Grafo's whole-library scopes (F7).
+    { view: "map", lens: "web" },
+    { view: "map", lens: "globe" },
+    { view: "map", lens: "globe", scope: { kind: "note", id } },
     { view: "settings" },
     ...settingsSectionIds.map((section) => ({ view: "settings", section }) as ViewAddress),
     { view: "settings", section: "advanced", setting: "graphWheelZoomSensitivity" },

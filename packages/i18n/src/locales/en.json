@@ -6598,6 +6598,12 @@
       "branch": "Branch",
       "label": "Map views",
       "relations": "Graph",
+      "scope": {
+        "globe": "3D globe",
+        "label": "View",
+        "relations": "One branch",
+        "web": "All branches"
+      },
       "shape": "Tree"
     },
     "ramo": {
@@ -6960,6 +6966,243 @@
       "dismiss": "Dismiss"
     }
   },
+  "mapLibrary": {
+    "announce": {
+      "area": "Branch in focus: {area}, {notes}",
+      "areaCleared": "No branch in focus",
+      "chosen": "Note chosen: {title} · {counts}",
+      "cleared": "No note chosen",
+      "spotlight": "{title}: {count} highlighted",
+      "spotlightCleared": "Highlight cleared",
+      "walk": "{title}: {phrase} ({position} of {total})"
+    },
+    "areas": {
+      "clear": "Take the focus off this branch",
+      "cross": {
+        "focus": "Focus on {area}",
+        "none": "No connection to another branch in the picture yet.",
+        "title": "Links with other branches"
+      },
+      "hide": "Hide {area}",
+      "noPlace": "No place",
+      "notesHeader": "notes",
+      "show": "Show {area}",
+      "showAll": "Show all",
+      "title": "Branches"
+    },
+    "chart": {
+      "hint": "Click a note to choose it. With a note chosen, the arrow keys go through the notes linked to it, Space chooses the one you are on, Enter opens the note and Esc clears the choice. The panel's search chooses a note too. The / key goes to the panel’s search and Home fits everything.",
+      "label": "{title}: {counts}"
+    },
+    "controls": {
+      "fit": "Fit everything"
+    },
+    "count": {
+      "areasOne": "{count} branch",
+      "areasOther": "{count} branches"
+    },
+    "display": {
+      "arrows": "Arrows",
+      "names": "Names",
+      "namesHelp": "How many note names show; at the far left, only the chosen note’s.",
+      "noteSize": "Note size",
+      "noteSizeHelp": "The size of every dot; the most connected stay the largest.",
+      "relationStrength": "Line strength",
+      "relationStrengthHelp": "How strongly the lines show at rest.",
+      "title": "Display"
+    },
+    "empty": {
+      "body": "The graph of the whole library appears once your sources become notes. Add a source to begin.",
+      "noConnections": "Connections appear as the library is read. For now the notes are drawn without links.",
+      "title": "There are no notes to draw yet"
+    },
+    "error": {
+      "kept": "Your notes are safe; nothing was changed.",
+      "title": "The library could not be read"
+    },
+    "failure": {
+      "context": "This computer offered no graphics acceleration (WebGL) for the drawing.",
+      "kept": "The panel beside it lists the same notes, branches and connections.",
+      "layout": "Arranging the notes stopped halfway.",
+      "retry": "Draw again"
+    },
+    "filters": {
+      "activeOne": "{count} active",
+      "activeOther": "{count} active",
+      "clearAll": "Clear filters",
+      "crossAreas": "Only links between branches",
+      "kindHide": "Hide {kind} in the picture",
+      "kindShow": "Show {kind} in the picture",
+      "kinds": "Kinds of connection",
+      "minAll": "all",
+      "minConnections": "Minimum connections",
+      "minConnectionsHelp": "Notes with fewer connections in the picture leave it.",
+      "notes": "Notes",
+      "orphans": "Notes with no connection",
+      "orphansOff": "Hidden",
+      "orphansOn": "Shown",
+      "section": "Filters",
+      "suggestions": "Suggestions",
+      "suggestionsOff": "Hidden",
+      "suggestionsOn": "Shown",
+      "title": "Connections"
+    },
+    "inside": {
+      "here": "Inside the globe",
+      "near": "Inside the globe · near {area}",
+      "out": "See the whole globe"
+    },
+    "key": {
+      "arrow": "arrow: drawn only where the direction is known",
+      "arrowsDoes": "go through the notes linked to the chosen one",
+      "click": "Click",
+      "clickDoes": "chooses the note; on the background, clears the choice",
+      "colour": "colour: the note's branch",
+      "dashed": "dashed line: a suggestion awaiting your decision",
+      "dot": "dot: a note, larger the more connections it has",
+      "doubleClick": "Double click",
+      "doubleClickDoes": "opens the note",
+      "dragFlat": "Drag the background",
+      "dragFlatDoes": "moves the plane",
+      "dragGlobe": "Drag the background",
+      "dragGlobeDoes": "turns the globe",
+      "dragNote": "Drag a note",
+      "dragNoteDoes": "pulls the note and its neighbours; it stays where you let go",
+      "enterDoes": "opens the note in focus",
+      "escapeDoes": "undoes one step: the tip, the list, the choice, the branch’s focus",
+      "homeDoes": "fits everything in the frame",
+      "line": "line: a connection",
+      "pin": "pin: a note you left in place",
+      "rightClickDoes": "centres the Graph on the note",
+      "ring": "ring: the chosen note",
+      "shiftDoes": "held, shows the name of every note there is room for",
+      "shiftDrag": "Shift + drag",
+      "shiftDragDoes": "moves the globe",
+      "shortcuts": "Shortcuts",
+      "slashDoes": "goes to the search",
+      "space": "Space",
+      "spaceDoes": "chooses the note the arrows stopped on",
+      "wheel": "Scroll",
+      "wheelFlatDoes": "zooms in and out",
+      "wheelGlobeDoes": "zooms in; keep going to enter the globe"
+    },
+    "kicker": {
+      "flat": "Graph · all branches",
+      "globe": "Graph · 3D globe"
+    },
+    "loading": "Reading the library…",
+    "note": {
+      "centre": "Centre in the Graph",
+      "choose": "Choose this note in the picture",
+      "clear": "Clear the choice",
+      "depth": "Neighbourhood",
+      "depthHint": "2 also shows the neighbours’ neighbours",
+      "kicker": "Chosen note",
+      "label": "Chosen note",
+      "none": "This note has no connections in the drawing yet.",
+      "open": "Open note",
+      "openNamed": "Open {title}",
+      "openOne": "Open the note",
+      "unpin": "Release this note"
+    },
+    "panel": {
+      "label": "Graph reading"
+    },
+    "physics": {
+      "default": "default",
+      "gravity": "Pull to the centre",
+      "gravityHelp": "How strongly everything is drawn to the middle; higher gathers the branches.",
+      "help": "Drag a note in the drawing to leave it in place; the others settle around it.",
+      "linkDistance": "Connection length",
+      "linkDistanceHelp": "The length each connection tries to keep; higher sets linked notes further apart.",
+      "linkStrength": "Connection firmness",
+      "linkStrengthHelp": "How firmly a connection holds its two notes at that length.",
+      "reheat": "Rearrange",
+      "repulsion": "Space between notes",
+      "repulsionHelp": "How hard notes push one another away; higher spreads the picture out.",
+      "reset": "Restore defaults",
+      "title": "Layout"
+    },
+    "presets": {
+      "bridges": "Bridges between branches",
+      "bridgesHelp": "Notes linked to two or more other branches; those that reach the most first.",
+      "daysOne": "{count} day",
+      "daysOther": "{count} days",
+      "hubs": "Most connected",
+      "hubsHelp": "The {count} notes with the most connections in the picture.",
+      "more": "Show {count} more",
+      "noneBridges": "No note links two or more other branches yet.",
+      "noneHubs": "No note has a connection in the picture yet.",
+      "noneOrphans": "Every note has at least one connection.",
+      "noneRecent": "No note was made in this period.",
+      "noneSuggested": "No suggestion is awaiting a decision.",
+      "orphans": "No connection",
+      "orphansHelp": "Notes with no connection in the picture yet, by branch.",
+      "period": "Period",
+      "reachOne": "joins {count} branch",
+      "reachOther": "joins {count} branches",
+      "recent": "New",
+      "recentHelp": "Notes made in the last {days} days, the newest first.",
+      "showList": "See the list",
+      "suggested": "With suggestions",
+      "suggestedHelp": "Notes with a suggestion awaiting your decision; those with the most first.",
+      "title": "Quick picks"
+    },
+    "search": {
+      "backToFilters": "Back to the filters",
+      "backToResults": "Results ({count})",
+      "clear": "Clear the search",
+      "failed": "The search did not answer.",
+      "groupNotes": "Notes",
+      "groupSources": "Sources",
+      "groupTopics": "Topics",
+      "label": "Search the library",
+      "loading": "Searching…",
+      "none": "Nothing found for “{query}”",
+      "notesInOne": "{count} note in the picture",
+      "notesInOther": "{count} notes in the picture",
+      "only": "Results only",
+      "onlyHelp": "On: everything else leaves the picture. Off: it only recedes.",
+      "openSource": "Open the source",
+      "outside": "not in the picture",
+      "placeholder": "Search notes, topics and sources",
+      "results": "Results"
+    },
+    "status": {
+      "clear": "Clear",
+      "focus": "Focus: {area}",
+      "hiddenAreasOne": "{count} branch hidden",
+      "hiddenAreasOther": "{count} branches hidden",
+      "kindsHidden": "Hidden: {kinds}",
+      "label": "What the picture shows now",
+      "minConnections": "Minimum connections: {count}",
+      "noOrphans": "Notes with no connection hidden",
+      "noSuggestions": "Suggestions hidden",
+      "pinnedOne": "{count} note pinned",
+      "pinnedOther": "{count} notes pinned",
+      "preset": "Quick pick: {name}",
+      "running": "Arranging…",
+      "search": "Search: “{query}” · {count}",
+      "spotBridges": "Highlight: bridges between branches",
+      "spotOrphans": "Highlight: notes with no connection",
+      "unfocus": "Clear focus",
+      "unpin": "Release",
+      "unpinLabel": "Release the pinned notes"
+    },
+    "teach": {
+      "dismiss": "Got it",
+      "globe": "drag the background to turn · scroll to go inside",
+      "label": "Tip",
+      "notes": "Click chooses · double click opens · drag to move: the note stays where you let go",
+      "reopen": "How to use"
+    },
+    "truncated": {
+      "notesOne": "Showing the most connected note of {total}",
+      "notesOther": "Showing the {count} most connected notes of {total}",
+      "relationsOne": "Showing the strongest relation of {total}",
+      "relationsOther": "Showing the {count} strongest relations of {total}"
+    }
+  },
   "mapRelations": {
     "canvas": {
       "bundled": "Between topics, links are drawn bundled; choose a note or a kind to see them one by one.",
@@ -6975,6 +7218,7 @@
     },
     "controls": {
       "fit": "Fit to view",
+      "unpin": "Release pinned notes",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
     },
@@ -6994,6 +7238,11 @@
       "description": "“{first}” {verb} “{second}”.",
       "linked": "“{first}” and “{second}”: {linked}.",
       "suggested": "Suggested: not yet confirmed."
+    },
+    "elastic": {
+      "freed": "{note} is back in its place.",
+      "freedAll": "The pinned notes are back in their places.",
+      "pinned": "{note} stays where you left it."
     },
     "empty": {
       "body": "Connections appear here when notes of this branch are linked to each other. Pick another branch, or see the Tree.",
@@ -7039,6 +7288,8 @@
       "colours": "choosing a note or a kind, the colours turn to the kind of connection",
       "dashed": "dashed line = suggestion",
       "disc": "disc = topic, area = number of notes",
+      "drag": "a note: it moves and stays where you let go",
+      "dragKey": "drag",
       "drill": "only the notes of {topic} and the connections among them are drawn; the {count} with other topics are in the list beside it",
       "emphasis": "light dots = notes linked to the choice; the colour of the lines is the kind of connection · Esc clears",
       "hueShared": "Some topics share a colour: the names tell them apart.",
@@ -7046,6 +7297,8 @@
       "line": "line = connection, in its kind’s colour on hover",
       "linesKind": "the numbers on the lines count only the {kind} connections",
       "linesSuggested": "the numbers on the lines count only the suggestions (dashed)",
+      "optionClick": "click: frees the note",
+      "optionKey": "Option",
       "rightClick": "right click",
       "rim": "tiny dot = a note with no connection in this branch",
       "shift": "hold: every note's name",
