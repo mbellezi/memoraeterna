@@ -145,6 +145,17 @@ interface BranchRow extends QueryResultRow {
 const activeTree = `(select tree.id from topic_trees tree where tree.status = 'active')`;
 
 /**
+ * The strength order of shown relations (probability, unknown last, then the stored score and ID)
+ * over a row with those columns; `relations.library` draws its strongest relations in the same one.
+ */
+export const relationStrengthOrderSql = (row: string): string =>
+  `${row}.probability desc nulls last, ${row}.final_score desc, ${row}.id`;
+
+/** A relation's type as the graph reads give it: a legacy row without one reads as `related`. */
+export const relationGraphTypeSql = (relation: string): string =>
+  `coalesce(${relation}.relation_type, 'related')`;
+
+/**
  * $1 topic, $2 redirects followed. The live topic (through `redirect_to` when it is retired or its
  * tree is) and its live descendants: the subtree of `topicScopeSql.ts` (Ask about a topic reads the
  * same one). No row: no live topic.
@@ -256,7 +267,7 @@ outgoing as materialized (
 ),
 internal as materialized (
   select r.id, r.source_atomic_note_id as lo, r.target_atomic_note_id as hi,
-         coalesce(r.relation_type, 'related') as type, r.band, r.probability, r.final_score,
+         ${relationGraphTypeSql("r")} as type, r.band, r.probability, r.final_score,
          r.shown_direction as direction, ${noteRelationStateSql.suggested("r")} as suggested
     from outgoing r
     join scope_notes a on a.id = r.source_atomic_note_id
@@ -283,7 +294,7 @@ chosen as materialized (
 drawn as (
   select i.* from internal i
    where i.lo in (select id from chosen) and i.hi in (select id from chosen)
-   order by i.probability desc nulls last, i.final_score desc, i.id
+   order by ${relationStrengthOrderSql("i")}
    limit $3::int
 ),
 -- The relations of the drawn notes whose other note is outside the scope (bounded by the drawn
@@ -347,7 +358,7 @@ select
               from chosen c), '[]'::jsonb) as nodes,
   coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'a', d.lo, 'b', d.hi, 'direction', d.direction,
                                                 'type', d.type, 'band', d.band, 'suggested', d.suggested)
-                             order by d.probability desc nulls last, d.final_score desc, d.id)
+                             order by ${relationStrengthOrderSql("d")})
               from drawn d), '[]'::jsonb) as edges,
   coalesce((select jsonb_agg(jsonb_build_object('topicId', o.topic_id, 'title', o.title,
                                                 'edgeCount', o.edge_count,

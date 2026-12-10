@@ -436,6 +436,7 @@ describe("desktop IPC contracts", () => {
     expect(ipcChannels.librarySourceProgress).toBe("app:library:source-progress");
     expect(ipcChannels.entitiesPage).toBe("app:entities:page");
     expect(ipcChannels.relationsBranch).toBe("app:relations:branch");
+    expect(ipcChannels.relationsLibrary).toBe("app:relations:library");
     expect(ipcChannels.topicsHistory).toBe("app:topics:history");
     expect(new Set(Object.values(ipcChannels)).size).toBe(Object.values(ipcChannels).length);
   });

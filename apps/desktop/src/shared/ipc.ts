@@ -46,6 +46,7 @@ import { homeChannels, type HomeApi } from "./ipc-home.js";
 import { inboxResolvedChannels, type InboxResolvedApi } from "./ipc-inbox.js";
 import { libraryChannels, type LibraryApi } from "./ipc-library.js";
 import { relationsBranchChannels, type RelationsBranchApi } from "./ipc-relations-branch.js";
+import { relationsLibraryChannels, type RelationsLibraryApi } from "./ipc-relations-library.js";
 import { searchIpcChannels, type SearchApi } from "./ipc-search.js";
 import { settingsDescribeChannels, type SettingsDescribeApi } from "./ipc-settings-describe.js";
 import { topicsHistoryChannels, type TopicsHistoryApi } from "./ipc-topics-history.js";
@@ -180,6 +181,7 @@ export const ipcChannels = {
   libraryParts: libraryChannels.parts,
   entitiesPage: entitiesChannels.page,
   relationsBranch: relationsBranchChannels.branch,
+  relationsLibrary: relationsLibraryChannels.library,
   topicsHistory: topicsHistoryChannels.topicsHistory,
   topicsHues: topicsHuesChannels.topicsHues,
   topicsAtlas: topicsAtlasChannels.topicsAtlas,
@@ -1754,6 +1756,12 @@ export interface DesktopApi {
     cancelExplainSource: (input: RelationExplainInput) => Promise<boolean>;
     /** The relation branch of one object for the Map and the Ask panel (F5 D19); read-only, no AI. */
     branch: RelationsBranchApi["branch"];
+    /**
+     * The whole library's note graph for Map › Grafo's "Todos os ramos" and "Globo 3D" (F7): every
+     * current note with its topic, the live topics and the shown relations, bounded; null without
+     * an active tree. Read-only, no AI.
+     */
+    library: RelationsLibraryApi["library"];
   };
   /**
    * The topic tree (docs/plan.md F2): reads without AI, human operations through the engine, and a

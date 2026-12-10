@@ -13,6 +13,7 @@ import { homeChannels } from "../shared/ipc-home.js";
 import { inboxResolvedChannels } from "../shared/ipc-inbox.js";
 import { libraryChannels } from "../shared/ipc-library.js";
 import { relationsBranchChannels } from "../shared/ipc-relations-branch.js";
+import { relationsLibraryChannels } from "../shared/ipc-relations-library.js";
 import { searchIpcChannels } from "../shared/ipc-search.js";
 import { settingsDescribeChannels } from "../shared/ipc-settings-describe.js";
 import { topicsHistoryChannels } from "../shared/ipc-topics-history.js";
@@ -24,6 +25,7 @@ import { registerHomeIpc } from "./services/home-ipc.js";
 import type { HomeService } from "./services/home-service.js";
 import { registerLibraryIpc, type LibraryService } from "./services/library-ipc.js";
 import { registerRelationsBranchIpc } from "./services/relations-branch-ipc.js";
+import { registerRelationsLibraryIpc } from "./services/relations-library-ipc.js";
 import { registerSearchOmniIpc } from "./services/search-omni-ipc.js";
 import type { SearchOmniService } from "./services/search-omni-service.js";
 import { registerTopicsHistoryIpc } from "./services/topics-history-ipc.js";
@@ -116,6 +118,11 @@ describe("the W2 read areas wiring (F5 T171)", () => {
       Object.values(relationsBranchChannels)
     ],
     [
+      "relations.library",
+      registered((ipc) => registerRelationsLibraryIpc(ipc, vi.fn())),
+      Object.values(relationsLibraryChannels)
+    ],
+    [
       "topics.history",
       registered((ipc) => registerTopicsHistoryIpc(ipc, { history: vi.fn() })),
       Object.values(topicsHistoryChannels)
@@ -201,6 +208,7 @@ describe("the entry files", () => {
       /registerLibraryIpc\(\s*ipcMain,/u,
       /registerEntitiesIpc\(\s*ipcMain,/u,
       /registerRelationsBranchIpc\(\s*ipcMain,/u,
+      /registerRelationsLibraryIpc\(\s*ipcMain,/u,
       /registerTopicsHistoryIpc\(\s*ipcMain,/u,
       // W1 (F6 T192): the Inbox's resolved read rides `registerInboxIpc`; the two others are areas of their own.
       /registerInboxIpc\(\s*ipcMain,/u,

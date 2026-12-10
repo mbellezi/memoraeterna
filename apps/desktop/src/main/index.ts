@@ -180,6 +180,10 @@ import {
   registerRelationsBranchIpc,
   relationsBranchReader
 } from "./services/relations-branch-ipc.js";
+import {
+  registerRelationsLibraryIpc,
+  relationsLibraryReader
+} from "./services/relations-library-ipc.js";
 import { registerSearchOmniIpc } from "./services/search-omni-ipc.js";
 import { SearchOmniService } from "./services/search-omni-service.js";
 import {
@@ -740,6 +744,7 @@ void app.whenReady().then(() => {
   registerLibraryIpc(ipcMain, new LibraryService(readPool));
   registerEntitiesIpc(ipcMain, readPool);
   registerRelationsBranchIpc(ipcMain, relationsBranchReader(readPool));
+  registerRelationsLibraryIpc(ipcMain, relationsLibraryReader(readPool));
   registerTopicsHistoryIpc(ipcMain, createTopicsHistoryService({ getPool: readPool }));
   registerTopicsHuesIpc(ipcMain, createTopicsHuesService({ getPool: readPool }));
   // The Atlas lays the whole tree out in a worker thread of its own on each read (F7).

@@ -117,6 +117,7 @@ import { createHomeApi } from "./home-api.js";
 import { createInboxResolvedApi } from "./inbox-api.js";
 import { createLibraryApi } from "./library-api.js";
 import { createRelationsBranchApi } from "./relations-branch-api.js";
+import { createRelationsLibraryApi } from "./relations-library-api.js";
 import { createSearchApi } from "./search-api.js";
 import { createSettingsDescribeApi } from "./settings-describe-api.js";
 import { createTopicsHistoryApi } from "./topics-history-api.js";
@@ -361,7 +362,8 @@ const api: DesktopApi = {
             RelationExplainInputSchema.parse(input)
           )
         ),
-    ...createRelationsBranchApi(ipcRenderer)
+    ...createRelationsBranchApi(ipcRenderer),
+    ...createRelationsLibraryApi(ipcRenderer)
   },
   topics: {
     tree: async (input) =>

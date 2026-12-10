@@ -13,6 +13,7 @@ import { libraryChannels } from "../shared/ipc-library.js";
 import { objectsIpcChannels } from "../shared/ipc-objects.js";
 import { questionsChannels } from "../shared/ipc-questions.js";
 import { relationsBranchChannels } from "../shared/ipc-relations-branch.js";
+import { relationsLibraryChannels } from "../shared/ipc-relations-library.js";
 import { searchIpcChannels } from "../shared/ipc-search.js";
 import { settingsDescribeChannels } from "../shared/ipc-settings-describe.js";
 import { topicsHistoryChannels } from "../shared/ipc-topics-history.js";
@@ -142,6 +143,7 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
     expect(Object.keys(app.library).sort()).toEqual(["parts", "rows", "sourceProgress"]);
     expect(Object.keys(app.entities)).toEqual(["page"]);
     expect(Object.keys(app.relations)).toContain("branch");
+    expect(Object.keys(app.relations)).toContain("library");
     expect(Object.keys(app.relations)).toContain("explain");
     expect(Object.keys(app.topics)).toContain("history");
     expect(Object.keys(app.topics)).toContain("tree");
@@ -157,6 +159,7 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
       () => app.library.sourceProgress({ sourceId: id }),
       () => app.entities.page({ id }),
       () => app.relations.branch({ scope: { topicId: id } }),
+      () => app.relations.library(),
       () => app.topics.history({ topicIds: [id], days: 7 }),
       () => app.questions.get({ id }),
       () => app.questions.list(),
@@ -171,19 +174,21 @@ describe("the preload's window.app, W2 areas (F5 T171)", () => {
       libraryChannels.sourceProgress,
       entitiesChannels.page,
       relationsBranchChannels.branch,
+      relationsLibraryChannels.library,
       topicsHistoryChannels.topicsHistory,
       questionsChannels.get,
       questionsChannels.list,
       questionsChannels.askAgain,
       questionsChannels.clear
     ]);
-    expect(electron.invoke.mock.calls.slice(0, 7).map((call) => call[0])).toEqual([
+    expect(electron.invoke.mock.calls.slice(0, 8).map((call) => call[0])).toEqual([
       ipcChannels.searchOmni,
       ipcChannels.homeDigest,
       ipcChannels.libraryRows,
       ipcChannels.librarySourceProgress,
       ipcChannels.entitiesPage,
       ipcChannels.relationsBranch,
+      ipcChannels.relationsLibrary,
       ipcChannels.topicsHistory
     ]);
   });
@@ -313,6 +318,7 @@ describe("the area channels in ipcChannels", () => {
       ...Object.values(libraryChannels),
       ...Object.values(entitiesChannels),
       ...Object.values(relationsBranchChannels),
+      ...Object.values(relationsLibraryChannels),
       ...Object.values(topicsHistoryChannels),
       // W1 (F6 T192).
       ...Object.values(inboxResolvedChannels),
