@@ -31,10 +31,16 @@ beforeEach(() => {
     }
   });
   dom = createTestDom();
+  // A citation's landing scrolls (`landOnCitation`); the test DOM draws nothing to scroll.
+  Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: () => undefined
+  });
 });
 afterEach(async () => {
   await dom.dispose();
   Reflect.deleteProperty(globalThis, "localStorage");
+  Reflect.deleteProperty(window.HTMLElement.prototype, "scrollIntoView");
 });
 
 const toggle = () =>

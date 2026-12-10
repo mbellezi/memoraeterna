@@ -114,15 +114,37 @@ const built = changed
   .filter((match) => match && !/\.test$/u.test(match[2]))
   .map((match) => `${match[1]}/dist/${match[2]}${match[3] ? ".js" : ""}`)
   .filter((file) => existsSync(join(root, file)));
+// The timed tests (`npm run test:timed`) bound how long their statements take, so they run alone,
+// as `npm test` runs them: in the parallel run they would measure the machine's load (a diff bound
+// of 40 floors measured 57 there, 5 alone). The related run leaves them out; a second run, one
+// worker, takes the ones the change touches (`vitest.timed.config.ts` includes them alone).
+const timed =
+  JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["test:timed"]?.match(
+    /\S+\.test\.ts/gu
+  ) ?? [];
+const related = [
+  ...changed,
+  ...built,
+  ...guardTestsFor(changed).filter((test) => !changed.includes(test))
+];
 step("tests (vitest related)", bin("vitest"), [
   "related",
   "--run",
   "--passWithNoTests",
   ...(values.workers ? [`--maxWorkers=${values.workers}`] : []),
-  ...changed,
-  ...built,
-  ...guardTestsFor(changed).filter((test) => !changed.includes(test))
+  ...timed.flatMap((test) => ["--exclude", test]),
+  ...related
 ]);
+if (timed.length > 0)
+  step("tests (timed, alone)", bin("vitest"), [
+    "related",
+    "--run",
+    "--passWithNoTests",
+    "--maxWorkers=1",
+    "--config",
+    "vitest.timed.config.ts",
+    ...related
+  ]);
 step("ratchet", process.execPath, ["scripts/quality-ratchet.mjs"]);
 step("contrast", bin("tsx"), ["scripts/contrast/check-contrast.ts"]);
 
