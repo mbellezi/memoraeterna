@@ -363,6 +363,46 @@ describe("the elastic branch: a pulled note moves its neighbours and stays where
     dom = createTestDom();
   });
 
+  it("under the hand (Space held) a pressed note is the stage: the press pans, and nothing is chosen, opened or centred", async () => {
+    await ready();
+    const { id } = hub();
+    const before = picture();
+    const key = (type: "keydown" | "keyup") => {
+      const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { code: "Space", key: " " });
+      dom.window.dispatchEvent(event);
+    };
+    const container = sigma().container as HTMLElement;
+    await dom.act(() => void key("keydown"));
+    expect(container.style.cursor).toBe("grab");
+    await dom.act(() => void container.dispatchEvent(new dom.window.Event("mousedown")));
+    expect(container.style.cursor).toBe("grabbing");
+    const from = await press(id);
+    // No note is pressed: Sigma's own drag of the stage pans the picture.
+    const event = await move({ x: from.x + 60, y: from.y + 20 });
+    expect(event.sigmaDefaultPrevented).toBe(false);
+    await up({ x: from.x + 60, y: from.y + 20 });
+    await click(id);
+    await dom.act(() =>
+      sigma().emit("doubleClickNode", { node: id, event: sigmaMouse(sigma().noteAt(id)) })
+    );
+    await dom.act(() =>
+      sigma().emit("rightClickNode", { node: id, event: sigmaMouse(sigma().noteAt(id)) })
+    );
+    expect(made).toHaveLength(0);
+    expect(picture()).toEqual(before);
+    expect(unpinButton()).toBeNull();
+    expect(handlers.select).not.toHaveBeenCalled();
+    expect(handlers.open).not.toHaveBeenCalled();
+    expect(handlers.centre).not.toHaveBeenCalled();
+    // The key let go: the cursor is the canvas's own, and the next press chooses again.
+    await dom.act(() => void key("keyup"));
+    expect(container.style.cursor).toBe("");
+    await dom.act(() => void container.dispatchEvent(new dom.window.Event("mousedown")));
+    await click(id);
+    expect(handlers.select).toHaveBeenCalledWith({ type: "node", id });
+  });
+
   it("drags nothing in the topic view", async () => {
     await ready({ view: "topics" });
     const { id } = hub();

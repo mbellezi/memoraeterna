@@ -41,6 +41,7 @@ import type {
   LivingPinStore,
   LivingStatus
 } from "../../../../components/graph/living/types";
+import { watchHandKey } from "../../../../components/graph/hand-key";
 import { isWebGLAvailable } from "../../../../components/graph/webgl";
 import { Button } from "../../../../components/ui/button";
 import { ErrorState } from "../../../../components/ui/error-state";
@@ -967,6 +968,13 @@ export function LibraryGraphLens({
     };
   }, [active, data]);
 
+  // Space held is the hand: every press moves the view and touches no note (`hand-key.ts`).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!active || !container) return undefined;
+    return watchHandKey(container, (held) => graphRef.current?.setHand(held));
+  }, [active, data]);
+
   const chooseNode = useCallback(
     (node: number | null, fly: boolean) => {
       const id = node === null ? null : (latest.current.model?.data.nodes[node]?.id ?? null);
@@ -1145,6 +1153,8 @@ export function LibraryGraphLens({
       return;
     }
     const stoodOn = current ? current.order[current.at] : undefined;
+    // Space is also the hand while it is held (`watchHandKey`): the two do not meet, as the hand
+    // acts on presses of the pointer only.
     if (event.key === " " && stoodOn !== undefined) {
       event.preventDefault();
       chooseNode(stoodOn, true);
@@ -1422,7 +1432,7 @@ export function LibraryGraphLens({
               role="application"
               aria-label={t("mapLibrary.chart.label", { values: { title, counts: headline } })}
               aria-describedby={hintId}
-              aria-keyshortcuts="/ Home + -"
+              aria-keyshortcuts="/ Home + - Space"
               tabIndex={0}
               onKeyDown={onCanvasKey}
               onPointerDown={(event) => {

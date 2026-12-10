@@ -204,6 +204,12 @@ export interface LivingGraph {
   hintArea(area: number | null): void;
   /** Names every note there is room for (Shift held), as the Grafo's branch scope does. */
   nameAll(on: boolean): void;
+  /**
+   * The hand (Space held): every press moves the view (a pan in the plane, a turn of the globe) and
+   * touches no note: no hover, no choice, no drag of a note, nothing opened. A press that began
+   * under the hand stays a move of the view until its button is let go.
+   */
+  setHand(held: boolean): void;
   /** The whole picture in the frame. */
   fit(): void;
   /** One step in (`factor > 1`) or out. */

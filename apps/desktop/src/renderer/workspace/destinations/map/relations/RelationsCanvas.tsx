@@ -25,6 +25,7 @@ import {
   type GraphHoverTarget
 } from "../../../../components/graph/interaction";
 import { type Box, type PlacedLabel } from "../../../../components/viz/label-board";
+import { watchHandKey } from "../../../../components/graph/hand-key";
 import { moveEgoCursor } from "../../../../components/graph/keyboard-cursor";
 import {
   drawPlacedLabel,
@@ -1440,6 +1441,11 @@ export function RelationsCanvas({
           samples: PointerSample[];
         } | null;
       } | null = null;
+      // The hand (Space held, `hand-key.ts`): presses pan the picture and touch no note, relation or
+      // topic. `handPress` is the press that began under it, to the next press.
+      let hand = false;
+      let handPress = false;
+      const underHand = () => hand || handPress;
       // A drag's own click and double click choose and open nothing.
       let swallowClick = false;
       let dragEndedAt = Number.NEGATIVE_INFINITY;
@@ -1671,18 +1677,20 @@ export function RelationsCanvas({
         renderer.scheduleRefresh();
       });
       disposer.add(() => hoverIntent.dispose());
-      renderer.on("enterNode", ({ node, event }) =>
-        hoverIntent.enter({ type: "node", key: node, x: event.x, y: event.y })
-      );
+      renderer.on("enterNode", ({ node, event }) => {
+        if (!hand) hoverIntent.enter({ type: "node", key: node, x: event.x, y: event.y });
+      });
       renderer.on("leaveNode", ({ node }) => hoverIntent.leave("node", node));
-      renderer.on("enterEdge", ({ edge, event }) =>
-        hoverIntent.enter({ type: "edge", key: relationOf(graph, edge), x: event.x, y: event.y })
-      );
+      renderer.on("enterEdge", ({ edge, event }) => {
+        if (hand) return;
+        hoverIntent.enter({ type: "edge", key: relationOf(graph, edge), x: event.x, y: event.y });
+      });
       renderer.on("leaveEdge", ({ edge }) => hoverIntent.leave("edge", relationOf(graph, edge)));
       renderer.getMouseCaptor().on("mousemove", (event) => hoverIntent.move(event));
       renderer.getMouseCaptor().on("mouseleave", () => hoverIntent.clear());
       // A click chooses a note (the readout and the table follow); a double click opens it.
       renderer.on("clickNode", ({ node, event }) => {
+        if (underHand()) return;
         if (swallowClick) {
           swallowClick = false;
           return;
@@ -1701,6 +1709,7 @@ export function RelationsCanvas({
       });
       renderer.on("doubleClickNode", ({ node, event }) => {
         event.preventSigmaDefault();
+        if (underHand()) return;
         // A click right after a drag is counted with the drag's own: it opens nothing.
         if (performance.now() - dragEndedAt < branchConfig.elastic.afterDragMs) return;
         openNote(node);
@@ -1713,10 +1722,12 @@ export function RelationsCanvas({
       renderer.on("rightClickNode", ({ node, event }) => {
         event.preventSigmaDefault();
         event.original.preventDefault();
+        if (underHand()) return;
         hoverIntent.clear();
         centreNote(node);
       });
       renderer.on("clickEdge", ({ edge }) => {
+        if (underHand()) return;
         hoverIntent.clear();
         const relation = relationOf(graph, edge);
         const item: BranchCursorItem = { type: "edge", id: relation };
@@ -1727,6 +1738,7 @@ export function RelationsCanvas({
         setAnnouncement(describe(item));
       });
       renderer.on("clickStage", () => {
+        if (underHand()) return;
         if (swallowClick) {
           swallowClick = false;
           return;
@@ -1752,7 +1764,7 @@ export function RelationsCanvas({
         return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
       };
       const onTopicMove = (event: MouseEvent) => {
-        if (currentView !== "topics") return;
+        if (currentView !== "topics" || hand) return;
         const at = local(event);
         const found = topicAt(at.x, at.y);
         container.style.cursor = found ? "pointer" : "";
@@ -1769,7 +1781,7 @@ export function RelationsCanvas({
         renderer.scheduleRefresh();
       };
       const onTopicClick = (event: MouseEvent) => {
-        if (currentView !== "topics") return;
+        if (currentView !== "topics" || underHand()) return;
         const at = local(event);
         const found = topicAt(at.x, at.y);
         topicId = found;
@@ -1778,7 +1790,7 @@ export function RelationsCanvas({
         renderer.scheduleRefresh();
       };
       const onTopicDouble = (event: MouseEvent) => {
-        if (currentView !== "topics") return;
+        if (currentView !== "topics" || underHand()) return;
         const at = local(event);
         const found = topicAt(at.x, at.y);
         if (found) showTopic(found);
@@ -1792,6 +1804,31 @@ export function RelationsCanvas({
         container.removeEventListener("mouseleave", onTopicLeave);
         container.removeEventListener("click", onTopicClick);
         container.removeEventListener("dblclick", onTopicDouble);
+      });
+      // Space held: the cursor is a hand, what was hovered lets go, and each press pans (Sigma's own
+      // drag of the stage, as no note is pressed under the hand).
+      const onHandDown = () => {
+        handPress = hand;
+        if (hand) container.style.cursor = "grabbing";
+      };
+      const onHandUp = () => {
+        if (hand) container.style.cursor = "grab";
+      };
+      // In the capture phase: before Sigma's own handlers read the press.
+      container.addEventListener("mousedown", onHandDown, true);
+      window.addEventListener("mouseup", onHandUp);
+      const stopHand = watchHandKey(container, (held) => {
+        hand = held;
+        if (held) {
+          hoverIntent.clear();
+          onTopicLeave();
+        }
+        if (!press?.drag) container.style.cursor = held ? "grab" : "";
+      });
+      disposer.add(() => {
+        stopHand();
+        container.removeEventListener("mousedown", onHandDown, true);
+        window.removeEventListener("mouseup", onHandUp);
       });
 
       // The frame the picture was last fitted to: a hidden canvas (a note opened beside the Map, a
@@ -2090,6 +2127,8 @@ export function RelationsCanvas({
         press = null;
         const original = event.original as MouseEvent;
         const position = index.get(node);
+        // Under the hand a pressed note is the stage: the press pans.
+        if (hand) return;
         if (currentView !== "notes" || original.button !== 0 || original.altKey) return;
         if (position !== undefined)
           press = { index: position, from: { x: event.x, y: event.y }, drag: null };

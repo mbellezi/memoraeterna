@@ -181,6 +181,7 @@ function inert(wrapper: HTMLElement, report: () => void): LivingGraph & { probe:
     focusArea: nothing,
     hintArea: nothing,
     nameAll: nothing,
+    setHand: nothing,
     fit: nothing,
     zoom: nothing,
     unpinAll: nothing,
@@ -2110,9 +2111,15 @@ export function createLivingScene(
     planeDepth: number;
     samples: DragSample[];
     shift: boolean;
+    /** Pressed under the hand (Space held): the press moves the view and touches nothing. */
+    hand: boolean;
     panSamples: { t: number; x: number; y: number }[];
   }
   let pointer: DragState | null = null;
+  // The hand (Space held): presses move the view and touch no note.
+  let hand = false;
+  /** The canvas's cursor with nothing under the pointer and no button held. */
+  const restCursor = () => (hand ? "grab" : "default");
   let drag: DragState | null = null;
 
   const local = (event: { clientX: number; clientY: number }) => {
@@ -2169,7 +2176,7 @@ export function createLivingScene(
     const at = local(event);
     touched();
     inertia = null;
-    const node = noteAt(at.x, at.y);
+    const node = hand ? null : noteAt(at.x, at.y);
     pointer = {
       pointerId: event.pointerId,
       startX: at.x,
@@ -2177,14 +2184,16 @@ export function createLivingScene(
       lastX: at.x,
       lastY: at.y,
       node,
-      area: node === null ? names.areaAt(at.x, at.y) : null,
+      area: node === null && !hand ? names.areaAt(at.x, at.y) : null,
       moved: false,
       grabbed: false,
       planeDepth: 0,
       samples: [],
       shift: event.shiftKey,
+      hand,
       panSamples: [{ t: now(), x: at.x, y: at.y }]
     };
+    if (hand) canvas.style.cursor = "grabbing";
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch {
@@ -2196,6 +2205,10 @@ export function createLivingScene(
   const onPointerMove = (event: PointerEvent) => {
     const at = local(event);
     if (!pointer) {
+      if (hand) {
+        canvas.style.cursor = "grab";
+        return;
+      }
       const node = noteAt(at.x, at.y);
       if (node !== null) {
         hover.enter({ type: "node", key: String(node), x: at.x, y: at.y });
@@ -2276,7 +2289,7 @@ export function createLivingScene(
     } catch {
       // Released already.
     }
-    canvas.style.cursor = "default";
+    canvas.style.cursor = restCursor();
     if (ended.grabbed && ended.node !== null && layout) {
       hover.resume();
       emphasisState.hovered = null;
@@ -2304,7 +2317,7 @@ export function createLivingScene(
           vx: (last.x - first.x) / span,
           vy: (last.y - first.y) / span
         };
-    } else if (!ended.moved && !cancelled) {
+    } else if (!ended.moved && !cancelled && !ended.hand) {
       if (ended.node !== null) {
         select(ended.node);
         callbacks.onSelect(ended.node);
@@ -2325,11 +2338,13 @@ export function createLivingScene(
     setHoveredArea(null);
   };
   const onDoubleClick = (event: MouseEvent) => {
+    if (hand) return;
     const at = local(event);
     const node = noteAt(at.x, at.y);
     if (node !== null) callbacks.onOpen(node);
   };
   const onContextMenu = (event: MouseEvent) => {
+    if (hand) return;
     const at = local(event);
     const node = noteAt(at.x, at.y);
     if (node === null) return;
@@ -2602,6 +2617,18 @@ export function createLivingScene(
     },
     nameAll(on) {
       nameAll = on;
+      request();
+    },
+    setHand(held) {
+      if (hand === held) return;
+      hand = held;
+      if (held) {
+        // What the pointer was over lets go: under the hand nothing is hovered.
+        hover.clear();
+        setHoveredArea(null);
+      }
+      // A press in progress keeps what it began as, and its cursor, until its button is let go.
+      if (!pointer) canvas.style.cursor = restCursor();
       request();
     },
     fit() {

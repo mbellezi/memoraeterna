@@ -712,6 +712,12 @@ export function HowToReadLibrary({
           words={t(globe ? "mapLibrary.key.dragGlobeDoes" : "mapLibrary.key.dragFlatDoes")}
         />
         <Shortcut
+          cap={move("mapLibrary.key.spaceDrag")}
+          words={t(
+            globe ? "mapLibrary.key.spaceDragGlobeDoes" : "mapLibrary.key.spaceDragFlatDoes"
+          )}
+        />
+        <Shortcut
           cap={move("mapLibrary.key.wheel")}
           words={t(globe ? "mapLibrary.key.wheelGlobeDoes" : "mapLibrary.key.wheelFlatDoes")}
         />

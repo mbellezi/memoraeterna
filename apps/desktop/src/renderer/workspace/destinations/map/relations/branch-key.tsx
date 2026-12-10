@@ -415,7 +415,8 @@ export function KindKey({ t, model }: { t: Translator; model: BranchModel }) {
 /**
  * "Atalhos": what the pointer's quiet moves do on the notes view, said once and apart from the
  * marks (the owner's requests of 2026-11-30): Shift held names every note, a right click centres;
- * and since F7 (2026-12-10) a note dragged stays where it is let go, and Option-click frees it.
+ * and since F7 (2026-12-10) a note dragged stays where it is let go, Option-click frees it, and
+ * Space held makes every drag a pan that touches no note.
  * Each is its keycap and a few words, as the app's other key hints draw them (2026-12-03); a keycap
  * and its words are one unit, so a wrap never splits them.
  */
@@ -460,6 +461,10 @@ export function ShortcutKey({ t }: { t: Translator }) {
             ⌥
           </Kbd>
           {t("mapRelations.key.optionClick")}
+        </span>
+        <span data-key-unit="" className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Kbd>{t("mapRelations.key.spaceKey")}</Kbd>
+          {t("mapRelations.key.spaceDrag")}
         </span>
       </span>
     </section>

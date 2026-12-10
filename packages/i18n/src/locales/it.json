@@ -7081,6 +7081,9 @@
       "slashDoes": "porta alla ricerca",
       "space": "Spazio",
       "spaceDoes": "sceglie la nota su cui si sono fermate le frecce",
+      "spaceDrag": "Spazio + trascina",
+      "spaceDragFlatDoes": "sposta il piano senza toccare le note",
+      "spaceDragGlobeDoes": "ruota il globo senza toccare le note",
       "wheel": "Scorrere",
       "wheelFlatDoes": "avvicina e allontana",
       "wheelGlobeDoes": "avvicina; continua per entrare nel globo"
@@ -7311,6 +7314,8 @@
       "shortcuts": "Scorciatoie",
       "shown": "i dischi contano le note mostrate",
       "size": "dimensione del punto = numero di connessioni",
+      "spaceDrag": "tieni premuto e trascina: sposta il disegno senza toccare le note",
+      "spaceKey": "Spazio",
       "topicLine": "linea tra i dischi: spessore e numero sulla linea = connessioni decise tra i due argomenti (tratteggiata: solo suggerimenti, e il numero li conta); quelle dentro ogni argomento sono nel pannello",
       "topicsArea": "area e punti colorati = argomento",
       "topicsTitle": "Argomenti",

@@ -7081,6 +7081,9 @@
       "slashDoes": "goes to the search",
       "space": "Space",
       "spaceDoes": "chooses the note the arrows stopped on",
+      "spaceDrag": "Space + drag",
+      "spaceDragFlatDoes": "moves the plane without touching the notes",
+      "spaceDragGlobeDoes": "turns the globe without touching the notes",
       "wheel": "Scroll",
       "wheelFlatDoes": "zooms in and out",
       "wheelGlobeDoes": "zooms in; keep going to enter the globe"
@@ -7311,6 +7314,8 @@
       "shortcuts": "Shortcuts",
       "shown": "discs count the notes shown",
       "size": "dot size = number of connections",
+      "spaceDrag": "hold and drag: moves the picture without touching the notes",
+      "spaceKey": "Space",
       "topicLine": "line between discs: thickness and number on the line = decided connections between the two topics (dashed: suggestions only, and the number counts them); those inside each topic are in the panel",
       "topicsArea": "coloured area and dots = topic",
       "topicsTitle": "Topics",

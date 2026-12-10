@@ -441,3 +441,12 @@ opens on, with the whole library as a globe (`mapDefaultLens`, `defaultGraphScop
 `memora.map.library.display.v1` (`library-display.ts`, presentation state like the pins). `rules/frontend.md`
 says so in place of "the Grafo opens on one branch". A workspace stored before this keeps the lens it was left
 on. Filters, the eyes of the ramos and "Arranjo" still start fresh at each opening.
+
+The hand (the owner, 12:30 -03): while Space is held on a graph canvas the cursor is a hand and every press
+moves the view (a pan in the plane and in the branch Grafo, a turn of the globe) without hovering, choosing,
+dragging or opening what lies under it, for dense pictures (`components/graph/hand-key.ts`, the scene's
+`setHand`, the branch canvas's own gate). A field being typed in keeps its spaces; a control in focus elsewhere
+keeps its Space unless the pointer is over the canvas. "Como ler" says it in both views. Seen with real input in
+the lab's hidden window: in the plane the pressed hub and another note travelled together (-124, -81) with no
+pin and no event, where the same drag without Space moved only the hub and pinned it; on the globe the ball
+turned, no pin, no event. Not walked in the built app.

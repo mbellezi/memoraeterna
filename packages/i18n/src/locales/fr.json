@@ -7081,6 +7081,9 @@
       "slashDoes": "va à la recherche",
       "space": "Espace",
       "spaceDoes": "choisit la note où les flèches se sont arrêtées",
+      "spaceDrag": "Espace + glisser",
+      "spaceDragFlatDoes": "déplace le plan sans toucher aux notes",
+      "spaceDragGlobeDoes": "fait tourner le globe sans toucher aux notes",
       "wheel": "Défiler",
       "wheelFlatDoes": "zoome et dézoome",
       "wheelGlobeDoes": "zoome ; continuez pour entrer dans le globe"
@@ -7311,6 +7314,8 @@
       "shortcuts": "Raccourcis",
       "shown": "les disques comptent les notes affichées",
       "size": "taille du point = nombre de connexions",
+      "spaceDrag": "maintenir et glisser : déplace le dessin sans toucher aux notes",
+      "spaceKey": "Espace",
       "topicLine": "ligne entre disques : épaisseur et nombre sur la ligne = connexions décidées entre les deux thèmes (en pointillés : suggestions seulement, et le nombre les compte) ; celles à l’intérieur de chaque thème sont dans le panneau",
       "topicsArea": "zone et points colorés = sujet",
       "topicsTitle": "Sujets",

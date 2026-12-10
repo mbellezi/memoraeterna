@@ -7081,6 +7081,9 @@
       "slashDoes": "leva à busca",
       "space": "Espaço",
       "spaceDoes": "escolhe a nota em que as setas pararam",
+      "spaceDrag": "Espaço + arrastar",
+      "spaceDragFlatDoes": "move o plano sem tocar nas notas",
+      "spaceDragGlobeDoes": "gira o globo sem tocar nas notas",
       "wheel": "Rolar",
       "wheelFlatDoes": "aproxima e afasta",
       "wheelGlobeDoes": "aproxima; continue para entrar no globo"
@@ -7311,6 +7314,8 @@
       "shortcuts": "Atalhos",
       "shown": "discos contam as notas mostradas",
       "size": "tamanho do ponto = número de conexões",
+      "spaceDrag": "segure e arraste: move o desenho sem tocar nas notas",
+      "spaceKey": "Espaço",
       "topicLine": "linha entre discos: espessura e número na linha = conexões decididas entre os dois tópicos (tracejada: só sugestões, e o número conta as sugestões); as de dentro de cada tópico estão no painel",
       "topicsArea": "área e pontos coloridos = tópico",
       "topicsTitle": "Tópicos",

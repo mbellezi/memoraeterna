@@ -338,7 +338,7 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     expect(chosen).toContain(en("mapRelations.key.emphasis"));
   });
 
-  it("reminds of Shift, the right click, the drag and Option-click in a group of their own, on the notes view only", () => {
+  it("reminds of Shift, the right click, the drag, Option-click and Space in a group of their own, on the notes view only", () => {
     const key = (view: "notes" | "topics") =>
       renderToStaticMarkup(<BranchKey t={en} model={model} folds={false} view={view} />);
     expect(marks(false)).not.toContain(en("mapRelations.key.shift"));
@@ -357,8 +357,11 @@ describe("the key says each thing once (the owner's finding of 2026-11-30)", () 
     expect(notes).toContain(`aria-label="${en("mapRelations.key.optionKey")}"`);
     expect(notes).toContain(">⌥</kbd>");
     expect(notes).toContain(en("mapRelations.key.optionClick"));
-    expect(notes.split("<kbd").length - 1).toBe(4);
-    expect(notes.split("data-key-unit").length - 1).toBe(4);
+    // Space held makes every drag a pan that touches no note (the owner's request of 2026-12-10).
+    expect(notes).toContain(`>${en("mapRelations.key.spaceKey")}</kbd>`);
+    expect(notes).toContain(en("mapRelations.key.spaceDrag"));
+    expect(notes.split("<kbd").length - 1).toBe(5);
+    expect(notes.split("data-key-unit").length - 1).toBe(5);
   });
 });
 

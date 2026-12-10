@@ -77,6 +77,7 @@ function fakeScene() {
       focusArea: record("focusArea"),
       hintArea: record("hintArea"),
       nameAll: record("nameAll"),
+      setHand: record("setHand"),
       fit: record("fit"),
       zoom: record("zoom"),
       unpinAll: record("unpinAll"),
@@ -820,6 +821,24 @@ describe("the whole-library lens's panel and canvas tools", () => {
         })
     );
     expect(scene.named("setDisplay").at(-1)).toEqual([libraryDisplayDefaults]);
+  });
+
+  it("hands the scene the hand while Space is held (what keeps its Space: `hand-key.test.ts`)", async () => {
+    const scene = fakeScene();
+    await dom.render(lens(scene));
+    await settle();
+    const press = (type: "keydown" | "keyup") => {
+      const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+      Object.assign(event, { code: "Space", key: " " });
+      dom.window.dispatchEvent(event);
+      return event;
+    };
+    let down: Event | undefined;
+    await dom.act(() => void (down = press("keydown")));
+    expect(scene.named("setHand")).toEqual([[true]]);
+    expect(down!.defaultPrevented).toBe(true);
+    await dom.act(() => void press("keyup"));
+    expect(scene.named("setHand")).toEqual([[true], [false]]);
   });
 
   it("keeps the display the person left, and opens drawn that way the next time", async () => {

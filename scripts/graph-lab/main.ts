@@ -8,6 +8,7 @@ import type {
   LivingMode,
   LivingPinStore
 } from "../../apps/desktop/src/renderer/components/graph/living";
+import { watchHandKey } from "../../apps/desktop/src/renderer/components/graph/hand-key";
 import { createWorkerLayout } from "../../apps/desktop/src/renderer/components/graph/living/client";
 import { livingForceDefaults } from "../../apps/desktop/src/renderer/components/graph/living/physics-config";
 import {
@@ -384,3 +385,5 @@ addEventListener("keydown", (event) => {
 addEventListener("keyup", (event) => {
   if (event.key === "Shift") graph.nameAll(false);
 });
+// Space held is the hand, as in the app's lens.
+watchHandKey(stage, (held) => graph.setHand(held));
