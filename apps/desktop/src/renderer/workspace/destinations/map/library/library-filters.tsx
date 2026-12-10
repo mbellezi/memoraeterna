@@ -1,11 +1,10 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronLeft, RotateCcw } from "lucide-react";
+import { ChevronLeft, List, RotateCcw } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type { LivingDisplay, LivingFilter } from "../../../../components/graph/living/types";
 import { LineSample } from "../../../../components/graph/LineSamples";
 import { Button } from "../../../../components/ui/button";
-import { Disclosure } from "../../../../components/ui/disclosure";
 import { Slider } from "../../../../components/ui/slider";
 import { Switch } from "../../../../components/ui/toggle-switch";
 import { ToggleGroup, ToggleGroupItem } from "../../../../components/ui/toggle-group";
@@ -26,24 +25,40 @@ import {
   libraryDisplaySliders,
   type LibraryDisplaySlider
 } from "./library-config";
-import { countLine, placeOf, type LibraryModel } from "./library-model";
-import { AreaSwatch, KindGlyph, actionRow, rowCount, sectionTitle } from "./library-panel";
+import {
+  countLine,
+  placeOf,
+  presetKinds,
+  type FilterConflicts,
+  type FilterState,
+  type LibraryModel,
+  type PresetKind
+} from "./library-model";
+import {
+  AreaSwatch,
+  KindGlyph,
+  PanelFold,
+  PanelSection,
+  RowCheck,
+  actionRow,
+  keyActionRow,
+  keyRow,
+  rowCount,
+  rowLead,
+  rowTrail,
+  sectionTitle,
+  switchOnly,
+  titleLink
+} from "./library-panel";
 
 /**
  * The panel's filters (F7, the owner's request of 2026-12-10, "filtros inteligentes como no
- * Obsidian"): "Atalhos", one click each (a highlight in the picture and a list in the panel);
- * "Conexões" (the kinds, the suggestions, only the links between ramos); "Notas" (the least
- * connections, the notes with none); and "Exibição", how the picture is drawn.
+ * Obsidian"), every one a row in the legend's style (a lead mark, the words, the count in the
+ * panel's one count column): "Atalhos", one click each (a highlight in the picture and a list in the
+ * panel); "Filtros" (the kinds, the suggestions, only the bridges between ramos, the least
+ * connections, the notes with none), with real switches only for what is simply on or off; and
+ * "Exibição", how the picture is drawn. Settings that cancel each other say why in one line.
  */
-
-export type PresetKind = "bridges" | "hubs" | "orphans" | "suggested" | "recent";
-export const presetKinds: readonly PresetKind[] = [
-  "bridges",
-  "hubs",
-  "orphans",
-  "suggested",
-  "recent"
-];
 
 const presetName: Readonly<Record<PresetKind, MessageKey>> = {
   bridges: "mapLibrary.presets.bridges",
@@ -62,86 +77,100 @@ const presetNone: Readonly<Record<PresetKind, MessageKey>> = {
 
 export const presetLabel = (t: Translator, kind: PresetKind): string => t(presetName[kind]);
 
-/** One note of a preset's list: its words beneath the title ("liga 3 ramos", "12 conexões", a date). */
+/** One note of a preset's list: its words beneath the title ("12 conexões", a date), the ramos a bridge reaches. */
 export interface PresetEntry {
   node: number;
   meta: string | null;
+  /** A bridge: the ramos it reaches (indices into `areas`), drawn as swatches. */
+  reached?: readonly number[];
 }
 
-/** The note filters the person set, as the panel shows and changes them. */
-export interface FilterState {
-  /** The relation kinds drawn; null draws every kind. */
-  kinds: ReadonlySet<RelationKind> | null;
-  suggested: boolean;
-  crossAreas: boolean;
-  orphans: boolean;
-  minConnections: number;
+/** A line under a row that says why it cannot do what it says (a conflict of two settings). */
+function Reason({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p
+      id={id}
+      className="m-0 pb-1 pl-9 pr-2 text-xs text-secondary-foreground [text-wrap:pretty]"
+      data-library-reason=""
+    >
+      {children}
+    </p>
+  );
 }
 
-export const restingFilters: FilterState = {
-  kinds: null,
-  suggested: true,
-  crossAreas: false,
-  orphans: true,
-  minConnections: 0
-};
-
-/** One row of a group: its mark, its words and count, and a real switch at the right. */
-export function FilterSwitch({
+/**
+ * One row with a real switch at its right end (a setting simply on or off): its mark, its words, its
+ * count in the count column. The switch says its state by its thumb and fill and to assistive
+ * technology (`aria-checked`); no word beside it. Disabled, the line under it says why.
+ */
+export function SwitchRow({
   label,
   count,
   lead,
   checked,
-  onLabel,
-  offLabel,
   name,
+  disabled = false,
+  reason,
+  help,
+  t,
   onChange
 }: {
+  t: Translator;
   label: string;
+  /** What on and off do, on the switch's tooltip. */
+  help?: string;
   count?: string;
   lead: ReactNode;
   checked: boolean;
-  onLabel: string;
-  offLabel: string;
   name: string;
+  disabled?: boolean;
+  /** Why it cannot apply, or what it cancels: a line under the row. */
+  reason?: string | null;
   onChange: (checked: boolean) => void;
 }) {
+  const id = useId();
+  const reasonId = `${id}-why`;
+  const toggle = (
+    <Switch
+      id={id}
+      data-library-filter={name}
+      checked={checked}
+      disabled={disabled}
+      onCheckedChange={onChange}
+      label={label}
+      // The state is the thumb's side and the track's fill, and `aria-checked`: the word stays out.
+      onLabel={t("settingsShell.row.valueOn")}
+      offLabel={t("settingsShell.row.valueOff")}
+      className={switchOnly}
+      {...(reason ? { "aria-describedby": reasonId } : {})}
+    />
+  );
   return (
-    <div className="flex min-h-8 min-w-0 items-center gap-2 pl-2">
-      <span
-        aria-hidden="true"
-        className="inline-flex w-4 shrink-0 justify-center text-secondary-foreground"
-      >
-        {lead}
-      </span>
-      <span className="min-w-0 flex-1 text-sm text-foreground">
-        {label}
+    <div className="min-w-0" data-library-switch-row={name}>
+      <div className={cn(keyRow, disabled && "text-secondary-foreground")}>
+        <span aria-hidden="true" className={cn(rowLead, "text-secondary-foreground")}>
+          {lead}
+        </span>
+        <label htmlFor={id} className="min-w-0 flex-1 [overflow-wrap:break-word]">
+          {label}
+        </label>
         {count !== undefined ? (
-          <span className="pl-1.5 text-xs tabular-nums text-muted-foreground" aria-hidden="true">
+          <span aria-hidden="true" className={rowCount}>
             {count}
           </span>
         ) : null}
-      </span>
-      <Switch
-        data-library-filter={name}
-        checked={checked}
-        onCheckedChange={onChange}
-        label={label}
-        onLabel={onLabel}
-        offLabel={offLabel}
-        className="text-xs text-secondary-foreground"
-      />
+        <span className={rowTrail}>
+          {help ? (
+            <Tooltip label={help} tone="raised" side="left">
+              {toggle}
+            </Tooltip>
+          ) : (
+            toggle
+          )}
+        </span>
+      </div>
+      {reason ? <Reason id={reasonId}>{reason}</Reason> : null}
     </div>
-  );
-}
-
-/** A quiet sub-heading inside "Filtros". */
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="grid min-w-0 gap-0.5">
-      <h4 className={cn(sectionTitle, "font-medium text-muted-foreground")}>{title}</h4>
-      {children}
-    </section>
   );
 }
 
@@ -157,37 +186,108 @@ const bridgeMark = (
     <path d="M4.5 5 H11.5" stroke="currentColor" strokeWidth="1.5" />
   </svg>
 );
+const atLeastMark = (
+  <span className="text-sm leading-none" aria-hidden="true">
+    ≥
+  </span>
+);
 
 /**
- * "Filtros": its header says how many are on and clears them all; "Atalhos" (one at a time, each a
- * highlight and a list); "Conexões" and "Notas". Every row in the legend's style.
+ * "Atalhos": the five presets as rows, one on at a time (its check, its notes held up in the
+ * picture); the one on offers its list at the row's right end.
+ */
+export function PresetsSection({
+  t,
+  counts,
+  preset,
+  conflicts,
+  onPreset,
+  onShowList
+}: {
+  t: Translator;
+  /** Each preset's notes; null hides it (no dates in the read for "Novas"). */
+  counts: Readonly<Record<PresetKind, number | null>>;
+  preset: PresetKind | null;
+  conflicts: Pick<FilterConflicts, "orphanPresetHidden">;
+  onPreset: (kind: PresetKind | null) => void;
+  onShowList: () => void;
+}) {
+  const title = t("mapLibrary.presets.title");
+  const reasonId = useId();
+  return (
+    <PanelSection title={title} data-library-presets="">
+      <ul role="group" aria-label={title} className="m-0 grid min-w-0 list-none p-0">
+        {presetKinds.map((kind) => {
+          const count = counts[kind];
+          if (count === null) return null;
+          const on = preset === kind;
+          const hidden = on && kind === "orphans" && conflicts.orphanPresetHidden;
+          return (
+            <li key={kind} className="relative min-w-0">
+              <button
+                type="button"
+                aria-pressed={on}
+                data-library-preset={kind}
+                className={cn(keyActionRow, on && "font-semibold")}
+                {...(hidden ? { "aria-describedby": reasonId } : {})}
+                onClick={() => onPreset(on ? null : kind)}
+              >
+                <RowCheck on={on} />
+                <span className="min-w-0 flex-1 [overflow-wrap:break-word]">
+                  {presetLabel(t, kind)}
+                </span>
+                <span className={rowCount}>{formatCount(t.locale, count)}</span>
+              </button>
+              {on ? (
+                <span className={rowTrail}>
+                  <Tooltip label={t("mapLibrary.presets.showList")} side="left">
+                    <Button
+                      variant="ghost"
+                      size="iconSm"
+                      aria-label={t("mapLibrary.presets.showList")}
+                      data-library-preset-list=""
+                      onClick={onShowList}
+                    >
+                      <List aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
+                </span>
+              ) : null}
+              {hidden ? (
+                <Reason id={reasonId}>{t("mapLibrary.presets.orphansHidden")}</Reason>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </PanelSection>
+  );
+}
+
+/**
+ * "Filtros": its title says how many are on and clears them all; then the kinds (a check each, its
+ * glyph, its count), the suggestions, only the bridges between ramos, the least connections and the
+ * notes with none. A setting another one cancels is disabled or explained in one line.
  */
 export function FiltersSection({
   t,
   model,
-  presetCounts,
-  preset,
-  onPreset,
-  onShowList,
   filter,
   onFilter,
   minMax,
   active,
+  conflicts,
   onClearAll
 }: {
   t: Translator;
   model: LibraryModel;
-  /** Each preset's notes; null hides it (no dates in the read for "Novas"). */
-  presetCounts: Readonly<Record<PresetKind, number | null>>;
-  preset: PresetKind | null;
-  onPreset: (kind: PresetKind | null) => void;
-  onShowList: () => void;
   filter: FilterState;
   onFilter: (filter: FilterState) => void;
   /** The slider's top: the most connections a note has drawn, bounded. */
   minMax: number;
-  /** How many filters are on. */
+  /** How many filters are on and do something (`activeFilters`). */
   active: number;
+  conflicts: FilterConflicts;
   onClearAll: () => void;
 }) {
   const present = kindOrder.filter((kind) => model.counts.kinds.has(kind));
@@ -200,132 +300,104 @@ export function FiltersSection({
   };
   const sliderId = useId();
   const title = t("mapLibrary.filters.section");
-  const on = t("settingsShell.row.valueOn");
-  const off = t("settingsShell.row.valueOff");
   const { suggestions, orphans } = model.counts;
+  const minValue = Math.min(filter.minConnections, minMax);
   return (
-    <section className="grid min-w-0 gap-3" aria-label={title} data-library-filters="">
-      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2">
-        <h3 className={sectionTitle}>{title}</h3>
-        {active > 0 ? (
+    <PanelSection
+      title={title}
+      data-library-filters=""
+      aside={
+        active > 0 ? (
           <>
-            <span className="text-xs tabular-nums text-muted-foreground" data-library-active="">
+            <span className="tabular-nums text-muted-foreground" data-library-active="">
               {pluralize(
                 t,
                 { one: "mapLibrary.filters.activeOne", other: "mapLibrary.filters.activeOther" },
                 active
               )}
             </span>
+            <span aria-hidden="true" className="text-muted-foreground">
+              ·
+            </span>
             <button
               type="button"
               data-library-clear-filters=""
+              aria-label={t("mapLibrary.filters.clearAll")}
               onClick={onClearAll}
-              className="focus-ring ml-auto rounded-sm text-xs font-semibold text-accent hover:underline"
+              className={titleLink}
             >
-              {t("mapLibrary.filters.clearAll")}
+              {t("mapLibrary.status.clear")}
             </button>
           </>
-        ) : null}
-      </div>
-      <Group title={t("mapLibrary.presets.title")}>
-        <div
+        ) : null
+      }
+    >
+      {present.length > 0 ? (
+        <ul
           role="group"
-          aria-label={t("mapLibrary.presets.title")}
-          className="flex min-w-0 flex-wrap gap-1.5 pt-0.5"
+          aria-label={t("mapLibrary.filters.kinds")}
+          className="m-0 grid min-w-0 list-none p-0"
         >
-          {presetKinds.map((kind) => {
-            const count = presetCounts[kind];
-            if (count === null) return null;
+          {present.map((kind) => {
+            const count = model.counts.kinds.get(kind) ?? 0;
+            const shown = kindOn(kind);
             return (
-              <Button
-                key={kind}
-                variant="chip"
-                size="sm"
-                aria-pressed={preset === kind}
-                data-library-preset={kind}
-                onClick={() => onPreset(preset === kind ? null : kind)}
-              >
-                {presetLabel(t, kind)}
-                {kind === "hubs" ? null : (
-                  <span className="tabular-nums font-normal text-muted-foreground">
-                    {formatCount(t.locale, count)}
-                  </span>
-                )}
-              </Button>
-            );
-          })}
-        </div>
-        {preset !== null ? (
-          <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 pt-1 text-xs text-secondary-foreground">
-            <span>{presetLabel(t, preset)}</span>
-            <button
-              type="button"
-              data-library-preset-list=""
-              onClick={onShowList}
-              className="focus-ring rounded-sm font-semibold text-accent hover:underline"
-            >
-              {t("mapLibrary.presets.showList")}
-            </button>
-          </p>
-        ) : null}
-      </Group>
-      {present.length > 0 || suggestions > 0 ? (
-        <Group title={t("mapLibrary.filters.title")}>
-          <ul
-            role="group"
-            aria-label={t("mapLibrary.filters.kinds")}
-            className="m-0 grid min-w-0 list-none gap-0.5 p-0"
-          >
-            {present.map((kind) => {
-              const count = model.counts.kinds.get(kind) ?? 0;
-              const shown = kindOn(kind);
-              return (
-                <li key={kind} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-pressed={shown}
-                    data-library-kind={kind}
-                    className={cn(actionRow, !shown && "text-muted-foreground")}
-                    onClick={() => toggleKind(kind)}
-                  >
+              <li key={kind} className="min-w-0">
+                <button
+                  type="button"
+                  aria-pressed={shown}
+                  data-library-kind={kind}
+                  className={cn(keyActionRow, !shown && "text-secondary-foreground")}
+                  onClick={() => toggleKind(kind)}
+                >
+                  <RowCheck on={shown} />
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
                     <KindGlyph stance={kind} muted={!shown} />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0">
                       {sentenceCase(kindWord(t, kind, count), t.locale)}
                     </span>
-                    <span className={rowCount}>{formatCount(t.locale, count)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {suggestions > 0 ? (
-            <FilterSwitch
-              label={t("mapLibrary.filters.suggestions")}
-              count={formatCount(t.locale, suggestions)}
-              lead={<LineSample suggested />}
-              checked={filter.suggested}
-              onLabel={t("mapLibrary.filters.suggestionsOn")}
-              offLabel={t("mapLibrary.filters.suggestionsOff")}
-              name="suggested"
-              onChange={(next) => onFilter({ ...filter, suggested: next })}
-            />
-          ) : null}
-          <FilterSwitch
+                  </span>
+                  <span className={rowCount}>{formatCount(t.locale, count)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <div className="grid min-w-0">
+        {suggestions > 0 ? (
+          <SwitchRow
+            t={t}
+            label={t("mapLibrary.filters.suggestions")}
+            count={formatCount(t.locale, suggestions)}
+            lead={<LineSample suggested className="w-5" />}
+            checked={filter.suggested}
+            name="suggested"
+            onChange={(next) => onFilter({ ...filter, suggested: next })}
+          />
+        ) : null}
+        {model.data.edges.length > 0 ? (
+          <SwitchRow
+            t={t}
             label={t("mapLibrary.filters.crossAreas")}
             lead={bridgeMark}
             checked={filter.crossAreas}
-            onLabel={on}
-            offLabel={off}
             name="crossAreas"
+            // Off with no pair to bridge, it cannot help; on, it stays so it can be turned off.
+            disabled={conflicts.noBridges && !filter.crossAreas}
+            reason={conflicts.noBridges ? t("mapLibrary.filters.noBridges") : null}
             onChange={(next) => onFilter({ ...filter, crossAreas: next })}
           />
-        </Group>
-      ) : null}
-      <Group title={t("mapLibrary.filters.notes")}>
-        <div className="grid min-w-0 gap-0.5 pl-2">
-          <label htmlFor={sliderId} className="text-sm text-foreground">
+        ) : null}
+        <div className={keyRow}>
+          <span aria-hidden="true" className={cn(rowLead, "text-secondary-foreground")}>
+            {atLeastMark}
+          </span>
+          <label htmlFor={sliderId} className="min-w-0 flex-1">
             {t("mapLibrary.filters.minConnections")}
           </label>
+        </div>
+        <div className="min-w-0 pl-9 pr-2">
           <Tooltip label={t("mapLibrary.filters.minConnectionsHelp")} side="left" tone="raised">
             <Slider
               id={sliderId}
@@ -333,30 +405,36 @@ export function FiltersSection({
               min={0}
               max={minMax}
               step={1}
-              value={Math.min(filter.minConnections, minMax)}
-              format={(value) =>
-                value === 0 ? t("mapLibrary.filters.minAll") : formatCount(t.locale, value)
-              }
-              className="w-full"
+              value={minValue}
+              format={(value) => minConnectionsWords(t, value)}
+              className="h-7 w-full"
               onValueChange={(value) => onFilter({ ...filter, minConnections: value })}
             />
           </Tooltip>
         </div>
         {orphans > 0 ? (
-          <FilterSwitch
+          <SwitchRow
+            t={t}
             label={t("mapLibrary.filters.orphans")}
             count={formatCount(t.locale, orphans)}
             lead={ringMark}
             checked={filter.orphans}
-            onLabel={t("mapLibrary.filters.orphansOn")}
-            offLabel={t("mapLibrary.filters.orphansOff")}
             name="orphans"
+            disabled={conflicts.orphansCovered}
+            reason={conflicts.orphansCovered ? t("mapLibrary.filters.orphansCovered") : null}
             onChange={(next) => onFilter({ ...filter, orphans: next })}
           />
         ) : null}
-      </Group>
-    </section>
+      </div>
+    </PanelSection>
   );
+}
+
+/** "Qualquer número" at 0, else "3 ou mais": the slider's value and the status line's. */
+export function minConnectionsWords(t: Translator, value: number): string {
+  return value <= 0
+    ? t("mapLibrary.filters.minAny")
+    : t("mapLibrary.filters.minOrMore", { values: { count: formatCount(t.locale, value) } });
 }
 
 /** A preset's list, by its kind: the notes in order and the words beneath each title. */
@@ -365,7 +443,7 @@ export function presetEntries(
   model: LibraryModel,
   kind: PresetKind,
   lists: {
-    bridges: readonly { node: number; areas: number }[];
+    bridges: readonly { node: number; areas: number; reached: readonly number[] }[];
     hubs: readonly { node: number; value: number }[];
     orphans: readonly number[];
     suggested: readonly { node: number; value: number }[];
@@ -381,7 +459,8 @@ export function presetEntries(
           t,
           { one: "mapLibrary.presets.reachOne", other: "mapLibrary.presets.reachOther" },
           row.areas + (placeOf(model, row.node).area.topicId === null ? 0 : 1)
-        )
+        ),
+        reached: row.reached
       }));
     case "hubs":
       return lists.hubs.map((row) => ({ node: row.node, meta: countLine(t, row.value, 0) }));
@@ -397,6 +476,44 @@ export function presetEntries(
       return lists.recent.map((row) => ({ node: row.node, meta: date.format(row.value) }));
     }
   }
+}
+
+/**
+ * The ramos a bridge reaches, as the key's swatches (up to `bridgeSwatches`, then "+N"), its own
+ * ramo first and apart, then the words ("liga 6 ramos"); the names are said to assistive technology.
+ */
+function BridgeReach({
+  t,
+  model,
+  colours,
+  entry
+}: {
+  t: Translator;
+  model: LibraryModel;
+  colours: readonly string[];
+  entry: PresetEntry;
+}) {
+  const reached = entry.reached ?? [];
+  const shown = reached.slice(0, libraryConfig.bridgeSwatches);
+  const more = reached.length - shown.length;
+  const names = reached.map((area) => model.areas[area]!.title).join(", ");
+  return (
+    <span
+      className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground"
+      data-library-bridge-reach={reached.length}
+    >
+      <span aria-hidden="true" className="inline-flex items-center gap-1">
+        {shown.map((area) => (
+          <AreaSwatch key={area} colour={colours[area]} hue={model.areas[area]!.hue} size="sm" />
+        ))}
+        {more > 0 ? (
+          <span className="tabular-nums">{`+${formatCount(t.locale, more)}`}</span>
+        ) : null}
+      </span>
+      <span className="tabular-nums">{entry.meta}</span>
+      <span className="sr-only">{`: ${names}`}</span>
+    </span>
+  );
 }
 
 /**
@@ -459,7 +576,9 @@ export function PresetList({
           </span>
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="[overflow-wrap:break-word]">{note.label}</span>
-            {entry.meta ? (
+            {entry.reached ? (
+              <BridgeReach t={t} model={model} colours={colours} entry={entry} />
+            ) : entry.meta ? (
               <span className="text-xs tabular-nums text-muted-foreground">{entry.meta}</span>
             ) : null}
           </span>
@@ -570,16 +689,19 @@ const displaySliders: readonly LibraryDisplaySlider[] = ["names", "noteSize", "r
 
 /**
  * "Exibição": how the picture is drawn (names, the notes' size, the lines' strength, the arrows),
- * each slider saying "padrão" at its default, else a share of it; "Restaurar padrão". Folded.
+ * each slider saying "padrão" at its default, else a share of it; "Restaurar padrão". Folded; opened,
+ * it brings its sliders into view (`onReveal`).
  */
 export function DisplayGroup({
   t,
   display,
-  onDisplay
+  onDisplay,
+  onReveal
 }: {
   t: Translator;
   display: LivingDisplay;
   onDisplay: (display: LivingDisplay) => void;
+  onReveal?: (group: HTMLElement) => void;
 }) {
   const prefix = useId();
   const percent = new Intl.NumberFormat(t.locale, { style: "percent", maximumFractionDigits: 0 });
@@ -587,7 +709,7 @@ export function DisplayGroup({
     displaySliders.every((name) => display[name] === libraryDisplayDefaults[name]) &&
     display.arrows === libraryDisplayDefaults.arrows;
   return (
-    <Disclosure summary={t("mapLibrary.display.title")} data-library-display="">
+    <PanelFold title={t("mapLibrary.display.title")} onReveal={onReveal} data-library-display="">
       {displaySliders.map((name) => {
         const range = libraryDisplaySliders[name];
         const id = `${prefix}-${name}`;
@@ -609,22 +731,30 @@ export function DisplayGroup({
                 step={range.step}
                 value={display[name]}
                 format={format}
-                className="w-full"
+                className="h-7 w-full"
                 onValueChange={(value) => onDisplay({ ...display, [name]: value })}
               />
             </Tooltip>
           </div>
         );
       })}
-      <div className="-ml-2">
-        <FilterSwitch
-          label={t("mapLibrary.display.arrows")}
-          lead={<LineSample suggested={false} arrow />}
+      <div className="flex min-h-7 min-w-0 items-center gap-2">
+        <label
+          htmlFor={`${prefix}-arrows`}
+          className="min-w-0 flex-1 text-xs font-medium text-foreground"
+        >
+          {t("mapLibrary.display.arrows")}
+        </label>
+        <LineSample suggested={false} arrow className="w-5 text-secondary-foreground" />
+        <Switch
+          id={`${prefix}-arrows`}
+          data-library-filter="arrows"
           checked={display.arrows}
+          onCheckedChange={(arrows) => onDisplay({ ...display, arrows })}
+          label={t("mapLibrary.display.arrows")}
           onLabel={t("settingsShell.row.valueOn")}
           offLabel={t("settingsShell.row.valueOff")}
-          name="arrows"
-          onChange={(arrows) => onDisplay({ ...display, arrows })}
+          className={switchOnly}
         />
       </div>
       <div className="flex min-w-0 flex-wrap gap-2 pt-1">
@@ -639,24 +769,7 @@ export function DisplayGroup({
           {t("mapLibrary.physics.reset")}
         </Button>
       </div>
-    </Disclosure>
-  );
-}
-
-/** The filters a person turned on, counted as the header says them. */
-export function activeFilterCount(
-  filter: FilterState,
-  hiddenAreas: number,
-  preset: PresetKind | null
-): number {
-  return (
-    (filter.kinds !== null ? 1 : 0) +
-    (filter.suggested ? 0 : 1) +
-    (filter.crossAreas ? 1 : 0) +
-    (filter.orphans ? 0 : 1) +
-    (filter.minConnections > 0 ? 1 : 0) +
-    (hiddenAreas > 0 ? 1 : 0) +
-    (preset !== null ? 1 : 0)
+    </PanelFold>
   );
 }
 

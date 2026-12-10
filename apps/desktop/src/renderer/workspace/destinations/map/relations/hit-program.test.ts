@@ -29,8 +29,13 @@ describe("a relation's hit area is picked, never painted (T233 round 5)", () => 
     const out = pickOnlyShaderDefinition({ FRAGMENT_SHADER_SOURCE: fragment, other: 1 });
     expect(out.other).toBe(1);
     const body = out.FRAGMENT_SHADER_SOURCE.split("void main(void) {")[1]!;
-    // The discard comes first, outside the picking pass only.
-    expect(body.trimStart().startsWith("#ifndef PICKING_MODE\n  discard;\n#endif")).toBe(true);
+    // The discard comes first, outside the picking pass only, after a colour is written (ANGLE
+    // refuses a draw whose fragment shader has no output on a path: GL_INVALID_OPERATION).
+    expect(
+      body
+        .trimStart()
+        .startsWith("#ifndef PICKING_MODE\n  gl_FragColor = vec4(0.0);\n  discard;\n#endif")
+    ).toBe(true);
     // The picking pass (Sigma prepends `#define PICKING_MODE`) still writes the id colour.
     expect(body).toContain("#ifdef PICKING_MODE\n  gl_FragColor = v_color;");
   });

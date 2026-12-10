@@ -15,8 +15,11 @@ import {
   relationLengthFade,
   densityScale,
   depthScale,
+  glowWeight,
   nameBudget,
-  smoothstep
+  smoothstep,
+  dominantArea,
+  showTurnAngle
 } from "./lod";
 import { livingSceneConfig as config } from "./scene-config";
 import { noteVertex, relationVertex } from "./shaders";
@@ -151,5 +154,72 @@ describe("the living graph's levels of detail", () => {
     expect(noteScreenRadius(noteBase(0), noteZoomScale(40), 0.1, 1, 1)).toBe(
       config.notes.minRadius
     );
+  });
+
+  it("give the globe continuous depth cues that never let a note vanish", () => {
+    // Size: from the ball's front to its back, monotonic down, never under the floor.
+    for (const base of [noteBase(0), noteBase(4), noteBase(40)]) {
+      const at = (far: number) => noteScreenRadius(base, noteZoomScale(20), 1, 1, far);
+      expect(monotonic(at, 0, 1, -1)).toBe(true);
+      expect(at(1)).toBeGreaterThanOrEqual(config.notes.minRadius);
+      expect(config.notes.minRadius).toBeGreaterThanOrEqual(1.5);
+    }
+    expect(config.notes.nearGrow).toBeGreaterThan(1);
+    // Ink: the far side's fog keeps at least about a third of the note's own colour and strength.
+    expect(1 - config.notes.farDim).toBeGreaterThanOrEqual(0.33);
+    expect(config.notes.farAlpha).toBeGreaterThanOrEqual(0.33);
+    // The depth reads in a still: the near side at least 2.5 times the far side's size.
+    expect(config.notes.nearGrow / config.notes.farShrink).toBeGreaterThanOrEqual(2.5);
+    // Inside the ball the dots are smaller lights, still above the floor.
+    const inside = noteScreenRadius(noteBase(4), 1, 1, 1, 0, config.notes.minRadius, 1);
+    expect(inside).toBeCloseTo(
+      noteScreenRadius(noteBase(4), 1, 1, 1, 0) * config.notes.insideShrink
+    );
+    expect(noteScreenRadius(noteBase(0), 0.01, 1, 1, 1, config.notes.minRadius, 1)).toBe(
+      config.notes.minRadius
+    );
+  });
+
+  it("weigh the globe's clouds: fainter far back and with the eye inside, larger for more notes", () => {
+    expect(monotonic((far) => glowWeight(30, 1, far, 10), 0, 1, -1)).toBe(true);
+    expect(glowWeight(30, 1, 1, 10) / glowWeight(30, 1, 0, 10)).toBeCloseTo(config.glow.farShare);
+    expect(monotonic((away) => glowWeight(30, 1, 0, away), 0, 5, 1)).toBe(true);
+    expect(glowWeight(30, 1, 0, 0) / glowWeight(30, 1, 0, 10)).toBeCloseTo(config.glow.insideShare);
+    expect(monotonic((notes) => glowWeight(notes, 1, 0, 10), 1, 500, 1)).toBe(true);
+    expect(glowWeight(10_000, 1, 0, 10)).toBe(config.glow.weightRange[1]);
+    expect(glowWeight(30, 0.28, 0, 10)).toBeCloseTo(glowWeight(30, 1, 0, 10) * 0.28);
+    expect(glowWeight(30, 0, 0, 10)).toBe(0);
+  });
+});
+
+describe("the ramo the eye is in, inside the globe (round 4)", () => {
+  it("is the ramo with the most visible, near weight; none without notes in view", () => {
+    expect(dominantArea([0.2, 3, 1], null)).toBe(1);
+    expect(dominantArea([0, 0, 0], 2)).toBeNull();
+    expect(dominantArea([], null)).toBeNull();
+  });
+
+  it("holds the previous ramo until another clearly outweighs it (no flicker)", () => {
+    const h = config.labels.nearAreaHysteresis;
+    expect(dominantArea([1, 1.1], 0)).toBe(0);
+    expect(dominantArea([1, h * 1.01], 0)).toBe(1);
+    // A previous ramo no longer in view gives way at once.
+    expect(dominantArea([0, 0.3], 0)).toBe(1);
+    // Hysteresis 1: plain argmax.
+    expect(dominantArea([1, 1.1], 0, 1)).toBe(1);
+  });
+});
+
+describe("the globe's first-show turn (round 4)", () => {
+  it("eases out from 0 to 1, its speed falling to 0 at the end", () => {
+    expect(showTurnAngle(0)).toBe(0);
+    expect(showTurnAngle(1)).toBe(1);
+    expect(showTurnAngle(-1)).toBe(0);
+    expect(showTurnAngle(2)).toBe(1);
+    expect(showTurnAngle(0.999) - showTurnAngle(0.998)).toBeLessThan(1e-5);
+    expect(showTurnAngle(0.5)).toBeGreaterThan(0.5);
+    const turn = (config.camera.showTurn * 180) / Math.PI;
+    expect(turn).toBeGreaterThanOrEqual(40);
+    expect(turn).toBeLessThanOrEqual(60);
   });
 });

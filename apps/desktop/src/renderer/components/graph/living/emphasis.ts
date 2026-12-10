@@ -20,6 +20,8 @@ export interface EmphasisState {
   spotlight?: ReadonlySet<number> | null;
   /** The globe keeps a little more of the receded context than the plane (it reads as depth). */
   globe?: boolean;
+  /** The light theme keeps more of it still (ink on paper fades faster to the eye). */
+  light?: boolean;
 }
 
 export interface EmphasisTargets {
@@ -31,7 +33,19 @@ export interface EmphasisTargets {
    * glyph and arrow): 1 the chosen note's own, `depth2.relation` the second ring's, 0 none.
    */
   hot: Float32Array;
+  /**
+   * 0 a ramo none of whose notes is drawn (its territory, cloud and name leave with them), else its
+   * strength.
+   */
   area: Float32Array;
+  /** 1 a note a spotlight holds (drawn a little larger, with a thin ring), else 0. */
+  spot: Float32Array;
+  /**
+   * A spotlight's notes in the host's order, the first highest (the set's size for its first
+   * note, down to 1 for its last; a search's results come strongest first): who is named when
+   * not all fit. 0 for every other note.
+   */
+  spotRank: Float32Array;
   /** 2: the note in focus (named whole, heavier); 1: a name that must be shown; 0: by rank. */
   forced: Uint8Array;
   /**
@@ -47,6 +61,8 @@ export function createEmphasisTargets(model: LivingModel, areas: number): Emphas
     relation: new Float32Array(model.edges),
     hot: new Float32Array(model.edges),
     area: new Float32Array(areas),
+    spot: new Float32Array(model.nodes),
+    spotRank: new Float32Array(model.nodes),
     forced: new Uint8Array(model.nodes),
     named: new Int8Array(model.nodes)
   };
@@ -74,8 +90,9 @@ export function noteShown(
 }
 
 /** The share of its strength the receded context keeps under a choice: a little more in the globe. */
-export function contextShare(globe: boolean): number {
-  return globe ? config.emphasis.selection.globe : config.emphasis.selection.flat;
+export function contextShare(globe: boolean, light = false): number {
+  const levels = light ? config.emphasis.selectionLight : config.emphasis.selection;
+  return globe ? levels.globe : levels.flat;
 }
 
 /** Writes the targets of `state` into `out` (no allocation: the arrays are the scene's own). */
@@ -84,13 +101,14 @@ export function computeEmphasis(
   state: EmphasisState,
   out: EmphasisTargets
 ): EmphasisTargets {
-  const { note, relation, hot, area, forced, named } = out;
-  const { selected, hovered, focusArea, hintArea, filter } = state;
+  const { note, relation, hot, area, forced, named, spot } = out;
+  const { filter } = state;
   const n = model.nodes;
-  const levels = config.emphasis;
   forced.fill(0);
   hot.fill(0);
   named.fill(0);
+  spot.fill(0);
+  out.spotRank.fill(0);
   for (let e = 0; e < model.edges; e += 1) relation[e] = relationShown(model, e, filter) ? 1 : 0;
   for (let i = 0; i < n; i += 1) {
     let shown = 0;
@@ -101,13 +119,30 @@ export function computeEmphasis(
   }
   // A note left out (`visible`) is never chosen, hovered or named.
   area.fill(1);
+  emphasise(model, state, out);
+  // A ramo none of whose notes is drawn leaves the picture with them (territory, cloud, name).
+  const present = new Uint8Array(area.length);
+  for (let i = 0; i < n; i += 1) {
+    const own = model.nodeArea[i]!;
+    if (own >= 0 && own < area.length && note[i]! > 0) present[own] = 1;
+  }
+  for (let a = 0; a < area.length; a += 1) if (!present[a]) area[a] = 0;
+  return out;
+}
+
+/** The choice, the spotlight, the area in focus or hinted, and the hover, over the filtered targets. */
+function emphasise(model: LivingModel, state: EmphasisState, out: EmphasisTargets): void {
+  const { note, relation, hot, area, forced, named, spot } = out;
+  const { selected, hovered, focusArea, hintArea } = state;
+  const n = model.nodes;
+  const levels = config.emphasis;
 
   const chosen =
     selected !== null && selected >= 0 && selected < n && note[selected]! > 0 ? selected : null;
   if (chosen !== null) {
     // The chosen note, its shown relations and their other ends stay; with depth 2 the second ring
     // stays too, quieter; everything else recedes to the context share.
-    const share = contextShare(state.globe ?? false);
+    const share = contextShare(state.globe ?? false, state.light ?? false);
     const keep = forced;
     keep[chosen] = 2;
     for (let k = model.start[chosen]!; k < model.start[chosen + 1]!; k += 1) {
@@ -141,25 +176,47 @@ export function computeEmphasis(
     for (let a = 0; a < area.length; a += 1) area[a] = a === own ? Math.min(1, share * 2) : share;
     if (hovered !== null && hovered >= 0 && hovered < n && forced[hovered] === 0)
       forced[hovered] = 1;
-    return out;
+    return;
   }
 
   const spotlight = state.spotlight && state.spotlight.size > 0 ? state.spotlight : null;
   if (spotlight) {
     // The set (and the relations among them) whole and named, by rank within the budget; the rest
-    // recedes exactly as around a chosen note (a search's results light up in the graph).
-    const share = contextShare(state.globe ?? false);
+    // recedes exactly as around a chosen note (a search's results light up in the graph). With a
+    // ramo in focus (a pair of ramos' bridges) the set stays whole wherever it lies, and the focused
+    // ramo's other notes stay lit as its context (`spotContext`), unnamed.
+    const share = contextShare(state.globe ?? false, state.light ?? false);
+    const focus =
+      focusArea !== null && focusArea >= 0 && focusArea < area.length ? focusArea : null;
+    const context = Math.max(share, levels.spotContext);
+    // A small set is named first, every one of it (forced); a large one by rank within the budget.
+    const first = spotlight.size <= levels.spotlightNamed;
     for (let i = 0; i < n; i += 1) {
-      if (spotlight.has(i)) named[i] = note[i]! > 0 ? 1 : 0;
-      else {
-        note[i]! *= share;
+      if (spotlight.has(i)) {
+        named[i] = note[i]! > 0 ? 1 : 0;
+        spot[i] = note[i]! > 0 ? 1 : 0;
+        if (first && note[i]! > 0) forced[i] = 1;
+      } else {
+        note[i]! *= focus !== null && model.nodeArea[i] === focus ? context : share;
         named[i] = -1;
       }
     }
-    for (let e = 0; e < model.edges; e += 1)
-      if (!spotlight.has(model.edgeA[e]!) || !spotlight.has(model.edgeB[e]!)) relation[e]! *= share;
+    for (let e = 0; e < model.edges; e += 1) {
+      if (spotlight.has(model.edgeA[e]!) && spotlight.has(model.edgeB[e]!)) continue;
+      const inFocus =
+        focus !== null &&
+        model.nodeArea[model.edgeA[e]!] === focus &&
+        model.nodeArea[model.edgeB[e]!] === focus;
+      relation[e]! *= inFocus ? context : share;
+    }
+    let rank = spotlight.size;
+    for (const i of spotlight) {
+      if (i >= 0 && i < n && note[i]! > 0) out.spotRank[i] = rank;
+      rank -= 1;
+    }
     const lit = new Set<number>();
     for (const i of spotlight) if (i >= 0 && i < n) lit.add(model.nodeArea[i]!);
+    if (focus !== null) lit.add(focus);
     for (let a = 0; a < area.length; a += 1) if (!lit.has(a)) area[a] = share;
   } else if (focusArea !== null && focusArea >= 0 && focusArea < area.length) {
     for (let i = 0; i < n; i += 1)
@@ -200,5 +257,4 @@ export function computeEmphasis(
     const own = model.nodeArea[hovered]!;
     for (let a = 0; a < area.length; a += 1) if (a !== own) area[a]! *= levels.hover.area;
   }
-  return out;
 }

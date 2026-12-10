@@ -73,7 +73,7 @@ describe("the living graph's typed configuration (F7, feel)", () => {
   it("clamps a throw, lands a dropped note on its point with a small overshoot, and pins a glide only once it is still", () => {
     expect(livingPhysicsConfig.release).toEqual({
       throwMax: 14,
-      glide: 3,
+      glide: 2,
       landNear: 0.25,
       landTicks: 60,
       landing: { stiffness: 0.55, retain: 0.45 },
@@ -142,7 +142,7 @@ describe("the living graph's typed configuration (F7, feel)", () => {
       settled: { maxTicks: 900, budgetMs: 6000 },
       seeds: {
         spacing: 0.5,
-        ballSpacing: 1,
+        ballJitter: 0.5,
         clusterGap: 1,
         areaGap: 1.15,
         jitter: 0.9,
@@ -150,5 +150,34 @@ describe("the living graph's typed configuration (F7, feel)", () => {
         shellRadius: 0.55
       }
     });
+  });
+
+  it("pins the globe's ball: one evenly filled ball of packed ramos, stable under the hottest reheat", () => {
+    const { globe } = livingPhysicsConfig;
+    expect(globe).toEqual({
+      radius: 1.05,
+      fill: 2,
+      slice: 2.5,
+      slices: 4,
+      sliceNotes: 1500,
+      cells: { strength: 2.5, margin: 0.55, power: 1 },
+      hold: { reach: 1, core: 0.15 },
+      areaGravity: 0.3,
+      sizeWeight: 0.5,
+      repulsionReach: 3,
+      layer: 0.12
+    });
+    expect(livingPhysicsConfig.centring).toBe(0.1);
+    // A note's room in the ball: (R / ∛n × ∛(4π/3))³ = (1.7 link distances)³, comfortable.
+    const side = globe.radius * Math.cbrt((4 * Math.PI) / 3);
+    expect(side).toBeGreaterThan(1.5);
+    expect(side).toBeLessThan(2);
+    // Each shaping force alone is a spring of gain strength × heat a tick; d3's step (v += F, v ×=
+    // 1 - d, x += v) keeps such a spring stable for gains under 2(2 - d) / (1 - d). At the hottest
+    // heat (a reheat) each stays under half of it, so together they never ring up.
+    const d = 0.25;
+    const bound = (2 * (2 - d)) / (1 - d);
+    for (const gain of [globe.fill, globe.slice, globe.cells.strength])
+      expect(gain * livingPhysicsConfig.heat.reheat).toBeLessThan(bound / 2);
   });
 });

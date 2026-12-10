@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { ChevronLeft, CircleHelp, LocateFixed, Minus, Plus } from "lucide-react";
+import { ChevronLeft, CircleHelp, Minus, Plus, Scan } from "lucide-react";
 import type { Translator } from "@app/i18n";
 
 import type {
@@ -18,8 +18,13 @@ import type {
 } from "../../../../components/graph/living/contract";
 // The area colours come from their own module, not the scene's index, so the lens's chunk never
 // pulls three.js in before the canvas is asked for.
-import { livingAreaColours } from "../../../../components/graph/living/area-colours";
+import {
+  drawnInk,
+  livingAreaColours,
+  paletteIsDark
+} from "../../../../components/graph/living/area-colours";
 import { livingForceDefaults } from "../../../../components/graph/living/physics-config";
+import { livingSceneConfig } from "../../../../components/graph/living/scene-config";
 import {
   fallbackGraphPalette,
   readGraphPalette,
@@ -50,6 +55,7 @@ import {
 } from "../../../../components/viz/full-window";
 import { VizAnnouncer, type VizAnnouncement } from "../../../../components/viz/announcer";
 import { countPhrase, pluralize } from "../../../../components/viz/headline";
+import { prefersReducedMotion } from "../../../../components/viz/motion";
 import { relationPhrase } from "../../../../components/viz/dial/dial-model";
 import { focusedByKeyboard, keyboardRing } from "../../../../lib/keyboard-ring";
 import type { PanelLoadState } from "../../../PanelFrame";
@@ -70,31 +76,37 @@ import {
   DisplayGroup,
   FiltersSection,
   PresetList,
-  activeFilterCount,
+  PresetsSection,
   livingFilterOf,
+  minConnectionsWords,
   presetEntries,
-  presetLabel,
-  restingFilters,
-  type FilterState,
-  type PresetKind
+  presetLabel
 } from "./library-filters";
 import {
+  activeFilters,
   bridgeNotes,
   buildLibraryModel,
   connectionsOf,
   countLine,
   crossAreaLinks,
+  filterConflicts,
+  hitPlace,
   hubNotes,
   libraryHeadline,
   minConnectionsMax,
   noPlaceId,
   noteCounts,
   orphanNotes,
+  pairNotes,
   recentNotes,
+  restingFilters,
   searchHits,
   suggestedNotes,
   truncationWords,
   visibleNotes,
+  type FilterId,
+  type FilterState,
+  type PresetKind,
   type SearchHit,
   type LibraryModel,
   type LibraryWords
@@ -106,7 +118,7 @@ import {
   HowToReadLibrary,
   PanelSkeleton
 } from "./library-panel";
-import { SearchField, SearchResults } from "./library-search";
+import { SearchField, SearchResults, searchCountWords } from "./library-search";
 import { createLibraryPinStore } from "./library-pins";
 import { createTeachStore, type TeachStore } from "./library-teach";
 import {
@@ -195,8 +207,10 @@ function paletteNow(): GraphPalette {
 }
 
 /**
- * Each area's colour as the canvas draws it (`livingAreaColours` on the theme's tokens), read again
- * when the theme changes: the key's swatches always match the canvas.
+ * Each row of the key's colour as the canvas draws its notes (`livingAreaColours` on the theme's
+ * tokens for the theme in use, then the ink the scene gives a dot, `drawnInk`: on paper darker than
+ * the token), read again when the theme changes: the key's swatches always match the dots. The
+ * ramos are the scene's areas in the same order; the row with no place last takes the neutral dot.
  */
 function useAreaColours(model: LibraryModel | null): readonly string[] {
   const [palette, setPalette] = useState<GraphPalette>(() => paletteNow());
@@ -207,10 +221,15 @@ function useAreaColours(model: LibraryModel | null): readonly string[] {
       return undefined;
     }
   }, []);
-  return useMemo(
-    () => (model ? livingAreaColours(palette, model.data.areas) : []),
-    [palette, model]
-  );
+  return useMemo(() => {
+    if (!model) return [];
+    const dark = paletteIsDark(palette);
+    return livingAreaColours(
+      palette,
+      model.areas.map((area) => ({ hue: area.hue ?? -1 })),
+      dark ? "dark" : "light"
+    ).map((colour) => drawnInk(colour, palette, dark));
+  }, [palette, model]);
 }
 
 function editable(target: EventTarget | null): boolean {
@@ -287,7 +306,7 @@ function BackLink({ label, name, onClick }: { label: string; name: string; onCli
 function LensSkeleton({ t }: { t: Translator }) {
   return (
     <div
-      className="grid min-h-0 min-w-0 flex-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)]"
+      className="grid min-h-0 min-w-0 flex-1 gap-4 @3xl:grid-cols-[minmax(0,1fr)_22rem] @3xl:grid-rows-[minmax(0,1fr)]"
       role="status"
       aria-busy="true"
       aria-label={t("mapLibrary.loading")}
@@ -344,6 +363,8 @@ export function LibraryGraphLens({
   const [pins] = useState(() => pinStore ?? createLibraryPinStore());
   const [teaching] = useState(() => teachStore ?? createTeachStore());
   const [teach, setTeach] = useState(() => !teaching.read());
+  // The strip's step: the gestures first, then the ramos and Esc.
+  const [teachStep, setTeachStep] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [factories] = useState(() => ({ createGraph, createLayout }));
   const pages = useMemo(() => createNotePageCache(), []);
@@ -356,6 +377,8 @@ export function LibraryGraphLens({
   });
   const [walk, setWalk] = useState<Walk | null>(null);
   const [focusedArea, setFocusedArea] = useState<string | null>(null);
+  // A pair of ramos whose bridges are held up: the ramo in focus and the other one (topic ids).
+  const [pair, setPair] = useState<{ from: string; to: string } | null>(null);
   const [depth, setDepth] = useState<1 | 2>(1);
   const [preset, setPreset] = useState<PresetKind | null>(null);
   // The preset's list in the panel's body (it closes, the preset stays on).
@@ -423,6 +446,11 @@ export function LibraryGraphLens({
     const at = model.areas.findIndex((area) => (area.topicId ?? noPlaceId) === focusedArea);
     return at < 0 ? null : at;
   }, [model, focusedArea]);
+  // The scene's area in focus: the row with no place is no area of the scene (its notes have no
+  // cluster), so its focus is a spotlight on exactly those notes (`spot` below).
+  const sceneArea =
+    model && areaIndex !== null && model.areas[areaIndex]!.topicId !== null ? areaIndex : null;
+  const noPlaceFocused = model !== null && areaIndex !== null && sceneArea === null;
   const rows = useMemo(
     () => (model && chosen !== null ? connectionsOf(model, chosen) : []),
     [model, chosen]
@@ -430,6 +458,19 @@ export function LibraryGraphLens({
   const links = useMemo(
     () => (model && areaIndex !== null ? crossAreaLinks(model, areaIndex) : []),
     [model, areaIndex]
+  );
+  // The pair holds only while its ramo is the one in focus.
+  const pairIndex = useMemo(() => {
+    if (!model || !pair || pair.from !== focusedArea) return null;
+    const at = model.areas.findIndex((area) => (area.topicId ?? noPlaceId) === pair.to);
+    return at < 0 ? null : at;
+  }, [model, pair, focusedArea]);
+  const pairSet = useMemo(
+    (): ReadonlySet<number> | null =>
+      model && areaIndex !== null && pairIndex !== null
+        ? new Set(pairNotes(model, areaIndex, pairIndex))
+        : null,
+    [model, areaIndex, pairIndex]
   );
   const bridges = useMemo(
     () => (model ? bridgeNotes(model, libraryConfig.bridgeMinAreas) : []),
@@ -509,15 +550,34 @@ export function LibraryGraphLens({
     [model, filters.minConnections, hiddenAreas, onlySet]
   );
   const filter = useMemo(() => livingFilterOf(filters, visible), [filters, visible]);
+  const conflicts = useMemo(
+    () => (model ? filterConflicts(model, filters, visible, preset) : null),
+    [model, filters, visible, preset]
+  );
+  const activeIds: readonly FilterId[] = conflicts
+    ? activeFilters(filters, hiddenAreas.size, preset, conflicts)
+    : [];
 
-  // What the scene holds up: a result pointed at, the results, the preset.
+  // What the scene holds up: a result pointed at, the results, the preset, the notes with no place
+  // in focus (a ramo in focus is the scene's `focusArea`, never a spotlight).
+  const unplacedSet = useMemo(
+    (): ReadonlySet<number> | null => (model && noPlaceFocused ? new Set(model.unplaced) : null),
+    [model, noPlaceFocused]
+  );
   const spot = useMemo((): ReadonlySet<number> | null => {
     if (point !== null && point.notes.length > 0) return new Set(point.notes);
+    if (pairSet !== null) return pairSet;
     if (resultSet !== null && !only) return resultSet;
-    return presetSet;
-  }, [point, resultSet, only, presetSet]);
+    return presetSet ?? unplacedSet;
+  }, [point, pairSet, resultSet, only, presetSet, unplacedSet]);
+  // A search's results and a pair's bridges are brought into the middle of the picture when they
+  // arrive (`spotlight`'s `frame`), once each: a result pointed at and left, or a note chosen and
+  // cleared, frames nothing again.
+  const framing = spot !== null && (spot === resultSet || spot === pairSet);
 
   const sceneFailure = failure ?? (webgl ? null : "context");
+  const insideShown = mode === "globe" && status.inside && !sceneFailure;
+  const teachShown = teach && !sceneFailure;
   const panelState: PanelLoadState =
     load.status === "ready" ? "success" : load.status === "loading" ? "loading" : load.status;
   useEffect(() => {
@@ -532,6 +592,10 @@ export function LibraryGraphLens({
 
   // The scene: built for each new picture, told every change after, given back on unmount.
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // The canvas's frame, which also holds what lies over the canvas (the strip, the "inside" chip).
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  // The bands last reserved in the scene, so a band is sent only when it changes.
+  const sentBands = useRef<{ top: number; bottom: number } | null>(null);
   const graphRef = useRef<LivingGraph | null>(null);
   // The scene as state too, for what the panel asks it while drawing (whether a note is pinned).
   const [scene, setScene] = useState<LivingGraph | null>(null);
@@ -545,9 +609,10 @@ export function LibraryGraphLens({
     active,
     chosen,
     choice,
-    areaIndex,
+    sceneArea,
     depth,
     spot,
+    framing,
     display,
     words,
     onOpen: openNote,
@@ -564,9 +629,10 @@ export function LibraryGraphLens({
       active,
       chosen,
       choice,
-      areaIndex,
+      sceneArea,
       depth,
       spot,
+      framing,
       display,
       words,
       onOpen: openNote,
@@ -574,6 +640,18 @@ export function LibraryGraphLens({
       announceChoice
     };
   });
+  // The last set the camera was asked to frame: a set is framed once.
+  const framed = useRef<ReadonlySet<number> | null>(null);
+  /** Hands the scene its spotlight, framing a search's results or a pair's bridges the first time. */
+  const sendSpot = useCallback(
+    (graph: LivingGraph, spot: ReadonlySet<number> | null, framing: boolean) => {
+      if (framing && spot !== null && framed.current !== spot) {
+        framed.current = spot;
+        graph.spotlight(spot, { frame: true });
+      } else graph.spotlight(spot);
+    },
+    []
+  );
   // What the scene was last told, so a change is sent once and nothing is sent twice.
   const told = useRef<{
     mode?: LivingMode;
@@ -644,6 +722,32 @@ export function LibraryGraphLens({
     };
   }, []);
 
+  /**
+   * Reserves in the scene the bands that lie over the canvas, measured on the real elements: the
+   * "inside" chip at the top, the first-time strip at the foot. With neither, the scene's own
+   * defaults; the sides stay the scene's (its corner controls' column). Sent only on a change.
+   */
+  const measureBands = useCallback(() => {
+    const box = frameRef.current;
+    const graph = graphRef.current;
+    if (!box || !graph?.setInsets) return;
+    const frame = box.getBoundingClientRect();
+    const gap = libraryConfig.bandGapPx;
+    const base = livingSceneConfig.camera.insets;
+    const inside = box.querySelector("[data-library-inside]");
+    const strip = box.querySelector("[data-library-teach]");
+    const top = inside
+      ? Math.max(base.top, Math.ceil(inside.getBoundingClientRect().bottom - frame.top + gap))
+      : base.top;
+    const bottom = strip
+      ? Math.max(base.bottom, Math.ceil(frame.bottom - strip.getBoundingClientRect().top + gap))
+      : base.bottom;
+    const last = sentBands.current;
+    if (last && last.top === top && last.bottom === bottom) return;
+    sentBands.current = { top, bottom };
+    graph.setInsets({ top, bottom });
+  }, []);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !data || !webgl) return undefined;
@@ -664,6 +768,8 @@ export function LibraryGraphLens({
           words: { unnamed: now.words.unnamedTopic },
           callbacks,
           pinStore: pins,
+          // The lens's own card says what the hovered note is: the scene does not name it twice.
+          hostHoverCard: true,
           ...(factories.createLayout ? { createLayout: factories.createLayout } : {})
         });
       } catch {
@@ -681,14 +787,16 @@ export function LibraryGraphLens({
       };
       graph.setActive(now.active);
       told.current.active = now.active;
-      if (now.areaIndex !== null) graph.focusArea(now.areaIndex);
-      told.current.area = now.areaIndex;
-      if (now.spot !== null) graph.spotlight(now.spot);
+      if (now.sceneArea !== null) graph.focusArea(now.sceneArea);
+      told.current.area = now.sceneArea;
+      if (now.spot !== null) sendSpot(graph, now.spot, now.framing);
       told.current.spot = now.spot;
       if (now.depth !== 1) graph.setDepth(now.depth);
       told.current.depth = now.depth;
       if (now.chosen !== null) graph.select(now.chosen, { fly: now.choice.fly });
       told.current.choice = now.choice;
+      sentBands.current = null;
+      measureBands();
     };
     if (factories.createGraph) build(factories.createGraph);
     else
@@ -700,9 +808,10 @@ export function LibraryGraphLens({
       graphRef.current = null;
       setScene(null);
       told.current = {};
+      sentBands.current = null;
       graph?.dispose();
     };
-  }, [data, webgl, sceneAttempt, factories, pins, callbacks]);
+  }, [data, webgl, sceneAttempt, factories, pins, callbacks, measureBands, sendSpot]);
 
   useEffect(() => {
     const graph = graphRef.current;
@@ -762,10 +871,10 @@ export function LibraryGraphLens({
 
   useEffect(() => {
     const graph = graphRef.current;
-    if (!graph || told.current.area === areaIndex) return;
-    told.current.area = areaIndex;
-    graph.focusArea(areaIndex);
-  }, [areaIndex]);
+    if (!graph || told.current.area === sceneArea) return;
+    told.current.area = sceneArea;
+    graph.focusArea(sceneArea);
+  }, [sceneArea]);
 
   useEffect(() => {
     const graph = graphRef.current;
@@ -785,8 +894,26 @@ export function LibraryGraphLens({
     const graph = graphRef.current;
     if (!graph || told.current.spot === spot) return;
     told.current.spot = spot;
-    graph.spotlight(spot);
-  }, [spot]);
+    sendSpot(graph, spot, framing);
+    // `framing` is read with the spot it belongs to: the spot is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spot, sendSpot]);
+
+  // A band over the canvas came, went or changed its height (its words, the ramo near the eye, a
+  // narrower frame wrapping the strip): the scene keeps the picture out of it.
+  const nearAreaIndex = status.nearArea;
+  useLayoutEffect(() => {
+    measureBands();
+  }, [measureBands, scene, teachShown, insideShown, nearAreaIndex, t]);
+  useEffect(() => {
+    const box = frameRef.current;
+    if (!scene || !box || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => measureBands());
+    observer.observe(box);
+    for (const band of box.querySelectorAll("[data-library-inside], [data-library-teach]"))
+      observer.observe(band);
+    return () => observer.disconnect();
+  }, [measureBands, scene, teachShown, insideShown]);
 
   // A button let go anywhere ends the press the canvas saw begin.
   useEffect(() => {
@@ -893,6 +1020,7 @@ export function LibraryGraphLens({
   };
   const dismissTeach = () => {
     setTeach(false);
+    setTeachStep(0);
     teaching.write(true);
   };
   const focusSearch = () => {
@@ -927,6 +1055,10 @@ export function LibraryGraphLens({
       choosePreset(null);
       return true;
     }
+    if (pairIndex !== null) {
+      setPair(null);
+      return true;
+    }
     if (focusedArea !== null) {
       focusArea(null);
       return true;
@@ -956,6 +1088,13 @@ export function LibraryGraphLens({
     if (event.key === "Home") {
       event.preventDefault();
       graphRef.current?.fit();
+      return;
+    }
+    // + and - step the zoom, as the corner's buttons do (= and _ are the same keys unshifted/shifted).
+    if (event.key === "+" || event.key === "=" || event.key === "-" || event.key === "_") {
+      event.preventDefault();
+      const step = libraryConfig.zoomStep;
+      graphRef.current?.zoom(event.key === "+" || event.key === "=" ? step : 1 / step);
       return;
     }
     if (chosen === null) return;
@@ -1021,6 +1160,33 @@ export function LibraryGraphLens({
     setSceneAttempt((value) => value + 1);
   };
 
+  // The panel's own scroller: an opened group is brought into view inside it, never by the page.
+  const panelRef = useRef<HTMLElement | null>(null);
+  const reveal = useCallback((group: HTMLElement) => {
+    const panel = panelRef.current;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (!panel || panel.scrollHeight <= panel.clientHeight) {
+      // The panel does not scroll (a narrow window stacks it under the canvas): the page does.
+      group.scrollIntoView?.({ block: "nearest", behavior });
+      return;
+    }
+    const box = panel.getBoundingClientRect();
+    const it = group.getBoundingClientRect();
+    const air = libraryConfig.revealAirPx;
+    const below = it.bottom + air - box.bottom;
+    // Never past the group's own line: a group taller than the panel shows from its top.
+    const by = Math.min(below, it.top - air - box.top);
+    if (by <= 0) return;
+    panel.scrollTo({ top: panel.scrollTop + by, behavior });
+  }, []);
+  const focusFirstResult = () => {
+    const row = panelRef.current?.querySelector<HTMLElement>(
+      "[data-library-results-list] [data-library-hit]:not(:disabled)"
+    );
+    row?.focus();
+    return row != null;
+  };
+
   const hintId = `${useId()}-hint`;
   const fallback = useRef<HTMLDivElement | null>(null);
   const headline = model ? libraryHeadline(t, model) : "";
@@ -1059,60 +1225,85 @@ export function LibraryGraphLens({
       name: `${t("mapLibrary.status.clear")}: ${words}`
     }
   });
+  if (focusedRow && pairIndex !== null && model)
+    chips.push(
+      clearChip(
+        "pair",
+        t("mapLibrary.status.pair", {
+          values: { first: focusedRow.title, second: model.areas[pairIndex]!.title }
+        })
+      )
+    );
+  const drawnFound = resultSet?.size ?? 0;
   if (searching && resultSet !== null)
     chips.push(
       clearChip(
         "search",
         t("mapLibrary.status.search", {
-          values: { query: trimmed, count: countPhrase(t, "notes", resultSet.size) }
+          values: { query: trimmed, count: searchCountWords(t, hits.length, drawnFound) }
         })
       )
     );
   if (searching && only) chips.push(clearChip("only", t("mapLibrary.search.only")));
-  if (preset !== null)
-    chips.push(
-      clearChip(
-        "preset",
-        t("mapLibrary.status.preset", { values: { name: presetLabel(t, preset) } })
-      )
-    );
-  if (filters.kinds !== null && model) {
-    const hidden = kindOrder.filter(
-      (kind) => model.counts.kinds.has(kind) && !filters.kinds!.has(kind)
-    );
-    chips.push(
-      clearChip(
-        "kinds",
-        t("mapLibrary.status.kindsHidden", {
-          values: { kinds: hidden.map((kind) => kindWord(t, kind, 2)).join(", ") }
-        })
-      )
-    );
+  /** A filter's chip, by its id: what it says, and its undo. */
+  const filterChip = (id: FilterId): StatusChip | null => {
+    switch (id) {
+      case "preset":
+        return preset === null
+          ? null
+          : clearChip(
+              id,
+              t("mapLibrary.status.preset", { values: { name: presetLabel(t, preset) } })
+            );
+      case "hiddenAreas":
+        return {
+          id,
+          words: pluralize(
+            t,
+            {
+              one: "mapLibrary.status.hiddenAreasOne",
+              other: "mapLibrary.status.hiddenAreasOther"
+            },
+            hiddenAreas.size
+          ),
+          action: { label: t("mapLibrary.areas.showAll") }
+        };
+      case "kinds": {
+        if (!model || filters.kinds === null) return null;
+        const hidden = kindOrder.filter(
+          (kind) => model.counts.kinds.has(kind) && !filters.kinds!.has(kind)
+        );
+        return clearChip(
+          id,
+          t("mapLibrary.status.kindsHidden", {
+            values: { kinds: hidden.map((kind) => kindWord(t, kind, 2)).join(", ") }
+          })
+        );
+      }
+      case "suggested":
+        return clearChip(id, t("mapLibrary.status.noSuggestions"));
+      case "crossAreas":
+        return clearChip(id, t("mapLibrary.filters.crossAreas"));
+      case "minConnections":
+        return clearChip(
+          id,
+          t("mapLibrary.status.minConnections", {
+            values: { count: minConnectionsWords(t, filters.minConnections) }
+          })
+        );
+      case "orphans":
+        return clearChip(id, t("mapLibrary.status.noOrphans"));
+    }
+  };
+  for (const id of activeIds) {
+    const each = filterChip(id);
+    if (each) chips.push(each);
   }
-  if (!filters.suggested) chips.push(clearChip("suggested", t("mapLibrary.status.noSuggestions")));
-  if (filters.crossAreas) chips.push(clearChip("crossAreas", t("mapLibrary.filters.crossAreas")));
-  if (filters.minConnections > 0)
-    chips.push(
-      clearChip(
-        "minConnections",
-        t("mapLibrary.status.minConnections", { values: { count: filters.minConnections } })
-      )
-    );
-  if (!filters.orphans) chips.push(clearChip("orphans", t("mapLibrary.status.noOrphans")));
-  if (hiddenAreas.size > 0)
-    chips.push({
-      id: "hiddenAreas",
-      words: pluralize(
-        t,
-        { one: "mapLibrary.status.hiddenAreasOne", other: "mapLibrary.status.hiddenAreasOther" },
-        hiddenAreas.size
-      ),
-      action: { label: t("mapLibrary.areas.showAll") }
-    });
   /** A chip's undo, by its id. */
   const runChip = (id: string) => {
     if (id === "pinned") graphRef.current?.unpinAll();
     else if (id === "focus") focusArea(null);
+    else if (id === "pair") setPair(null);
     else if (id === "search") clearSearch();
     else if (id === "only") setOnly(false);
     else if (id === "preset") choosePreset(null);
@@ -1123,7 +1314,6 @@ export function LibraryGraphLens({
     else if (id === "orphans") setFilters((current) => ({ ...current, orphans: true }));
     else if (id === "minConnections") setFilters((current) => ({ ...current, minConnections: 0 }));
   };
-  if (status.running) chips.push({ id: "running", words: t("mapLibrary.status.running") });
   if (truncation) chips.push({ id: "truncated", words: truncation });
   const nearArea =
     model && status.nearArea !== null ? (model.areas[status.nearArea]?.title ?? null) : null;
@@ -1170,13 +1360,12 @@ export function LibraryGraphLens({
   else {
     const hoverShown = hover !== null && hover.node < model.data.nodes.length ? hover : null;
     const dockedNode = hoverShown === null && walkNode !== null ? walkNode : null;
-    const insideShown = mode === "globe" && status.inside && !sceneFailure;
     body = (
       <div
         ref={fallback}
         tabIndex={-1}
         onKeyDown={onHostKey}
-        className="grid min-h-0 min-w-0 flex-1 gap-4 overflow-y-auto outline-none @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible"
+        className="grid min-h-0 min-w-0 flex-1 gap-4 overflow-y-auto outline-none @3xl:grid-cols-[minmax(0,1fr)_22rem] @3xl:grid-rows-[minmax(0,1fr)] @3xl:overflow-visible"
         data-library-host=""
       >
         <div className="relative flex min-h-[26rem] min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-4 @3xl:min-h-0">
@@ -1192,11 +1381,26 @@ export function LibraryGraphLens({
                 {t(mode === "globe" ? "mapLibrary.kicker.globe" : "mapLibrary.kicker.flat")}
               </p>
             ) : null}
-            <h2 className="m-0 font-reading text-lg font-semibold text-foreground [text-wrap:balance]">
-              {headline}
-            </h2>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <h2 className="m-0 font-reading text-lg font-semibold text-foreground [text-wrap:balance]">
+                {headline}
+              </h2>
+              {/* The layout at work: said beside the headline, so no band comes and goes under the canvas. */}
+              {status.running ? (
+                <span
+                  role="status"
+                  className="text-xs text-muted-foreground"
+                  data-library-running=""
+                >
+                  {t("mapLibrary.status.running")}
+                </span>
+              ) : null}
+            </div>
           </header>
-          <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md">
+          <div
+            ref={frameRef}
+            className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md"
+          >
             <div
               ref={containerRef}
               className="focus-ring-keys-inset absolute inset-0"
@@ -1205,7 +1409,7 @@ export function LibraryGraphLens({
               role="application"
               aria-label={t("mapLibrary.chart.label", { values: { title, counts: headline } })}
               aria-describedby={hintId}
-              aria-keyshortcuts="/ Home"
+              aria-keyshortcuts="/ Home + -"
               tabIndex={0}
               onKeyDown={onCanvasKey}
               onPointerDown={(event) => {
@@ -1256,17 +1460,21 @@ export function LibraryGraphLens({
                   data-library-fit=""
                   onClick={() => graphRef.current?.fit()}
                 >
-                  <LocateFixed aria-hidden="true" />
+                  <Scan aria-hidden="true" />
                 </CanvasControl>
                 <CanvasControl
                   label={t("mapRelations.controls.zoomIn")}
-                  onClick={() => graphRef.current?.zoom(1.5)}
+                  shortcut="+"
+                  data-library-zoom-in=""
+                  onClick={() => graphRef.current?.zoom(libraryConfig.zoomStep)}
                 >
                   <Plus aria-hidden="true" />
                 </CanvasControl>
                 <CanvasControl
                   label={t("mapRelations.controls.zoomOut")}
-                  onClick={() => graphRef.current?.zoom(1 / 1.5)}
+                  shortcut="-"
+                  data-library-zoom-out=""
+                  onClick={() => graphRef.current?.zoom(1 / libraryConfig.zoomStep)}
                 >
                   <Minus aria-hidden="true" />
                 </CanvasControl>
@@ -1274,14 +1482,23 @@ export function LibraryGraphLens({
                   label={t("mapLibrary.teach.reopen")}
                   pressed={teach}
                   data-library-teach-open=""
-                  onClick={() => setTeach((shown) => !shown)}
+                  onClick={() => {
+                    setTeachStep(0);
+                    setTeach((shown) => !shown);
+                  }}
                 >
                   <CircleHelp aria-hidden="true" />
                 </CanvasControl>
               </div>
             )}
-            {teach && !sceneFailure ? (
-              <TeachStrip t={t} globe={mode === "globe"} onDismiss={dismissTeach} />
+            {teachShown ? (
+              <TeachStrip
+                t={t}
+                globe={mode === "globe"}
+                step={teachStep}
+                onNext={() => setTeachStep((at) => Math.min(at + 1, libraryConfig.teachSteps - 1))}
+                onDismiss={dismissTeach}
+              />
             ) : null}
             {sceneFailure ? (
               <div
@@ -1305,8 +1522,9 @@ export function LibraryGraphLens({
           <StatusChips t={t} chips={chips} onAction={runChip} />
         </div>
         <aside
+          ref={panelRef}
           aria-label={t("mapLibrary.panel.label")}
-          className="flex min-h-0 min-w-0 flex-col gap-5 overflow-y-auto rounded-lg border border-border bg-surface p-4"
+          className="relative flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-surface p-4"
           data-library-panel=""
         >
           <SearchField
@@ -1325,6 +1543,7 @@ export function LibraryGraphLens({
               const first = hits.find((hit) => hit.node !== null);
               if (first?.node != null) chooseNode(first.node, true);
             }}
+            onArrowDown={() => chosen === null && !resultsAside && focusFirstResult()}
           />
           {chosen !== null ? (
             <>
@@ -1359,6 +1578,7 @@ export function LibraryGraphLens({
                 }}
                 onDepth={setDepth}
                 onClear={() => chooseNode(null, false)}
+                onReveal={reveal}
               />
             </>
           ) : searching && !resultsAside ? (
@@ -1371,6 +1591,10 @@ export function LibraryGraphLens({
                 omni.status === "error" ? "error" : omni.status === "ready" ? "ready" : "loading"
               }
               hits={hits}
+              drawn={drawnFound}
+              hitPlace={(node) =>
+                hitPlace(model, node, { visible, hiddenAreas, orphans: filters.orphans })
+              }
               degraded={omni.degraded}
               only={only}
               onOnly={setOnly}
@@ -1385,6 +1609,11 @@ export function LibraryGraphLens({
               onBack={() => {
                 setPoint(null);
                 setResultsAside(true);
+              }}
+              onField={() => searchRef.current?.focus()}
+              onClear={() => {
+                clearSearch();
+                searchRef.current?.focus();
               }}
             />
           ) : preset !== null && presetOpen ? (
@@ -1422,22 +1651,9 @@ export function LibraryGraphLens({
                   {t("mapLibrary.empty.noConnections")}
                 </p>
               ) : null}
-              <AreaKey
+              <PresetsSection
                 t={t}
-                model={model}
-                colours={areaColours}
-                focused={areaIndex}
-                hidden={hiddenAreas}
-                links={links}
-                onHint={(area) => graphRef.current?.hintArea(area)}
-                onFocus={focusArea}
-                onHide={hideArea}
-                onShowAll={() => setHiddenIds(noAreas)}
-              />
-              <FiltersSection
-                t={t}
-                model={model}
-                presetCounts={{
+                counts={{
                   bridges: bridges.length,
                   hubs: hubs.length,
                   orphans: orphans.length,
@@ -1445,16 +1661,52 @@ export function LibraryGraphLens({
                   recent: hasDates ? recent.length : null
                 }}
                 preset={preset}
+                conflicts={conflicts!}
                 onPreset={choosePreset}
                 onShowList={() => setPresetOpen(true)}
+              />
+              <AreaKey
+                t={t}
+                model={model}
+                colours={areaColours}
+                focused={areaIndex}
+                hidden={hiddenAreas}
+                links={links}
+                pair={pairIndex}
+                onHint={(area) =>
+                  graphRef.current?.hintArea(
+                    area !== null && model.areas[area]!.topicId !== null ? area : null
+                  )
+                }
+                onFocus={focusArea}
+                onHide={hideArea}
+                onShowAll={() => setHiddenIds(noAreas)}
+                onPair={(area) => {
+                  if (area === null || focusedArea === null) {
+                    setPair(null);
+                    return;
+                  }
+                  const other = model.areas[area]!;
+                  setPair({ from: focusedArea, to: other.topicId ?? noPlaceId });
+                  announce(
+                    t("mapLibrary.status.pair", {
+                      values: { first: model.areas[areaIndex!]!.title, second: other.title }
+                    })
+                  );
+                }}
+              />
+              <FiltersSection
+                t={t}
+                model={model}
                 filter={filters}
                 onFilter={setFilters}
                 minMax={minConnectionsMax(model, libraryConfig.minConnectionsCap)}
-                active={activeFilterCount(filters, hiddenAreas.size, preset)}
+                active={activeIds.length}
+                conflicts={conflicts!}
                 onClearAll={clearFilters}
               />
-              <div className="grid min-w-0 gap-1 border-t border-border pt-3">
-                <DisplayGroup t={t} display={display} onDisplay={setDisplay} />
+              <div className="grid min-w-0 pl-2" data-library-folds="">
+                <DisplayGroup t={t} display={display} onDisplay={setDisplay} onReveal={reveal} />
                 <ArrangeGroup
                   t={t}
                   forces={modeForces}
@@ -1462,11 +1714,13 @@ export function LibraryGraphLens({
                   onForce={setForce}
                   onReset={resetForces}
                   onReheat={() => graphRef.current?.reheat()}
+                  onReveal={reveal}
                 />
                 <HowToReadLibrary
                   t={t}
                   globe={mode === "globe"}
                   kinds={kindOrder.filter((kind) => model.counts.kinds.has(kind))}
+                  onReveal={reveal}
                 />
               </div>
             </>

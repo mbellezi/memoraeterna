@@ -44,7 +44,8 @@ export function noteScreenRadius(
   perspective = 1,
   globe = 0,
   far = 0,
-  minRadius: number = config.notes.minRadius
+  minRadius: number = config.notes.minRadius,
+  inside = 0
 ): number {
   const { minScale, maxScale, maxRadius, zoomExponent } = config.notes;
   const scale = clamp(
@@ -53,7 +54,9 @@ export function noteScreenRadius(
     maxScale
   );
   // The depth cue comes before the clamp: a deep note stays a readable dot, never a speck.
-  return clamp(base * scale * depthScale(far, globe), minRadius, maxRadius);
+  // Inside the globe the notes are smaller lights (`insideShrink`).
+  const shrink = mix(1, config.notes.insideShrink, clamp(inside, 0, 1));
+  return clamp(base * scale * depthScale(far, globe) * shrink, minRadius, maxRadius);
 }
 
 /**
@@ -140,6 +143,22 @@ export function depthFar(depth: number, middle: number, radius: number): number 
   return smoothstep(front, front + 2 * radius, depth);
 }
 
+/**
+ * A globe cloud's weight (`glowVertex`): larger for more notes (√, within bounds), at the notes'
+ * mean emphasis, fogged toward `farShare` on the ball's far side (`far` 0..1), and faint while the
+ * eye is inside it (`away`: the eye's distance from its middle in sigmas).
+ */
+export function glowWeight(notes: number, strength: number, far: number, away: number): number {
+  const g = config.glow;
+  const [lo, hi] = g.weightRange;
+  return (
+    clamp(Math.sqrt(Math.max(0, notes) / g.weightNotes), lo, hi) *
+    clamp(strength, 0, 1) *
+    mix(1, g.farShare, clamp(far, 0, 1)) *
+    mix(g.insideShare, 1, smoothstep(g.insideFrom, g.insideTo, away))
+  );
+}
+
 /** How whole a note is at this depth from the camera, in the globe (the shaders' nearOf). */
 export function nearFade(depth: number, linkDistance: number, globe: number): number {
   const whole = smoothstep(
@@ -162,4 +181,37 @@ export function depthNameShare(far: number): number {
  */
 export function coverageGain(coverage: number, knee: number): number {
   return coverage <= knee ? 1 : Math.sqrt(knee / coverage);
+}
+
+/**
+ * The ramo the person sees most of (the globe's "inside" status, `LivingStatus.nearArea`): the one
+ * with the largest weight of visible notes (each weighted by its nearness), the one shown before
+ * kept unless another outweighs it by `hysteresis`; null when no note is in view (the caller then
+ * falls back to the nearest ramo's middle).
+ */
+export function dominantArea(
+  weights: ArrayLike<number>,
+  previous: number | null,
+  hysteresis: number = config.labels.nearAreaHysteresis
+): number | null {
+  let best: number | null = null;
+  let most = 0;
+  for (let a = 0; a < weights.length; a += 1)
+    if (weights[a]! > most) [best, most] = [a, weights[a]!];
+  if (best === null) return null;
+  if (previous !== null && previous !== best && previous >= 0 && previous < weights.length) {
+    const kept = weights[previous]!;
+    if (kept > 0 && most < kept * hysteresis) return previous;
+  }
+  return best;
+}
+
+/**
+ * The share of the globe's first-show turn done at `t` (0..1) of its time: an ease-out whose speed
+ * falls to 0 at the end (the idle turn's own speed is added to it), so the ball settles into its
+ * slow turn without a jolt.
+ */
+export function showTurnAngle(t: number): number {
+  const x = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - x, 3);
 }

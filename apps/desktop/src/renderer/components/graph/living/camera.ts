@@ -376,6 +376,326 @@ export function fitFlat(
   };
 }
 
+/** Bands of the frame the host keeps for its own controls (CSS px): the picture is fitted inside the rest. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The part of a `width` × `height` frame left inside the insets: its size, and its middle's offset
+ * from the frame's middle (CSS px, y down). Never smaller than a quarter of the frame on each axis,
+ * so an inset larger than the frame cannot turn the fit inside out.
+ */
+export function insetFrame(
+  width: number,
+  height: number,
+  insets: Insets
+): { width: number; height: number; dx: number; dy: number } {
+  const left = Math.max(0, insets.left);
+  const right = Math.max(0, insets.right);
+  const top = Math.max(0, insets.top);
+  const bottom = Math.max(0, insets.bottom);
+  const innerWidth = Math.max(width * 0.25, width - left - right);
+  const innerHeight = Math.max(height * 0.25, height - top - bottom);
+  const shrinkX = (width - innerWidth) / Math.max(1e-9, left + right);
+  const shrinkY = (height - innerHeight) / Math.max(1e-9, top + bottom);
+  return {
+    width: innerWidth,
+    height: innerHeight,
+    dx: ((left - right) / 2) * (left + right > 0 ? shrinkX : 0),
+    dy: ((top - bottom) / 2) * (top + bottom > 0 ? shrinkY : 0)
+  };
+}
+
+/**
+ * The plane's view of a box inside the insets of a `width` × `height` frame: the whole box (with
+ * the margin) inside the inner frame, its middle on the inner frame's middle.
+ */
+export function fitFlatInset(
+  bounds: Bounds,
+  width: number,
+  height: number,
+  insets: Insets,
+  fov: number,
+  margin: number = config.camera.fitMargin
+): Pick<CameraState, "tx" | "ty" | "tz" | "distance"> {
+  const inner = insetFrame(width, height, insets);
+  const halfWidth = Math.max((bounds.max[0] - bounds.min[0]) / 2, 1);
+  const halfHeight = Math.max((bounds.max[1] - bounds.min[1]) / 2, 1);
+  const tan = tanHalf(fov);
+  const distance =
+    (Math.max(halfHeight / inner.height, halfWidth / inner.width) * margin * height) / tan;
+  const ppu = pixelsPerUnit(distance, height, fov);
+  return {
+    tx: (bounds.min[0] + bounds.max[0]) / 2 - inner.dx / ppu,
+    ty: (bounds.min[1] + bounds.max[1]) / 2 + inner.dy / ppu,
+    tz: 0,
+    distance
+  };
+}
+
+/**
+ * The view of a ball inside the insets, from the camera's angles: the ball (with the margin) inside
+ * the inner frame's narrower side, its centre on the inner frame's middle.
+ */
+export function fitSphereInset(
+  centre: Readonly<Vec3>,
+  radius: number,
+  angles: Pick<CameraState, "azimuth" | "polar">,
+  width: number,
+  height: number,
+  insets: Insets,
+  fov: number,
+  margin: number
+): CameraState {
+  const inner = insetFrame(width, height, insets);
+  const tan = tanHalf(fov);
+  const vertical = Math.atan((tan * inner.height) / height);
+  const horizontal = Math.atan((tan * inner.width) / height);
+  const distance = (Math.max(radius, 1) / Math.sin(Math.min(vertical, horizontal))) * margin;
+  const state: CameraState = {
+    tx: centre[0],
+    ty: centre[1],
+    tz: centre[2],
+    distance,
+    azimuth: angles.azimuth,
+    polar: angles.polar
+  };
+  const { right, up } = cameraBasis(state);
+  const units = 1 / pixelsPerUnit(distance, height, fov);
+  for (let k = 0; k < 3; k += 1) {
+    const key = (["tx", "ty", "tz"] as const)[k]!;
+    state[key] += (-right[k]! * inner.dx + up[k]! * inner.dy) * units;
+  }
+  return state;
+}
+
+/** The value below which `share` of `values` lie (sorts `values` in place). */
+export function quantile(values: Float64Array, share: number): number {
+  if (values.length === 0) return 0;
+  values.sort();
+  const at = clamp(share, 0, 1) * (values.length - 1);
+  const low = Math.floor(at);
+  const high = Math.min(values.length - 1, low + 1);
+  return values[low]! + (values[high]! - values[low]!) * (at - low);
+}
+
+/**
+ * The view of a ball of points from the camera's angles, as the eye sees it: the points' distance
+ * from the view's axis through `centre`, each enlarged by its perspective (a near point looks
+ * farther out), the `share` quantile of that radius filling `fill` of the free area's narrower side
+ * (the frame less the insets), its middle on the free area's middle. A few points beyond the
+ * quantile may reach into the margin.
+ */
+export function fitBallInset(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+  centre: Readonly<Vec3>,
+  angles: Pick<CameraState, "azimuth" | "polar">,
+  width: number,
+  height: number,
+  insets: Insets,
+  fov: number,
+  fill: number,
+  share: number,
+  /**
+   * Points standing round the ball (the notes without a place): taken into the frame (at `edge`
+   * of the narrower side) as long as that moves the camera back by `outerShrink` at most.
+   */
+  outer: ArrayLike<number> = [],
+  edge = 0.96,
+  outerShrink = 1.05
+): CameraState {
+  const inner = insetFrame(width, height, insets);
+  const tan = tanHalf(fov);
+  const state: CameraState = {
+    tx: centre[0],
+    ty: centre[1],
+    tz: centre[2],
+    distance: 1,
+    azimuth: angles.azimuth,
+    polar: angles.polar
+  };
+  const { right, up, forward } = cameraBasis(state);
+  const count = indices.length;
+  const across = new Float64Array(count);
+  const toward = new Float64Array(count);
+  for (let k = 0; k < count; k += 1) {
+    const i = indices[k]! * 3;
+    const dx = positions[i]! - centre[0];
+    const dy = positions[i + 1]! - centre[1];
+    const dz = positions[i + 2]! - centre[2];
+    const u = dx * right[0] + dy * right[1] + dz * right[2];
+    const v = dx * up[0] + dy * up[1] + dz * up[2];
+    across[k] = Math.hypot(u, v);
+    toward[k] = -(dx * forward[0] + dy * forward[1] + dz * forward[2]);
+  }
+  const narrow = Math.max(1, Math.min(inner.width, inner.height));
+  const distanceFor = (radius: number) =>
+    (Math.max(radius, 1e-6) * height) / (tan * clamp(fill, 0.05, 1) * narrow);
+  let distance = distanceFor(quantile(Float64Array.from(across), share));
+  const seen = new Float64Array(count);
+  for (let pass = 0; pass < 3; pass += 1) {
+    for (let k = 0; k < count; k += 1)
+      seen[k] = (across[k]! * distance) / Math.max(distance - toward[k]!, distance * 0.2);
+    distance = distanceFor(quantile(seen, share));
+  }
+  let farthest = 0;
+  for (let k = 0; k < outer.length; k += 1) {
+    const i = outer[k]! * 3;
+    const dx = positions[i]! - centre[0];
+    const dy = positions[i + 1]! - centre[1];
+    const dz = positions[i + 2]! - centre[2];
+    const u = dx * right[0] + dy * right[1] + dz * right[2];
+    const v = dx * up[0] + dy * up[1] + dz * up[2];
+    const w = -(dx * forward[0] + dy * forward[1] + dz * forward[2]);
+    farthest = Math.max(
+      farthest,
+      (Math.hypot(u, v) * distance) / Math.max(distance - w, distance * 0.2)
+    );
+  }
+  if (farthest > 0) {
+    const room = (farthest * height) / (tan * clamp(edge, 0.05, 1) * narrow);
+    distance = Math.min(Math.max(distance, room), distance * outerShrink);
+  }
+  state.distance = distance;
+  const units = 1 / pixelsPerUnit(distance, height, fov);
+  for (let k = 0; k < 3; k += 1) {
+    const key = (["tx", "ty", "tz"] as const)[k]!;
+    state[key] += (-right[k]! * inner.dx + up[k]! * inner.dy) * units;
+  }
+  return state;
+}
+
+/**
+ * A set of points framed from the camera's angles (a chosen note and its first ring, a
+ * spotlight, a ramo): the box of their positions as the eye sees them (perspective included) fills
+ * `fill` of the free area on its limiting side, its middle on the free area's middle.
+ */
+export function fitSetInset(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+  angles: Pick<CameraState, "azimuth" | "polar">,
+  width: number,
+  height: number,
+  insets: Insets,
+  fov: number,
+  fill: number,
+  /** Room kept round each point, in layout units (its name, its territory). */
+  pad = 0
+): CameraState {
+  const inner = insetFrame(width, height, insets);
+  const tan = tanHalf(fov);
+  const count = indices.length;
+  const centre: Vec3 = [0, 0, 0];
+  for (let k = 0; k < count; k += 1)
+    for (let c = 0; c < 3; c += 1)
+      centre[c]! += positions[indices[k]! * 3 + c]! / Math.max(1, count);
+  const state: CameraState = {
+    tx: centre[0],
+    ty: centre[1],
+    tz: centre[2],
+    distance: 1,
+    azimuth: angles.azimuth,
+    polar: angles.polar
+  };
+  const { right, up, forward } = cameraBasis(state);
+  const u = new Float64Array(count);
+  const v = new Float64Array(count);
+  const w = new Float64Array(count);
+  for (let k = 0; k < count; k += 1) {
+    const i = indices[k]! * 3;
+    const dx = positions[i]! - centre[0];
+    const dy = positions[i + 1]! - centre[1];
+    const dz = positions[i + 2]! - centre[2];
+    u[k] = dx * right[0] + dy * right[1] + dz * right[2];
+    v[k] = dx * up[0] + dy * up[1] + dz * up[2];
+    w[k] = -(dx * forward[0] + dy * forward[1] + dz * forward[2]);
+  }
+  const share = clamp(fill, 0.05, 1);
+  let distance = 0;
+  let middle = [0, 0];
+  const solve = (scale: (k: number) => number) => {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    for (let k = 0; k < count; k += 1) {
+      const f = scale(k);
+      x0 = Math.min(x0, u[k]! * f - pad);
+      x1 = Math.max(x1, u[k]! * f + pad);
+      y0 = Math.min(y0, v[k]! * f - pad);
+      y1 = Math.max(y1, v[k]! * f + pad);
+    }
+    const halfWidth = Math.max((x1 - x0) / 2, 1e-6);
+    const halfHeight = Math.max((y1 - y0) / 2, 1e-6);
+    distance =
+      (Math.max(halfWidth / inner.width, halfHeight / inner.height) * height) / (tan * share);
+    middle = [(x0 + x1) / 2, (y0 + y1) / 2];
+  };
+  solve(() => 1);
+  for (let pass = 0; pass < 3 && w.some((value) => value !== 0); pass += 1) {
+    const at = distance;
+    solve((k) => at / Math.max(at - w[k]!, at * 0.2));
+  }
+  state.distance = distance;
+  const units = 1 / pixelsPerUnit(distance, height, fov);
+  for (let k = 0; k < 3; k += 1) {
+    const key = (["tx", "ty", "tz"] as const)[k]!;
+    state[key] += right[k]! * middle[0]! + up[k]! * middle[1]!;
+    state[key] += (-right[k]! * inner.dx + up[k]! * inner.dy) * units;
+  }
+  return state;
+}
+
+/**
+ * The globe's view of a part of the ball (a ramo in focus) from outside: the eye on the ray from the
+ * ball's centre through the part's middle, so the part lies on the ball's near side, far enough to
+ * frame it (`distance`) and never inside the ball (at least `clearance` ball radii beyond its
+ * surface). A part at the ball's very middle keeps the current angles.
+ */
+export function viewFromOutside(
+  ball: { centre: Readonly<Vec3>; radius: number },
+  part: { centre: Readonly<Vec3>; radius: number },
+  distance: number,
+  current: Pick<CameraState, "azimuth" | "polar">,
+  clearance = 0.35
+): CameraState {
+  const dx = part.centre[0] - ball.centre[0];
+  const dy = part.centre[1] - ball.centre[1];
+  const dz = part.centre[2] - ball.centre[2];
+  const away = Math.hypot(dx, dy, dz);
+  let { azimuth, polar } = current;
+  if (away > ball.radius * 0.05) {
+    const { polarMargin } = config.camera;
+    polar = clamp(Math.acos(clamp(dy / away, -1, 1)), polarMargin, Math.PI - polarMargin);
+    azimuth = Math.atan2(dx, dz);
+  }
+  const state: CameraState = {
+    tx: part.centre[0],
+    ty: part.centre[1],
+    tz: part.centre[2],
+    distance,
+    azimuth,
+    polar
+  };
+  // The eye's distance from the ball's centre must reach past its surface.
+  const eye = cameraPosition(state);
+  const out = Math.hypot(eye[0] - ball.centre[0], eye[1] - ball.centre[1], eye[2] - ball.centre[2]);
+  const wanted = ball.radius * (1 + clearance);
+  if (out < wanted) {
+    // Solve |p + t·v| = wanted along the view offset v (unit) from the part's middle p (about the ball).
+    const view = viewOffset(state);
+    const b = dx * view[0] + dy * view[1] + dz * view[2];
+    const c = away * away - wanted * wanted;
+    state.distance = -b + Math.sqrt(Math.max(0, b * b - c));
+  }
+  return state;
+}
+
 /** The distance from which a sphere fits the frame (its narrower side) with the margin. */
 export function sphereDistance(
   radius: number,

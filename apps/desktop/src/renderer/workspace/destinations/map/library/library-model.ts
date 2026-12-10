@@ -24,7 +24,13 @@ import { kindOrder, type RelationKind } from "../../../../components/viz/scales"
  * panel beside it says (the areas' key, the search, a chosen note's connections, the counts). Pure:
  * the same answer and words always give the same model, in the same order: areas by the notes they
  * hold (then id), the group of notes with no place last; clusters by area, then size, then id;
- * notes by cluster, then connections, then id; relations as the read ranked them.
+ * notes by cluster (the notes with no place last), then connections, then id; relations as the
+ * read ranked them.
+ *
+ * The notes with no place are no ramo of the picture: the scene has them with no cluster (-1), so
+ * its layout scatters them round the outside (a thin outer layer of the globe, a ring round the
+ * plane) and no area of the scene holds them. Only the key keeps them a row of their own ("Sem
+ * lugar"), the last of `areas`, one index past the scene's areas.
  */
 
 /** The id of the group of notes with no place in the tree yet (no topic of the tree has it). */
@@ -42,7 +48,10 @@ export interface LibraryWords {
 
 /** A row of the key of the areas ("Ramos"): swatch, name and notes drawn. */
 export interface LibraryAreaRow {
-  /** Its index in `data.areas`. */
+  /**
+   * Its index in the key: the same index in `data.areas` for a ramo; the group with no place is the
+   * last row and has no area in the scene (`data.areas.length`).
+   */
   index: number;
   /** The area's topic, or null for the group with no place. */
   topicId: string | null;
@@ -100,6 +109,10 @@ export interface LibraryModel {
   incident: readonly (readonly number[])[];
   /** Each cluster's topic and its place under its area. */
   places: readonly LibraryPlace[];
+  /** The place of a note with no place (no cluster), or null when every note has one. */
+  noPlace: LibraryPlace | null;
+  /** The notes with no place (indices), in `data.nodes` order. */
+  unplaced: readonly number[];
   /** Each note's creation, in epoch milliseconds (null when the read says none). */
   created: readonly (number | null)[];
   /** Each note's source id, or null. */
@@ -186,16 +199,15 @@ export function buildLibraryModel(
       notes: unplaced
     });
   const areaIndex = new Map(areaTopics.map((topic, index) => [topic.id, index]));
-  const neutral = unplaced > 0 ? areas.length - 1 : -1;
 
   // Clusters: the topics that hold notes themselves (an area can be one), by area, size, then id.
+  // A note with no place is in none.
   const clusterSize = new Map<string, number>();
   for (const entry of placed) {
-    const key = entry.topic ? entry.topic.id : noPlaceId;
-    clusterSize.set(key, (clusterSize.get(key) ?? 0) + 1);
+    if (!entry.topic) continue;
+    clusterSize.set(entry.topic.id, (clusterSize.get(entry.topic.id) ?? 0) + 1);
   }
-  const clusterArea = (key: string) =>
-    key === noPlaceId ? neutral : areaIndex.get(topics.get(key)!.areaId)!;
+  const clusterArea = (key: string) => areaIndex.get(topics.get(key)!.areaId)!;
   const clusterKeys = [...clusterSize.keys()].sort(
     (left, right) =>
       clusterArea(left) - clusterArea(right) ||
@@ -205,28 +217,30 @@ export function buildLibraryModel(
   const clusterIndex = new Map(clusterKeys.map((key, index) => [key, index]));
   const clusters: LivingCluster[] = clusterKeys.map((key) => ({
     id: key,
-    label: key === noPlaceId ? words.noPlace : titleOf(topics.get(key)!.title),
+    label: titleOf(topics.get(key)!.title),
     area: clusterArea(key),
     size: clusterSize.get(key)!
   }));
   const places: LibraryPlace[] = clusterKeys.map((key) => {
     const area = areas[clusterArea(key)]!;
-    const topic = key === noPlaceId ? undefined : topics.get(key)!;
+    const topic = topics.get(key)!;
     return {
       area,
-      topic: topic && topic.depth > 1 ? { id: topic.id, title: titleOf(topic.title) } : null
+      topic: topic.depth > 1 ? { id: topic.id, title: titleOf(topic.title) } : null
     };
   });
+  const noPlace: LibraryPlace | null = unplaced > 0 ? { area: areas.at(-1)!, topic: null } : null;
 
-  // Notes: by cluster, then connections, then id.
+  // Notes: by cluster (the ones with no place last), then connections, then id.
+  const rank = (cluster: number) => (cluster < 0 ? clusterKeys.length : cluster);
   const ordered = placed
     .map((entry) => ({
       note: entry.note,
-      cluster: clusterIndex.get(entry.topic ? entry.topic.id : noPlaceId)!
+      cluster: entry.topic ? clusterIndex.get(entry.topic.id)! : -1
     }))
     .sort(
       (left, right) =>
-        left.cluster - right.cluster ||
+        rank(left.cluster) - rank(right.cluster) ||
         right.note.degree - left.note.degree ||
         byId(left.note, right.note)
     );
@@ -262,11 +276,10 @@ export function buildLibraryModel(
     if (edge.suggested) suggestions += 1;
   }
 
-  const livingAreas: LivingArea[] = areas.map((area) => ({
-    id: area.topicId ?? noPlaceId,
-    label: area.title,
-    hue: area.hue ?? -1
-  }));
+  // The scene's areas are the ramos: the key's row with no place has none.
+  const livingAreas: LivingArea[] = areas.flatMap((area) =>
+    area.topicId === null ? [] : [{ id: area.topicId, label: area.title, hue: area.hue ?? -1 }]
+  );
   const key = `${nodes.length}.${edges.length}.${digest([
     ...nodes.map((node) => node.id),
     ...edges.map((edge) => `${edge.id}:${edge.a}:${edge.b}`)
@@ -296,6 +309,8 @@ export function buildLibraryModel(
     byId: index,
     incident,
     places,
+    noPlace,
+    unplaced: nodes.flatMap((node, at) => (node.cluster < 0 ? [at] : [])),
     created,
     sources: notesInOrder.map((note) => note.sourceId),
     topicNotes,
@@ -342,10 +357,11 @@ export function sameLibraryAnswer(left: RelationsLibraryResult, right: Relations
 
 /** The place of a note: its area and its own topic. */
 export function placeOf(model: LibraryModel, node: number): LibraryPlace {
-  return model.places[model.data.nodes[node]!.cluster]!;
+  const cluster = model.data.nodes[node]!.cluster;
+  return cluster < 0 ? model.noPlace! : model.places[cluster]!;
 }
 
-/** The area of a note, as an index into `data.areas`. */
+/** The area of a note, as an index into the key (`areas`): the group with no place is the last. */
 export function areaOf(model: LibraryModel, node: number): number {
   return placeOf(model, node).area.index;
 }
@@ -444,11 +460,31 @@ export function crossAreaLinks(model: LibraryModel, area: number): CrossAreaRow[
   );
 }
 
+/**
+ * The notes at either end of the relations drawn between two ramos (indices into `areas`): what a
+ * row of "Ligações com outros ramos" holds up, both ramos' notes that take part, in `data.nodes` order.
+ */
+export function pairNotes(model: LibraryModel, first: number, second: number): number[] {
+  if (first === second) return [];
+  const found = new Set<number>();
+  for (const edge of model.data.edges) {
+    const a = areaOf(model, edge.a);
+    const b = areaOf(model, edge.b);
+    if ((a === first && b === second) || (a === second && b === first)) {
+      found.add(edge.a);
+      found.add(edge.b);
+    }
+  }
+  return [...found].sort((left, right) => left - right);
+}
+
 /** A note that joins ramos: how many ramos other than its own it reaches, and by how many relations. */
 export interface BridgeNote {
   node: number;
   /** Ramos other than its own reached by at least one of its relations (the group with no place is none). */
   areas: number;
+  /** Those ramos (indices into `areas`), in the key's order. */
+  reached: readonly number[];
   /** Its relations to notes of those ramos. */
   cross: number;
 }
@@ -472,7 +508,13 @@ export function bridgeNotes(model: LibraryModel, minAreas: number): BridgeNote[]
       reached.add(area);
       cross += 1;
     }
-    if (reached.size >= minAreas) found.push({ node, areas: reached.size, cross });
+    if (reached.size >= minAreas)
+      found.push({
+        node,
+        areas: reached.size,
+        reached: [...reached].sort((left, right) => left - right),
+        cross
+      });
   });
   return found.sort(
     (left, right) =>
@@ -557,6 +599,139 @@ export function visibleNotes(model: LibraryModel, filter: NoteFilter): Set<numbe
     kept.add(node);
   });
   return kept;
+}
+
+/** The "Atalhos": each a highlight in the picture and a list in the panel, one at a time. */
+export type PresetKind = "bridges" | "hubs" | "orphans" | "suggested" | "recent";
+export const presetKinds: readonly PresetKind[] = [
+  "bridges",
+  "hubs",
+  "orphans",
+  "suggested",
+  "recent"
+];
+
+/** The filters the person set in the panel, as the panel shows and changes them. */
+export interface FilterState {
+  /** The relation kinds drawn; null draws every kind. */
+  kinds: ReadonlySet<RelationKind> | null;
+  suggested: boolean;
+  /** "Só pontes entre ramos". */
+  crossAreas: boolean;
+  /** "Notas sem conexão" drawn. */
+  orphans: boolean;
+  /** "Conexões mínimas"; 0 is "Qualquer número". */
+  minConnections: number;
+}
+
+export const restingFilters: FilterState = {
+  kinds: null,
+  suggested: true,
+  crossAreas: false,
+  orphans: true,
+  minConnections: 0
+};
+
+/**
+ * Settings that cannot do what they say together (the panel disables or explains them, and the
+ * count of filters on and the status line's chips leave out what does nothing).
+ */
+export interface FilterConflicts {
+  /** "Notas sem conexão" cannot apply: "Conexões mínimas" (1 or more) already leaves those notes out. */
+  orphansCovered: boolean;
+  /** "Só pontes entre ramos" has no pair to bridge: fewer than two ramos have notes in the picture. */
+  noBridges: boolean;
+  /** The preset "Sem conexão" holds up notes that are out of the picture. */
+  orphanPresetHidden: boolean;
+}
+
+/** The conflicts of `filter` over the notes drawn (`visible`, null for all) and the preset on. */
+export function filterConflicts(
+  model: LibraryModel,
+  filter: FilterState,
+  visible: ReadonlySet<number> | null,
+  preset: PresetKind | null
+): FilterConflicts {
+  const ramos = new Set<number>();
+  model.data.nodes.forEach((node, at) => {
+    if (node.cluster < 0 || (visible !== null && !visible.has(at))) return;
+    ramos.add(areaOf(model, at));
+  });
+  const orphansCovered = filter.minConnections > 0;
+  return {
+    orphansCovered,
+    noBridges: ramos.size < 2,
+    orphanPresetHidden: preset === "orphans" && (orphansCovered || !filter.orphans)
+  };
+}
+
+/** A filter the person turned on, as its chip in the status line names it. */
+export type FilterId =
+  "preset" | "hiddenAreas" | "kinds" | "suggested" | "crossAreas" | "minConnections" | "orphans";
+
+/**
+ * The filters that are on and do something, in the panel's order: the header's "N ativos" counts
+ * them and the status line has one chip each. "Notas sem conexão" hidden while "Conexões mínimas"
+ * already leaves those notes out does nothing more, so it is neither counted nor said.
+ */
+export function activeFilters(
+  filter: FilterState,
+  hiddenAreas: number,
+  preset: PresetKind | null,
+  conflicts: Pick<FilterConflicts, "orphansCovered">
+): FilterId[] {
+  const ids: FilterId[] = [];
+  if (preset !== null) ids.push("preset");
+  if (hiddenAreas > 0) ids.push("hiddenAreas");
+  if (filter.kinds !== null) ids.push("kinds");
+  if (!filter.suggested) ids.push("suggested");
+  if (filter.crossAreas) ids.push("crossAreas");
+  if (filter.minConnections > 0) ids.push("minConnections");
+  if (!filter.orphans && !conflicts.orphansCovered) ids.push("orphans");
+  return ids;
+}
+
+/** Why a note of the search's results is not in the picture, or `drawn` when it is. */
+export type HitPlace = "drawn" | "filtered" | "hiddenArea" | "noPlace" | "cut";
+
+/**
+ * Where a note found by the search stands: drawn; left out by a filter (a ramo hidden, or another
+ * narrowing); or not in the read at all (`cut` when the read was bounded, else `noPlace`).
+ */
+export function hitPlace(
+  model: LibraryModel,
+  node: number | null,
+  shown: {
+    visible: ReadonlySet<number> | null;
+    hiddenAreas: ReadonlySet<number>;
+    orphans: boolean;
+  }
+): HitPlace {
+  if (node === null) return model.truncated ? "cut" : "noPlace";
+  if (shown.hiddenAreas.has(areaOf(model, node))) return "hiddenArea";
+  if (shown.visible !== null && !shown.visible.has(node)) return "filtered";
+  if (!shown.orphans && (model.incident[node] ?? []).length === 0) return "filtered";
+  return "drawn";
+}
+
+/** Text with no punctuation, accents or case, for telling whether one text only repeats another. */
+function bareText(text: string): string {
+  return foldText(text)
+    .replace(/[^\p{L}\p{N} ]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/** Whether a summary only says the title again (punctuation, accents and case aside). */
+export function repeatsTitle(summary: string, title: string): boolean {
+  return bareText(summary) === bareText(title);
+}
+
+/** Whether a search's snippet says something its title does not (an excerpt of the title adds nothing). */
+export function snippetAdds(snippet: string | null, title: string): boolean {
+  if (snippet === null) return false;
+  const said = bareText(snippet);
+  return said !== "" && !bareText(title).includes(said);
 }
 
 /** The highest "Conexões mínimas" worth offering: the most relations a note has drawn, up to `cap`. */

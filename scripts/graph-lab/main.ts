@@ -79,6 +79,7 @@ const graph = createLivingScene({
   wheelZoomSensitivity: 1,
   words: { unnamed: "Sem nome" },
   pinStore,
+  hostHoverCard: query.get("hovercard") === "1",
   createLayout: query.get("layout") === "settled" ? createSettledLayout : createWorkerLayout,
   callbacks: {
     onSelect: (node) => {
@@ -155,6 +156,21 @@ const spread = (count: number) => {
     set.add(i);
   return set;
 };
+/** A search inside one ramo: its `count` best-connected notes. */
+const inArea = (area: number, count: number) =>
+  new Set(
+    data.nodes
+      .map((node, index) => ({ index, node }))
+      .filter(({ node }) => data.clusters[node.cluster]?.area === area)
+      .sort((p, q) => q.node.degree - p.node.degree)
+      .slice(0, count)
+      .map(({ index }) => index)
+  );
+/** Every note but those of one ramo. */
+const withoutArea = (area: number) =>
+  new Set(
+    data.nodes.flatMap((node, index) => (data.clusters[node.cluster]?.area === area ? [] : [index]))
+  );
 const atLeastDegree = (minimum: number) =>
   new Set(data.nodes.flatMap((node, index) => (node.degree >= minimum ? [index] : [])));
 
@@ -197,8 +213,30 @@ Object.assign(window, {
     markFit() {
       fitted = probe.info().distance;
     },
-    spotlight(count: number | null) {
-      graph.spotlight(count === null ? null : spread(count));
+    spotlight(count: number | null, frame = false) {
+      graph.spotlight(count === null ? null : spread(count), { frame });
+    },
+    spotlightArea(area: number, count: number, frame = false) {
+      graph.spotlight(inArea(area, count), { frame });
+    },
+    /** The bridges between two ramos (their notes with a relation to the other), as the lens's pair. */
+    spotlightPair(a: number, b: number, frame = true) {
+      const areaOf = (index: number) => data.clusters[data.nodes[index]!.cluster]?.area ?? -1;
+      const set = new Set<number>();
+      for (const edge of data.edges) {
+        const pair = [areaOf(edge.a), areaOf(edge.b)].sort().join();
+        if (pair !== [a, b].sort().join()) continue;
+        set.add(edge.a);
+        set.add(edge.b);
+      }
+      graph.spotlight(set, { frame });
+    },
+    hideArea(area: number | null) {
+      filter = { ...filter, visible: area === null ? null : withoutArea(area) };
+      graph.setFilter(filter);
+    },
+    setInsets(insets: { top?: number; right?: number; bottom?: number; left?: number }) {
+      graph.setInsets?.(insets);
     },
     visibleDegree(minimum: number | null) {
       filter = { ...filter, visible: minimum === null ? null : atLeastDegree(minimum) };

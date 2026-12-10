@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { livingBallRadius, livingSeeds, livingShellRadius } from "./seeds";
+import { livingPhysicsConfig } from "./physics-config";
+import { livingGlobeRadius, livingSeeds, livingShellRadius } from "./seeds";
 
 /** Areas of different sizes: area a holds `sizes[a]` notes in clusters of 10, then `orphans` loose notes. */
 function input(dims: 2 | 3, sizes: number[], orphans = 0) {
@@ -97,7 +98,7 @@ describe("the living graph's seeds (F7)", () => {
     expect(ball(800) / ball(100)).toBeLessThan(2.4);
   });
 
-  it("fills the globe's ball: the biggest area in the middle, the rest outward, loose notes just beyond", () => {
+  it("fills the globe's ball evenly, shared out in adjacent areas: the biggest in the middle, loose notes in a thin layer just beyond", () => {
     const sizes = [300, 200, 150, 100, 100, 80, 60, 50, 40, 30, 20];
     const data = input(3, sizes, 30);
     const seeds = livingSeeds(data);
@@ -106,32 +107,59 @@ describe("the living graph's seeds (F7)", () => {
     const radii = placed.map((i) => Math.hypot(...point(seeds, i))).sort((a, b) => a - b);
     const ball = radii[Math.floor(0.95 * (radii.length - 1))]!;
     const inner = radii.filter((r) => r < 0.5 * ball).length / radii.length;
+    // Four shells of equal volume hold about as many notes each.
+    const shells = [0, 0, 0, 0];
+    for (const r of radii)
+      if (r <= ball) shells[Math.min(3, Math.floor(4 * (r / ball) ** 3))]! += 1;
     const spreads = [0, 1, 2].map((k) =>
       Math.sqrt(
         placed.reduce((sum, i) => sum + (seeds[i * 3 + k]! - middle[k]!) ** 2, 0) / placed.length
       )
     );
-    const centres = sizes.map(
-      (_, area) =>
-        Math.hypot(
-          ...centre(
-            seeds,
-            notesOf(data, (c) => data.clusterArea[c] === area)
+    const areaNotes = sizes.map((_, area) => notesOf(data, (c) => data.clusterArea[c] === area));
+    const centres = areaNotes.map((notes) => Math.hypot(...centre(seeds, notes)) / ball);
+    // Compact cells: an area's notes sit nearer its own centre than any other area's.
+    const astray = areaNotes.map((notes, area) => {
+      const own = centre(seeds, notes);
+      const others = areaNotes.filter((_, other) => other !== area).map((n) => centre(seeds, n));
+      const room = (n: number[]) => (ball * Math.cbrt(n.length / placed.length)) ** 2;
+      const power = (i: number, c: number[], r2: number) =>
+        point(seeds, i).reduce((sum, v, k) => sum + (v - c[k]!) ** 2, 0) - r2;
+      return (
+        notes.filter((i) =>
+          others.some(
+            (c, k) =>
+              power(i, c, room(areaNotes.filter((_, o) => o !== area)[k]!)) <
+              power(i, own, room(notes))
           )
-        ) / ball
+        ).length / notes.length
+      );
+    });
+    console.info(
+      `living seeds (globe): R95 ${(ball / livingGlobeRadius(placed.length, data.linkDistance)).toFixed(2)} R; ${(inner * 100).toFixed(1)} % inside R95/2; shells ${shells.join("/")}; ` +
+        `spreads ${spreads.map((v) => v.toFixed(0)).join("/")}; area centres / R95 ${centres.map((c) => c.toFixed(2)).join(", ")}; astray ≤ ${(Math.max(...astray) * 100).toFixed(1)} %`
     );
-    // A rounded ball: no flat disc, no empty core, no hollow shell.
-    expect(Math.max(...spreads) / Math.min(...spreads)).toBeLessThan(1.25);
-    expect(inner).toBeGreaterThan(0.08);
-    expect(inner).toBeLessThan(0.4);
-    expect(centres[0]).toBeLessThan(0.25);
+    // A round, evenly filled ball: no flat disc, no empty core, no hollow shell, no pile in the middle.
+    expect(Math.max(...spreads) / Math.min(...spreads)).toBeLessThan(1.05);
+    expect(inner).toBeGreaterThan(0.1);
+    expect(inner).toBeLessThan(0.16);
+    const meanShell = shells.reduce((sum, v) => sum + v, 0) / 4;
+    for (const notes of shells) expect(Math.abs(notes / meanShell - 1)).toBeLessThan(0.15);
+    expect(Math.hypot(...middle) / ball).toBeLessThan(0.02);
+    // The biggest area nearest the middle (a ball holding 27 % of the notes in the very middle
+    // would leave the others a thin rind; its cell leans off the centre instead).
+    expect(centres[0]).toBeLessThan(0.5);
     expect(Math.min(...centres.slice(1))).toBeGreaterThan(centres[0]!);
     expect(Math.max(...centres)).toBeGreaterThan(0.6);
-    expect(ball).toBeLessThan(livingBallRadius(placed.length, data.linkDistance) * 1.2);
+    expect(Math.max(...astray)).toBeLessThan(0.1);
+    expect(ball).toBeLessThan(livingGlobeRadius(placed.length, data.linkDistance));
+    expect(ball).toBeGreaterThan(livingGlobeRadius(placed.length, data.linkDistance) * 0.95);
     const outer = radii.at(-1)!;
     for (let i = data.count - 30; i < data.count; i += 1) {
       expect(Math.hypot(...point(seeds, i))).toBeGreaterThan(outer);
-      expect(Math.hypot(...point(seeds, i))).toBeLessThanOrEqual(outer * 1.2 + 1e-3);
+      expect(Math.hypot(...point(seeds, i))).toBeLessThanOrEqual(
+        outer * (1 + livingPhysicsConfig.globe.layer) + 1e-3
+      );
     }
   });
 
@@ -146,6 +174,7 @@ describe("the living graph's seeds (F7)", () => {
     });
     expect(seeds.every(Number.isFinite)).toBe(true);
     expect(livingShellRadius(400, 30)).toBeGreaterThan(livingShellRadius(100, 30));
-    expect(livingBallRadius(800, 30) / livingBallRadius(100, 30)).toBeCloseTo(2, 5);
+    expect(livingGlobeRadius(800, 30) / livingGlobeRadius(100, 30)).toBeCloseTo(2, 5);
+    expect(livingGlobeRadius(1000, 30)).toBeCloseTo(30 * livingPhysicsConfig.globe.radius * 10, 5);
   });
 });

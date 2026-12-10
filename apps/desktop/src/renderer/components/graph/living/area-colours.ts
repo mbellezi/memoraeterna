@@ -145,40 +145,31 @@ export function paletteIsDark(palette: GraphPalette): boolean {
   return relativeLuminance(hexToRgb(palette.canvas)) < 0.2;
 }
 
+/** OKLCH chroma of a `#rrggbb` colour. */
+export function oklchChroma(colour: string): number {
+  return rgbToOklch(hexToRgb(colour))[1];
+}
+
 /** OKLCH lightness (0..1) of a `#rrggbb` colour. */
 export function oklchLightness(colour: string): number {
   return rgbToOklch(hexToRgb(colour))[0];
 }
 
-/** The colour at OKLCH lightness `L`, its hue kept and its chroma cut only as far as sRGB needs. */
-function atLightness(colour: string, L: number): string {
-  const [, C, h] = rgbToOklch(hexToRgb(colour));
-  for (let chroma = C; chroma >= 0; chroma -= C / 24 || 1) {
-    const rgb = oklchToRgb([L, chroma, h]);
-    if (rgb) return rgbToHex(rgb);
-  }
-  return colour;
-}
-
 /**
  * A note's ink as the scene draws its disc (`shaders.ts` noteFragment, without the core's light):
- * in the dark theme lifted toward its own saturated hue (full chroma: a small light), in the light
- * one ink on paper, its OKLCH lightness lowered by `lightInk` (≈ 45 %), never below `lightInkFloor`.
+ * in the dark theme lifted toward its own saturated hue (full chroma: a small light); in the light
+ * one exactly the area's colour (`livingAreaColours` already gives the ink on paper).
  */
 export function drawnInk(colour: string, palette: GraphPalette, dark: boolean): string {
-  const ink = hexToRgb(colour);
-  if (dark) {
-    const peak = Math.max(ink[0], ink[1], ink[2], 1e-3);
-    const lift = config.notes.darkLift;
-    return rgbToHex(ink.map((c) => c + (c / peak - c) * lift) as Rgb);
-  }
   void palette;
-  const L = rgbToOklch(ink)[0];
-  const wanted = Math.max(Math.min(L, config.notes.lightInkFloor), L - config.notes.lightInk);
-  return Math.abs(wanted - L) < 1e-4 ? colour : atLightness(colour, wanted);
+  if (!dark) return colour;
+  const ink = hexToRgb(colour);
+  const peak = Math.max(ink[0], ink[1], ink[2], 1e-3);
+  const lift = config.notes.darkLift;
+  return rgbToHex(ink.map((c) => c + (c / peak - c) * lift) as Rgb);
 }
 
-/** The variants tried for a later area of a hue: lightness, chroma and hue moves from the token. */
+/** The variants tried for a later area of a hue in the dark theme: lightness, chroma and hue moves. */
 const variantGrid = (() => {
   const { lightnessSteps, chromaSteps, hueTurn, hueSteps } = config.areaColours;
   const moves: Lab[] = [];
@@ -191,40 +182,92 @@ const variantGrid = (() => {
   return moves;
 })();
 
+/** The light theme's candidates: OKLCH lightness, chroma, and the hue's turn (radians) from its token. */
+const lightGrid = (() => {
+  const { lightBand, lightChroma, lightSteps, lightHueTurn, lightHueSteps } = config.areaColours;
+  const moves: Lab[] = [];
+  for (let a = 0; a < lightSteps; a += 1)
+    for (let b = 0; b < lightSteps; b += 1)
+      for (let k = 0; k < lightHueSteps; k += 1) {
+        const L = lightBand[0] + ((lightBand[1] - lightBand[0]) * a) / (lightSteps - 1);
+        const C = lightChroma[0] + ((lightChroma[1] - lightChroma[0]) * b) / (lightSteps - 1);
+        const turn = -lightHueTurn + (2 * lightHueTurn * k) / (lightHueSteps - 1);
+        moves.push([L, C, (turn * Math.PI) / 180]);
+      }
+  return moves;
+})();
+
 /**
- * Each area's colour (`#rrggbb`, by index in `areas`): the first area of a hue takes the token ink
- * (`--graph-topic-<hue + 1>-ink`; the neutral group `--graph-note-dot`), each later area of the
- * same hue a variant of that ink (see the file's note). `theme` defaults to the canvas's.
+ * Each area's colour (`#rrggbb`, by index in `areas`), the very colour its notes are drawn in on
+ * paper and (lifted by `drawnInk`) on the dark canvas. The neutral group takes `--graph-note-dot`.
+ *
+ * Dark: the first area of a hue takes the token ink (`--graph-topic-<hue + 1>-ink`), each later area
+ * of the same hue a variant of it: lightness, chroma and hue moved within `areaColours`' grid, the
+ * candidate farthest (CIEDE2000, as the token and as drawn) from every colour already given, the
+ * family's later variants alternating lighter and darker.
+ *
+ * Light: every area's ink lies in one band of OKLCH lightness (`lightBand`, ≈ 0.45-0.55) with a
+ * chroma of at least `lightChroma[0]`, so on paper each ramo reads as its hue, never as near-black:
+ * the first of a hue as near its token's hue as keeps it apart from the others, each later one
+ * turned further (`lightHueTurn`), always the candidate farthest from every colour given.
+ *
+ * Every colour keeps 3:1 on the canvas. Pure and deterministic: the scene and the lens's key call it
+ * with the same palette and get the same colours.
  */
 export function livingAreaColours(
   palette: GraphPalette,
   areas: readonly Pick<LivingArea, "hue">[],
   theme: "dark" | "light" = paletteIsDark(palette) ? "dark" : "light"
 ): string[] {
-  const dark = theme === "dark";
-  const { minContrast, enough, lightVariant } = config.areaColours;
-  const tokenOf = (hue: number) =>
-    hue < 0 ? palette.noteDot : (palette.topicInk[hue % 6] ?? palette.noteDot);
-  const familyOf = (hue: number) => (hue < 0 ? -1 : hue % 6);
+  return theme === "dark" ? darkColours(palette, areas) : lightColours(palette, areas);
+}
+
+const tokenOf = (palette: GraphPalette, hue: number) =>
+  hue < 0 ? palette.noteDot : (palette.topicInk[hue % 6] ?? palette.noteDot);
+const familyOf = (hue: number) => (hue < 0 ? -1 : hue % 6);
+
+/** The areas in the order their colours are chosen: the first of each family, then the rest. */
+function choiceOrder(
+  areas: readonly Pick<LivingArea, "hue">[]
+): { index: number; first: boolean }[] {
+  const seen = new Set<number>();
+  const firsts: { index: number; first: boolean }[] = [];
+  const rest: { index: number; first: boolean }[] = [];
+  areas.forEach((area, index) => {
+    const family = familyOf(area.hue);
+    if (seen.has(family)) rest.push({ index, first: false });
+    else {
+      seen.add(family);
+      firsts.push({ index, first: true });
+    }
+  });
+  return [...firsts, ...rest];
+}
+
+function darkColours(palette: GraphPalette, areas: readonly Pick<LivingArea, "hue">[]): string[] {
+  const { minContrast, enough } = config.areaColours;
   const result: string[] = new Array<string>(areas.length);
   // Every colour already given, as the token value and as drawn: a variant keeps away from both.
   const given: { base: Lab; drawn: Lab }[] = [];
   const give = (colour: string) =>
     given.push({
       base: rgbToLab(hexToRgb(colour)),
-      drawn: rgbToLab(hexToRgb(drawnInk(colour, palette, dark)))
+      drawn: rgbToLab(hexToRgb(drawnInk(colour, palette, true)))
     });
-  const seen = new Set<number>();
-  areas.forEach((area, index) => {
-    const family = familyOf(area.hue);
-    if (seen.has(family)) return;
-    seen.add(family);
-    result[index] = tokenOf(area.hue);
-    give(result[index]);
-  });
-  areas.forEach((area, index) => {
-    if (result[index] !== undefined) return;
-    const token = tokenOf(area.hue);
+  /** Per family: how many variants it has had (the next one leans lighter, then darker, …). */
+  const variants = new Map<number, number>();
+  for (const { index, first } of choiceOrder(areas)) {
+    const hue = areas[index]!.hue;
+    const token = tokenOf(palette, hue);
+    if (first) {
+      result[index] = token;
+      give(token);
+      continue;
+    }
+    const family = familyOf(hue);
+    const k = variants.get(family) ?? 0;
+    variants.set(family, k + 1);
+    const lean = k % 2 === 0 ? 1 : -1;
     const tokenLab = rgbToLab(hexToRgb(token));
     const [L, C, h] = rgbToOklch(hexToRgb(token));
     let best = token;
@@ -234,19 +277,59 @@ export function livingAreaColours(
       if (!rgb) continue;
       const colour = rgbToHex(rgb);
       if (contrastRatio(colour, palette.canvas) < minContrast) continue;
-      // On paper a variant never goes near-black (nor pale): it stays a hue one can name.
-      if (!dark && (L + dl < lightVariant[0] || L + dl > lightVariant[1])) continue;
       const base = rgbToLab(hexToRgb(colour));
-      const drawn = rgbToLab(hexToRgb(drawnInk(colour, palette, dark)));
+      const drawn = rgbToLab(hexToRgb(drawnInk(colour, palette, true)));
       let nearest = Infinity;
       for (const other of given)
         nearest = Math.min(nearest, deltaE2000(base, other.base), deltaE2000(drawn, other.drawn));
-      // Far enough from every other colour first; then as close to its family's token as that allows.
-      const score = Math.min(nearest, enough) * 1000 - deltaE2000(base, tokenLab);
+      // Far enough from every other colour first; then on its lean's side of the token's
+      // lightness; then as close to its family's token as that allows.
+      const side = dl * lean >= 0 ? 0 : 4;
+      const score = Math.min(nearest, enough) * 1000 - side - deltaE2000(base, tokenLab);
       if (score > bestScore) [best, bestScore] = [colour, score];
     }
     result[index] = best;
     give(best);
-  });
+  }
+  return result;
+}
+
+function lightColours(palette: GraphPalette, areas: readonly Pick<LivingArea, "hue">[]): string[] {
+  const { minContrast, enoughLight, firstTurn, lightChromaFloor } = config.areaColours;
+  const result: string[] = new Array<string>(areas.length);
+  const given: Lab[] = [];
+  for (const { index, first } of choiceOrder(areas)) {
+    const hue = areas[index]!.hue;
+    const token = tokenOf(palette, hue);
+    if (hue < 0) {
+      // The neutral group: its token, a grey on paper (no hue to keep).
+      result[index] = token;
+      given.push(rgbToLab(hexToRgb(token)));
+      continue;
+    }
+    const [tokenL, , h] = rgbToOklch(hexToRgb(token));
+    let best = token;
+    let bestScore = -Infinity;
+    const reach = (first ? firstTurn : config.areaColours.lightHueTurn) * (Math.PI / 180);
+    for (const [L, C, turn] of lightGrid) {
+      if (Math.abs(turn) > reach + 1e-9) continue;
+      // A hue whose gamut is narrow at this lightness (teal, cyan) keeps the most chroma sRGB allows.
+      let rgb = oklchToRgb([L, C, h + turn]);
+      for (let c = C; !rgb && c > lightChromaFloor; c -= 0.005) rgb = oklchToRgb([L, c, h + turn]);
+      if (!rgb) continue;
+      const colour = rgbToHex(rgb);
+      if (contrastRatio(colour, palette.canvas) < minContrast) continue;
+      const lab = rgbToLab(hexToRgb(colour));
+      let nearest = Infinity;
+      for (const other of given) nearest = Math.min(nearest, deltaE2000(lab, other));
+      // Far enough from every other colour first; then near its token's hue and lightness, at a
+      // chroma that reads.
+      const near = Math.abs(turn) * 20 + Math.abs(L - tokenL) * 10 - C * 10;
+      const score = Math.min(nearest, enoughLight) * 1000 - near;
+      if (score > bestScore) [best, bestScore] = [colour, score];
+    }
+    result[index] = best;
+    given.push(rgbToLab(hexToRgb(best)));
+  }
   return result;
 }

@@ -65,3 +65,70 @@ export function neighboursByDistance(
   const distance = (i: number) => Math.hypot(marks.x[i]! - x, marks.y[i]! - y);
   return unique.sort((a, b) => distance(a) - distance(b) || a - b);
 }
+
+/** A pointer sample of a drag: its time (ms), its place in the world and on the screen (CSS px). */
+export interface DragSample {
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+}
+
+export interface ThrowSettings {
+  /** The throw is read over the last this-many samples… */
+  samples: number;
+  /** …no older than this many ms before the last one. */
+  window: number;
+  /** A release this many ms after the last move is a drop: the hand had stopped. */
+  stale: number;
+  /** Slower than this at the end (px per ms on screen) is a drop, never a throw. */
+  stillSpeed: number;
+  /** A throw carries the note at most this far beyond the pointer (screen px). */
+  maxGlidePx: number;
+}
+
+/**
+ * The velocity a released note takes from the hand (world units per tick): the pointer's speed at
+ * the very end of the drag only (its last few samples), zero when the hand had stopped or was
+ * slow (a drop lands exactly under the pointer), and never more than carries it `maxGlidePx` on
+ * the screen over the physics' `glideTicks`.
+ */
+export function throwVelocity(
+  samples: readonly DragSample[],
+  now: number,
+  settings: ThrowSettings,
+  /** The physics' tick (ms) and the ticks of velocity a landing travels beyond the pointer. */
+  tickMs: number,
+  glideTicks: number,
+  /** Screen px per world unit at the note's depth. */
+  pixelsPerUnit: number
+): { x: number; y: number; z: number } {
+  const none = { x: 0, y: 0, z: 0 };
+  const last = samples[samples.length - 1];
+  if (!last || now - last.t > settings.stale) return none;
+  let first = last;
+  for (let k = samples.length - 2; k >= Math.max(0, samples.length - settings.samples); k -= 1) {
+    const sample = samples[k]!;
+    if (last.t - sample.t > settings.window) break;
+    first = sample;
+  }
+  const span = last.t - first.t;
+  if (span <= 0) return none;
+  if (Math.hypot(last.sx - first.sx, last.sy - first.sy) / span < settings.stillSpeed) return none;
+  const perTick = tickMs / span;
+  const velocity = {
+    x: (last.x - first.x) * perTick,
+    y: (last.y - first.y) * perTick,
+    z: (last.z - first.z) * perTick
+  };
+  const glidePx = Math.hypot(velocity.x, velocity.y, velocity.z) * glideTicks * pixelsPerUnit;
+  if (glidePx > settings.maxGlidePx) {
+    const k = settings.maxGlidePx / glidePx;
+    velocity.x *= k;
+    velocity.y *= k;
+    velocity.z *= k;
+  }
+  return velocity;
+}

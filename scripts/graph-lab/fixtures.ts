@@ -9,7 +9,7 @@ import type { Stance } from "../../apps/desktop/src/renderer/lib/relation-stance
  * library on every machine. Shaped like a real one: hubs of a few dozen relations and many notes with
  * two to six (a fitness with a capped tail), about 8 % of notes with no connection, a quarter of the
  * relations still suggestions, most relations inside a topic, some across topics of an area and a
- * few bridges between areas. `tiny` is the owner's library today, the hard case for the ramos: about
+ * few bridges between areas; `medium` has a few notes without a place (cluster -1). `tiny` is the owner's library today, the hard case for the ramos: about
  * a third of its relations cross them.
  */
 
@@ -24,6 +24,8 @@ interface FixtureShape {
   /** Where a relation's other end is drawn from: its own topic, else its area, else (the rest) any note. */
   within: { topic: number; area: number };
   seed: number;
+  /** Every this-many-th note loses its topic once its relations are drawn (the lens's "Sem lugar"). */
+  looseEvery?: number;
 }
 
 export const fixtureShapes: Readonly<Record<FixtureName, FixtureShape>> = {
@@ -42,7 +44,8 @@ export const fixtureShapes: Readonly<Record<FixtureName, FixtureShape>> = {
     areas: 9,
     topics: [4, 10],
     within: { topic: 0.76, area: 0.16 },
-    seed: 1200
+    seed: 1200,
+    looseEvery: 80
   },
   large: {
     notes: 5000,
@@ -310,5 +313,13 @@ export function makeFixture(name: FixtureName): LivingData {
     nodes[a]!.degree += 1;
     nodes[b]!.degree += 1;
   }
+  // A few notes without a place: some keep their relations (they lean toward them), the isolated
+  // ones none.
+  if (shape.looseEvery)
+    nodes.forEach((node, index) => {
+      if (index % shape.looseEvery! !== 7) return;
+      clusters[node.cluster]!.size -= 1;
+      node.cluster = -1;
+    });
   return { key: `lab-${name}`, areas, clusters, nodes, edges };
 }

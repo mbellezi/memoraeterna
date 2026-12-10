@@ -151,4 +151,84 @@ describe("the living graph's emphasis", () => {
     expect(chosen.hot[1]).toBe(0);
     expect(chosen.forced[1]).toBe(0);
   });
+
+  it("keeps a pair spotlight whole across a focused ramo, the focused ramo's rest lit as context", () => {
+    // Ramo 0 in focus; the spotlight holds a note of ramo 0 (2) and one of ramo 1 (3).
+    const out = run({ focusArea: 0, spotlight: new Set([2, 3]) });
+    expect(out.note[2]).toBe(1);
+    expect(out.note[3]).toBe(1);
+    expect(out.named[2]).toBe(1);
+    expect(out.named[3]).toBe(1);
+    // The bridge between them whole.
+    expect(out.relation[2]).toBe(1);
+    const share = config.emphasis.selection.flat;
+    const context = Math.max(share, config.emphasis.spotContext);
+    // The focused ramo's other notes and inner relations: its context, unnamed.
+    expect(out.note[0]).toBeCloseTo(context);
+    expect(out.named[0]).toBe(-1);
+    expect(out.relation[0]).toBeCloseTo(context);
+    // The other ramo's rest recedes as under a choice.
+    expect(out.note[4]).toBeCloseTo(share);
+    expect(out.relation[3]).toBeCloseTo(share);
+    // Both ramos stay lit.
+    expect(out.area[0]).toBe(1);
+    expect(out.area[1]).toBe(1);
+  });
+
+  it("makes a spotlight's notes pop (spot, named first when the set is small) and the rest recede as under a choice", () => {
+    const lit = run({ spotlight: new Set([0, 3]) });
+    expect([...lit.spot]).toEqual([1, 0, 0, 1, 0, 0]);
+    expect(lit.forced[0]).toBe(1);
+    expect(lit.forced[3]).toBe(1);
+    expect(lit.forced[1]).toBe(0);
+    expect(lit.note[1]).toBeCloseTo(config.emphasis.selection.flat);
+    // A choice wins: no spotlight mark under it.
+    expect([...run({ spotlight: new Set([0, 3]), selected: 1 }).spot]).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("names a large spotlight by rank, not all first", () => {
+    const count = config.emphasis.spotlightNamed + 5;
+    const big = buildModel({
+      key: "big",
+      areas: [{ id: "a", label: "A", hue: 0 }],
+      clusters: [{ id: "c", label: "C", area: 0, size: count }],
+      nodes: Array.from({ length: count }, (_, k) => ({
+        id: `n${k}`,
+        label: `N${k}`,
+        cluster: 0,
+        degree: 1
+      })),
+      edges: []
+    });
+    const lit = computeEmphasis(
+      big,
+      state({ spotlight: new Set(Array.from({ length: count }, (_, k) => k)) }),
+      createEmphasisTargets(big, 1)
+    );
+    expect([...lit.forced].every((value) => value === 0)).toBe(true);
+    expect([...lit.named].every((value) => value === 1)).toBe(true);
+    expect([...lit.spot].every((value) => value === 1)).toBe(true);
+  });
+
+  it("takes a ramo out with its notes: territory, cloud and name follow the notes left", () => {
+    // Every note of area 1 filtered out: area 1 is gone, area 0 whole.
+    const gone = run({ filter: { ...all, visible: new Set([0, 1, 2]) } });
+    expect(gone.area[1]).toBe(0);
+    expect(gone.area[0]).toBe(1);
+    // Partly filtered: the ramo stays.
+    const part = run({ filter: { ...all, visible: new Set([0, 1, 2, 3]) } });
+    expect(part.area[1]).toBe(1);
+    // A choice cannot bring a ramo with no notes drawn back.
+    expect(run({ filter: { ...all, visible: new Set([0, 1, 2]) }, selected: 0 }).area[1]).toBe(0);
+    // Orphans off: area 1 keeps notes 3 and 4 (related), so it stays.
+    expect(run({ filter: { ...all, orphans: false } }).area[1]).toBe(1);
+  });
+
+  it("keeps more of the receded context in the light theme", () => {
+    const dark = run({ selected: 0 });
+    const light = run({ selected: 0, light: true });
+    expect(light.note[5]).toBeCloseTo(config.emphasis.selectionLight.flat);
+    expect(light.note[5]!).toBeGreaterThan(dark.note[5]!);
+    expect(config.emphasis.selectionLight.flat).toBeGreaterThanOrEqual(0.26);
+  });
 });

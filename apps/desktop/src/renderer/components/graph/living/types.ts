@@ -78,7 +78,10 @@ export interface LivingFilter {
 
 /** How the picture is drawn, at the person's taste (the sliders of the panel's display group). */
 export interface LivingDisplay {
-  /** The share of the name budget in use: 0 names nothing but the chosen note, 1 is the default, 2 the most. */
+  /**
+   * The share of the name budget in use, 0 to 2 (1 is the default). At 0 only the ramos' names and
+   * the chosen note's stay: no topic, no hub, no neighbour, no spotlight's note is named.
+   */
   names: number;
   /** A factor on every note's drawn size, 0.5 to 2. */
   noteSize: number;
@@ -147,10 +150,34 @@ export interface LivingGraphOptions {
   pinStore?: LivingPinStore;
   /** The layout engine: the worker unless a capture or a test settles it another way. */
   createLayout?: LivingLayoutFactory;
+  /**
+   * The host shows its own card for the hovered note (`onHover`): the scene then does not name the
+   * hovered note itself (its neighbours' names stay, its relations light up as before). Absent or
+   * false, the scene names it, as before.
+   */
+  hostHoverCard?: boolean;
+}
+
+/**
+ * Bands of the container the host keeps for its own controls (CSS px): the fit keeps the picture
+ * inside the rest. The scene's default leaves the corner controls' column at the right free.
+ */
+export interface LivingInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 }
 
 export interface LivingGraph {
   setMode(mode: LivingMode): void;
+  /**
+   * The bands the host reserves (a strip or status line along the bottom, the corner controls):
+   * the sides not given keep their value. An untouched view re-fits into the rest at once, and
+   * every later fit (and a resize while the camera is untouched) keeps to it. Optional for a host's
+   * fake; the scene always has it (`graph.setInsets?.(…)`).
+   */
+  setInsets?(insets: Partial<LivingInsets>): void;
   setForces(forces: LivingForces): void;
   setFilter(filter: LivingFilter): void;
   setDisplay(display: LivingDisplay): void;
@@ -166,9 +193,11 @@ export interface LivingGraph {
    * A set of notes the host points at (the bridges between areas, the notes without a relation, a
    * search's matches): they stay at full strength with their names (and the relations among them) while
    * the rest recedes exactly as it does around a chosen note (the owner's rule of 2026-12-10 for the
-   * search); a chosen note's emphasis wins over it. Null clears.
+   * search); a chosen note's emphasis wins over it. With `frame` the camera eases
+   * until the set fills the middle of the picture (a search's results; never while the person is
+   * dragging or has a note chosen). Null clears.
    */
-  spotlight(nodes: ReadonlySet<number> | null): void;
+  spotlight(nodes: ReadonlySet<number> | null, options?: { frame?: boolean }): void;
   /** The area in focus (from the key): its notes stay, the rest recedes, the camera frames it. Null clears. */
   focusArea(area: number | null): void;
   /** The area the pointer is over in the key: marked, nothing recedes hard, no camera move. */

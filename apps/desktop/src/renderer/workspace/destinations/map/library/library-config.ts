@@ -27,8 +27,16 @@ export const libraryConfig = {
   forcesDebounceMs: 80,
   /** The panel's search asks the app's engine for this many results at most (`searchOmniLimits.limitMax`). */
   searchLimit: 50,
-  /** The key of the areas scrolls inside its box past about this many rows. */
-  keyRowsShown: 12,
+  /** The key of the ramos shows this many rows; the rest wait behind "+ N ramos". */
+  areaRowsShown: 6,
+  /** A bridge's row in "Pontes entre ramos" shows the swatches of this many ramos it reaches, then "+N". */
+  bridgeSwatches: 6,
+  /** The teaching strip's steps (the gestures, then the ramos and Esc). */
+  teachSteps: 2,
+  /** A folded group opened is scrolled into the panel's view with this much air below it. */
+  revealAirPx: 12,
+  /** One step of the canvas's zoom (its buttons, `+` and `-`). */
+  zoomStep: 1.5,
   /** Where the pins are kept, versioned: a new shape takes a new key and the old one is ignored. */
   pinStorageKey: "memora.map.library.pins.v1",
   /** The most notes kept in place per mode; past it the oldest give way. */
@@ -45,6 +53,11 @@ export const libraryConfig = {
   minConnectionsCap: 20,
   /** A note is a bridge when it has relations to at least this many ramos other than its own. */
   bridgeMinAreas: 2,
+  /**
+   * A band laid over the canvas (the first-time strip, the globe's "inside" chip) is reserved with
+   * this much air past it: the scene's fit keeps the picture out of it (`LivingGraph.setInsets`).
+   */
+  bandGapPx: 8,
   /** The hover card sits this far from the note's dot, and flips sides this near the canvas's edge. */
   hoverCard: { offsetPx: 16, flipPx: 260, topRoomPx: 72 },
   /** The scope of the Grafo the person used last (`relations`, `web` or `globe`). */

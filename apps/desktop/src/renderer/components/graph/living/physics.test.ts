@@ -3,6 +3,7 @@ import libraryTiny from "../../../workspace/destinations/map/library/__fixtures_
 import type { LivingDims, LivingForces, LivingLayoutInit } from "./contract";
 import { createLivingPhysics, type LivingPhysics } from "./physics";
 import { livingForceDefaults, livingPhysicsConfig } from "./physics-config";
+import { livingGlobeRadius } from "./seeds";
 
 /** A seeded generator for fixtures only (the physics itself never draws a random number). */
 function generator(seed: number) {
@@ -156,7 +157,9 @@ function eigenvalues(m: number[][]) {
  */
 function lensLibrary(
   dims: LivingDims,
-  extraAcross = 0
+  extraAcross = 0,
+  /** The notes with no place as the contract has them (cluster -1) instead of an area of their own. */
+  loose = false
 ): LivingLayoutInit & { areaOf: (i: number) => number } {
   const raw = libraryTiny as unknown as {
     topics: { id: string; areaId: string }[];
@@ -202,7 +205,7 @@ function lensLibrary(
     dims,
     count: raw.notes.length,
     seeds: null,
-    cluster: Int32Array.from(cluster),
+    cluster: Int32Array.from(cluster, (c) => (loose && clusterKeys[c] === "none" ? -1 : c)),
     clusterArea: Int32Array.from(clusterArea),
     edges: Uint32Array.from(pairs),
     weights: Float32Array.from(weights),
@@ -210,7 +213,7 @@ function lensLibrary(
     pins: new Float32Array(0),
     forces: dims === 2 ? livingForceDefaults.flat : livingForceDefaults.globe,
     start: "live",
-    areaOf
+    areaOf: (i: number) => (loose && clusterKeys[cluster[i]!] === "none" ? -1 : areaOf(i))
   };
 }
 
@@ -355,92 +358,377 @@ describe("the living graph's physics (F7: graphs that feel physical)", () => {
     expect(closest).toBeGreaterThan(0.8);
   });
 
-  it("fills the globe's ball: round, filled from the middle out, areas all around", () => {
-    const init = library({
-      dims: 3,
-      notes: 720,
-      edges: 2100,
-      areas: 12,
-      clustersPerArea: 5,
-      uneven: true
-    });
-    const physics = createLivingPhysics(init);
-    const seeded = radius(physics.positions());
-    let widest = seeded;
-    const ticks = settle(physics, 2000, (p) => {
-      widest = Math.max(widest, radius(p));
-    });
-    const positions = physics.positions();
-    const count = init.count;
-    const mean = [0, 1, 2].map((k) => {
-      let sum = 0;
-      for (let i = 0; i < count; i += 1) sum += positions[i * 3 + k]!;
-      return sum / count;
-    });
-    // Roundness: the principal extents (square roots of the covariance's eigenvalues).
-    const cov = [0, 1, 2].map((a) =>
-      [0, 1, 2].map((b) => {
+  describe("the globe is one round ball, filled to its core, its ramos packed in it as lumps", () => {
+    /** The settled ball's shape, measured on the notes with a place around their centre. */
+    function ballShape(
+      init: LivingLayoutInit,
+      positions: Float32Array,
+      areaOf: (i: number) => number
+    ) {
+      const placed = [...Array(init.count).keys()].filter((i) => areaOf(i) >= 0);
+      const n = placed.length;
+      const mean = [0, 1, 2].map(
+        (k) => placed.reduce((sum, i) => sum + positions[i * 3 + k]!, 0) / n
+      );
+      const rel = placed.map((i) => at(positions, i).map((v, k) => v - mean[k]!));
+      const radii = rel.map((v) => Math.hypot(v[0]!, v[1]!, v[2]!)).sort((a, b) => a - b);
+      const share = (values: number[], q: number) => values[Math.floor(q * (values.length - 1))]!;
+      const r95 = share(radii, 0.95);
+      // Round from every side: the 95th-percentile half-width along 60 directions, and the
+      // principal extents (square roots of the covariance's eigenvalues), each against their mean.
+      const sides = Array.from({ length: 60 }, (_, k) => {
+        const h = 1 - (2 * (k + 0.5)) / 60;
+        const ring = Math.sqrt(1 - h * h);
+        const turn = k * Math.PI * (3 - Math.sqrt(5));
+        const u = [Math.cos(turn) * ring, h, Math.sin(turn) * ring];
+        return share(
+          rel
+            .map((v) => Math.abs(v[0]! * u[0]! + v[1]! * u[1]! + v[2]! * u[2]!))
+            .sort((a, b) => a - b),
+          0.95
+        );
+      });
+      const off = (values: number[]) => {
+        const m = values.reduce((sum, v) => sum + v, 0) / values.length;
+        return Math.max(...values.map((v) => Math.abs(v / m - 1)));
+      };
+      const cov = [0, 1, 2].map((a) =>
+        [0, 1, 2].map((b) => rel.reduce((sum, v) => sum + v[a]! * v[b]!, 0) / n)
+      );
+      const beyond = radii.filter((r) => r > 1.15 * r95).length / n;
+      const inner = radii.filter((r) => r < r95 / 2).length / n;
+      const octants = new Array<number>(8).fill(0);
+      for (const v of rel)
+        octants[(v[0]! > 0 ? 1 : 0) | (v[1]! > 0 ? 2 : 0) | (v[2]! > 0 ? 4 : 0)]! += 1;
+      // Four shells of equal volume out to R95.
+      const shells = [0, 0, 0, 0];
+      for (const r of radii)
+        if (r <= r95) shells[Math.min(3, Math.floor(4 * (r / r95) ** 3))]! += 1;
+      // The ramos.
+      const ramos = new Map<number, number[]>();
+      placed.forEach((i, k) => ramos.set(areaOf(i), [...(ramos.get(areaOf(i)) ?? []), k]));
+      const centre = new Map(
+        [...ramos].map(([a, ks]) => [
+          a,
+          [0, 1, 2].map((d) => ks.reduce((sum, k) => sum + rel[k]![d]!, 0) / ks.length)
+        ])
+      );
+      // A ramo's room: the radius its share of the ball would have.
+      const room = (a: number) => r95 * Math.cbrt(ramos.get(a)!.length / n);
+      const intra: number[] = [];
+      const astray: number[] = [];
+      const astrayBeyondOne: number[] = [];
+      const plainAstray: number[] = [];
+      for (const [a, ks] of ramos) {
         let sum = 0;
-        for (let i = 0; i < count; i += 1)
-          sum += (positions[i * 3 + a]! - mean[a]!) * (positions[i * 3 + b]! - mean[b]!);
-        return sum / count;
-      })
-    );
-    const extents = eigenvalues(cov).map(Math.sqrt);
-    const roundness = Math.max(...extents) / Math.min(...extents);
-    // Filled: a share of the notes inside half the ball, and areas both in the middle and outside.
-    const radii = Array.from({ length: count }, (_, i) => distance(at(positions, i), mean)).sort(
-      (a, b) => a - b
-    );
-    const ball = radii[Math.floor(0.95 * (count - 1))]!;
-    const inner = radii.filter((r) => r < 0.5 * ball).length / count;
-    const areaRadii = [
-      ...centroids(positions, (i) => init.clusterArea[init.cluster[i]!]!).values()
-    ].map((centre) => distance(centre, mean) / ball);
-    // All around: every octant of the ball holds notes.
-    const octants = new Array<number>(8).fill(0);
-    for (let i = 0; i < count; i += 1) {
-      const [x, y, z] = at(positions, i);
-      octants[(x > mean[0]! ? 1 : 0) | (y > mean[1]! ? 2 : 0) | (z > mean[2]! ? 4 : 0)]! += 1;
-    }
-    // Separation kept: a cluster's notes nearer each other than the clusters' centres are.
-    let intra = 0;
-    let pairs = 0;
-    for (let i = 0; i < count; i += 1)
-      for (let j = i + 1; j < count; j += 1)
-        if (init.cluster[i] === init.cluster[j]) {
-          intra += distance(at(positions, i), at(positions, j));
-          pairs += 1;
+        let pairs = 0;
+        for (let x = 0; x < ks.length; x += 1)
+          for (let y = x + 1; y < ks.length; y += 1) {
+            sum += distance(rel[ks[x]!]!, rel[ks[y]!]!);
+            pairs += 1;
+          }
+        intra.push(pairs ? sum / pairs : 0);
+        let lost = 0;
+        let plain = 0;
+        for (const k of ks) {
+          const own = distance(rel[k]!, centre.get(a)!);
+          const others = [...centre].filter(([b]) => b !== a);
+          if (others.some(([, c]) => distance(rel[k]!, c) < own)) plain += 1;
+          if (
+            others.some(
+              ([b, c]) => distance(rel[k]!, c) ** 2 - room(b) ** 2 < own ** 2 - room(a) ** 2
+            )
+          )
+            lost += 1;
         }
-    const clusterCentres = [...centroids(positions, (i) => init.cluster[i]!).values()];
-    let inter = 0;
-    let centrePairs = 0;
-    clusterCentres.forEach((a, i) =>
-      clusterCentres.slice(i + 1).forEach((b) => {
-        inter += distance(a, b);
-        centrePairs += 1;
-      })
+        astray.push(lost / ks.length);
+        // A single note astray is let pass (12 % of a ramo of 8 notes is under one note).
+        astrayBeyondOne.push(lost > 1 ? lost / ks.length : 0);
+        plainAstray.push(plain / ks.length);
+      }
+      // Each note's distance to the nearest note of another ramo; a ramo's seam is the tenth
+      // percentile of its notes' (the notes that face a neighbour).
+      const ramoOf = placed.map((i) => areaOf(i));
+      const nearest = rel.map((p, k) => {
+        let best = Infinity;
+        rel.forEach((q, j) => {
+          if (ramoOf[j] !== ramoOf[k]) best = Math.min(best, distance(p, q));
+        });
+        return best;
+      });
+      const seams = [...ramos.values()]
+        .map((ks) =>
+          share(
+            ks.map((k) => nearest[k]!).sort((a, b) => a - b),
+            0.1
+          )
+        )
+        .sort((a, b) => a - b);
+      return {
+        r95,
+        offset: Math.hypot(mean[0]!, mean[1]!, mean[2]!) / r95,
+        sides: off(sides),
+        extents: off(eigenvalues(cov).map(Math.sqrt)),
+        beyond,
+        inner,
+        octants,
+        shells,
+        shellsOff: off(shells),
+        intra: intra.reduce((sum, v) => sum + v, 0) / intra.length / r95,
+        // The ramos' centres from the middle (in R95), the biggest first.
+        depth: [...ramos]
+          .sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
+          .map(([a]) => Math.hypot(...centre.get(a)!) / r95),
+        astray: Math.max(...astray),
+        astrayBeyondOne: Math.max(...astrayBeyondOne),
+        plainAstray: Math.max(...plainAstray),
+        seam: share(seams, 0.5) / init.forces.linkDistance,
+        nearest:
+          share(
+            [...nearest].sort((a, b) => a - b),
+            0.5
+          ) / init.forces.linkDistance
+      };
+    }
+
+    const fixtures = {
+      "74 notes, 6 ramos (the owner's library)": () => lensLibrary(3, 0, true),
+      "720 notes, 12 ramos": () =>
+        library({ dims: 3, notes: 720, edges: 2100, areas: 12, clustersPerArea: 5, uneven: true }),
+      "1,200 notes, 9 ramos": () =>
+        library({ dims: 3, notes: 1200, edges: 3400, areas: 9, clustersPerArea: 6, uneven: true }),
+      "5,000 notes, 12 ramos": () =>
+        library({
+          dims: 3,
+          notes: 5000,
+          edges: 15000,
+          areas: 12,
+          clustersPerArea: 15,
+          uneven: true
+        })
+    };
+
+    it.each(Object.keys(fixtures) as (keyof typeof fixtures)[])(
+      "%s: round from every side, filled evenly, ramos adjacent lumps (numbers printed)",
+      { timeout: 60_000 },
+      (name) => {
+        const init = fixtures[name]();
+        const areaOf = (i: number) => {
+          const c = init.cluster[i]!;
+          return c >= 0 ? init.clusterArea[c]! : -1;
+        };
+        const physics = createLivingPhysics(init);
+        const seeded = radius(physics.positions());
+        let widest = seeded;
+        const ticks = settle(physics, 2000, (p) => {
+          widest = Math.max(widest, radius(p));
+        });
+        const positions = physics.positions();
+        const shape = ballShape(init, positions, areaOf);
+        const ball = livingGlobeRadius(
+          [...Array(init.count).keys()].filter((i) => areaOf(i) >= 0).length,
+          init.forces.linkDistance
+        );
+        const loose = [...Array(init.count).keys()]
+          .filter((i) => areaOf(i) < 0)
+          .map((i) => Math.hypot(...at(positions, i)) / ball);
+        console.info(
+          `living globe ${name}: settled in ${secondsOf(ticks).toFixed(2)} s, widest ${(widest / seeded).toFixed(2)}× the seed; R95 ${(shape.r95 / init.forces.linkDistance).toFixed(1)} links (${(shape.r95 / ball).toFixed(2)} R); ` +
+            `centre off by ${(shape.offset * 100).toFixed(1)} % of R95; sides ±${(shape.sides * 100).toFixed(1)} %, principal extents ±${(shape.extents * 100).toFixed(1)} %; ` +
+            `${(shape.beyond * 100).toFixed(1)} % beyond 1.15 R95; ${(shape.inner * 100).toFixed(1)} % inside R95/2; shells ${shape.shells.join("/")} (±${(shape.shellsOff * 100).toFixed(0)} %); octants ${shape.octants.join("/")}; ` +
+            `ramo centres (biggest first) ${shape.depth.map((d) => d.toFixed(2)).join("/")} R95; intra-ramo ${shape.intra.toFixed(2)} R95; astray ≤ ${(shape.astray * 100).toFixed(1)} % (by plain centre distance ≤ ${(shape.plainAstray * 100).toFixed(1)} %); ` +
+            `seam ${shape.seam.toFixed(2)} links (median nearest other ramo, all notes, ${shape.nearest.toFixed(2)})` +
+            (loose.length ? `; loose notes at ${loose.map((r) => r.toFixed(2)).join("/")} R` : "")
+        );
+        expect(secondsOf(ticks)).toBeLessThan(6);
+        expect(widest).toBeLessThan(seeded * 3);
+        expect(positions.every(Number.isFinite)).toBe(true);
+        expect(shape.offset).toBeLessThan(0.05);
+        expect(shape.sides).toBeLessThanOrEqual(0.1);
+        expect(shape.extents).toBeLessThanOrEqual(0.1);
+        expect(shape.beyond).toBeLessThan(0.02);
+        expect(shape.inner).toBeGreaterThanOrEqual(0.1);
+        expect(shape.inner).toBeLessThanOrEqual(0.22);
+        for (const notes of shape.octants) expect(notes).toBeGreaterThan(0);
+        expect(shape.shellsOff).toBeLessThanOrEqual(0.35);
+        // Ramos as compact as cells of their share of the ball can be: a ball holding a share s of
+        // the notes has a mean pairwise distance of 1.03 × ∛s × R, so six ramos of 8 to 18 notes
+        // in 71 cannot be under ~0.57 R95 however packed; larger libraries hold it under 0.55.
+        expect(shape.intra).toBeLessThan(init.count < 100 ? 0.66 : 0.55);
+        // Coherent: a ramo's notes nearer another ramo than their own, the nearness measured to each
+        // ramo's body (distance² less the square of the radius its share of the ball would have).
+        // By plain centre distance (printed) a big ramo in the middle always has its rim nearer
+        // its smaller neighbours' centres.
+        expect(shape.astrayBeyondOne).toBeLessThan(0.12);
+        // The biggest ramo nearer the middle than the ramos on average.
+        const others = shape.depth.slice(1);
+        expect(shape.depth[0]!).toBeLessThan(others.reduce((sum, d) => sum + d, 0) / others.length);
+        // Thin seams: under 2 link distances in a small library; a large one's topics are dense
+        // lumps of their relations, so its ramos meet across a seam of up to ~3 (islands: 6 to 8).
+        expect(shape.seam).toBeLessThan(init.count < 1000 ? 2.05 : 3);
+        // Outside the ball, beyond its rim ramos (`the notes without a place` holds the rest).
+        for (const r of loose) {
+          expect(r).toBeGreaterThan(1 + livingPhysicsConfig.loose.shell - 0.01);
+          expect(r).toBeLessThan(1.45);
+        }
+      }
     );
-    const ratio = intra / pairs / (inter / centrePairs);
-    console.info(
-      `living globe: settled in ${secondsOf(ticks).toFixed(2)} s, widest ${(widest / seeded).toFixed(2)}× the seed radius; intra/inter ${ratio.toFixed(2)}; extents ${extents.map((e) => e.toFixed(0)).join("/")} (max/min ${roundness.toFixed(2)}); ` +
-        `R95 ${ball.toFixed(0)}, ${(inner * 100).toFixed(1)} % of notes inside R95/2; ` +
-        `area centres / R95 ${areaRadii
-          .sort((a, b) => a - b)
-          .map((r) => r.toFixed(2))
-          .join(", ")}; octants ${octants.join("/")}`
+
+    it.each([
+      [2, 74],
+      [2, 400],
+      [2, 1200],
+      [3, 74],
+      [3, 400],
+      [3, 1200]
+    ] as const)(
+      "keeps a library of %iD, %i notes centred: its placed notes' centre within 5 % of R95 of the middle (numbers printed)",
+      (dims, notes) => {
+        const init =
+          notes === 74
+            ? lensLibrary(dims)
+            : library({
+                dims,
+                notes,
+                edges: notes * 3,
+                areas: notes > 500 ? 9 : 6,
+                clustersPerArea: 5,
+                uneven: true
+              });
+        // The lens's notes with no place (its last area) do not count as placed.
+        const none = notes === 74 ? Math.max(...init.clusterArea) : -1;
+        const physics = createLivingPhysics(init);
+        settle(physics);
+        const positions = physics.positions();
+        const placed = [...Array(init.count).keys()].filter(
+          (i) => init.clusterArea[init.cluster[i]!] !== none
+        );
+        const mean = [0, 1, 2].map(
+          (k) => placed.reduce((sum, i) => sum + positions[i * 3 + k]!, 0) / placed.length
+        );
+        const radii = placed.map((i) => distance(at(positions, i), mean)).sort((a, b) => a - b);
+        const r95 = radii[Math.floor(0.95 * (radii.length - 1))]!;
+        const offset = Math.hypot(...mean) / r95;
+        console.info(
+          `living centre (${dims}D, ${notes} notes): off by ${(offset * 100).toFixed(1)} % of R95`
+        );
+        expect(offset).toBeLessThan(0.05);
+      }
     );
-    expect(secondsOf(ticks)).toBeLessThan(6);
-    expect(widest).toBeLessThan(seeded * 3);
-    expect(ratio).toBeLessThan(0.6);
-    expect(roundness).toBeLessThan(1.25);
-    expect(inner).toBeGreaterThan(0.08);
-    expect(inner).toBeLessThan(0.3);
-    // The areas are bodies that keep apart (`areas` in the configuration): none sits exactly on the
-    // middle any more, but one is near it (it was < 0.4 before they were).
-    expect(Math.min(...areaRadii)).toBeLessThan(0.5);
-    expect(Math.max(...areaRadii)).toBeGreaterThan(0.6);
-    for (const notes of octants) expect(notes).toBeGreaterThan(0);
+  });
+
+  describe("the notes without a place (cluster -1)", () => {
+    /** A library with every `every`-th note taken out of its topic (its relations kept). */
+    const withLoose = (init: LivingLayoutInit, every: number): LivingLayoutInit => ({
+      ...init,
+      cluster: Int32Array.from(init.cluster, (c, i) => (i % every === 3 ? -1 : c))
+    });
+    const cases = {
+      "74 notes (the owner's library)": (dims: LivingDims) => lensLibrary(dims, 0, true),
+      "1,200 notes, 9 ramos": (dims: LivingDims) =>
+        withLoose(
+          library({ dims, notes: 1200, edges: 3400, areas: 9, clustersPerArea: 6, uneven: true }),
+          90
+        )
+    };
+    const measure = (init: LivingLayoutInit, positions: Float32Array) => {
+      const areaOf = (i: number) => {
+        const c = init.cluster[i]!;
+        return c >= 0 ? init.clusterArea[c]! : -1;
+      };
+      const notes = [...Array(init.count).keys()];
+      const placed = notes.filter((i) => areaOf(i) >= 0);
+      const loose = notes.filter((i) => areaOf(i) < 0);
+      const centre = [0, 1, 2].map(
+        (k) => placed.reduce((sum, i) => sum + positions[i * 3 + k]!, 0) / placed.length
+      );
+      const areas = [...new Set(placed.map(areaOf))].map((area) => {
+        const members = placed.filter((i) => areaOf(i) === area);
+        const middle = [0, 1, 2].map(
+          (k) => members.reduce((sum, i) => sum + positions[i * 3 + k]!, 0) / members.length
+        );
+        const spreads = members
+          .map((i) => distance(at(positions, i), middle))
+          .sort((a, b) => a - b);
+        return { middle, r80: spreads[Math.floor(0.8 * (spreads.length - 1))]! };
+      });
+      // The nearest any loose note comes to a ramo, in that ramo's R80.
+      const keptOut = Math.min(
+        ...loose.flatMap((i) => areas.map((a) => distance(at(positions, i), a.middle) / a.r80))
+      );
+      const unit = (i: number) => {
+        const d = [0, 1, 2].map((k) => positions[i * 3 + k]! - centre[k]!);
+        const length = Math.hypot(d[0]!, d[1]!, d[2]!);
+        return { d: d.map((v) => v / length), length };
+      };
+      // In the plane: no placed note stands further out than a loose note within 12° of it.
+      let behind = 0;
+      if (init.dims === 2)
+        for (const i of loose) {
+          const own = unit(i);
+          for (const j of placed) {
+            const other = unit(j);
+            const facing = own.d[0]! * other.d[0]! + own.d[1]! * other.d[1]!;
+            if (facing > Math.cos((12 * Math.PI) / 180) && other.length >= own.length) behind += 1;
+          }
+        }
+      // Spread: the widest empty angle round the plane, or the nearest two on the sphere.
+      const angles = loose
+        .map((i) => Math.atan2(unit(i).d[1]!, unit(i).d[0]!))
+        .sort((a, b) => a - b);
+      const widestGap = Math.max(
+        ...angles.map(
+          (a, k) => (k + 1 < angles.length ? angles[k + 1]! : angles[0]! + 2 * Math.PI) - a
+        )
+      );
+      let nearest = Infinity;
+      for (const i of loose)
+        for (const j of loose)
+          if (i < j) {
+            const [p, q] = [unit(i).d, unit(j).d];
+            nearest = Math.min(
+              nearest,
+              Math.acos(Math.min(1, p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!))
+            );
+          }
+      const r95 = placed.map((i) => distance(at(positions, i), centre)).sort((a, b) => a - b)[
+        Math.floor(0.95 * (placed.length - 1))
+      ]!;
+      const farthest = Math.max(...loose.map((i) => unit(i).length)) / r95;
+      return { loose: loose.length, keptOut, behind, widestGap, nearest, farthest };
+    };
+
+    it.each(
+      ([2, 3] as const).flatMap((dims) =>
+        (Object.keys(cases) as (keyof typeof cases)[]).map((name) => [dims, name] as const)
+      )
+    )(
+      "%iD, %s: outside every ramo, spread round the body, never far, deterministic (numbers printed)",
+      { timeout: 60_000 },
+      (dims, name) => {
+        const init = cases[name](dims);
+        const run = () => {
+          const physics = createLivingPhysics(init);
+          settle(physics);
+          return physics.positions();
+        };
+        const positions = run();
+        const m = measure(init, positions);
+        console.info(
+          `living loose ${dims}D ${name}: ${m.loose} notes; nearest a ramo ${m.keptOut.toFixed(2)} × its R80; ` +
+            `widest gap ${((m.widestGap * 180) / Math.PI).toFixed(0)}°, nearest two ${((m.nearest * 180) / Math.PI).toFixed(0)}°; ` +
+            `farthest ${m.farthest.toFixed(2)} × the body's R95; placed beyond them ${m.behind}`
+        );
+        expect(m.loose).toBeGreaterThanOrEqual(3);
+        expect(m.keptOut).toBeGreaterThan(1.2);
+        expect(m.behind).toBe(0);
+        if (dims === 2) expect(m.widestGap).toBeLessThan((2.5 * 2 * Math.PI) / m.loose + 0.2);
+        // Evenly over the sphere: k points leave each about √(4π / k) radians.
+        else expect(m.nearest).toBeGreaterThan(0.5 * Math.sqrt((4 * Math.PI) / m.loose));
+        expect(m.farthest).toBeLessThan(dims === 2 ? 1.6 : 1.7);
+        expect(run()).toEqual(positions);
+      }
+    );
   });
 
   it.each([2, 3] as const)(
@@ -1052,7 +1340,7 @@ describe("the living graph's physics (F7: graphs that feel physical)", () => {
     [2, 40],
     [3, 40]
   ] as const)(
-    "keeps the ramos of a small library apart in %iD (with %i more relations across them): each its own compact lump (numbers printed)",
+    "keeps the ramos of a small library in %iD (with %i more relations across them) each its own compact lump: apart on the flat picture, packed side by side in the globe (numbers printed)",
     (dims, extra) => {
       const init = lensLibrary(dims, extra);
       const physics = createLivingPhysics(init);
@@ -1093,7 +1381,13 @@ describe("the living graph's physics (F7: graphs that feel physical)", () => {
         `living ramos (${dims}D, ${((across / (init.edges.length / 2)) * 100).toFixed(0)} % of ${init.edges.length / 2} relations across): ` +
           `closest pair ${closest.toFixed(2)}× their radii's sum apart; widest ramo ${widest.toFixed(2)} link distances × ${dims === 2 ? "√n" : "∛n"}`
       );
-      expect(closest).toBeGreaterThanOrEqual(1.15);
+      if (dims === 2) expect(closest).toBeGreaterThanOrEqual(1.15);
+      // In the globe neighbouring ramos touch (their 80th-percentile balls overlap a little) but
+      // never sit inside one another.
+      else {
+        expect(closest).toBeGreaterThan(0.4);
+        expect(closest).toBeLessThan(1);
+      }
       expect(widest).toBeLessThan(dims === 2 ? 1 : 1.5);
     }
   );

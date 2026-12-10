@@ -17,7 +17,11 @@ describe("the whole-library views' typed configuration", () => {
     expect(libraryConfig.teachStorageKey).toMatch(/\.v\d+$/u);
     expect(libraryConfig.findPageRows).toBeLessThanOrEqual(200);
     expect(libraryConfig.recentDays).toEqual([7, 30]);
-    expect(libraryConfig.keyRowsShown).toBe(12);
+    expect(libraryConfig.areaRowsShown).toBe(6);
+    expect(libraryConfig.bridgeSwatches).toBe(6);
+    expect(libraryConfig.teachSteps).toBe(2);
+    expect(libraryConfig.zoomStep).toBeGreaterThan(1);
+    expect(libraryConfig.revealAirPx).toBeGreaterThan(0);
     expect(libraryConfig.pinsPerModeMax).toBeGreaterThanOrEqual(5_000);
     expect(libraryConfig.scopeStorageKey).toBe("memora.map.graph.scope");
   });

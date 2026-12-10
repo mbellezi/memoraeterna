@@ -7,13 +7,20 @@ import {
   cameraPosition,
   CameraTween,
   fitFlat,
+  fitBallInset,
+  fitFlatInset,
+  fitSetInset,
+  fitSphereInset,
   flatPolar,
+  insetFrame,
+  viewFromOutside,
   interpolateCamera,
   orbitAbout,
   orbitBy,
   panBy,
   pixelsPerUnit,
   pointOnTargetPlane,
+  quantile,
   robustBounds,
   robustSphere,
   shortestTurn,
@@ -251,5 +258,197 @@ describe("the living graph's camera", () => {
     const loose = robustSphere(positions, indices, 1);
     expect(hug.radius).toBeLessThan(loose.radius);
     expect(hug.centre[0]).toBeGreaterThan(loose.centre[0]);
+  });
+
+  it("fits the plane's box inside the frame less the host's bands, at any size (a resize re-fits)", () => {
+    const bounds = { min: [-300, -500, 0] as const, max: [500, 400, 0] as const };
+    const box = {
+      min: [...bounds.min] as [number, number, number],
+      max: [...bounds.max] as [number, number, number]
+    };
+    const insets = { top: 8, right: 52, bottom: 60, left: 52 };
+    for (const [width, height] of [
+      [1000, 560],
+      [1440, 900],
+      [800, 1000]
+    ] as const) {
+      const view = {
+        ...fitFlatInset(box, width, height, insets, 34),
+        azimuth: 0,
+        polar: flatPolar
+      };
+      const corners = [
+        project(view, [box.min[0], box.min[1], 0], 34, width, height),
+        project(view, [box.max[0], box.max[1], 0], 34, width, height)
+      ];
+      for (const corner of corners) {
+        expect(corner.x).toBeGreaterThanOrEqual(insets.left - 0.01);
+        expect(corner.x).toBeLessThanOrEqual(width - insets.right + 0.01);
+        expect(corner.y).toBeGreaterThanOrEqual(insets.top - 0.01);
+        expect(corner.y).toBeLessThanOrEqual(height - insets.bottom + 0.01);
+      }
+      // The box's middle on the inner frame's middle; one side touches it (with the margin).
+      const middle = project(view, [100, -50, 0], 34, width, height);
+      expect(middle.x).toBeCloseTo(width / 2, 1);
+      expect(middle.y).toBeCloseTo((insets.top + height - insets.bottom) / 2, 1);
+      const spanX = (corners[1]!.x - corners[0]!.x) / (width - 104);
+      const spanY = (corners[0]!.y - corners[1]!.y) / (height - 68);
+      expect(Math.max(spanX, spanY)).toBeCloseTo(1 / config.camera.fitMargin, 2);
+    }
+    // Bands larger than the frame never turn it inside out.
+    const tight = insetFrame(200, 100, { top: 90, right: 150, bottom: 90, left: 150 });
+    expect(tight.width).toBe(50);
+    expect(tight.height).toBe(25);
+    expect(insetFrame(1000, 500, { top: 0, right: 0, bottom: 0, left: 0 })).toEqual({
+      width: 1000,
+      height: 500,
+      dx: 0,
+      dy: 0
+    });
+  });
+
+  it("fits the ball inside the bands, its centre on the inner frame's middle, from any angle", () => {
+    const insets = { top: 8, right: 52, bottom: 60, left: 8 };
+    const centre: [number, number, number] = [40, -30, 25];
+    for (const angles of [
+      { azimuth: 0.42, polar: 1.28 },
+      { azimuth: 2.1, polar: 0.7 }
+    ]) {
+      const view = fitSphereInset(centre, 300, angles, 1440, 900, insets, 34, 1.15);
+      const at = project(view, centre);
+      expect(at.x).toBeCloseTo((8 + 1440 - 52) / 2, 1);
+      expect(at.y).toBeCloseTo((8 + 900 - 60) / 2, 1);
+      // Its silhouette's radius on screen: the inner frame's half height over the margin, nearly.
+      const radius = (300 / Math.sqrt(view.distance ** 2 - 300 ** 2)) * pixelsPerUnit(1, 900, 34);
+      expect(radius).toBeLessThan((900 - 68) / 2);
+      expect(radius).toBeGreaterThan((900 - 68) / 2 / 1.3);
+    }
+  });
+
+  it("frames a part of the ball from outside, on its near side", () => {
+    const ball = { centre: [10, 0, -5] as [number, number, number], radius: 400 };
+    for (const part of [
+      { centre: [210, 80, -5] as [number, number, number], radius: 120 },
+      { centre: [10, -300, 100] as [number, number, number], radius: 90 }
+    ]) {
+      const view = viewFromOutside(ball, part, 300, { azimuth: 0.4, polar: 1.3 });
+      const eye = cameraPosition(view);
+      const out = Math.hypot(
+        eye[0] - ball.centre[0],
+        eye[1] - ball.centre[1],
+        eye[2] - ball.centre[2]
+      );
+      expect(out).toBeGreaterThanOrEqual(ball.radius * 1.35 - 1e-6);
+      // The part lies nearer the eye than the ball's middle does.
+      const toPart = Math.hypot(
+        eye[0] - part.centre[0],
+        eye[1] - part.centre[1],
+        eye[2] - part.centre[2]
+      );
+      expect(toPart).toBeLessThan(out);
+      expect([view.tx, view.ty, view.tz]).toEqual(part.centre);
+    }
+    // Far enough already: the framing distance stands.
+    const far = viewFromOutside(ball, { centre: [210, 0, -5], radius: 100 }, 5000, {
+      azimuth: 0,
+      polar: 1.2
+    });
+    expect(far.distance).toBe(5000);
+  });
+});
+
+describe("the living graph's camera fits (round 4)", () => {
+  const insets = { top: 8, right: 52, bottom: 60, left: 8 };
+  const inner = { x0: 8, y0: 8, x1: 1440 - 52, y1: 900 - 60 };
+
+  it("takes a quantile by linear interpolation", () => {
+    expect(quantile(Float64Array.from([3, 1, 2, 4]), 0.5)).toBeCloseTo(2.5);
+    expect(quantile(Float64Array.from([5]), 0.9)).toBe(5);
+    expect(quantile(new Float64Array(0), 0.5)).toBe(0);
+    expect(quantile(Float64Array.from([0, 10]), 2)).toBe(10);
+  });
+
+  it("frames a set of points to fill its share of the free area, centred in it", () => {
+    // Points on a plane, seen from above (flat) and from an angle.
+    const positions: number[] = [];
+    for (const [x, y] of [
+      [100, 40],
+      [340, 80],
+      [220, -60],
+      [160, 150]
+    ])
+      positions.push(x!, y!, 0);
+    const indices = [0, 1, 2, 3];
+    for (const angles of [
+      { azimuth: 0, polar: flatPolar },
+      { azimuth: 0.5, polar: 1.1 }
+    ]) {
+      const view = fitSetInset(positions, indices, angles, 1440, 900, insets, 34, 0.7);
+      const seen = indices.map((k) =>
+        project(view, [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!])
+      );
+      const x0 = Math.min(...seen.map((p) => p.x));
+      const x1 = Math.max(...seen.map((p) => p.x));
+      const y0 = Math.min(...seen.map((p) => p.y));
+      const y1 = Math.max(...seen.map((p) => p.y));
+      const fill = Math.max((x1 - x0) / (inner.x1 - inner.x0), (y1 - y0) / (inner.y1 - inner.y0));
+      expect(fill).toBeCloseTo(0.7, 1);
+      expect((x0 + x1) / 2).toBeCloseTo((inner.x0 + inner.x1) / 2, -1);
+      expect((y0 + y1) / 2).toBeCloseTo((inner.y0 + inner.y1) / 2, -1);
+      // The orientation is kept.
+      expect(view.azimuth).toBe(angles.azimuth);
+      expect(view.polar).toBe(angles.polar);
+    }
+  });
+
+  it("fits a ball of points to fill its share of the free area's narrow side, centred in it", () => {
+    // A shell of points round a centre (a ball, seen from outside).
+    const centre: [number, number, number] = [30, -20, 10];
+    const positions: number[] = [];
+    let seed = 7;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (let k = 0; k < 400; k += 1) {
+      const v = [random(), random(), random()];
+      const length = Math.hypot(v[0]!, v[1]!, v[2]!) || 1;
+      positions.push(
+        centre[0] + (v[0]! / length) * 300,
+        centre[1] + (v[1]! / length) * 300,
+        centre[2] + (v[2]! / length) * 300
+      );
+    }
+    const indices = Array.from({ length: 400 }, (_, k) => k);
+    const angles = { azimuth: 0.42, polar: 1.28 };
+    const view = fitBallInset(positions, indices, centre, angles, 1440, 900, insets, 34, 0.9, 1);
+    const at = project(view, centre);
+    expect(at.x).toBeCloseTo((inner.x0 + inner.x1) / 2, 0);
+    expect(at.y).toBeCloseTo((inner.y0 + inner.y1) / 2, 0);
+    let reach = 0;
+    for (const k of indices) {
+      const p = project(view, [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!]);
+      reach = Math.max(reach, Math.hypot(p.x - at.x, p.y - at.y));
+    }
+    const half = (inner.y1 - inner.y0) / 2;
+    expect(reach / half).toBeGreaterThan(0.85);
+    expect(reach / half).toBeLessThan(0.95);
+    // A few loose points far out take the camera back by the shrink at most.
+    const outer = [0, 1].map((k) => 400 + k);
+    positions.push(centre[0] + 2000, centre[1], centre[2], centre[0], centre[1] + 2000, centre[2]);
+    const wider = fitBallInset(
+      positions,
+      indices,
+      centre,
+      angles,
+      1440,
+      900,
+      insets,
+      34,
+      0.9,
+      1,
+      outer,
+      0.96,
+      1.05
+    );
+    expect(wider.distance).toBeLessThanOrEqual(view.distance * 1.05 + 1e-6);
+    expect(wider.distance).toBeGreaterThanOrEqual(view.distance - 1e-6);
   });
 });

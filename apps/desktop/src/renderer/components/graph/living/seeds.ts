@@ -2,10 +2,11 @@ import type { LivingDims } from "./contract";
 import { livingPhysicsConfig } from "./physics-config";
 
 /**
- * Deterministic starting places for the living graph: areas spread by their mass on a phyllotaxis
- * disc (2D) or through a ball (3D, a cumulative-mass spiral in volume), the biggest in the middle;
- * clusters around their area's centre; notes around their cluster's centre. A good seed is most of a calm opening: the
- * forces only refine it. The same input always gives the same output (no randomness).
+ * Deterministic starting places for the living graph. Flat: areas spread by their mass on a
+ * phyllotaxis disc, the biggest in the middle; clusters around their area's centre; notes around
+ * their cluster's centre. Globe: one evenly filled ball shared out into adjacent cells, an area's
+ * cell into its clusters' cells (the biggest area nearest the middle). A good seed is most of a calm
+ * opening: the forces only refine it. The same input always gives the same output (no randomness).
  */
 
 const golden = Math.PI * (3 - Math.sqrt(5));
@@ -43,13 +44,14 @@ export function livingShellRadius(count: number, linkDistance: number): number {
 }
 
 /**
- * The radius of the globe's seed ball for `count` notes: a ball holds notes by volume, so it grows
- * as ∛n. The forces then draw a large library tighter (gravity is linear, repulsion has a reach):
- * the settled ball's 95th-percentile radius is about 3.4 link distances × n^0.2 at the defaults.
+ * The globe's ball radius R for `placed` notes with a place (`globe.radius` link distances ×
+ * ∛placed): a ball holds notes by volume, so it grows as ∛n, and at 1.05 a note has (1.7 link
+ * distances)³ of room. The seeds fill it, the physics keeps the placed notes filling it evenly and
+ * the notes without a place outside it (`looseForce`); the settled ball's 95th-percentile radius
+ * is ~0.99 R (what the scene's fit frames).
  */
-export function livingBallRadius(count: number, linkDistance: number): number {
-  const { ballSpacing, clusterGap, areaGap } = livingPhysicsConfig.seeds;
-  return linkDistance * ballSpacing * clusterGap * areaGap * Math.cbrt(Math.max(count, 1));
+export function livingGlobeRadius(placed: number, linkDistance: number): number {
+  return linkDistance * livingPhysicsConfig.globe.radius * Math.cbrt(Math.max(placed, 1));
 }
 
 interface Group {
@@ -89,7 +91,7 @@ function spiral(masses: readonly number[], scale: number, turn: number): Array<[
  */
 const r2a = 1 / 1.324717957244746;
 const r2b = r2a * r2a;
-function direction(k: number): [number, number, number] {
+export function livingDirection(k: number): [number, number, number] {
   const h = 2 * ((0.5 + r2a * k) % 1) - 1;
   const turn = 2 * Math.PI * ((0.5 + r2b * k) % 1);
   const ring = Math.sqrt(Math.max(0, 1 - h * h));
@@ -109,10 +111,130 @@ function ballSpiral(
   let before = 0;
   masses.forEach((mass, k) => {
     const radius = k === 0 ? 0 : scale * Math.cbrt(before + mass / 2);
-    const [x, y, z] = direction(k + turn);
+    const [x, y, z] = livingDirection(k + turn);
     out.push([x * radius, y * radius, z * radius]);
     before += mass;
   });
+  return out;
+}
+
+function centreOf(places: Float64Array, spots: readonly number[]): [number, number, number] {
+  const centre: [number, number, number] = [0, 0, 0];
+  for (const spot of spots)
+    for (let k = 0; k < 3; k += 1) centre[k]! += places[spot * 3 + k]! / Math.max(spots.length, 1);
+  return centre;
+}
+
+/**
+ * `count` sites spread through `spots` (farthest-point sampling from the spot nearest their centre),
+ * so the first, biggest group gets the middle and the others spread out around it.
+ */
+function spreadSites(
+  places: Float64Array,
+  spots: readonly number[],
+  count: number
+): Array<[number, number, number]> {
+  const sites: Array<[number, number, number]> = [];
+  if (spots.length === 0) return Array.from({ length: count }, () => [0, 0, 0]);
+  const [cx, cy, cz] = centreOf(places, spots);
+  const near = new Float64Array(spots.length).fill(Infinity);
+  let next = 0;
+  let best = Infinity;
+  spots.forEach((spot, i) => {
+    const d = Math.hypot(
+      places[spot * 3]! - cx,
+      places[spot * 3 + 1]! - cy,
+      places[spot * 3 + 2]! - cz
+    );
+    if (d < best) [best, next] = [d, i];
+  });
+  for (let s = 0; s < count; s += 1) {
+    const spot = spots[next]!;
+    const site: [number, number, number] = [
+      places[spot * 3]!,
+      places[spot * 3 + 1]!,
+      places[spot * 3 + 2]!
+    ];
+    sites.push(site);
+    let far = -1;
+    spots.forEach((other, i) => {
+      const d = Math.hypot(
+        places[other * 3]! - site[0],
+        places[other * 3 + 1]! - site[1],
+        places[other * 3 + 2]! - site[2]
+      );
+      if (d < near[i]!) near[i] = d;
+      if (near[i]! > far) [far, next] = [near[i]!, i];
+    });
+  }
+  return sites;
+}
+
+/**
+ * Shares `spots` out to groups of the given sizes as adjacent, compact cells around `sites` (a power
+ * diagram whose weights are tuned until each cell holds about its share, its sites then moved to
+ * their cells' centres; a last pass gives each group exactly its size, the spots that care most
+ * first). Exact and deterministic.
+ */
+function shareOut(
+  places: Float64Array,
+  spots: readonly number[],
+  start: ReadonlyArray<readonly [number, number, number]>,
+  sizes: readonly number[]
+): number[][] {
+  const groups = sizes.length;
+  if (groups <= 1) return [[...spots]];
+  const sites = start.map((site) => [...site]);
+  const weight = new Float64Array(groups);
+  const [cx, cy, cz] = centreOf(places, spots);
+  let spread = 0;
+  for (const spot of spots)
+    spread +=
+      (places[spot * 3]! - cx) ** 2 +
+      (places[spot * 3 + 1]! - cy) ** 2 +
+      (places[spot * 3 + 2]! - cz) ** 2;
+  spread /= Math.max(spots.length, 1);
+  const cost = (spot: number, g: number) =>
+    (places[spot * 3]! - sites[g]![0]!) ** 2 +
+    (places[spot * 3 + 1]! - sites[g]![1]!) ** 2 +
+    (places[spot * 3 + 2]! - sites[g]![2]!) ** 2 -
+    weight[g]!;
+  const nearest = (spot: number) => {
+    let best = 0;
+    for (let g = 1; g < groups; g += 1) if (cost(spot, g) < cost(spot, best)) best = g;
+    return best;
+  };
+  const held = new Float64Array(groups);
+  for (let round = 0; round < 3; round += 1) {
+    for (let step = 0; step < 12; step += 1) {
+      held.fill(0);
+      for (const spot of spots) held[nearest(spot)]! += 1;
+      for (let g = 0; g < groups; g += 1)
+        weight[g]! += ((sizes[g]! - held[g]!) / Math.max(sizes[g]!, 1)) * spread * 0.3;
+    }
+    const sums = new Float64Array(groups * 4);
+    for (const spot of spots) {
+      const g = nearest(spot);
+      for (let k = 0; k < 3; k += 1) sums[g * 4 + k]! += places[spot * 3 + k]!;
+      sums[g * 4 + 3]! += 1;
+    }
+    for (let g = 0; g < groups; g += 1)
+      if (sums[g * 4 + 3]! > 0)
+        for (let k = 0; k < 3; k += 1) sites[g]![k] = sums[g * 4 + k]! / sums[g * 4 + 3]!;
+  }
+  // Exactly the sizes: the spots with most to lose (the gap to their second choice) go first.
+  const order = spots.map((spot) => {
+    const costs = Array.from({ length: groups }, (_, g) => cost(spot, g)).sort((a, b) => a - b);
+    return { spot, regret: costs[1]! - costs[0]! };
+  });
+  order.sort((a, b) => b.regret - a.regret || a.spot - b.spot);
+  const out: number[][] = sizes.map(() => []);
+  for (const { spot } of order) {
+    let best = -1;
+    for (let g = 0; g < groups; g += 1)
+      if (out[g]!.length < sizes[g]! && (best < 0 || cost(spot, g) < cost(spot, best))) best = g;
+    out[best]!.push(spot);
+  }
   return out;
 }
 
@@ -197,54 +319,67 @@ export function livingSeeds(input: LivingSeedInput): Float32Array {
     return out;
   }
 
-  // The globe is a full ball: the biggest area in the middle, the rest outward by cumulative mass;
-  // each area's clusters in a small ball of their own around its centre; notes in a ball around
-  // their cluster's centre. Every level keeps one volume per note, so the whole is a rounded ball.
-  const gap = linkDistance * config.ballSpacing;
-  const areaCentres = ballSpiral(
+  // The globe is one filled ball of radius R (`livingGlobeRadius`): places spread evenly through
+  // it, then shared out to the areas as adjacent cells (the biggest nearest the middle, the
+  // rest outward by cumulative mass), each area's to its clusters as cells inside it, and each
+  // cluster's to its notes, nearest its centre first. Every note has the same room, so the seed is
+  // already the settled ball's shape: round, filled to its core, its ramos packed lumps.
+  const placed = count - orphans.length;
+  const radius = livingGlobeRadius(placed, linkDistance);
+  const room = radius / Math.cbrt(Math.max(placed, 1));
+  const places = new Float64Array(placed * 3);
+  for (let k = 0; k < placed; k += 1) {
+    const r = radius * Math.cbrt((k + 0.5) / placed);
+    const [x, y, z] = livingDirection(k);
+    const shake = (salt: number) => (livingHash(k, -1, salt) - 0.5) * room * config.ballJitter;
+    places[k * 3] = x * r + shake(1);
+    places[k * 3 + 1] = y * r + shake(2);
+    places[k * 3 + 2] = z * r + shake(3);
+  }
+  const all = Array.from({ length: placed }, (_, k) => k);
+  const areaSites = ballSpiral(
     areas.map((area) => area.size),
-    gap * config.clusterGap * config.areaGap,
+    radius / Math.cbrt(Math.max(placed, 1)),
     0
   );
+  const areaPlaces = shareOut(
+    places,
+    all,
+    areaSites,
+    areas.map((area) => area.size)
+  );
   areas.forEach((area, a) => {
-    const [ax, ay, az] = areaCentres[a]!;
-    const clusterCentres = ballSpiral(
-      area.members.map((member) => clusters[member]!.size),
-      gap * config.clusterGap,
-      a * 7
-    );
+    const own = areaPlaces[a]!;
+    const sizes = area.members.map((member) => clusters[member]!.size);
+    const clusterPlaces = shareOut(places, own, spreadSites(places, own, sizes.length), sizes);
     area.members.forEach((member, c) => {
-      const [p, q, r] = clusterCentres[c]!;
-      const cx = ax + p;
-      const cy = ay + q;
-      const cz = az + r;
-      const members = clusters[member]!.members;
-      members.forEach((note, i) => {
-        const radius = gap * Math.cbrt(i + 0.5);
-        const h = 1 - (2 * (i + 0.5)) / members.length;
-        const ring = Math.sqrt(Math.max(0, 1 - h * h));
-        const turn = i * golden + c;
-        const shake = (salt: number) => (livingHash(note, -1, salt) - 0.5) * gap * config.jitter;
-        const x = cx + Math.cos(turn) * ring * radius + shake(1);
-        const y = cy + h * radius + shake(2);
-        const z = cz + Math.sin(turn) * ring * radius + shake(3);
-        out[note * 3] = x;
-        out[note * 3 + 1] = y;
-        out[note * 3 + 2] = z;
-        outer = Math.max(outer, Math.hypot(x, y, z));
+      const spots = clusterPlaces[c]!;
+      const [cx, cy, cz] = centreOf(places, spots);
+      spots.sort(
+        (p, q) =>
+          Math.hypot(places[p * 3]! - cx, places[p * 3 + 1]! - cy, places[p * 3 + 2]! - cz) -
+            Math.hypot(places[q * 3]! - cx, places[q * 3 + 1]! - cy, places[q * 3 + 2]! - cz) ||
+          p - q
+      );
+      clusters[member]!.members.forEach((note, i) => {
+        const spot = spots[i]!;
+        out[note * 3] = places[spot * 3]!;
+        out[note * 3 + 1] = places[spot * 3 + 1]!;
+        out[note * 3 + 2] = places[spot * 3 + 2]!;
+        outer = Math.max(outer, Math.hypot(out[note * 3]!, out[note * 3 + 1]!, out[note * 3 + 2]!));
       });
     });
   });
   // The loose notes fill a thin layer just beyond the ball, evenly by volume.
-  const inner = Math.max(outer, livingBallRadius(Math.max(orphans.length, 1), linkDistance));
-  const ring = inner * config.orphanRing;
+  const inner = Math.max(outer, radius);
+  const ring = inner * (1 + livingPhysicsConfig.globe.layer);
   orphans.forEach((note, i) => {
     const share = (0.5 + i * 0.618034) % 1;
-    const radius = Math.cbrt(inner ** 3 + share * (ring ** 3 - inner ** 3));
-    const [x, y, z] = direction(i);
-    out[note * 3] = x * radius;
-    out[note * 3 + 1] = y * radius;
-    out[note * 3 + 2] = z * radius;
+    const r = Math.cbrt(inner ** 3 + share * (ring ** 3 - inner ** 3));
+    const [x, y, z] = livingDirection(i);
+    out[note * 3] = x * r;
+    out[note * 3 + 1] = y * r;
+    out[note * 3 + 2] = z * r;
   });
   return out;
 }

@@ -7,8 +7,16 @@ import {
 } from "../../../../../shared/ipc-relations-library";
 import tiny from "./__fixtures__/library-tiny.json";
 import {
+  activeFilters,
+  areaOf,
   bridgeNotes,
   buildLibraryModel,
+  filterConflicts,
+  hitPlace,
+  pairNotes,
+  repeatsTitle,
+  restingFilters,
+  snippetAdds,
   connectionGroups,
   connectionsOf,
   countLine,
@@ -103,15 +111,20 @@ function small(): RelationsLibraryResult {
 describe("the whole library as the living graph's data", () => {
   it("orders areas by their notes then id, the group with no place last; clusters by area; notes by cluster then connections", () => {
     const model = buildLibraryModel(small(), words);
-    expect(model.data.areas.map((area) => area.label)).toEqual(["Bebidas", "Árvores", "No place"]);
-    expect(model.data.areas.map((area) => area.hue)).toEqual([1, 0, -1]);
+    // The key keeps the group with no place as its last row; the scene has no area for it.
+    expect(model.areas.map((area) => [area.title, area.hue, area.index])).toEqual([
+      ["Bebidas", 1, 0],
+      ["Árvores", 0, 1],
+      ["No place", null, 2]
+    ]);
+    expect(model.data.areas.map((area) => area.label)).toEqual(["Bebidas", "Árvores"]);
+    expect(model.data.areas.map((area) => area.hue)).toEqual([1, 0]);
     expect(
       model.data.clusters.map((cluster) => [cluster.label, cluster.area, cluster.size])
     ).toEqual([
       ["Bebidas", 0, 3],
       ["Árvores", 1, 1],
-      ["Unnamed", 1, 1],
-      ["No place", 2, 1]
+      ["Unnamed", 1, 1]
     ]);
     expect(model.data.nodes.map((node) => node.label)).toEqual([
       "Café coado",
@@ -121,7 +134,13 @@ describe("the whole library as the living graph's data", () => {
       "Ipê-amarelo",
       "Pergunta solta"
     ]);
-    expect(model.data.clusters[3]!.id).toBe(noPlaceId);
+    // A note with no place is in no cluster: the scene scatters it round the outside, no ramo.
+    const loose = model.byId.get(uuid(15))!;
+    expect(model.data.nodes[loose]!.cluster).toBe(-1);
+    expect(model.unplaced).toEqual([loose]);
+    expect(model.data.clusters.some((cluster) => cluster.id === noPlaceId)).toBe(false);
+    expect(placeOf(model, loose)).toEqual({ area: model.areas[2], topic: null });
+    expect(areaOf(model, loose)).toBe(2);
     expect(model.counts).toMatchObject({
       notes: 6,
       connections: 1,
@@ -429,5 +448,128 @@ describe("the panel's filters and search over the library", () => {
     expect(hits[2]!.notes.map(label).sort()).toEqual(["Ipê-amarelo", "Untitled"]);
     expect(model.areas[hits[2]!.area!]!.title).toBe("Árvores");
     expect(hits[3]!.notes.map(label).sort()).toEqual(["Café coado", "Chá verde"]);
+  });
+});
+
+describe("the panel's conflicts, pairs and words over the library", () => {
+  const titleOf = (model: ReturnType<typeof buildLibraryModel>) => (area: number) =>
+    model.areas[area]!.title;
+  const labelsOf = (model: ReturnType<typeof buildLibraryModel>, nodes: Iterable<number>) =>
+    [...nodes].map((node) => model.data.nodes[node]!.label).sort();
+
+  it("says which ramos each bridge reaches, in the key's order", () => {
+    const model = buildLibraryModel(bridged(), words);
+    const reach = (label: string) =>
+      bridgeNotes(model, 2)
+        .find((row) => model.data.nodes[row.node]!.label === label)!
+        .reached.map(titleOf(model));
+    // The key: Bebidas (3 notes), Árvores (2), Cidades (1), then the notes with no place.
+    expect(reach("Bonde")).toEqual(["Bebidas", "Árvores"]);
+    expect(reach("Café coado")).toEqual(["Árvores", "Cidades"]);
+    for (const row of bridgeNotes(model, 1)) expect(row.reached).toHaveLength(row.areas);
+  });
+
+  it("holds up a pair's bridges: both ramos' notes that take part in the links between them", () => {
+    const model = buildLibraryModel(bridged(), words);
+    const area = (title: string) => model.areas.find((row) => row.title === title)!.index;
+    expect(labelsOf(model, pairNotes(model, area("Bebidas"), area("Cidades")))).toEqual([
+      "Bonde",
+      "Café coado",
+      "Chá verde"
+    ]);
+    // Either way round, and a suggestion counts as a link.
+    expect(pairNotes(model, area("Cidades"), area("Bebidas"))).toEqual(
+      pairNotes(model, area("Bebidas"), area("Cidades"))
+    );
+    expect(labelsOf(model, pairNotes(model, area("Bebidas"), area("Árvores")))).toEqual([
+      "Café coado",
+      "Ipê-amarelo"
+    ]);
+    // A relation inside one ramo joins no pair.
+    expect(pairNotes(model, area("Bebidas"), area("Bebidas"))).toEqual([]);
+  });
+
+  it("finds the settings that cancel each other", () => {
+    const model = buildLibraryModel(bridged(), words);
+    expect(filterConflicts(model, restingFilters, null, null)).toEqual({
+      orphansCovered: false,
+      noBridges: false,
+      orphanPresetHidden: false
+    });
+    // "Conexões mínimas" at 1 or more already leaves out the notes with none: that switch cannot apply,
+    // and the preset "Sem conexão" holds up notes that are not drawn.
+    const least = { ...restingFilters, minConnections: 1 };
+    expect(filterConflicts(model, least, null, "orphans")).toEqual({
+      orphansCovered: true,
+      noBridges: false,
+      orphanPresetHidden: true
+    });
+    expect(
+      filterConflicts(model, { ...restingFilters, orphans: false }, null, "orphans")
+        .orphanPresetHidden
+    ).toBe(true);
+    expect(filterConflicts(model, restingFilters, null, "hubs").orphanPresetHidden).toBe(false);
+    // "Só pontes entre ramos" with the notes of one ramo drawn (the notes with no place are no ramo).
+    const bebidas = model.areas.find((row) => row.title === "Bebidas")!.index;
+    const one = new Set(
+      model.data.nodes.flatMap((_, node) =>
+        areaOf(model, node) === bebidas || model.data.nodes[node]!.cluster < 0 ? [node] : []
+      )
+    );
+    expect(filterConflicts(model, restingFilters, one, null).noBridges).toBe(true);
+    expect(filterConflicts(model, restingFilters, new Set<number>(), null).noBridges).toBe(true);
+    const two = new Set([...one, model.byId.get(uuid(16))!]);
+    expect(filterConflicts(model, restingFilters, two, null).noBridges).toBe(false);
+  });
+
+  it("counts only the filters that do something, in the panel's order", () => {
+    const none = { orphansCovered: false };
+    expect(activeFilters(restingFilters, 0, null, none)).toEqual([]);
+    expect(
+      activeFilters(
+        {
+          kinds: new Set(["supports" as const]),
+          suggested: false,
+          crossAreas: true,
+          orphans: false,
+          minConnections: 0
+        },
+        2,
+        "bridges",
+        none
+      )
+    ).toEqual(["preset", "hiddenAreas", "kinds", "suggested", "crossAreas", "orphans"]);
+    // The notes with none hidden while "Conexões mínimas" already leaves them out: one filter, not two.
+    const both = { ...restingFilters, orphans: false, minConnections: 2 };
+    expect(activeFilters(both, 0, null, { orphansCovered: true })).toEqual(["minConnections"]);
+  });
+
+  it("says why a note found is not in the picture", () => {
+    const model = buildLibraryModel(bridged(), words);
+    const shown = { visible: null, hiddenAreas: new Set<number>(), orphans: true };
+    const coffee = model.byId.get(uuid(10))!;
+    const blackTea = model.byId.get(uuid(12))!;
+    expect(hitPlace(model, coffee, shown)).toBe("drawn");
+    expect(hitPlace(model, null, shown)).toBe("noPlace");
+    expect(hitPlace(buildLibraryModel({ ...bridged(), truncated: true }, words), null, shown)).toBe(
+      "cut"
+    );
+    expect(
+      hitPlace(model, coffee, { ...shown, hiddenAreas: new Set([areaOf(model, coffee)]) })
+    ).toBe("hiddenArea");
+    expect(hitPlace(model, coffee, { ...shown, visible: new Set([blackTea]) })).toBe("filtered");
+    // A note with no connection, while those are hidden.
+    expect(hitPlace(model, blackTea, { ...shown, orphans: false })).toBe("filtered");
+    expect(hitPlace(model, coffee, { ...shown, orphans: false })).toBe("drawn");
+  });
+
+  it("shows a snippet only when it adds to the title, and a summary only when it is not the title again", () => {
+    expect(snippetAdds("… Café coado …", "Café coado")).toBe(false);
+    expect(snippetAdds("café", "Café coado")).toBe(false);
+    expect(snippetAdds("  ", "Café coado")).toBe(false);
+    expect(snippetAdds(null, "Café coado")).toBe(false);
+    expect(snippetAdds("… o que as fontes dizem sobre café coado …", "Café coado")).toBe(true);
+    expect(repeatsTitle("Café coado.", "cafe COADO")).toBe(true);
+    expect(repeatsTitle("Café coado: por que funciona", "Café coado")).toBe(false);
   });
 });

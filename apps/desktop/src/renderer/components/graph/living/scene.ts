@@ -1,7 +1,8 @@
 import { PerspectiveCamera, WebGLRenderer } from "three";
 
 import { createDisposer } from "../disposal";
-import { livingAreaColours } from "./area-colours";
+import { drawnInk, livingAreaColours } from "./area-colours";
+import { bridgeBundles, bridgeSingles, type BridgeBundle } from "./bundles";
 import { readGraphPalette, watchGraphPalette, type GraphPalette } from "../graph-tokens";
 import {
   captureGraphWheelEvent,
@@ -16,35 +17,45 @@ import {
 import { stances } from "../../../lib/relation-stance";
 import {
   bodySphere,
-  boundingSphere,
-  sphereAbout,
   cameraBasis,
   cameraPosition,
   CameraTween,
   copyCamera,
   distanceForPixels,
-  fitFlat,
+  fitFlatInset,
+  fitBallInset,
+  fitSetInset,
   flatPolar,
+  insetFrame,
+  type Insets,
+  viewFromOutside,
   orbitAbout,
   orbitBy,
   panBy,
   pixelsPerUnit,
   pointOnTargetPlane,
   robustBounds,
-  sphereDistance,
   zoomAbout,
   type CameraState,
   type Vec3
 } from "./camera";
 import type { LivingLayout, LivingLayoutFactory, LivingLayoutFrame } from "./contract";
-import { computeEmphasis, createEmphasisTargets, type EmphasisState } from "./emphasis";
-import { createGpu, type LivingGpu } from "./gpu";
-import type { Box } from "./labels";
+import {
+  computeEmphasis,
+  createEmphasisTargets,
+  relationShown,
+  type EmphasisState
+} from "./emphasis";
+import { createGpu, hexRgb, type LivingGpu, type Rgb } from "./gpu";
+import { boxesOverlap, fitLabel, type Box } from "./labels";
+import { cssFont } from "../../viz/font-metrics";
 import {
   clamp,
   coverageGain,
   densityScale,
   depthFar,
+  dominantArea,
+  glowWeight,
   mix,
   nameBudget,
   nearFade,
@@ -52,14 +63,21 @@ import {
   noteScreenRadius,
   noteZoomScale,
   relationAlpha,
+  showTurnAngle,
   relationLengthFade,
   smoothstep
 } from "./lod";
 import { buildModel, type LivingModel } from "./model";
-import { Names } from "./names";
+import { edgeLabelFont, Names } from "./names";
 import { livingPhysicsConfig } from "./physics-config";
 import { livingSeeds } from "./seeds";
-import { neighboursByDistance, pickNote, type ScreenMarks } from "./picking";
+import {
+  neighboursByDistance,
+  pickNote,
+  throwVelocity,
+  type DragSample,
+  type ScreenMarks
+} from "./picking";
 import { livingSceneConfig as config } from "./scene-config";
 import { recallLayout, rememberLayout } from "./session";
 import type {
@@ -103,6 +121,21 @@ export interface LivingProbe {
   ballOf(): { x: number; y: number; r: number } | null;
   /** The camera at this share of the fitted distance (1 fits), eased over `duration` ms. */
   zoomTo(ratio: number, duration: number): void;
+  /**
+   * How the picture's body (the placed notes' dots, the middle 99 % on each axis, and on the plane
+   * their territories' edge) fills the free area (the frame less the insets): its box, its share
+   * of each side, the larger of the two (the limiting side), and its middle's offset from the free
+   * area's middle (CSS px).
+   */
+  fill(): {
+    free: { x0: number; y0: number; x1: number; y1: number };
+    body: { x0: number; y0: number; x1: number; y1: number };
+    x: number;
+    y: number;
+    limiting: number;
+    dx: number;
+    dy: number;
+  } | null;
   info(): {
     mode: LivingMode;
     spacing: number;
@@ -135,6 +168,7 @@ function inert(wrapper: HTMLElement, report: () => void): LivingGraph & { probe:
   return {
     setMode: nothing,
     setForces: nothing,
+    setInsets: nothing,
     setFilter: nothing,
     setWheelZoomSensitivity: nothing,
     select: nothing,
@@ -171,6 +205,7 @@ function inert(wrapper: HTMLElement, report: () => void): LivingGraph & { probe:
       orbit: nothing,
       ballOf: () => null,
       zoomTo: nothing,
+      fill: () => null,
       info: () => ({
         mode: "flat",
         spacing: 0,
@@ -254,6 +289,8 @@ export function createLivingScene(
   disposer.add(() => motionQuery?.removeEventListener("change", onMotion));
 
   let palette: GraphPalette = readGraphPalette(container);
+  /** Each ramo's colour as its dots are drawn (the bundles' gradient ends). */
+  let bundleInk: Rgb[] = [];
   let darkTheme = true;
   let look: LivingDisplay = options.display ?? {
     names: 1,
@@ -266,7 +303,14 @@ export function createLivingScene(
     // One colour per area, the same function the lens's key uses, so the key matches the canvas.
     const colours = livingAreaColours(next, data.areas);
     const dark = gpu.setPalette(next, colours);
-    darkTheme = dark;
+    bundleInk = colours.map((colour) => hexRgb(drawnInk(colour, next, dark)));
+    if (dark !== darkTheme) {
+      darkTheme = dark;
+      // The light theme's receded context keeps more (`contextShare`).
+      emphasisState.light = !dark;
+      computeEmphasis(model, emphasisState, targets);
+      emphasisMoving = true;
+    }
     renderer.setClearColor(next.canvas, 1);
     names.setPalette(next, dark, colours);
     request();
@@ -310,7 +354,8 @@ export function createLivingScene(
     filter: options.filter,
     depth: 1,
     spotlight: null,
-    globe: options.mode === "globe"
+    globe: options.mode === "globe",
+    light: false
   };
   /** The chosen note's relations draw outward from it: when the arrival started, for which note. */
   let arrival: { node: number; start: number } | null = null;
@@ -319,6 +364,10 @@ export function createLivingScene(
   const namedNow = new Int8Array(n);
   const awayX = new Float32Array(n);
   const awayY = new Float32Array(n);
+  /** Per note this frame: the room its name keeps from its centre (a spotlight's ring included). */
+  const nameRadius = new Float32Array(n);
+  /** The distance the focus on a ramo framed it at (its names' budget counts from there), or null. */
+  let focusFitDistance: number | null = null;
   const softObstacles: Box[] = [];
   const glyphs: { x: number; y: number; kind: number; alpha: number }[] = [];
   let lastHoverAt: { x: number; y: number; t: number } | null = null;
@@ -327,6 +376,7 @@ export function createLivingScene(
   const areaStrength = new Float32Array(areaCount);
   let emphasisMoving = true;
   let nameAll = false;
+  let straysMeasured = false;
 
   const cam: CameraState = {
     tx: 0,
@@ -337,8 +387,15 @@ export function createLivingScene(
     polar: mode === "globe" ? config.camera.globePolar : flatPolar
   };
   let tween: CameraTween | null = null;
+  /** The globe's first-show turn: waiting for the ball, turning (since `start`), or done. */
+  let showTurn: "pending" | "done" | { start: number; last: number } =
+    mode === "globe" ? "pending" : "done";
+  /** Until the person moves the camera, the fit follows the settling layout and the frame's size. */
   let autoFit = true;
+  let insets: Insets = { ...config.camera.insets };
   let fitDistance = 1000;
+  /** The globe's fitted distance once its layout rests (cleared by a resize, the insets, a filter). */
+  let restFit: number | null = null;
   let wheel = new GraphWheelMotion(options.wheelZoomSensitivity);
   let wheelAt = { x: 0, y: 0 };
   let inertia: { kind: "pan" | "orbit"; vx: number; vy: number } | null = null;
@@ -364,11 +421,17 @@ export function createLivingScene(
   /** A note's name's scale: a little larger as it nears, inside the globe. */
   const nameScale = new Float32Array(n).fill(1);
   const onScreen = new Uint8Array(n);
-  const clusterSums = new Float64Array(clusterCount * 5);
-  const areaSums = new Float64Array(areaCount * 5);
+  /** Per topic and area: Σx, Σy, Σz, Σ|p|², notes, Σ strength (the notes drawn or still fading). */
+  const clusterSums = new Float64Array(clusterCount * 6);
+  const areaSums = new Float64Array(areaCount * 6);
+  /** Per relation: 1 when its ends lie in two ramos (a bridge). */
+  const crossEdge = new Uint8Array(m);
+  for (let e = 0; e < m; e += 1)
+    crossEdge[e] = model.nodeArea[model.edgeA[e]!] !== model.nodeArea[model.edgeB[e]!] ? 1 : 0;
   const clusterX = new Float32Array(clusterCount);
   const clusterY = new Float32Array(clusterCount);
   const clusterRadius = new Float32Array(clusterCount);
+  const clusterFarOf = new Float32Array(clusterCount);
   const areaX = new Float32Array(areaCount);
   const areaY = new Float32Array(areaCount);
   const areaRadius = new Float32Array(areaCount);
@@ -532,12 +595,22 @@ export function createLivingScene(
     for (let i = 0; i < n; i += 1) if (targets.note[i]! > 0) list.push(i);
     return list.length > 0 ? list : Array.from({ length: n }, (_, i) => i);
   };
+  /** A note without a place in a library with places: it stands outside the body (the physics). */
+  const looseNote = (i: number) => clusterCount > 0 && model.nodeCluster[i]! < 0;
 
-  /** The fitted view of what is drawn, for the mode's angles. */
+  /** The fitted view of what is drawn, for the mode's angles, inside the frame less its insets. */
   const fitted = (source: Float32Array, forGlobe: boolean): CameraState => {
-    const indices = shownIndices();
+    // The container's size now, not the last one the observer reported.
+    syncSize();
+    const shown = shownIndices();
+    // The body is the notes with a place; those without stand round it and widen the plane's frame
+    // by a modest margin at most (`camera.looseReach`).
+    const body = shown.filter((i) => !looseNote(i));
+    const indices = body.length > 0 ? body : shown;
+    const outside = body.length > 0 ? shown.filter(looseNote) : [];
     if (!forGlobe) {
-      // The body of the picture fills the frame; a few stragglers far out may be cut.
+      // The body of the picture fills the frame; a few stragglers far out may be cut. The body
+      // keeps room round it for the territories' edge and the names.
       const bounds = robustBounds(
         source,
         indices,
@@ -545,19 +618,45 @@ export function createLivingScene(
         config.camera.flatReach
       );
       if (!bounds) return { ...cam };
-      const view = fitFlat(bounds, aspect(), config.camera.fov);
+      const pad = config.camera.flatPad * forces.linkDistance;
+      for (let k = 0; k < 2; k += 1) {
+        bounds.min[k]! -= pad;
+        bounds.max[k]! += pad;
+      }
+      const reach = config.camera.looseReach * forces.linkDistance;
+      const dot = config.camera.looseDot * forces.linkDistance;
+      const body = { min: [...bounds.min], max: [...bounds.max] };
+      for (const i of outside)
+        for (let k = 0; k < 2; k += 1) {
+          const at = source[i * 3 + k]!;
+          bounds.min[k] = Math.min(bounds.min[k]!, Math.max(at - dot, body.min[k]! - reach));
+          bounds.max[k] = Math.max(bounds.max[k]!, Math.min(at + dot, body.max[k]! + reach));
+        }
+      const view = fitFlatInset(bounds, width, height, insets, config.camera.fov);
       return { ...view, azimuth: 0, polar: flatPolar };
     }
-    // The ball's own centre (the one the orbit turns about) in the middle of the frame.
+    // The ball's own centre (the one the orbit turns about) in the middle of the inner frame, the
+    // body as the eye sees it (its notes' spread across the view, perspective included) filling
+    // the free area's narrower side. The notes without a place stand just beyond it.
     const sphere = bodySphere(source, indices, config.camera.ballShare);
-    return {
-      tx: sphere.centre[0],
-      ty: sphere.centre[1],
-      tz: sphere.centre[2],
-      distance: sphereDistance(sphere.radius, aspect(), config.camera.fov, config.camera.fitMargin),
-      azimuth: mode === "globe" && globe > 0.5 ? cam.azimuth : config.camera.globeAzimuth,
-      polar: mode === "globe" && globe > 0.5 ? cam.polar : config.camera.globePolar
-    };
+    return fitBallInset(
+      source,
+      indices,
+      sphere.centre,
+      {
+        azimuth: mode === "globe" && globe > 0.5 ? cam.azimuth : config.camera.globeAzimuth,
+        polar: mode === "globe" && globe > 0.5 ? cam.polar : config.camera.globePolar
+      },
+      width,
+      height,
+      insets,
+      config.camera.fov,
+      1 / config.camera.fitMargin,
+      config.camera.ballFitShare,
+      outside,
+      config.camera.looseEdge,
+      config.camera.looseShrink
+    );
   };
 
   const fitNow = (duration: number) => {
@@ -630,6 +729,7 @@ export function createLivingScene(
     lastInput = now();
     autoFit = false;
     tween = null;
+    if (showTurn !== "pending") showTurn = "done";
   };
 
   // ---------------------------------------------------------------- frame
@@ -637,10 +737,14 @@ export function createLivingScene(
     if (!raf && !disposed && active) raf = requestAnimationFrame(frame);
   };
 
+  const syncSize = () => {
+    if (wrapper.clientWidth !== width || wrapper.clientHeight !== height) resize();
+  };
   const resize = () => {
     const nextWidth = wrapper.clientWidth;
     const nextHeight = wrapper.clientHeight;
     if (nextWidth === 0 || nextHeight === 0) return;
+    restFit = null;
     width = nextWidth;
     height = nextHeight;
     pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -703,6 +807,16 @@ export function createLivingScene(
     }
     for (let a = 0; a < areaCount; a += 1)
       areaStrength[a] = toward(areaStrength[a]!, targets.area[a]!);
+    let spotMoving = false;
+    for (let i = 0; i < n; i += 1) {
+      const before = gpu.spot[i]!;
+      const after = toward(before, targets.spot[i]!);
+      if (after !== before) {
+        gpu.spot[i] = after;
+        spotMoving = true;
+      }
+    }
+    if (spotMoving) gpu.spotAttribute.needsUpdate = true;
     ringAlpha = toward(ringAlpha, emphasisState.selected !== null ? 1 : 0);
     if (moving || emphasisMoving) gpu.relationStateAttribute.needsUpdate = true;
     emphasisMoving = moving;
@@ -720,6 +834,68 @@ export function createLivingScene(
     gpu.texture.needsUpdate = true;
   };
 
+  /**
+   * Per note: 1 a stray, a note with a place but none of its ramo's notes within
+   * `territory.strayReach` link distances (one left far from its ramo, by the layout or by the
+   * person's pin). A stray makes no territory and does not pull its ramo's middle (its name, its
+   * cloud) toward it; a pinned stray is tethered to its ramo's edge.
+   */
+  const strayNow = new Uint8Array(n);
+  const strayCells = new Map<number, number[]>();
+  const measureStrays = () => {
+    const reach = config.territory.strayReach * forces.linkDistance;
+    for (const list of strayCells.values()) list.length = 0;
+    const cellOf = (x: number, y: number, z: number) =>
+      (Math.floor(x / reach) + 512) * 1048576 +
+      (Math.floor(y / reach) + 512) * 1024 +
+      (Math.floor(z / reach) + 512);
+    for (let i = 0; i < n; i += 1) {
+      if (model.nodeArea[i]! < 0 || targets.note[i]! <= 0) continue;
+      const key = cellOf(display[i * 3]!, display[i * 3 + 1]!, display[i * 3 + 2]!);
+      let list = strayCells.get(key);
+      if (!list) strayCells.set(key, (list = []));
+      list.push(i);
+    }
+    let changed = false;
+    for (let i = 0; i < n; i += 1) {
+      let stray = 0;
+      const area = model.nodeArea[i]!;
+      if (area >= 0 && targets.note[i]! > 0) {
+        stray = 1;
+        const x = display[i * 3]!;
+        const y = display[i * 3 + 1]!;
+        const z = display[i * 3 + 2]!;
+        const cx = Math.floor(x / reach);
+        const cy = Math.floor(y / reach);
+        const cz = Math.floor(z / reach);
+        search: for (let dx = -1; dx <= 1; dx += 1)
+          for (let dy = -1; dy <= 1; dy += 1)
+            for (let dz = -1; dz <= 1; dz += 1) {
+              const list = strayCells.get(
+                (cx + dx + 512) * 1048576 + (cy + dy + 512) * 1024 + (cz + dz + 512)
+              );
+              if (!list) continue;
+              for (const j of list) {
+                if (j === i || model.nodeArea[j] !== area) continue;
+                const d2 =
+                  (display[j * 3]! - x) ** 2 +
+                  (display[j * 3 + 1]! - y) ** 2 +
+                  (display[j * 3 + 2]! - z) ** 2;
+                if (d2 <= reach * reach) {
+                  stray = 0;
+                  break search;
+                }
+              }
+            }
+      }
+      if (strayNow[i] !== stray) {
+        strayNow[i] = stray;
+        changed = true;
+      }
+    }
+    if (changed) gpu.setTerritory(strayNow);
+  };
+
   const ballCentre: Vec3 = [0, 0, 0];
   let ballRadius = 0;
   /** Each topic's and area's middle and spread, and the whole picture's ball. */
@@ -727,30 +903,39 @@ export function createLivingScene(
     clusterSums.fill(0);
     areaSums.fill(0);
     for (let i = 0; i < n; i += 1) {
+      // Only what is drawn (or still fading out): a filtered ramo's middle follows the notes left.
+      const strength = noteStrength[i]!;
+      if (targets.note[i]! <= 0 && strength < 0.01) continue;
       const x = display[i * 3]!;
       const y = display[i * 3 + 1]!;
       const z = display[i * 3 + 2]!;
+      const squared = x * x + y * y + z * z;
+      // A stray (far from its ramo) does not pull its topic's or ramo's middle toward it.
+      if (strayNow[i]) continue;
       const c = model.nodeCluster[i]!;
       if (c >= 0) {
-        clusterSums[c * 5]! += x;
-        clusterSums[c * 5 + 1]! += y;
-        clusterSums[c * 5 + 2]! += z;
-        clusterSums[c * 5 + 3]! += x * x + y * y + z * z;
-        clusterSums[c * 5 + 4]! += 1;
+        clusterSums[c * 6]! += x;
+        clusterSums[c * 6 + 1]! += y;
+        clusterSums[c * 6 + 2]! += z;
+        clusterSums[c * 6 + 3]! += squared;
+        clusterSums[c * 6 + 4]! += 1;
+        clusterSums[c * 6 + 5]! += strength;
       }
       const a = model.nodeArea[i]!;
       if (a >= 0) {
-        areaSums[a * 5]! += x;
-        areaSums[a * 5 + 1]! += y;
-        areaSums[a * 5 + 2]! += z;
-        areaSums[a * 5 + 3]! += x * x + y * y + z * z;
-        areaSums[a * 5 + 4]! += 1;
+        areaSums[a * 6]! += x;
+        areaSums[a * 6 + 1]! += y;
+        areaSums[a * 6 + 2]! += z;
+        areaSums[a * 6 + 3]! += squared;
+        areaSums[a * 6 + 4]! += 1;
+        areaSums[a * 6 + 5]! += strength;
       }
     }
     // The ball: its body's centre and radius (stragglers aside), eased so it never jitters while
     // the layout settles. The fit, the rim, the depth cue and the orbit all use this one ball.
     let shown = 0;
-    for (let i = 0; i < n; i += 1) if (targets.note[i]! > 0) ballMembers[shown++] = i;
+    for (let i = 0; i < n; i += 1)
+      if (targets.note[i]! > 0 && !looseNote(i)) ballMembers[shown++] = i;
     const members = shown > 0 ? ballMembers.subarray(0, shown) : allMembers;
     const ball = bodySphere(display, members, config.camera.ballShare, ballScratch);
     const k = ballRadius === 0 ? 1 : 1 - Math.exp(-frameElapsed / config.camera.ballTau);
@@ -764,12 +949,12 @@ export function createLivingScene(
   let frameElapsed = 16;
 
   const spread = (sums: Float64Array, k: number): [number, number, number, number] => {
-    const count = sums[k * 5 + 4]!;
+    const count = sums[k * 6 + 4]!;
     if (count === 0) return [NaN, NaN, NaN, 0];
-    const x = sums[k * 5]! / count;
-    const y = sums[k * 5 + 1]! / count;
-    const z = sums[k * 5 + 2]! / count;
-    const variance = Math.max(0, sums[k * 5 + 3]! / count - x * x - y * y - z * z);
+    const x = sums[k * 6]! / count;
+    const y = sums[k * 6 + 1]! / count;
+    const z = sums[k * 6 + 2]! / count;
+    const variance = Math.max(0, sums[k * 6 + 3]! / count - x * x - y * y - z * z);
     return [x, y, z, Math.sqrt(variance)];
   };
 
@@ -807,14 +992,17 @@ export function createLivingScene(
       marks.x[i] = sx;
       marks.y[i] = sy;
       marks.depth[i] = depth;
-      marks.radius[i] = noteScreenRadius(
-        noteBase(model.degree[i]!) * sizeScale,
-        zoomScale,
-        perspective,
-        globe,
-        far,
-        darkTheme ? config.notes.minRadius : config.notes.lightMinRadius
-      );
+      marks.radius[i] =
+        noteScreenRadius(
+          noteBase(model.degree[i]!) * sizeScale,
+          zoomScale,
+          perspective,
+          globe,
+          far,
+          darkTheme ? config.notes.minRadius : config.notes.lightMinRadius,
+          insideShare
+        ) *
+        (1 + (config.notes.spotGrow - 1) * gpu.spot[i]!);
       const whole = noteStrength[i]! * nearFade(depth, forces.linkDistance, globe);
       nameStrength[i] = whole;
       marks.live[i] = whole > 0.05 ? 1 : 0;
@@ -903,11 +1091,91 @@ export function createLivingScene(
     const t = config.territory;
     const near = mix(1, t.nearShare, smoothstep(t.nearFrom, t.nearTo, spacing));
     const gone = 1 - smoothstep(260, 420, spacing);
-    const wash = (darkTheme ? t.dark : t.light) * near * gone * (1 - 0.75 * insideShare);
+    // The plane's territories are a projection: the globe draws its ramos as clouds instead, and
+    // the morph cross-fades one into the other.
+    const flat = 1 - globe;
+    // A ramo in focus keeps a light wash, so its dots read over it (its contour stays).
+    const level =
+      emphasisState.focusArea !== null && emphasisState.spotlight === null
+        ? t.focusWash
+        : darkTheme
+          ? t.dark
+          : t.light;
+    const wash = level * near * gone * (1 - 0.75 * insideShare) * flat;
     gpu.uniforms.uWash!.value = areaCount > 0 ? wash : 0;
     gpu.uniforms.uContour!.value =
-      t.contour * near * gone * (1 - insideShare) * (darkTheme ? 1 : 0.8);
+      (darkTheme ? t.contour : t.contourLight) * near * gone * (1 - insideShare) * flat;
     gpu.uniforms.uSplat!.value = t.radius * forces.linkDistance;
+    // The edge follows the field smoothed over half a splat (in the field's texels).
+    gpu.uniforms.uBlur!.value = Math.min(
+      t.smoothMax,
+      0.5 * t.radius * spacing * pixelRatio * t.resolution * t.smooth
+    );
+  };
+
+  /**
+   * The globe's ramos as volumes: a cloud per topic and a broader one per ramo at the 3D middle of
+   * the notes drawn, as large as their spread, fogged on the ball's far side, faint once the eye is
+   * inside it, at the notes' mean emphasis, and in at the globe's share of the morph.
+   */
+  const updateGlows = () => {
+    const g = config.glow;
+    const nearing = smoothstep(g.nearFrom, g.nearTo, cam.distance / Math.max(fitDistance, 1e-6));
+    const gain =
+      (darkTheme ? g.dark : g.light) *
+      globe *
+      mix(1, g.nearGain, nearing) *
+      mix(1, g.insideGain, insideShare);
+    gpu.uniforms.uGlowGain!.value = gain;
+    if (gain <= 0.001) {
+      gpu.glowCount = 0;
+      return;
+    }
+    const eye = cameraPosition(cam);
+    const forward = cameraBasis(cam).forward;
+    const { centre, radius, colour, weight } = gpu.glow;
+    let count = 0;
+    const put = (
+      sums: Float64Array,
+      k: number,
+      area: number,
+      sigmaShare: number,
+      scale: number
+    ) => {
+      const notes = sums[k * 6 + 4]!;
+      const [x, y, z, rms] = spread(sums, k);
+      if (Number.isNaN(x)) return;
+      const sigma = Math.max(rms * sigmaShare, g.minSigma * forces.linkDistance);
+      const dx = x - eye[0];
+      const dy = y - eye[1];
+      const dz = z - eye[2];
+      const depth = dx * forward[0] + dy * forward[1] + dz * forward[2];
+      const far = depthFar(depth, ballDepth, ballRadius);
+      const away = Math.hypot(dx, dy, dz) / sigma;
+      weight[count] = glowWeight(notes, sums[k * 6 + 5]! / notes, far, away) * scale;
+      centre[count * 3] = x;
+      centre[count * 3 + 1] = y;
+      centre[count * 3 + 2] = z;
+      radius[count] = 3 * sigma;
+      colour.set(gpu.areaRgb(area), count * 3);
+      count += 1;
+    };
+    for (let c = 0; c < clusterCount; c += 1)
+      if (clusterSums[c * 6 + 4]! >= g.clusterMin)
+        put(clusterSums, c, model.clusterArea[c]!, g.clusterSigma, 1);
+    for (let a = 0; a < areaCount; a += 1) put(areaSums, a, a, g.areaSigma, g.areaWeight);
+    gpu.glowCount = count;
+    gpu.glowsChanged();
+    // The ball's limb (none from inside it).
+    const at = projectPoint(ballCentre[0], ballCentre[1], ballCentre[2]);
+    const screen = gpu.uniforms.uBallScreen!.value as Float32Array;
+    if (at) {
+      const ppu = pixelsPerUnit(cam.distance, height, viewFov);
+      screen[0] = at.x * pixelRatio;
+      screen[1] = (height - at.y) * pixelRatio;
+      screen[2] = ballRadius * g.limbReach * ppu * (cam.distance / at.depth) * pixelRatio;
+    }
+    gpu.uniforms.uLimb!.value = at ? g.limb * (1 - insideShare) : 0;
   };
 
   const updateGroupsOnScreen = (ppu: number) => {
@@ -917,6 +1185,7 @@ export function createLivingScene(
       clusterX[c] = at ? at.x : NaN;
       clusterY[c] = at ? at.y : NaN;
       clusterRadius[c] = at ? rms * ppu * (cam.distance / at.depth) : 0;
+      clusterFarOf[c] = at && globe > 0 ? globe * depthFar(at.depth, ballDepth, ballRadius) : 0;
     }
     for (let a = 0; a < areaCount; a += 1) {
       const [x, y, z, rms] = spread(areaSums, a);
@@ -929,6 +1198,126 @@ export function createLivingScene(
       areaShown[a] = areaStrength[a]!;
       areaFarOf[a] = far;
     }
+    // In the globe from outside, a ramo's name stands at the middle of its notes as the eye sees
+    // them, weighted toward the near side: over its own dots, never over a cluster in front of it.
+    const blend = globe * (1 - insideShare);
+    if (blend <= 0.001) return;
+    anchorSums.fill(0);
+    for (let i = 0; i < n; i += 1) {
+      const a = model.nodeArea[i]!;
+      if (a < 0 || !marks.live[i] || strayNow[i]) continue;
+      const w = (1 - config.labels.areaNearWeight * farOf[i]!) * noteStrength[i]!;
+      anchorSums[a * 3]! += marks.x[i]! * w;
+      anchorSums[a * 3 + 1]! += marks.y[i]! * w;
+      anchorSums[a * 3 + 2]! += w;
+    }
+    for (let a = 0; a < areaCount; a += 1) {
+      const w = anchorSums[a * 3 + 2]!;
+      if (w <= 1e-6) continue;
+      const x = anchorSums[a * 3]! / w;
+      const y = anchorSums[a * 3 + 1]! / w;
+      areaX[a] = Number.isNaN(areaX[a]!) ? x : mix(areaX[a]!, x, blend);
+      areaY[a] = Number.isNaN(areaY[a]!) ? y : mix(areaY[a]!, y, blend);
+    }
+  };
+  const anchorSums = new Float64Array(areaCount * 3);
+
+  // ---------------------------------------------------------------- bridges' bundles
+  /** Each ramo's notes (the bundles' ends measure them). */
+  const areaMembers: number[][] = Array.from({ length: areaCount }, () => []);
+  for (let i = 0; i < n; i += 1)
+    if (model.nodeArea[i]! >= 0) areaMembers[model.nodeArea[i]!]!.push(i);
+  const bundlesNow = (): BridgeBundle[] =>
+    bridgeBundles(
+      model,
+      (edge) =>
+        relationShown(model, edge, emphasisState.filter) &&
+        targets.note[model.edgeA[edge]!]! > 0 &&
+        targets.note[model.edgeB[edge]!]! > 0
+    );
+  let bundleList: BridgeBundle[] = [];
+  /** The single bridges' share now (eased): 0 at the overview (the bundles stand for them), 1 near. */
+  let crossShowNow = -1;
+
+  /**
+   * How far a ramo's territory reaches from its middle (`ax`, `ay`) toward a direction (`ux`, `uy`),
+   * on screen: its notes near that ray (within its spread), the farthest along it, plus the
+   * territory's own reach.
+   */
+  const edgeToward = (area: number, ax: number, ay: number, ux: number, uy: number): number => {
+    const across = Math.max(areaRadius[area]! * 0.75, 6);
+    let reach = 0;
+    for (const i of areaMembers[area]!) {
+      if (!marks.live[i] || strayNow[i] || noteStrength[i]! < 0.05) continue;
+      const dx = marks.x[i]! - ax;
+      const dy = marks.y[i]! - ay;
+      const along = dx * ux + dy * uy;
+      if (along <= reach || Math.abs(dx * uy - dy * ux) > across) continue;
+      reach = along;
+    }
+    return reach + config.territory.reach * spacing + config.bundles.clearance;
+  };
+
+  /** Lays this frame's bundles out (ends, colours, alpha); true while their fade still moves. */
+  const updateBundles = (elapsed: number): boolean => {
+    const ratio = cam.distance / Math.max(fitDistance, 1e-6);
+    // A chosen note, a ramo in focus or a spotlight shows its single bridges at once.
+    const revealed =
+      emphasisState.selected !== null ||
+      emphasisState.focusArea !== null ||
+      emphasisState.spotlight !== null;
+    const wanted = revealed || globe > 0 ? 1 : bridgeSingles(ratio);
+    crossShowNow =
+      crossShowNow < 0 || reduced
+        ? wanted
+        : crossShowNow +
+          (wanted - crossShowNow) * (1 - Math.exp(-elapsed / config.emphasis.duration));
+    const moving = Math.abs(crossShowNow - wanted) > 1e-3;
+    if (!moving) crossShowNow = wanted;
+    gpu.uniforms.uCrossShow!.value = crossShowNow;
+    const show = (1 - crossShowNow) * (1 - globe) * (1 - insideShare);
+    if (show <= 0.002 || bundleList.length === 0) {
+      gpu.bundleCount = 0;
+      return moving;
+    }
+    const { from, to, colourA, colourB, width: widths, dash, alpha } = gpu.bundle;
+    const level = config.bundles.alpha[darkTheme ? 0 : 1] * clamp(look.relationStrength, 0.3, 2.5);
+    let count = 0;
+    for (const bundle of bundleList) {
+      const { a, b } = bundle;
+      const ax = areaX[a]!;
+      const ay = areaY[a]!;
+      const bx = areaX[b]!;
+      const by = areaY[b]!;
+      if (Number.isNaN(ax) || Number.isNaN(bx)) continue;
+      const distance = Math.hypot(bx - ax, by - ay);
+      if (distance < 1) continue;
+      const ux = (bx - ax) / distance;
+      const uy = (by - ay) / distance;
+      let ea = edgeToward(a, ax, ay, ux, uy);
+      let eb = edgeToward(b, bx, by, -ux, -uy);
+      // Two ramos that touch: a short arc across the place where their territories meet.
+      const room = distance - ea - eb;
+      const shortest = config.bundles.minLength;
+      if (room < shortest) {
+        const meet = ea / Math.max(ea + eb, 1e-6);
+        ea = Math.max(0, distance * meet - shortest / 2);
+        eb = Math.max(0, distance * (1 - meet) - shortest / 2);
+      }
+      from[count * 2] = ax + ux * ea;
+      from[count * 2 + 1] = ay + uy * ea;
+      to[count * 2] = bx - ux * eb;
+      to[count * 2 + 1] = by - uy * eb;
+      colourA.set(bundleInk[a] ?? [0.5, 0.5, 0.5], count * 3);
+      colourB.set(bundleInk[b] ?? [0.5, 0.5, 0.5], count * 3);
+      widths[count] = bundle.width;
+      dash[count] = bundle.suggestedOnly ? 1 : 0;
+      alpha[count] = level * show * Math.min(areaStrength[a]!, areaStrength[b]!);
+      count += 1;
+    }
+    gpu.bundleCount = count;
+    gpu.bundlesChanged();
+    return moving;
   };
 
   const ringObstacles: Box[] = [];
@@ -1026,10 +1415,35 @@ export function createLivingScene(
       if (Math.hypot(inertia.vx, inertia.vy) < 0.005) inertia = null;
       busy = true;
     }
+    // The globe's first-show turn: once the ball is shown (and after the plane's morph into it) it
+    // turns `showTurn` over `showTurnMs`, easing out into the idle turn's own speed, so its
+    // parallax tells the eye at once that it is a volume. Any input stops it.
+    if (showTurn === "pending" && mode === "globe" && globe >= 1 && haveFrame && !morph) {
+      showTurn = reduced ? "done" : { start: time, last: 0 };
+      if (reduced) lastInput = time;
+    }
+    const idleSpeed = (2 * Math.PI) / (config.camera.idleTurnSeconds * 1000);
+    if (showTurn !== "pending" && showTurn !== "done") {
+      if (mode !== "globe" || pointer || emphasisState.selected !== null) showTurn = "done";
+      else {
+        const t = Math.min(1, (time - showTurn.start) / config.camera.showTurnMs);
+        const angle =
+          showTurnAngle(t) * config.camera.showTurn + idleSpeed * t * config.camera.showTurnMs;
+        orbitAbout(cam, angle - showTurn.last, 0, ballCentre);
+        showTurn.last = angle;
+        busy = true;
+        if (t >= 1) {
+          showTurn = "done";
+          // The idle turn carries on at once, at the speed the first turn eased into.
+          lastInput = time - config.camera.idleDelay - config.camera.idleRamp;
+        }
+      }
+    }
     if (
       mode === "globe" &&
       globe >= 1 &&
       !reduced &&
+      showTurn === "done" &&
       emphasisState.selected === null &&
       emphasisState.focusArea === null &&
       !pointer
@@ -1045,7 +1459,13 @@ export function createLivingScene(
     }
     if (autoFit && haveFrame && !tween && !morph) {
       // Until the person moves the camera, it keeps the settling picture framed, and lands on it.
+      // The globe at rest keeps the distance it landed on while it turns: its body is not a
+      // perfect ball, and a fit taken at each angle would breathe.
       const view = fitted(display, mode === "globe");
+      if (mode === "globe" && !layoutRunning) {
+        if (restFit === null) restFit = view.distance;
+        else view.distance = restFit;
+      } else restFit = null;
       fitDistance = view.distance;
       const k = 1 - Math.exp(-elapsed / 280);
       const off =
@@ -1065,6 +1485,10 @@ export function createLivingScene(
     if (displayMoving) busy = true;
     if (easeEmphasis(elapsed)) busy = true;
     writeTexture();
+    if (displayMoving || !straysMeasured || emphasisMoving) {
+      measureStrays();
+      straysMeasured = true;
+    }
 
     // What the frame shows from where the camera stands.
     const ppu = pixelsPerUnit(cam.distance, height, viewFov);
@@ -1078,12 +1502,14 @@ export function createLivingScene(
       (ballCentre[2] - position[2]) * back[2];
     const shown = project(ppu);
     let relationsOnScreen = 0;
+    let bridgesOnScreen = 0;
     let ink = 0;
     for (let e = 0; e < m; e += 1) {
       const a = model.edgeA[e]!;
       const b = model.edgeB[e]!;
       if ((!onScreen[a] && !onScreen[b]) || targets.relation[e]! === 0) continue;
       relationsOnScreen += 1;
+      bridgesOnScreen += crossEdge[e]!;
       const length = Math.hypot(marks.x[a]! - marks.x[b]!, marks.y[a]! - marks.y[b]!);
       ink += Math.min(length, Math.max(width, height)) * relationLengthFade(length);
     }
@@ -1109,6 +1535,14 @@ export function createLivingScene(
     sortByDepth();
     updateTerritories();
     updateGroupsOnScreen(ppu);
+    updateGlows();
+    if (updateBundles(elapsed)) busy = true;
+    // The bridges' floor: quieter the more there are, never a hairball (`relations.crossK`).
+    const r = config.relations;
+    gpu.uniforms.uCrossFloor!.value =
+      clamp(r.crossK / Math.sqrt(Math.max(1, bridgesOnScreen)), r.crossMin, r.crossMax) *
+      (darkTheme ? 1 : r.crossLight) *
+      strengthFactor;
 
     const u = gpu.uniforms;
     u.uPixelRatio!.value = pixelRatio;
@@ -1169,12 +1603,16 @@ export function createLivingScene(
       });
     }
     prepareNames(chosen);
+    placeWaypoints();
+    for (const point of waypoints) ringObstacles.push(point.box);
     const namesMoving = names.update({
       width,
       height,
       x: marks.x,
       y: marks.y,
-      radius: marks.radius,
+      radius: nameRadius,
+      dot: marks.radius,
+      stray: strayNow,
       live: marks.live,
       spacing: spacingOf,
       far: farOf,
@@ -1186,14 +1624,16 @@ export function createLivingScene(
       awayX,
       awayY,
       soft: softObstacles,
-      budget:
-        nameBudget(cam.distance / Math.max(fitDistance, 1e-6), width, height, insideShare) *
-        clamp(look.names, 0, 2),
+      budget: namesBudget(),
+      rank: targets.spotRank,
       frozen: globeTween !== null || morph !== null,
+      level: look.names,
+      globe,
       nameAll,
       clusterX,
       clusterY,
       clusterRadius,
+      clusterFar: clusterFarOf,
       areaX,
       areaY,
       areaRadius,
@@ -1208,8 +1648,10 @@ export function createLivingScene(
     if (namesMoving) busy = true;
     labels.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     labels.clearRect(0, 0, width, height);
+    drawTethers();
     drawGlyphs();
     names.draw(labels);
+    drawWaypoints();
     void shown;
     insideAndNear();
     trackHover(time);
@@ -1271,9 +1713,17 @@ export function createLivingScene(
     namedNow.set(targets.named);
     awayX.fill(0);
     awayY.fill(0);
+    nameRadius.set(marks.radius);
     softObstacles.length = 0;
     glyphs.length = 0;
-    const centre = chosen ?? emphasisState.hovered;
+    const hovered = emphasisState.hovered;
+    // The host's own card names the hovered note: the scene does not repeat it.
+    if (options.hostHoverCard && hovered !== null && hovered !== chosen && !drag) {
+      forcedNow[hovered] = 0;
+      namedNow[hovered] = -1;
+    }
+    const centre = chosen ?? hovered;
+    if (centre === null) prepareSpotlight();
     if (centre === null || !marks.live[centre]) return;
     const cx = marks.x[centre]!;
     const cy = marks.y[centre]!;
@@ -1299,6 +1749,11 @@ export function createLivingScene(
       if (length < 1e-3) continue;
       awayX[other] = dx / length;
       awayY[other] = dy / length;
+      // A short relation (a knot round the chosen note): the neighbour's name stands farther out
+      // along its direction, on a thin leader, so the names fan out instead of piling up.
+      const room = config.labels.knotRoom;
+      if (centre === chosen && length < room)
+        nameRadius[other] = Math.max(nameRadius[other]!, room - length + marks.radius[other]!);
       // The line itself, from outside the chosen note's ring to outside the neighbour's dot.
       const from = marks.radius[centre]! + 6;
       const to = length - marks.radius[other]! - 3;
@@ -1308,7 +1763,7 @@ export function createLivingScene(
         softObstacles.push({ x0: px - 3, y0: py - 3, x1: px + 3, y1: py + 3 });
       }
       // Its kind's glyph at its middle, where the line is long enough to carry it.
-      if (grown >= 1 && hot >= 0.99 && length >= midpointGlyph.minimumLine) {
+      if (grown >= 1 && hot >= 0.99 && length >= config.relations.glyphMin) {
         const mx = cx + dx / 2;
         const my = cy + dy / 2;
         const room = midpointGlyph.radius * 2 + 2;
@@ -1321,6 +1776,107 @@ export function createLivingScene(
     }
   };
 
+  /**
+   * A spotlight's names (a search's results): each stands outside its note's ring, keeps off the
+   * other lit dots, and where lit notes crowd it turns away from its near neighbours (as round the
+   * chosen note), so close results fan out instead of stacking.
+   */
+  const litScratch: number[] = [];
+  const prepareSpotlight = () => {
+    const lit = emphasisState.spotlight;
+    if (!lit || lit.size === 0) return;
+    const { pinGap, pinWidth } = config.notes;
+    const { crowd, crowdMax } = config.spotlightNames;
+    litScratch.length = 0;
+    for (const i of lit) {
+      if (i < 0 || i >= n || !marks.live[i] || gpu.spot[i]! < 0.5) continue;
+      const x = marks.x[i]!;
+      const y = marks.y[i]!;
+      if (x < -20 || y < -20 || x > width + 20 || y > height + 20) continue;
+      litScratch.push(i);
+    }
+    if (litScratch.length > crowdMax) return;
+    for (const i of litScratch) {
+      const r = marks.radius[i]!;
+      nameRadius[i] = r + pinGap + pinWidth + 1;
+      // The dot under its ring: no name stands on it.
+      ringObstacles.push({
+        x0: marks.x[i]! - r,
+        y0: marks.y[i]! - r,
+        x1: marks.x[i]! + r,
+        y1: marks.y[i]! + r
+      });
+      let ax = 0;
+      let ay = 0;
+      for (const j of litScratch) {
+        if (j === i) continue;
+        const dx = marks.x[i]! - marks.x[j]!;
+        const dy = marks.y[i]! - marks.y[j]!;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > crowd * crowd || d2 < 1e-6) continue;
+        ax += dx / d2;
+        ay += dy / d2;
+      }
+      const length = Math.hypot(ax, ay);
+      if (length < 1e-9) continue;
+      awayX[i] = ax / length;
+      awayY[i] = ay / length;
+    }
+  };
+
+  /**
+   * How many notes may be named by rank: by the zoom against the fitted view, or, with a ramo in
+   * focus, against the view that framed it (its own overview, `budget.focusBonus` more).
+   */
+  const namesBudget = () => {
+    const whole = cam.distance / Math.max(fitDistance, 1e-6);
+    const focused = emphasisState.focusArea !== null && focusFitDistance !== null;
+    const ratio = focused
+      ? Math.min(cam.distance / Math.max(focusFitDistance!, 1e-6), Math.max(1, whole))
+      : whole;
+    return (
+      nameBudget(ratio, width, height, insideShare) *
+      (focused ? config.budget.focusBonus : 1) *
+      clamp(look.names, 0, 2)
+    );
+  };
+
+  /**
+   * A pinned stray (a note the person left far from its ramo) is joined to its ramo's edge by a
+   * thin quiet line in the ramo's colour: the nearest of its ramo's other notes on screen, moved
+   * out to that note's territory edge.
+   */
+  const drawTethers = () => {
+    if (pinnedSet.length === 0 || globe > 0.5) return;
+    const reach = config.territory.reach * spacing;
+    for (const i of pinnedSet) {
+      if (i >= n || !strayNow[i] || !marks.live[i]) continue;
+      const area = model.nodeArea[i]!;
+      const x = marks.x[i]!;
+      const y = marks.y[i]!;
+      let best = -1;
+      let nearest = Infinity;
+      for (let j = 0; j < n; j += 1) {
+        if (j === i || model.nodeArea[j] !== area || strayNow[j] || !marks.live[j]) continue;
+        const d = Math.hypot(marks.x[j]! - x, marks.y[j]! - y);
+        if (d < nearest) [best, nearest] = [j, d];
+      }
+      if (best < 0) continue;
+      const from = marks.radius[i]! + config.notes.pinGap + config.notes.pinWidth + 2;
+      const to = nearest - reach * (1 - globe);
+      if (to <= from + 4) continue;
+      const ux = (marks.x[best]! - x) / nearest;
+      const uy = (marks.y[best]! - y) / nearest;
+      const [r, g, b] = gpu.areaRgb(area);
+      labels.strokeStyle = `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${(config.notes.tetherAlpha * Math.min(noteStrength[i]!, noteStrength[best]!)).toFixed(3)})`;
+      labels.lineWidth = config.notes.tetherWidth;
+      labels.beginPath();
+      labels.moveTo(x + ux * from, y + uy * from);
+      labels.lineTo(x + ux * to, y + uy * to);
+      labels.stroke();
+    }
+  };
+
   const drawGlyphs = () => {
     for (const glyph of glyphs) {
       const stance = stances[glyph.kind]!;
@@ -1330,22 +1886,39 @@ export function createLivingScene(
     labels.globalAlpha = 1;
   };
 
-  /** Whether the eye is inside the ball, and the area whose middle is nearest it (emitted on change). */
+  /**
+   * Whether the eye is inside the ball, and the ramo the person sees most of (`dominantArea`: the
+   * largest weight of notes in the frame, each by its nearness), else the one whose middle is
+   * nearest the eye (emitted on change).
+   */
+  const seenWeights = new Float64Array(areaCount);
   const insideAndNear = () => {
     const inside = mode === "globe" && globe >= 1 && insideShare > (insideNow ? 0.35 : 0.5);
     let near: number | null = null;
     if (inside) {
-      const eye = cameraPosition(cam);
-      let best = Infinity;
-      for (let a = 0; a < areaCount; a += 1) {
-        const count = areaSums[a * 5 + 4]!;
-        if (count === 0) continue;
-        const d = Math.hypot(
-          areaSums[a * 5]! / count - eye[0],
-          areaSums[a * 5 + 1]! / count - eye[1],
-          areaSums[a * 5 + 2]! / count - eye[2]
-        );
-        if (d < best) [best, near] = [d, a];
+      seenWeights.fill(0);
+      for (let i = 0; i < n; i += 1) {
+        const a = model.nodeArea[i]!;
+        if (a < 0 || !marks.live[i]) continue;
+        const x = marks.x[i]!;
+        const y = marks.y[i]!;
+        if (x < 0 || y < 0 || x > width || y > height) continue;
+        seenWeights[a]! += nameStrength[i]! * (1 - farOf[i]!) * Math.max(marks.radius[i]!, 1);
+      }
+      near = dominantArea(seenWeights, nearAreaNow);
+      if (near === null) {
+        const eye = cameraPosition(cam);
+        let best = Infinity;
+        for (let a = 0; a < areaCount; a += 1) {
+          const count = areaSums[a * 6 + 4]!;
+          if (count === 0) continue;
+          const d = Math.hypot(
+            areaSums[a * 6]! / count - eye[0],
+            areaSums[a * 6 + 1]! / count - eye[1],
+            areaSums[a * 6 + 2]! / count - eye[2]
+          );
+          if (d < best) [best, near] = [d, a];
+        }
       }
     }
     if (inside !== insideNow || near !== nearAreaNow) {
@@ -1353,6 +1926,147 @@ export function createLivingScene(
       nearAreaNow = near;
       status();
     }
+  };
+
+  /**
+   * From inside the globe, each ramo whose middle is off the screen (behind the eye or out of the
+   * frame) names itself at the screen's edge in its direction, small and quiet, in its colour: at
+   * most `labels.edgeMax`, the nearest first, inside the free area (never over the host's controls).
+   */
+  const waypoints: {
+    area: number;
+    text: string;
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+    box: Box;
+  }[] = [];
+  const placeWaypoints = () => {
+    waypoints.length = 0;
+    const show = smoothstep(0.5, 0.8, insideShare) * globe;
+    if (show <= 0.01) return;
+    const { edgeMax, edgeMargin } = config.labels;
+    const view = camera.matrixWorldInverse.elements;
+    const eye = cameraPosition(cam);
+    const free = {
+      x0: insets.left + edgeMargin,
+      y0: insets.top + edgeMargin,
+      x1: width - insets.right - edgeMargin,
+      y1: height - insets.bottom - edgeMargin
+    };
+    if (free.x1 - free.x0 < 80 || free.y1 - free.y0 < 60) return;
+    const mx = (free.x0 + free.x1) / 2;
+    const my = (free.y0 + free.y1) / 2;
+    const list: { area: number; away: number; dx: number; dy: number }[] = [];
+    for (let a = 0; a < areaCount; a += 1) {
+      const count = areaSums[a * 6 + 4]!;
+      if (count === 0 || areaStrength[a]! < 0.05) continue;
+      const x = areaSums[a * 6]! / count;
+      const y = areaSums[a * 6 + 1]! / count;
+      const z = areaSums[a * 6 + 2]! / count;
+      const vx = view[0]! * x + view[4]! * y + view[8]! * z + view[12]!;
+      const vy = view[1]! * x + view[5]! * y + view[9]! * z + view[13]!;
+      const vz = view[2]! * x + view[6]! * y + view[10]! * z + view[14]!;
+      const at = projectPoint(x, y, z);
+      const onScreen =
+        vz < 0 && at && at.x > free.x0 && at.x < free.x1 && at.y > free.y0 && at.y < free.y1;
+      if (onScreen) continue;
+      let dx = vx;
+      let dy = -vy;
+      const length = Math.hypot(dx, dy);
+      if (length < 1e-6) [dx, dy] = [0, 1];
+      else [dx, dy] = [dx / length, dy / length];
+      list.push({ area: a, away: Math.hypot(x - eye[0], y - eye[1], z - eye[2]), dx, dy });
+    }
+    list.sort((p, q) => p.away - q.away);
+    for (const item of list.slice(0, edgeMax)) {
+      const label = data.areas[item.area]!.label.trim() || options.words.unnamed;
+      const fitted = fitLabel(label.toLocaleUpperCase("pt-BR"), edgeLabelFont, 200, 1);
+      const w = fitted.width + 14;
+      const h = config.labels.lineHeight;
+      // Where the ray from the free area's middle leaves it.
+      const tx =
+        item.dx > 0
+          ? (free.x1 - w / 2 - mx) / item.dx
+          : item.dx < 0
+            ? (free.x0 + w / 2 - mx) / item.dx
+            : Infinity;
+      const ty =
+        item.dy > 0
+          ? (free.y1 - h / 2 - my) / item.dy
+          : item.dy < 0
+            ? (free.y0 + h / 2 - my) / item.dy
+            : Infinity;
+      const t = Math.min(tx, ty);
+      let x = mx + item.dx * t;
+      let y = my + item.dy * t;
+      const box = (cx: number, cy: number): Box => ({
+        x0: cx - w / 2,
+        y0: cy - h / 2,
+        x1: cx + w / 2,
+        y1: cy + h / 2
+      });
+      // Kept apart from the ones already placed: slid along its edge.
+      for (let step = 0; step < 12; step += 1) {
+        const candidate = box(x, y);
+        if (!waypoints.some((other) => boxesOverlap(candidate, other.box, 4))) break;
+        if (tx < ty)
+          y = Math.min(
+            free.y1 - h / 2,
+            Math.max(free.y0 + h / 2, y + (step % 2 ? -1 : 1) * (step + 1) * (h + 4))
+          );
+        else
+          x = Math.min(
+            free.x1 - w / 2,
+            Math.max(free.x0 + w / 2, x + (step % 2 ? -1 : 1) * (step + 1) * (w / 2 + 6))
+          );
+      }
+      waypoints.push({
+        area: item.area,
+        text: fitted.lines[0]!,
+        x,
+        y,
+        dx: item.dx,
+        dy: item.dy,
+        box: box(x, y)
+      });
+    }
+  };
+
+  const drawWaypoints = () => {
+    if (waypoints.length === 0) return;
+    const show = smoothstep(0.5, 0.8, insideShare) * globe;
+    const ink = names.areaInk();
+    labels.font = cssFont(edgeLabelFont);
+    (labels as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
+      `${config.labels.edgeFont.tracking}em`;
+    labels.textAlign = "center";
+    labels.textBaseline = "middle";
+    labels.lineJoin = "round";
+    const alpha = config.labels.edgeAlpha * show;
+    for (const point of waypoints) {
+      const colour = ink(point.area, config.labels.edgeQuiet);
+      labels.lineWidth = 4;
+      labels.strokeStyle = names.canvasInk(alpha * 0.85);
+      labels.fillStyle = colour(alpha);
+      labels.strokeText(point.text, point.x, point.y);
+      labels.fillText(point.text, point.x, point.y);
+      // A small chevron on its outer side, pointing toward the ramo.
+      const half = (point.box.x1 - point.box.x0) / 2;
+      const reach = Math.abs(point.dx) * (half + 2) + Math.abs(point.dy) * 11;
+      const cx = point.x + point.dx * reach;
+      const cy = point.y + point.dy * reach;
+      const nx = -point.dy;
+      const ny = point.dx;
+      labels.beginPath();
+      labels.moveTo(cx + point.dx * 4, cy + point.dy * 4);
+      labels.lineTo(cx + nx * 3.5, cy + ny * 3.5);
+      labels.lineTo(cx - nx * 3.5, cy - ny * 3.5);
+      labels.closePath();
+      labels.fill();
+    }
+    (labels as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = "0em";
   };
 
   /** The hovered note's place for the host's tooltip follows the note while the layout moves. */
@@ -1370,6 +2084,7 @@ export function createLivingScene(
   // ---------------------------------------------------------------- emphasis
   const recompute = () => {
     computeEmphasis(model, emphasisState, targets);
+    bundleList = bundlesNow();
     emphasisMoving = true;
     request();
   };
@@ -1387,7 +2102,7 @@ export function createLivingScene(
     grabbed: boolean;
     /** The plane a dragged note moves on: through the note, facing the camera. */
     planeDepth: number;
-    samples: { t: number; x: number; y: number; z: number }[];
+    samples: DragSample[];
     shift: boolean;
     panSamples: { t: number; x: number; y: number }[];
   }
@@ -1518,17 +2233,21 @@ export function createLivingScene(
         const world = worldAt(at.x, at.y, pointer.planeDepth);
         if (mode === "flat") world[2] = 0;
         layout.grab(node, world[0], world[1], world[2]);
-        pointer.samples.push({ t: time, x: world[0], y: world[1], z: world[2] });
+        pointer.samples.push({
+          t: time,
+          x: world[0],
+          y: world[1],
+          z: world[2],
+          sx: at.x,
+          sy: at.y
+        });
       }
       const world = worldAt(at.x, at.y, pointer.planeDepth);
       if (mode === "flat") world[2] = 0;
       layout.drag(node, world[0], world[1], world[2]);
-      pointer.samples.push({ t: time, x: world[0], y: world[1], z: world[2] });
-      while (
-        pointer.samples.length > 2 &&
-        time - pointer.samples[0]!.t > config.drag.velocityWindow
-      )
-        pointer.samples.shift();
+      pointer.samples.push({ t: time, x: world[0], y: world[1], z: world[2], sx: at.x, sy: at.y });
+      // Only the end of the drag makes its throw.
+      if (pointer.samples.length > config.drag.samples + 2) pointer.samples.shift();
       canvas.style.cursor = "grabbing";
     } else {
       if (mode === "globe" && !pointer.shift) orbitBy(cam, dx, dy, pivot());
@@ -1556,22 +2275,16 @@ export function createLivingScene(
       hover.resume();
       emphasisState.hovered = null;
       recompute();
-      const samples = ended.samples;
-      const first = samples[0]!;
-      const last = samples[samples.length - 1]!;
-      const seconds = Math.max((last.t - first.t) / 1000, 1e-3);
-      const perTick = (value: number) => (value / seconds) * (livingPhysicsConfig.tickMs / 1000);
-      let velocity = {
-        x: perTick(last.x - first.x),
-        y: perTick(last.y - first.y),
-        z: perTick(last.z - first.z)
-      };
-      if (now() - last.t > config.drag.velocityWindow) velocity = { x: 0, y: 0, z: 0 };
-      const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
-      if (speed > livingPhysicsConfig.release.throwMax) {
-        const k = livingPhysicsConfig.release.throwMax / speed;
-        velocity = { x: velocity.x * k, y: velocity.y * k, z: velocity.z * k };
-      }
+      // The throw: the pointer's speed at the very end, none once the hand had stopped; the
+      // physics clamps it again.
+      const velocity = throwVelocity(
+        ended.samples,
+        now(),
+        config.drag,
+        livingPhysicsConfig.tickMs,
+        livingPhysicsConfig.release.glide,
+        pixelsPerUnit(ended.planeDepth, height, viewFov)
+      );
       layout.release(ended.node, velocity, true);
       pinnedChanged = true;
     } else if (ended.moved && !cancelled) {
@@ -1640,6 +2353,13 @@ export function createLivingScene(
   listen("pointerup", onPointerUp);
   listen("pointercancel", onPointerCancel);
   listen("pointerleave", onPointerLeave);
+  // A button let go where the canvas's capture does not reach (outside the window) still ends
+  // the press: otherwise the held note would keep following the pointer.
+  const view = canvas.ownerDocument.defaultView;
+  if (view) {
+    view.addEventListener("pointerup", onPointerUp);
+    disposer.add(() => view.removeEventListener("pointerup", onPointerUp));
+  }
   listen("dblclick", onDoubleClick);
   listen("contextmenu", onContextMenu);
   listen("wheel", onWheel, { passive: false });
@@ -1667,19 +2387,23 @@ export function createLivingScene(
     pendingFly = chosen !== null && selectOptions?.fly && !haveFrame ? chosen : null;
     if (chosen !== null && selectOptions?.fly && haveFrame) {
       autoFit = false;
-      const group = [chosen];
-      for (let k = model.start[chosen]!; k < model.start[chosen + 1]!; k += 1)
-        if (targets.relation[model.via[k]!]! > 0) group.push(model.neighbour[k]!);
-      // On the plane the neighbourhood is framed; in the globe the pivot lands on the note itself,
-      // so orbiting turns about it, with its neighbours around it.
-      const sphere =
-        mode === "globe" ? sphereAbout(target, chosen, group) : boundingSphere(target, group);
-      const distance = sphereDistance(
-        Math.max(sphere.radius, forces.linkDistance),
-        aspect(),
-        config.camera.fov,
-        config.camera.flyMargin
-      );
+      // Its first ring, robustly: a hub's few long bridges across the map do not pull the frame
+      // out to the whole library (their lines run on out of it; the host lists them).
+      const ring: { node: number; away: number }[] = [];
+      for (let k = model.start[chosen]!; k < model.start[chosen + 1]!; k += 1) {
+        if (targets.relation[model.via[k]!]! <= 0) continue;
+        const other = model.neighbour[k]!;
+        const away = Math.hypot(
+          target[other * 3]! - target[chosen * 3]!,
+          target[other * 3 + 1]! - target[chosen * 3 + 1]!,
+          target[other * 3 + 2]! - target[chosen * 3 + 2]!
+        );
+        ring.push({ node: other, away });
+      }
+      ring.sort((p, q) => p.away - q.away);
+      const typical = ring.length > 0 ? ring[Math.floor((ring.length - 1) * 0.75)]!.away : 0;
+      const limit = Math.max(typical * config.camera.ringReach, 2 * forces.linkDistance);
+      const group = [chosen, ...ring.filter((item) => item.away <= limit).map((item) => item.node)];
       // A note off the screen (behind the eye inside the globe, or out of the frame) is flown to
       // at once and briskly: the person never waits in a dimmed picture for it to come.
       const away =
@@ -1688,17 +2412,53 @@ export function createLivingScene(
         marks.y[chosen]! < 0 ||
         marks.x[chosen]! > width ||
         marks.y[chosen]! > height;
-      moveCamera(
-        {
-          ...cam,
-          tx: sphere.centre[0],
-          ty: sphere.centre[1],
-          tz: mode === "flat" ? 0 : sphere.centre[2],
-          distance: Math.min(distance, fitDistance)
-        },
-        away ? config.camera.flyAwayDuration : config.camera.flyDuration
-      );
+      // The note and its first ring fill the middle of the free area, seen from where the eye
+      // stands (the globe keeps its orientation; its orbit turns about the chosen note).
+      moveCamera(framed(group), away ? config.camera.flyAwayDuration : config.camera.flyDuration);
     }
+  };
+
+  /**
+   * The view that frames a set of notes (a chosen note and its first ring, a spotlight, a ramo):
+   * the set fills `camera.frameFill` of the free area from the camera's angles (or `angles`),
+   * never nearer than a readable neighbourhood (`camera.frameSpacing`) nor farther than the fit.
+   */
+  const framed = (
+    members: readonly number[],
+    angles: Pick<CameraState, "azimuth" | "polar"> = cam
+  ): CameraState => {
+    const view = fitSetInset(
+      target,
+      members,
+      { azimuth: angles.azimuth, polar: angles.polar },
+      width,
+      height,
+      insets,
+      config.camera.fov,
+      config.camera.frameFill,
+      config.camera.framePad * forces.linkDistance
+    );
+    if (mode === "flat") view.tz = 0;
+    const readable = distanceForPixels(
+      config.camera.frameSpacing / forces.linkDistance,
+      height,
+      config.camera.fov
+    );
+    view.distance = Math.min(Math.max(view.distance, Math.min(readable, fitDistance)), fitDistance);
+    return view;
+  };
+
+  /** A spotlight the host asked to frame (kept while it stands, so a later focus frames it too). */
+  let spotFramed = false;
+  const frameSpotlight = (duration: number): boolean => {
+    const lit = emphasisState.spotlight;
+    if (!lit || !haveFrame || drag || emphasisState.selected !== null) return false;
+    const members: number[] = [];
+    for (const i of lit) if (i >= 0 && i < n && targets.note[i]! > 0) members.push(i);
+    if (members.length === 0) return false;
+    autoFit = false;
+    moveCamera(framed(members), duration);
+    return true;
   };
 
   const handle: LivingGraph & { probe: LivingProbe } = {
@@ -1706,6 +2466,7 @@ export function createLivingScene(
       if (next === mode || disposed) return;
       mode = next;
       emphasisState.globe = next === "globe";
+      showTurn = next === "globe" ? "pending" : "done";
       recompute();
       globeTween = {
         from: globe,
@@ -1735,10 +2496,32 @@ export function createLivingScene(
     },
     setFilter(next) {
       emphasisState.filter = next;
+      restFit = null;
       recompute();
     },
     setWheelZoomSensitivity(value) {
       wheel = new GraphWheelMotion(value);
+    },
+    setInsets(next) {
+      const clean = (value: number | undefined, fallback: number) =>
+        value !== undefined && Number.isFinite(value) ? Math.max(0, value) : fallback;
+      const merged: Insets = {
+        top: clean(next.top, insets.top),
+        right: clean(next.right, insets.right),
+        bottom: clean(next.bottom, insets.bottom),
+        left: clean(next.left, insets.left)
+      };
+      if (
+        merged.top === insets.top &&
+        merged.right === insets.right &&
+        merged.bottom === insets.bottom &&
+        merged.left === insets.left
+      )
+        return;
+      insets = merged;
+      restFit = null;
+      // An untouched view re-fits into the new frame (eased by the follow in `frame`).
+      request();
     },
     select,
     setDepth(depth) {
@@ -1747,9 +2530,11 @@ export function createLivingScene(
       emphasisState.depth = next;
       recompute();
     },
-    spotlight(nodes) {
+    spotlight(nodes, spotOptions) {
       emphasisState.spotlight = nodes && nodes.size > 0 ? new Set(nodes) : null;
+      spotFramed = emphasisState.spotlight !== null && spotOptions?.frame === true;
       recompute();
+      if (spotFramed) frameSpotlight(config.camera.flyDuration);
     },
     setDisplay(next) {
       look = { ...next };
@@ -1767,29 +2552,41 @@ export function createLivingScene(
     focusArea(area) {
       const chosen = area !== null && area >= 0 && area < areaCount ? area : null;
       emphasisState.focusArea = chosen;
+      focusFitDistance = null;
       recompute();
       if (chosen === null || !haveFrame) return;
+      // A spotlight the host framed (a pair of ramos' bridges) stays framed: the ramo is its context.
+      if (spotFramed && frameSpotlight(config.camera.flyDuration)) {
+        focusFitDistance = cam.distance;
+        return;
+      }
       autoFit = false;
       const members: number[] = [];
-      for (let i = 0; i < n; i += 1) if (model.nodeArea[i] === chosen) members.push(i);
+      for (let i = 0; i < n; i += 1)
+        if (model.nodeArea[i] === chosen && targets.note[i]! > 0 && !strayNow[i]) members.push(i);
       if (members.length === 0) return;
-      const sphere = boundingSphere(target, members);
-      const distance = sphereDistance(
-        sphere.radius,
-        aspect(),
-        config.camera.fov,
-        config.camera.fitMargin
-      );
-      moveCamera(
-        {
-          ...cam,
-          tx: sphere.centre[0],
-          ty: sphere.centre[1],
-          tz: mode === "flat" ? 0 : sphere.centre[2],
-          distance
-        },
-        config.camera.flyDuration
-      );
+      let view: CameraState;
+      if (mode === "globe") {
+        // In the globe the ramo is seen from outside the ball, on its near side: never from inside,
+        // where it would lie deep in the fog.
+        const sphere = bodySphere(target, members, config.camera.ballShare);
+        const side = viewFromOutside(
+          { centre: ballCentre, radius: ballRadius },
+          sphere,
+          cam.distance,
+          cam
+        );
+        const inFrame = framed(members, side);
+        view = viewFromOutside(
+          { centre: ballCentre, radius: ballRadius },
+          { centre: [inFrame.tx, inFrame.ty, inFrame.tz], radius: sphere.radius },
+          inFrame.distance,
+          side
+        );
+      } else view = framed(members);
+      moveCamera(view, config.camera.flyDuration);
+      // `moveCamera` clamped it: the ramo's own overview, where its names' budget starts.
+      focusFitDistance = view.distance;
     },
     hintArea(area) {
       const chosen = area !== null && area >= 0 && area < areaCount ? area : null;
@@ -1802,7 +2599,8 @@ export function createLivingScene(
       request();
     },
     fit() {
-      autoFit = false;
+      // The fit is the untouched view again: it follows the frame's size until the next move.
+      autoFit = true;
       if (haveFrame) {
         const view = fitted(display, mode === "globe");
         fitDistance = view.distance;
@@ -1865,7 +2663,8 @@ export function createLivingScene(
         !morph &&
         !globeTween &&
         !wheel.active &&
-        !inertia,
+        !inertia &&
+        (showTurn === "done" || mode !== "globe"),
       screenOf(node) {
         if (node < 0 || node >= n || !marks.live[node]) return null;
         return { x: marks.x[node]!, y: marks.y[node]!, r: marks.radius[node]! };
@@ -1938,6 +2737,43 @@ export function createLivingScene(
         lastInput = now();
         moveCamera({ ...copyCamera(cam), distance: fitDistance * ratio }, duration);
       },
+      fill() {
+        const xs: number[] = [];
+        const ys: number[] = [];
+        const pad = (1 - globe) * config.territory.reach * spacing;
+        for (let i = 0; i < n; i += 1) {
+          if (!marks.live[i] || targets.note[i]! <= 0 || looseNote(i)) continue;
+          const r = marks.radius[i]! + pad;
+          xs.push(marks.x[i]! - r, marks.x[i]! + r);
+          ys.push(marks.y[i]! - r, marks.y[i]! + r);
+        }
+        if (xs.length === 0) return null;
+        xs.sort((a, b) => a - b);
+        ys.sort((a, b) => a - b);
+        const at = (list: number[], share: number) =>
+          list[Math.min(list.length - 1, Math.max(0, Math.round(share * (list.length - 1))))]!;
+        const body = { x0: at(xs, 0.005), y0: at(ys, 0.005), x1: at(xs, 0.995), y1: at(ys, 0.995) };
+        const inner = insetFrame(width, height, insets);
+        const cx = width / 2 + inner.dx;
+        const cy = height / 2 + inner.dy;
+        const free = {
+          x0: cx - inner.width / 2,
+          y0: cy - inner.height / 2,
+          x1: cx + inner.width / 2,
+          y1: cy + inner.height / 2
+        };
+        const x = (body.x1 - body.x0) / inner.width;
+        const y = (body.y1 - body.y0) / inner.height;
+        return {
+          free,
+          body,
+          x,
+          y,
+          limiting: Math.max(x, y),
+          dx: (body.x0 + body.x1) / 2 - cx,
+          dy: (body.y0 + body.y1) / 2 - cy
+        };
+      },
       info: () => ({
         mode,
         spacing,
@@ -1963,12 +2799,15 @@ export function createLivingScene(
 
   applyPalette(palette);
   computeEmphasis(model, emphasisState, targets);
+  bundleList = bundlesNow();
   noteStrength.set(targets.note);
   for (let e = 0; e < m; e += 1) {
     gpu.relationState[2 * e] = targets.relation[e]!;
     gpu.relationState[2 * e + 1] = targets.hot[e]!;
   }
   areaStrength.set(targets.area);
+  gpu.spot.set(targets.spot);
+  gpu.spotAttribute.needsUpdate = true;
   resize();
   applyCamera();
   startLayout(mode);

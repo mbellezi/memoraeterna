@@ -11,8 +11,10 @@ const entry = "void main(void) {";
  * discards every pixel of the visible pass and keeps the picking pass, where Sigma draws each item
  * in its id colour to know what is under the pointer. Painted in the canvas colour, as it was, the
  * 10 px band showed wherever the ground is not the canvas: across a topic's tinted hull every line
- * between two of its notes read as a heavy dark stroke. A shader that does not have one `main` is
- * refused, never half-patched.
+ * between two of its notes read as a heavy dark stroke. The visible pass writes `gl_FragColor`
+ * before it discards: a fragment shader with no colour output on that path makes ANGLE log
+ * `GL_INVALID_OPERATION … missing fragment shader outputs` on every draw. A shader that does not
+ * have one `main` is refused, never half-patched.
  */
 export function pickOnlyShaderDefinition<D extends ShaderDefinition>(definition: D): D {
   const fragment = definition.FRAGMENT_SHADER_SOURCE;
@@ -24,6 +26,7 @@ export function pickOnlyShaderDefinition<D extends ShaderDefinition>(definition:
       entry,
       `${entry}
 #ifndef PICKING_MODE
+  gl_FragColor = vec4(0.0);
   discard;
 #endif
 `

@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { MeasureText } from "../../viz/font-metrics";
 import { noteFont } from "./names";
 import {
+  areaInside,
+  areaNear,
+  areaPlaceCost,
+  areaSlotDirection,
   BoxGrid,
   boxesOverlap,
   fitLabel,
@@ -239,5 +243,35 @@ describe("a name cut to its width", () => {
     // Every slot covered: a neighbour stays unnamed, the chosen note is named anyway.
     expect(run(1, [around]).state[0]).toBe(LabelState.Absent);
     expect(run(2, [around]).state[0]).toBe(LabelState.Placed);
+  });
+});
+
+describe("a ramo's name's place on the plane (round 4)", () => {
+  const none = { own: 0, foreign: 0, theirs: false };
+  it("never stands nearer another ramo's body than its own", () => {
+    expect(areaPlaceCost(areaInside, { ...none, theirs: true }, 1)).toBe(Infinity);
+  });
+
+  it("prefers a clear place, its own dots over another ramo's, near over far", () => {
+    // Its middle, clear, beats anything.
+    expect(areaPlaceCost(0, none, 0)).toBeLessThan(areaPlaceCost(1, none, 0));
+    // One foreign dot costs more than every own dot (capped) and the farthest near ring.
+    expect(areaPlaceCost(0, { ...none, foreign: 1 }, 0)).toBeGreaterThan(
+      areaPlaceCost(areaNear - 1, none, 1)
+    );
+    expect(areaPlaceCost(0, { ...none, own: 50 }, 0)).toBe(
+      areaPlaceCost(0, { ...none, own: 3 }, 0)
+    );
+    // Just outside on its own side beats far out; facing the picture's middle costs more.
+    expect(areaPlaceCost(areaInside, none, 1)).toBeLessThan(areaPlaceCost(areaNear, none, 1));
+    expect(areaPlaceCost(areaInside, none, -1)).toBeGreaterThan(areaPlaceCost(areaInside, none, 1));
+  });
+
+  it("gives every slot a direction (its middle none)", () => {
+    expect(areaSlotDirection(0)).toEqual([0, 0]);
+    for (let slot = 1; slot < areaNear + 6; slot += 1) {
+      const [dx, dy] = areaSlotDirection(slot);
+      expect(Math.hypot(dx, dy)).toBeGreaterThan(0.5);
+    }
   });
 });

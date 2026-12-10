@@ -1,6 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpRight,
+  Check,
+  ChevronDown,
   CornerDownLeft,
   Crosshair,
   Eye,
@@ -30,11 +32,13 @@ import {
   formatCount,
   kind as kindScale,
   kindWord,
+  pluralize,
   sentenceCase,
   type RelationKind
 } from "../../../../components/viz";
 import { relationPhrase } from "../../../../components/viz/dial/dial-model";
 import { cn } from "../../../../lib/cn";
+import { suggestionWords } from "../../../../lib/connection-words";
 import {
   connectionDetail,
   useNoteDetails,
@@ -46,17 +50,17 @@ import { libraryConfig, libraryForces, type LibraryForce } from "./library-confi
 import {
   connectionGroups,
   countLine,
-  foldText,
   placeOf,
+  repeatsTitle,
   type CrossAreaRow,
   type LibraryConnection,
   type LibraryModel
 } from "./library-model";
 
 /**
- * The panel beside the Grafo's whole-library views (F7). With nothing chosen: the key of the ramos (a
- * focused ramo says its links with the others), then the filters, the display, the arrangement and
- * how to read the picture (`library-filters.tsx`); the search is above them all
+ * The panel beside the Grafo's whole-library views (F7). With nothing chosen: the presets, the key of
+ * the ramos (a focused ramo says its links with the others), then the filters, and folded the
+ * display, the arrangement and how to read the picture (`library-filters.tsx`); the search is above them all
  * (`library-search.tsx`). With a note chosen: the note, its place, its count, its actions, how far
  * its neighbourhood reaches, its connections by kind (a row chooses the note at the other end, its
  * own button opens it) and its summary and text. The panel says in words what the canvas draws, so
@@ -84,22 +88,80 @@ export function KindGlyph({
   );
 }
 
+/** Every section title of the panel ("Atalhos", "Ramos", "Filtros", the folded groups' lines). */
 export const sectionTitle = "m-0 text-xs font-semibold text-secondary-foreground";
-/** The numbers at a row's right: quiet, tabular, never wrapping. */
-export const rowCount =
-  "ml-auto shrink-0 pl-2 text-xs font-normal tabular-nums text-muted-foreground";
+/** The press, the hover tint and the keyboard's ring of a row that acts. */
+const rowActs = cn(
+  "cursor-pointer transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:hover:bg-transparent",
+  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+);
 /**
- * A row of the panel that acts: the legend's row (swatch or glyph, words, a number at the right) that
- * looks pressable: the hover tint, the pointer, the keyboard's ring.
+ * A row of the panel that acts (a result, a note of a list, a connection): words and marks, the
+ * hover tint, the pointer, the keyboard's ring.
  */
 export const actionRow = cn(
-  "flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm",
-  "text-foreground transition-colors hover:bg-surface-hover",
-  "focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent"
+  "flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm text-foreground",
+  rowActs
 );
+/**
+ * A row of the key and the filters (the legend's row): a lead mark, the words, a count in the
+ * panel's one count column (`rowCount`), and room at the right end for the row's own control
+ * (`rowTrail`: a ramo's eye, a switch), so every count of the panel stands on the same x.
+ */
+export const keyRow =
+  "relative flex min-h-6 w-full min-w-0 items-center gap-2 rounded-md py-0.5 pl-2 pr-13 text-left text-sm text-foreground";
+/** `keyRow` that acts. */
+export const keyActionRow = cn(keyRow, rowActs);
+/** The lead mark's slot: a check, a swatch, a line sample. */
+export const rowLead = "inline-flex w-5 shrink-0 items-center justify-center";
+/** The panel's one count column: quiet, tabular, right-aligned, never wrapping. */
+export const rowCount =
+  "w-9 shrink-0 text-right text-xs font-normal tabular-nums text-muted-foreground";
+/** The right end of a `keyRow`, over its reserved room: the row's eye or switch. */
+export const rowTrail =
+  "absolute right-2 top-1/2 flex w-9 -translate-y-1/2 items-center justify-end";
 /** A row marked as the one in focus (a ramo, the keyboard's connection). */
 export const markedRow =
   "bg-surface-selected font-semibold [box-shadow:inset_3px_0_0_var(--accent)]";
+
+/** A section of the panel: its title (and what stands at the title's right), then its rows. */
+export function PanelSection({
+  title,
+  aside,
+  children,
+  ...data
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+} & { [key: `data-${string}`]: string }) {
+  return (
+    <section aria-label={title} className="grid min-w-0 gap-1" {...data}>
+      <div className="flex min-h-5 min-w-0 items-center gap-2 pl-2 pr-2">
+        <h3 className={sectionTitle}>{title}</h3>
+        {aside ? (
+          <span className="ml-auto flex min-w-0 items-center gap-2 text-xs">{aside}</span>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A switch alone: its state is its thumb and fill and `aria-checked`, with no word beside it. */
+export const switchOnly = "gap-0 p-0 [&>span:first-child]:hidden";
+
+/** A quiet link in a section's title line ("Limpar", "Mostrar todos"). */
+export const titleLink = "focus-ring rounded-sm text-xs font-semibold text-accent hover:underline";
+
+/** The check of a row that is on (a preset, a kind drawn); nothing when it is off. */
+export function RowCheck({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className={cn(rowLead, "text-accent")}>
+      {on ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+    </span>
+  );
+}
 
 /**
  * An area's colour in the key, the search and the chosen note's path: a dot of exactly the colour
@@ -134,12 +196,13 @@ export function AreaSwatch({
 }
 
 /**
- * "Ramos · notas": each area with its swatch, its name and its notes (the number alone at the right)
- * and an eye that takes its notes out of the picture or brings them back. Pointing at a row marks the
- * area in the picture; a press focuses it (the rest recedes and the camera frames it), a second press
- * or the row's "×" lets it go. The group with no place comes last, apart and neutral. A focused ramo
- * says right under the list what the person is asking: its links with the other ramos, each a way to
- * focus that one.
+ * "Ramos": each area with its swatch, its name and its notes in the panel's count column, and at the
+ * row's right end an eye that takes its notes out of the picture or brings them back. Pointing at a
+ * row marks the area in the picture; a press focuses it (the rest recedes and the camera frames it),
+ * a second press or the row's "×" lets it go. The first `areaRowsShown` rows show; the rest (the
+ * group with no place last, apart and neutral) wait behind "+ N ramos". A focused ramo says right
+ * under the list what the person is asking: its links with the other ramos, each pair a way to see
+ * the notes that make those links.
  */
 export function AreaKey({
   t,
@@ -148,10 +211,12 @@ export function AreaKey({
   focused,
   hidden,
   links,
+  pair,
   onHint,
   onFocus,
   onHide,
-  onShowAll
+  onShowAll,
+  onPair
 }: {
   t: Translator;
   model: LibraryModel;
@@ -162,41 +227,42 @@ export function AreaKey({
   hidden: ReadonlySet<number>;
   /** The focused area's links with the others (`crossAreaLinks`); empty with none focused. */
   links: readonly CrossAreaRow[];
+  /** The other ramo of the pair whose bridges are held up, or null. */
+  pair: number | null;
   onHint: (area: number | null) => void;
   onFocus: (area: number | null) => void;
   onHide: (area: number, hide: boolean) => void;
   onShowAll: () => void;
+  onPair: (area: number | null) => void;
 }) {
   const title = t("mapLibrary.areas.title");
+  const [open, setOpen] = useState(false);
+  const limit = libraryConfig.areaRowsShown;
+  // Folding one row away saves nothing: a key one row past the limit shows whole.
+  const folds = model.areas.length > limit + 1;
+  const rest = folds ? model.areas.length - limit : 0;
+  // A ramo in focus or hidden behind the fold opens it, so its row is never out of sight.
+  const behind = folds && focused !== null && focused >= limit;
+  const shown = !folds || open || behind ? model.areas : model.areas.slice(0, limit);
   return (
-    <section className="grid min-w-0 gap-1" aria-label={title} data-library-areas="">
-      <div className="flex min-h-6 min-w-0 items-center gap-2">
-        <h3 className={sectionTitle}>
-          {title}
-          <span className="font-normal text-muted-foreground">
-            {` · ${t("mapLibrary.areas.notesHeader")}`}
-          </span>
-        </h3>
-        {hidden.size > 0 ? (
+    <PanelSection
+      title={title}
+      data-library-areas=""
+      aside={
+        hidden.size > 0 ? (
           <button
             type="button"
             data-library-areas-show-all=""
             onClick={onShowAll}
-            className="focus-ring ml-auto rounded-sm text-xs font-semibold text-accent hover:underline"
+            className={titleLink}
           >
             {t("mapLibrary.areas.showAll")}
           </button>
-        ) : null}
-      </div>
-      <ul
-        className={cn(
-          "m-0 grid min-w-0 list-none gap-0.5 p-0",
-          // A long key scrolls inside its own box (about a dozen rows show).
-          model.areas.length > libraryConfig.keyRowsShown && "max-h-80 overflow-y-auto"
-        )}
-        onMouseLeave={() => onHint(null)}
-      >
-        {model.areas.map((area) => {
+        ) : null
+      }
+    >
+      <ul className="m-0 grid min-w-0 list-none p-0" onMouseLeave={() => onHint(null)}>
+        {shown.map((area) => {
           const on = focused === area.index;
           const off = hidden.has(area.index);
           const neutral = area.topicId === null;
@@ -207,137 +273,183 @@ export function AreaKey({
             <li
               key={area.topicId ?? "no-place"}
               className={cn(
-                "group/area flex min-w-0 items-center gap-0.5",
+                "group/area relative min-w-0",
                 neutral && model.areas.length > 1 && "mt-1 border-t border-border pt-1"
               )}
             >
-              <span className="relative min-w-0 flex-1">
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  aria-label={`${area.title}, ${countPhrase(t, "notes", area.notes)}`}
-                  data-library-area={area.index}
-                  onClick={() => onFocus(on ? null : area.index)}
-                  onMouseEnter={() => onHint(area.index)}
-                  onFocus={() => onHint(area.index)}
-                  onBlur={() => onHint(null)}
-                  className={cn(
-                    actionRow,
-                    on && cn(markedRow, "pr-9"),
-                    (off || neutral) && !on && "text-secondary-foreground"
-                  )}
-                >
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-label={`${area.title}, ${countPhrase(t, "notes", area.notes)}`}
+                data-library-area={area.index}
+                onClick={() => onFocus(on ? null : area.index)}
+                onMouseEnter={() => onHint(area.index)}
+                onFocus={() => onHint(area.index)}
+                onBlur={() => onHint(null)}
+                className={cn(
+                  keyActionRow,
+                  on && markedRow,
+                  (off || neutral) && !on && "text-secondary-foreground"
+                )}
+              >
+                <span aria-hidden="true" className={rowLead}>
                   {off ? (
-                    <span
-                      aria-hidden="true"
-                      className="inline-block size-3 shrink-0 rounded-full border-[1.5px] border-border-strong"
-                    />
+                    <span className="inline-block size-3 rounded-full border-[1.5px] border-border-strong" />
                   ) : (
                     <AreaSwatch colour={colours[area.index]} hue={area.hue} />
                   )}
-                  <span className="min-w-0 flex-1 [overflow-wrap:break-word]">{area.title}</span>
-                  <span aria-hidden="true" className={rowCount}>
-                    {formatCount(t.locale, area.notes)}
-                  </span>
-                </button>
+                </span>
+                <span className="min-w-0 flex-1 [overflow-wrap:break-word]">{area.title}</span>
+                <span aria-hidden="true" className={rowCount}>
+                  {formatCount(t.locale, area.notes)}
+                </span>
+              </button>
+              <span className={rowTrail}>
                 {on ? (
-                  <Tooltip label={t("mapLibrary.areas.clear")}>
+                  <Tooltip label={t("mapLibrary.areas.clear")} side="left">
                     <Button
                       variant="ghost"
                       size="iconSm"
                       aria-label={t("mapLibrary.areas.clear")}
                       data-library-area-clear=""
-                      className="absolute right-1 top-1/2 -translate-y-1/2"
                       onClick={() => onFocus(null)}
                     >
                       <X aria-hidden="true" />
                     </Button>
                   </Tooltip>
-                ) : null}
+                ) : (
+                  <Tooltip label={eye} side="left">
+                    <Button
+                      variant="ghost"
+                      size="iconSm"
+                      aria-label={eye}
+                      aria-pressed={off}
+                      data-library-area-eye={area.index}
+                      className={cn(
+                        "text-secondary-foreground",
+                        // Quiet until the row is pointed at or reached by the keyboard; a hidden ramo's stays.
+                        !off &&
+                          "opacity-0 focus-visible:opacity-100 group-hover/area:opacity-100 group-focus-within/area:opacity-100"
+                      )}
+                      onClick={() => onHide(area.index, !off)}
+                    >
+                      {off ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                    </Button>
+                  </Tooltip>
+                )}
               </span>
-              <Tooltip label={eye} side="left">
-                <Button
-                  variant="ghost"
-                  size="iconSm"
-                  aria-label={eye}
-                  aria-pressed={off}
-                  data-library-area-eye={area.index}
-                  className={cn(
-                    // Quiet until the row is pointed at or reached by the keyboard; a hidden ramo's stays.
-                    !off &&
-                      "opacity-0 focus-visible:opacity-100 group-hover/area:opacity-100 group-focus-within/area:opacity-100"
-                  )}
-                  onClick={() => onHide(area.index, !off)}
-                >
-                  {off ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                </Button>
-              </Tooltip>
             </li>
           );
         })}
+        {folds && !behind ? (
+          <li className="min-w-0">
+            <button
+              type="button"
+              aria-expanded={open}
+              data-library-areas-more=""
+              className={cn(keyActionRow, "text-secondary-foreground")}
+              onClick={() => setOpen(!open)}
+            >
+              <span aria-hidden="true" className={rowLead}>
+                <ChevronDown
+                  className={cn("size-3.5 transition-transform", open && "rotate-180")}
+                />
+              </span>
+              <span className="min-w-0 flex-1">
+                {open
+                  ? t("mapLibrary.areas.fewer")
+                  : pluralize(
+                      t,
+                      { one: "mapLibrary.areas.moreOne", other: "mapLibrary.areas.moreOther" },
+                      rest
+                    )}
+              </span>
+            </button>
+          </li>
+        ) : null}
       </ul>
       {focused !== null ? (
-        <CrossAreaLinks t={t} model={model} colours={colours} links={links} onFocus={onFocus} />
+        <CrossAreaLinks
+          t={t}
+          model={model}
+          colours={colours}
+          area={focused}
+          links={links}
+          pair={pair}
+          onPair={onPair}
+        />
       ) : null}
-    </section>
+    </PanelSection>
   );
 }
 
-/** "Ligações com outros ramos": the focused ramo's relations with each other ramo, the most first. */
+/**
+ * "Ligações com outros ramos": the focused ramo's relations with each other ramo, the most first,
+ * each row in words ("Linguagem e escrita · 10 ligações · 1 sugestão"). A press holds up that pair's
+ * bridges (both ramos' notes that take part in those links); a second press lets them go.
+ */
 function CrossAreaLinks({
   t,
   model,
   colours,
+  area: focused,
   links,
-  onFocus
+  pair,
+  onPair
 }: {
   t: Translator;
   model: LibraryModel;
   colours: readonly string[];
+  area: number;
   links: readonly CrossAreaRow[];
-  onFocus: (area: number) => void;
+  pair: number | null;
+  onPair: (area: number | null) => void;
 }) {
   const title = t("mapLibrary.areas.cross.title");
+  const from = model.areas[focused]!.title;
   return (
     <section
       aria-label={title}
       className="mt-2 grid min-w-0 gap-1 border-t border-border pt-3"
       data-library-cross=""
     >
-      <h4 className={sectionTitle}>{title}</h4>
+      <h4 className={cn(sectionTitle, "px-2")}>{title}</h4>
       {links.length === 0 ? (
-        <p className="m-0 text-sm text-secondary-foreground [text-wrap:pretty]">
+        <p className="m-0 px-2 text-sm text-secondary-foreground [text-wrap:pretty]">
           {t("mapLibrary.areas.cross.none")}
         </p>
       ) : (
-        <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0">
+        <ul className="m-0 grid min-w-0 list-none p-0">
           {links.map((row) => {
             const area = model.areas[row.area]!;
+            const on = pair === row.area;
+            const words = crossLinkWords(t, row);
             return (
               <li key={area.topicId ?? "no-place"} className="min-w-0">
                 <Tooltip
-                  label={t("mapLibrary.areas.cross.focus", { values: { area: area.title } })}
+                  label={t("mapLibrary.areas.cross.show", {
+                    values: { first: from, second: area.title }
+                  })}
                   side="left"
                 >
                   <button
                     type="button"
+                    aria-pressed={on}
                     data-library-cross-area={row.area}
-                    aria-label={`${area.title}: ${countLine(t, row.connections, row.suggestions)}`}
-                    className={actionRow}
-                    onClick={() => onFocus(row.area)}
+                    aria-label={`${area.title} · ${words}`}
+                    className={cn(actionRow, "min-h-6 items-start py-0.5", on && markedRow)}
+                    onClick={() => onPair(on ? null : row.area)}
                   >
-                    <AreaSwatch colour={colours[row.area]} hue={area.hue} size="sm" />
-                    <span className="min-w-0 flex-1 [overflow-wrap:break-word]">{area.title}</span>
-                    <span aria-hidden="true" className={cn(rowCount, "flex items-center gap-2")}>
-                      {row.connections > 0 || row.suggestions === 0 ? (
-                        <span>{formatCount(t.locale, row.connections)}</span>
-                      ) : null}
-                      {row.suggestions > 0 ? (
-                        <span className="inline-flex items-center gap-1">
-                          <LineSample suggested />
-                          {formatCount(t.locale, row.suggestions)}
-                        </span>
-                      ) : null}
+                    <span aria-hidden="true" className={cn(rowLead, "h-5")}>
+                      <AreaSwatch colour={colours[row.area]} hue={area.hue} size="sm" />
+                    </span>
+                    {/* The ramo, then its links in words on their own line (read as one phrase). */}
+                    <span className="grid min-w-0 flex-1 font-normal">
+                      <span className="[overflow-wrap:break-word]">{area.title}</span>
+                      <span className="text-xs text-muted-foreground">
+                        <span className="sr-only"> · </span>
+                        {words}
+                      </span>
                     </span>
                   </button>
                 </Tooltip>
@@ -347,6 +459,50 @@ function CrossAreaLinks({
         </ul>
       )}
     </section>
+  );
+}
+
+/** "10 ligações · 1 sugestão": a pair's relations in words, the suggestions only when there are some. */
+export function crossLinkWords(t: Translator, row: CrossAreaRow): string {
+  const parts: string[] = [];
+  if (row.connections > 0 || row.suggestions === 0)
+    parts.push(
+      pluralize(
+        t,
+        { one: "mapLibrary.areas.cross.linksOne", other: "mapLibrary.areas.cross.linksOther" },
+        row.connections
+      )
+    );
+  if (row.suggestions > 0) parts.push(suggestionWords(t, row.suggestions));
+  return parts.join(" · ");
+}
+
+/**
+ * A folded group of the panel ("Exibição", "Arranjo", "Como ler"): its line in the section titles'
+ * style; opened, it asks `onReveal` to bring its content into view in the panel's own scroller.
+ */
+export function PanelFold({
+  title,
+  onReveal,
+  children,
+  ...data
+}: {
+  title: string;
+  onReveal?: ((group: HTMLElement) => void) | undefined;
+  children: ReactNode;
+} & { [key: `data-${string}`]: string }) {
+  const ref = useRef<HTMLDetailsElement | null>(null);
+  return (
+    <Disclosure
+      ref={ref}
+      summary={<span className={sectionTitle}>{title}</span>}
+      onOpenChange={(open) => {
+        if (open && ref.current) onReveal?.(ref.current);
+      }}
+      {...data}
+    >
+      {children}
+    </Disclosure>
   );
 }
 
@@ -374,7 +530,8 @@ export function ArrangeGroup({
   defaults,
   onForce,
   onReset,
-  onReheat
+  onReheat,
+  onReveal
 }: {
   t: Translator;
   forces: LivingForces;
@@ -383,12 +540,14 @@ export function ArrangeGroup({
   onForce: (force: LibraryForce, value: number) => void;
   onReset: () => void;
   onReheat: () => void;
+  /** Opened: its content is brought into view in the panel. */
+  onReveal?: (group: HTMLElement) => void;
 }) {
   const prefix = useId();
   const number = new Intl.NumberFormat(t.locale, { maximumFractionDigits: 2 });
   const atDefaults = libraryForces.every((force) => forces[force] === defaults[force]);
   return (
-    <Disclosure summary={t("mapLibrary.physics.title")} data-library-physics="">
+    <PanelFold title={t("mapLibrary.physics.title")} onReveal={onReveal} data-library-physics="">
       <p className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
         {t("mapLibrary.physics.help")}
       </p>
@@ -433,7 +592,7 @@ export function ArrangeGroup({
           {t("mapLibrary.physics.reset")}
         </Button>
       </div>
-    </Disclosure>
+    </PanelFold>
   );
 }
 
@@ -493,17 +652,19 @@ function Shortcut({ cap, words }: { cap: ReactNode; words: string }) {
 export function HowToReadLibrary({
   t,
   globe,
-  kinds
+  kinds,
+  onReveal
 }: {
   t: Translator;
   globe: boolean;
   /** The kinds drawn, in the legend's order. */
   kinds: readonly RelationKind[];
+  onReveal?: (group: HTMLElement) => void;
 }) {
   const move = (key: MessageKey) => <span className="font-medium text-foreground">{t(key)}</span>;
   const list = "m-0 grid min-w-0 list-none gap-1.5 p-0 text-xs text-secondary-foreground";
   return (
-    <Disclosure summary={t("viz.howToRead.label")} data-library-how="">
+    <PanelFold title={t("viz.howToRead.label")} onReveal={onReveal} data-library-how="">
       <ul className={list}>
         {marks.map(({ key, mark }) => (
           <li key={key} className="flex min-w-0 items-center gap-2">
@@ -586,7 +747,7 @@ export function HowToReadLibrary({
         <Shortcut cap={<Kbd>Home</Kbd>} words={t("mapLibrary.key.homeDoes")} />
         <Shortcut cap={<Kbd>Esc</Kbd>} words={t("mapLibrary.key.escapeDoes")} />
       </ul>
-    </Disclosure>
+    </PanelFold>
   );
 }
 
@@ -667,17 +828,11 @@ function ConnectionRow({
   );
 }
 
-/** Whether a summary only says the title again (punctuation, accents and case aside). */
-function repeatsTitle(summary: string, title: string): boolean {
-  const bare = (text: string) =>
-    foldText(text)
-      .replace(/[^\p{L}\p{N} ]+/gu, "")
-      .trim();
-  return bare(summary) === bare(title);
-}
-
-/** The note's summary (unless it only repeats the title) and its text, folded to about three lines. */
-function NoteText({
+/**
+ * The note's summary, clamped to two lines, unless it only repeats the title; its shape while the
+ * page is read, a retry when the read failed, nothing when there is no page or no summary.
+ */
+function NoteSummary({
   t,
   state,
   title,
@@ -691,10 +846,9 @@ function NoteText({
   if (state.status === "missing") return null;
   if (state.status === "loading")
     return (
-      <div className="grid gap-2" data-note-details="loading" aria-busy="true">
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
+      <div className="grid gap-1.5" data-note-details="loading" aria-busy="true">
+        <Skeleton className="h-3.5 w-full" />
+        <Skeleton className="h-3.5 w-4/5" />
       </div>
     );
   if (state.status === "failed")
@@ -711,91 +865,55 @@ function NoteText({
     );
   const { note } = state.page;
   const summary = note.ideaStatement.trim();
-  const hasSummary = summary !== "" && !repeatsTitle(summary, title);
-  const hasText = note.bodyMarkdown.trim() !== "" && note.bodyMarkdown.trim() !== summary;
-  if (!hasSummary && !hasText) return null;
+  if (summary === "" || repeatsTitle(summary, title)) return null;
   return (
-    <div className="grid min-w-0 gap-4 border-t border-border pt-4" data-note-details="ready">
-      {hasSummary ? (
-        <section className="grid min-w-0 gap-1" data-library-summary="">
-          <h3 className={sectionTitle}>{t("mapRelations.readout.note.summary")}</h3>
-          <p
-            lang={note.language ?? undefined}
-            className="m-0 text-sm leading-snug text-foreground [overflow-wrap:break-word]"
-          >
-            {summary}
-          </p>
-        </section>
-      ) : null}
-      {hasText ? (
-        <section className="grid min-w-0 gap-1" data-library-text="">
-          <h3 className={sectionTitle}>{t("mapRelations.readout.note.text")}</h3>
-          {/* Keyed by the note: another note's text starts folded. */}
-          <FoldedText key={note.id} t={t} markdown={note.bodyMarkdown} language={note.language} />
-        </section>
-      ) : null}
-    </div>
+    <p
+      lang={note.language ?? undefined}
+      title={summary}
+      data-library-summary=""
+      className="m-0 line-clamp-2 text-sm leading-snug text-secondary-foreground [overflow-wrap:break-word]"
+    >
+      {summary}
+    </p>
   );
 }
 
-/** The note's text in the panel's sans, folded to about three lines when it runs longer. */
-function FoldedText({
+/** The note's text, folded under "Texto" at the readout's end (nothing when it has none beyond its summary). */
+function NoteTextFold({
   t,
-  markdown,
-  language
+  state,
+  onReveal
 }: {
   t: Translator;
-  markdown: string;
-  language: string | null;
+  state: NoteDetailsState;
+  onReveal: ((group: HTMLElement) => void) | undefined;
 }) {
-  const box = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    const node = box.current;
-    if (!node) return undefined;
-    const measure = () => setOverflows(node.scrollHeight > node.clientHeight + 1);
-    measure();
-    if (open || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [markdown, open]);
-  const folded = !open && overflows;
+  if (state.status !== "ready") return null;
+  const { note } = state.page;
+  const text = note.bodyMarkdown.trim();
+  if (text === "" || text === note.ideaStatement.trim()) return null;
   return (
-    <div className="grid min-w-0 gap-1">
-      <div
-        ref={box}
-        lang={language ?? undefined}
-        data-note-text={open ? "open" : "folded"}
-        className={
-          open
-            ? "min-w-0"
-            : "relative max-h-16 min-w-0 overflow-hidden" +
-              (folded ? " [mask-image:linear-gradient(to_bottom,black_60%,transparent)]" : "")
-        }
+    <div className="border-t border-border pt-3 pl-2">
+      {/* Keyed by the note: another note's text starts folded. */}
+      <PanelFold
+        key={note.id}
+        title={t("mapRelations.readout.note.text")}
+        onReveal={onReveal}
+        data-library-text=""
       >
-        <MarkdownPreview markdown={markdown} emptyLabel="" compact />
-      </div>
-      {open || overflows ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="w-fit rounded-sm text-xs font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          {open ? t("mapRelations.readout.note.showLess") : t("mapRelations.readout.note.showAll")}
-        </button>
-      ) : null}
+        <div lang={note.language ?? undefined} className="min-w-0">
+          <MarkdownPreview markdown={note.bodyMarkdown} emptyLabel="" compact />
+        </div>
+      </PanelFold>
     </div>
   );
 }
 
 /**
- * The chosen note: its title and place (links to the area and the topic), its count, its actions
- * (open it, centre the Grafo's dial on it, let it go when the person had pinned it), how far its
- * neighbourhood reaches, its connections by kind, then its summary and text. "Limpar escolha" stays at
- * the top right.
+ * The chosen note, in reading order: its title, its place (links to the area and the topic) and its
+ * count; its summary in two lines; its actions (open it, centre the Grafo's dial on it, let it go when
+ * the person had pinned it); how far its neighbourhood reaches; its connections by kind; its text,
+ * folded. "Limpar escolha" stays at the top right.
  */
 export function ChosenNote({
   t,
@@ -815,7 +933,8 @@ export function ChosenNote({
   onCentre,
   onUnpin,
   onDepth,
-  onClear
+  onClear,
+  onReveal
 }: {
   t: Translator;
   model: LibraryModel;
@@ -841,6 +960,8 @@ export function ChosenNote({
   onUnpin: () => void;
   onDepth: (depth: 1 | 2) => void;
   onClear: () => void;
+  /** The text's fold opened: its content brought into view. */
+  onReveal?: (group: HTMLElement) => void;
 }) {
   const note = model.data.nodes[node]!;
   const place = placeOf(model, node);
@@ -877,7 +998,10 @@ export function ChosenNote({
         <h2 className="m-0 font-reading text-lg font-semibold text-foreground [overflow-wrap:break-word]">
           {note.label}
         </h2>
-        <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-secondary-foreground">
+        <p
+          className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-secondary-foreground"
+          data-library-note-path=""
+        >
           <AreaSwatch
             colour={colours[place.area.index]}
             hue={place.area.hue}
@@ -900,11 +1024,12 @@ export function ChosenNote({
             </>
           ) : null}
         </p>
+        <p className="m-0 text-xs text-muted-foreground" data-library-note-counts="">
+          {countLine(t, rows.length - suggested, suggested)}
+        </p>
       </header>
-      <p className="m-0 text-sm text-secondary-foreground" data-library-note-counts="">
-        {countLine(t, rows.length - suggested, suggested)}
-      </p>
-      <div className="flex min-w-0 flex-wrap gap-2">
+      <NoteSummary t={t} state={state} title={note.label} onRetry={retry} />
+      <div className="flex min-w-0 flex-wrap gap-2" data-library-note-actions="">
         <Button variant="primary" onClick={onOpenNote}>
           {t("mapLibrary.note.open")}
           <CornerDownLeft aria-hidden="true" />
@@ -923,26 +1048,26 @@ export function ChosenNote({
         ) : null}
       </div>
       {rows.length > 0 ? (
-        <div className="grid min-w-0 gap-1" data-library-depth="">
-          <div className="flex min-w-0 items-center gap-3">
-            <span id={depthId} className={sectionTitle}>
-              {t("mapLibrary.note.depth")}
-            </span>
-            <ToggleGroup
-              label={t("mapLibrary.note.depth")}
-              aria-labelledby={depthId}
-              value={String(depth) as "1" | "2"}
-              onValueChange={(value) => onDepth(value === "2" ? 2 : 1)}
-            >
-              <ToggleGroupItem value="1" className="tabular-nums">
-                1
-              </ToggleGroupItem>
-              <ToggleGroupItem value="2" className="tabular-nums">
-                2
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          <p className="m-0 text-xs text-muted-foreground">{t("mapLibrary.note.depthHint")}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-library-depth="">
+          <span id={depthId} className={sectionTitle}>
+            {t("mapLibrary.note.depth")}
+          </span>
+          <ToggleGroup
+            label={t("mapLibrary.note.depth")}
+            aria-labelledby={depthId}
+            value={String(depth) as "1" | "2"}
+            onValueChange={(value) => onDepth(value === "2" ? 2 : 1)}
+          >
+            <ToggleGroupItem value="1" className="tabular-nums">
+              1
+            </ToggleGroupItem>
+            <ToggleGroupItem value="2" className="tabular-nums">
+              2
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <span className="min-w-0 text-xs text-muted-foreground [text-wrap:pretty]">
+            {t("mapLibrary.note.depthHint")}
+          </span>
         </div>
       ) : null}
       {rows.length === 0 ? (
@@ -956,7 +1081,7 @@ export function ChosenNote({
               className="grid min-w-0 gap-1"
               data-library-group={group.kind}
             >
-              <h3 className={sectionTitle}>
+              <h3 className={cn(sectionTitle, "px-2")}>
                 {`${sentenceCase(word, t.locale)} · ${formatCount(t.locale, group.rows.length)}`}
               </h3>
               <ul aria-label={word} className="m-0 grid min-w-0 list-none gap-0.5 p-0">
@@ -995,7 +1120,7 @@ export function ChosenNote({
           );
         })
       )}
-      <NoteText t={t} state={state} title={note.label} onRetry={retry} />
+      <NoteTextFold t={t} state={state} onReveal={onReveal} />
     </section>
   );
 }

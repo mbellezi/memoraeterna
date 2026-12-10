@@ -168,4 +168,233 @@ describe("the living graph's names over a zoom", () => {
     expect(kept / keys.length).toBeGreaterThanOrEqual(0.9);
     expect(Math.abs(after.size - keys.length)).toBeLessThanOrEqual(2);
   });
+
+  it("names only the ramos and the chosen note at the display's 0 (no topic, no hub, no neighbour)", () => {
+    const { data, world } = library();
+    const names = new Names(buildModel(data), data, "Sem nome");
+    const frame = frameAt(data, world, 1.6);
+    frame.level = 0;
+    // The chosen note: one well inside the frame; a neighbour and a spotlight's note beside it.
+    const inside = [...frame.x.keys()].filter(
+      (i) => frame.x[i]! > 200 && frame.x[i]! < 1000 && frame.y[i]! > 150 && frame.y[i]! < 650
+    );
+    const [chosen, neighbour, lit] = inside as [number, number, number];
+    frame.forced[chosen] = 2;
+    frame.forced[neighbour] = 1;
+    frame.named[lit] = 1;
+    settle(names, frame);
+    const shown = names.shown();
+    expect(shown.some((d) => d.kind === LabelKind.Area)).toBe(true);
+    expect(shown.filter((d) => d.kind === LabelKind.Cluster)).toHaveLength(0);
+    expect(shown.filter((d) => d.kind === LabelKind.Note).map((d) => d.key)).toEqual([chosen]);
+    // At 1 the same frame names topics and notes too.
+    frame.level = 1;
+    settle(names, frame);
+    expect(names.shown().filter((d) => d.kind === LabelKind.Note).length).toBeGreaterThan(1);
+  });
+
+  it("keeps a receded ramo's name (quieter) and drops the name of a ramo with nothing drawn", () => {
+    const { data, world } = library();
+    const names = new Names(buildModel(data), data, "Sem nome");
+    const frame = frameAt(data, world, 1);
+    frame.areaStrength.set([1, config.emphasis.selection.flat, 0]);
+    settle(names, frame);
+    const areas = names
+      .shown()
+      .filter((d) => d.kind === LabelKind.Area)
+      .map((d) => d.key - data.nodes.length - data.clusters.length)
+      .sort();
+    expect(areas).toEqual([0, 1]);
+  });
+
+  describe("names every ramo of the plane at the overview", () => {
+    const labels = [
+      "Memória e aprendizagem",
+      "Linguagem e escrita",
+      "História da ciência",
+      "Fermentação e cozinha",
+      "Nutrição e metabolismo",
+      "Cidades e mobilidade",
+      "Ecologia e clima",
+      "Filosofia da mente",
+      "Música e ritmo",
+      "Economia política",
+      "Artes visuais",
+      "Tecnologia",
+      "Psicologia do desenvolvimento"
+    ];
+    /** `ramos` ramos of uneven sizes packed as the plane's seeds pack them, fitted to the frame. */
+    function overview(ramos: number, width: number, height: number) {
+      let state = ramos * 31 + width;
+      const random = () => (state = (state * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const sizes = Array.from({ length: ramos }, (_, k) => Math.round(70 / (1 + k * 0.35)));
+      const data: LivingData = {
+        key: `ramos-${ramos}`,
+        areas: sizes.map((_, k) => ({ id: `a${k}`, label: labels[k]!, hue: k % 6 })),
+        clusters: sizes.map((size, k) => ({ id: `c${k}`, label: `T${k}`, area: k, size })),
+        nodes: sizes.flatMap((size, k) =>
+          Array.from({ length: size }, (_, j) => ({
+            id: `n${k}-${j}`,
+            label: `Nota ${j}`,
+            cluster: k,
+            degree: 1 + (j % 5)
+          }))
+        ),
+        edges: []
+      };
+      // Ramo centres on a cumulative-mass spiral; each ramo's notes on a disc round its centre.
+      const world: number[] = [];
+      let before = 0;
+      sizes.forEach((size, k) => {
+        const reach = Math.sqrt(before + size / 2) * 2.1;
+        const angle = k * 2.39996;
+        before += size;
+        for (let j = 0; j < size; j += 1) {
+          const r = Math.sqrt((j + 0.5) / size) * Math.sqrt(size) * 0.95;
+          const turn = j * 2.39996 + random();
+          world.push(
+            Math.cos(angle) * reach + Math.cos(turn) * r,
+            Math.sin(angle) * reach + Math.sin(turn) * r
+          );
+        }
+      });
+      const n = data.nodes.length;
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i < n; i += 1) {
+        x0 = Math.min(x0, world[2 * i]!);
+        x1 = Math.max(x1, world[2 * i]!);
+        y0 = Math.min(y0, world[2 * i + 1]!);
+        y1 = Math.max(y1, world[2 * i + 1]!);
+      }
+      const zoom = Math.min((width - 140) / (x1 - x0), (height - 60) / (y1 - y0));
+      const x = Float32Array.from(
+        { length: n },
+        (_, i) => width / 2 + (world[2 * i]! - (x0 + x1) / 2) * zoom
+      );
+      const y = Float32Array.from(
+        { length: n },
+        (_, i) => height / 2 + (world[2 * i + 1]! - (y0 + y1) / 2) * zoom
+      );
+      const middle = (k: number) => {
+        const members = [...Array(n).keys()].filter((i) => data.nodes[i]!.cluster === k);
+        const cx = members.reduce((sum, i) => sum + x[i]!, 0) / members.length;
+        const cy = members.reduce((sum, i) => sum + y[i]!, 0) / members.length;
+        const rms = Math.sqrt(
+          members.reduce((sum, i) => sum + (x[i]! - cx) ** 2 + (y[i]! - cy) ** 2, 0) /
+            members.length
+        );
+        return [cx, cy, rms] as const;
+      };
+      const groups = sizes.map((_, k) => middle(k));
+      const frame: NameFrame = {
+        ...frameAt(library().data, library().world, 1),
+        width,
+        height,
+        x,
+        y,
+        radius: new Float32Array(n).fill(3),
+        live: new Uint8Array(n).fill(1),
+        spacing: new Float32Array(n).fill(12),
+        far: new Float32Array(n),
+        strength: new Float32Array(n).fill(1),
+        scale: new Float32Array(n).fill(1),
+        forced: new Uint8Array(n),
+        named: new Int8Array(n),
+        awayX: new Float32Array(n),
+        awayY: new Float32Array(n),
+        clusterX: new Float32Array(ramos).fill(NaN),
+        clusterY: new Float32Array(ramos),
+        clusterRadius: new Float32Array(ramos),
+        areaX: Float32Array.from(groups, (g) => g[0]),
+        areaY: Float32Array.from(groups, (g) => g[1]),
+        areaRadius: Float32Array.from(groups, (g) => g[2]),
+        areaStrength: new Float32Array(ramos).fill(1),
+        areaFar: new Float32Array(ramos),
+        budget: nameBudget(1, width, height),
+        globe: 0
+      };
+      return { data, frame };
+    }
+
+    it.each(
+      [6, 9, 13].flatMap(
+        (ramos) =>
+          [
+            [ramos, 1440, 900],
+            [ramos, 1000, 560],
+            [ramos, 800, 1000]
+          ] as const
+      )
+    )(
+      "%i ramos in %ix%i: each named inside the frame, no two names over each other (plates printed)",
+      (ramos, width, height) => {
+        const { data, frame } = overview(ramos, width, height);
+        const names = new Names(buildModel(data), data, "Sem nome");
+        settle(names, frame);
+        const areas = names.shown().filter((d) => d.kind === LabelKind.Area);
+        const plated = areas.filter((d) => d.plate).length;
+        console.info(
+          `living names ${ramos} ramos ${width}x${height}: ${areas.length} named, ${plated} on a plate`
+        );
+        expect(areas.map((d) => d.area).sort((a, b) => a - b)).toEqual([...Array(ramos).keys()]);
+        for (const { box } of areas) {
+          expect(box.x0).toBeGreaterThanOrEqual(0);
+          expect(box.y0).toBeGreaterThanOrEqual(0);
+          expect(box.x1).toBeLessThanOrEqual(width);
+          expect(box.y1).toBeLessThanOrEqual(height);
+        }
+        expectApart(names);
+        // Off the dots wherever a clean place is near: most ramos need no plate.
+        expect(plated).toBeLessThanOrEqual(Math.ceil(ramos / 3));
+      }
+    );
+  });
+
+  it("leaves the back ramos' names to the front ones in the globe, with many ramos", () => {
+    const areas = Array.from({ length: config.labels.areaBackFrom }, (_, k) => k);
+    const data: LivingData = {
+      key: "globe",
+      areas: areas.map((k) => ({ id: `a${k}`, label: `Ramo ${k}`, hue: k })),
+      clusters: areas.map((k) => ({ id: `c${k}`, label: `T${k}`, area: k, size: 1 })),
+      nodes: areas.map((k) => ({ id: `n${k}`, label: `N${k}`, cluster: k, degree: 1 })),
+      edges: []
+    };
+    const names = new Names(buildModel(data), data, "Sem nome");
+    const count = areas.length;
+    const frame: NameFrame = {
+      ...frameAt(library().data, library().world, 1),
+      x: new Float32Array(count),
+      y: new Float32Array(count),
+      radius: new Float32Array(count),
+      live: new Uint8Array(count),
+      spacing: new Float32Array(count),
+      far: new Float32Array(count),
+      strength: new Float32Array(count),
+      scale: new Float32Array(count).fill(1),
+      forced: new Uint8Array(count),
+      named: new Int8Array(count),
+      awayX: new Float32Array(count),
+      awayY: new Float32Array(count),
+      clusterX: new Float32Array(count).fill(NaN),
+      clusterY: new Float32Array(count),
+      clusterRadius: new Float32Array(count),
+      areaX: Float32Array.from(areas, (k) => 100 + k * 150),
+      areaY: new Float32Array(count).fill(400),
+      areaRadius: new Float32Array(count).fill(40),
+      areaStrength: new Float32Array(count).fill(1),
+      // Half at the front, half at the back of the ball.
+      areaFar: Float32Array.from(areas, (k) => (k % 2 === 0 ? 0.1 : 0.9)),
+      globe: 1
+    };
+    settle(names, frame);
+    const shown = names.shown().map((d) => d.key - count - count);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((a) => a % 2 === 0)).toBe(true);
+    // On the plane every ramo is named.
+    settle(names, { ...frame, globe: 0, areaFar: new Float32Array(count) });
+    expect(names.shown().length).toBe(count);
+  });
 });

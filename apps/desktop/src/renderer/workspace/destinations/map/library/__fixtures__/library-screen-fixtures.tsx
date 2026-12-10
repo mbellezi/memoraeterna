@@ -1,14 +1,20 @@
 // The whole-library views' screens (F7): fictitious libraries in the shape `relations.library`
 // answers (`scripts/fixtures/library-graph.ts` writes them), laid out by the product's own physics
 // settled on the main thread, so a capture is the same on every machine.
+import { useEffect, useRef, useState } from "react";
 import type { NotePage } from "@app/domain";
 
 import {
   RelationsLibraryResultSchema,
   type RelationsLibraryResult
 } from "../../../../../../shared/ipc-relations-library";
+import { createLivingScene, type LivingProbe } from "../../../../../components/graph/living/scene";
 import { createSettledLayout } from "../../../../../components/graph/living/settled-layout";
-import type { LivingMode, LivingPinStore } from "../../../../../components/graph/living/types";
+import type {
+  LivingGraphFactory,
+  LivingMode,
+  LivingPinStore
+} from "../../../../../components/graph/living/types";
 import { notePage } from "../../../../../components/note-page/note-page-fixtures";
 import type { SearchOmniInput, SearchOmniResult } from "../../../../../../shared/ipc-search";
 import { screenTranslator } from "../../../../screen-locale";
@@ -100,7 +106,17 @@ export function libraryFixtures(read: () => RelationsLibraryResult): ScreenModul
       "settings.getApp": settings,
       "search.omni": omniOver(read)
     },
-    empty: { "relations.library": () => null, "settings.getApp": settings }
+    // No library yet: a query standing in the panel finds nothing.
+    empty: {
+      "relations.library": () => null,
+      "settings.getApp": settings,
+      "search.omni": (input: SearchOmniInput): SearchOmniResult => ({
+        requestId: input.requestId ?? "screens",
+        items: [],
+        degraded: [],
+        tookMs: 4
+      })
+    }
   };
 }
 
@@ -130,6 +146,132 @@ function pageOf(library: RelationsLibraryResult, noteId: string): NotePage {
 
 const noop = () => undefined;
 
+/** The scene's canvas in the lens, where the person's pointer lands. */
+const sceneCanvas = () => document.querySelector<HTMLElement>("[data-library-canvas] canvas");
+
+/**
+ * The captures' way onto a real note (`--interact hover=hover:[data-screen-note-hover]`): an
+ * invisible target over the most connected note's dot, kept where the scene's probe says the dot is.
+ * The pointer moved onto it is handed to the scene's canvas at the same place, as the person's would
+ * be, and the target steps aside, so the scene sees the pointer rest on the note and the lens shows
+ * its card. A capture hook of the screens only: the product never draws it.
+ */
+function NoteHoverTarget({ probe }: { probe: () => LivingProbe | null }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [spent, setSpent] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const scene = probe();
+      const canvas = sceneCanvas();
+      if (!scene || !canvas) return;
+      const dot = scene.screenOf(scene.hub());
+      if (!dot) return;
+      const box = canvas.getBoundingClientRect();
+      const next = { x: Math.round(box.left + dot.x), y: Math.round(box.top + dot.y) };
+      setAt((current) =>
+        current && current.x === next.x && current.y === next.y ? current : next
+      );
+    }, 150);
+    return () => clearInterval(timer);
+  }, [probe]);
+  if (!at || spent) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-screen-note-hover=""
+      style={{
+        position: "fixed",
+        left: at.x - 5,
+        top: at.y - 5,
+        width: 10,
+        height: 10,
+        opacity: 0,
+        zIndex: 60
+      }}
+      onPointerMove={(event) => {
+        setSpent(true);
+        sceneCanvas()?.dispatchEvent(
+          new PointerEvent("pointermove", {
+            clientX: event.clientX,
+            clientY: event.clientY,
+            pointerId: event.pointerId,
+            pointerType: "mouse",
+            bubbles: true
+          })
+        );
+      }}
+    />
+  );
+}
+
+/**
+ * The captures' way inside the globe (`--interact inside=click:[data-screen-globe-inside]`): an
+ * invisible target in the page's corner whose press eases the scene's camera into the ball through
+ * its probe (`zoomTo`, a share of the fitted distance), as the wheel would, so the scene reports the
+ * eye inside and the lens shows its chip. A capture hook of the screens only: the product never draws it.
+ */
+function GlobeInsideTarget({ probe }: { probe: () => LivingProbe | null }) {
+  return (
+    <button
+      type="button"
+      aria-hidden="true"
+      tabIndex={-1}
+      data-screen-globe-inside=""
+      style={{
+        position: "fixed",
+        left: 0,
+        bottom: 0,
+        width: 10,
+        height: 10,
+        opacity: 0,
+        zIndex: 60,
+        border: 0,
+        padding: 0
+      }}
+      onClick={() => {
+        const scene = probe();
+        if (!scene) return;
+        scene.nudge();
+        // Nearer step by step until the eye is well inside the ball (half its radius from the middle).
+        for (const ratio of globeInsideRatios) {
+          scene.zoomTo(ratio, 0);
+          if (scene.info().inside < 0.5) break;
+        }
+      }}
+    />
+  );
+}
+
+/** Shares of the fitted distance tried in turn to put the eye inside the ball (`info().inside` below 1). */
+const globeInsideRatios = [0.3, 0.2, 0.14, 0.1, 0.07, 0.05, 0.03] as const;
+
+/** The lens's scene, built here so the capture hook can ask its probe where a note is drawn. */
+function useProbedScene() {
+  const probe = useRef<LivingProbe | null>(null);
+  const [factory] = useState((): LivingGraphFactory => (options) => {
+    const graph = createLivingScene({
+      ...options,
+      createLayout: options.createLayout ?? createSettledLayout
+    });
+    probe.current = graph.probe;
+    return graph;
+  });
+  const [read] = useState(() => () => probe.current);
+  return { factory, read };
+}
+
+/** The lens in a screen, with the capture's hover target. */
+function LibraryScreen(props: Parameters<typeof renderLibrary>[0]) {
+  const scene = useProbedScene();
+  return (
+    <>
+      {renderLens(props, scene.factory)}
+      <NoteHoverTarget probe={scene.read} />
+      {props.mode === "globe" ? <GlobeInsideTarget probe={scene.read} /> : null}
+    </>
+  );
+}
+
 /** The lens in the Map page's box, the plane or the globe, with a note chosen or none. */
 export function renderLibrary(options: {
   surface: string;
@@ -144,6 +286,10 @@ export function renderLibrary(options: {
   /** The canvas's first-time strip shown; put away by default. */
   teach?: boolean;
 }) {
+  return <LibraryScreen {...options} />;
+}
+
+function renderLens(options: Parameters<typeof renderLibrary>[0], createGraph: LivingGraphFactory) {
   const library = options.read();
   return (
     // As tall as the window, the lens bounded inside it; adding a source is offered (the empty state).
@@ -156,6 +302,7 @@ export function renderLibrary(options: {
           onOpenNote={noop}
           onOpenTopic={noop}
           onCentreNote={noop}
+          createGraph={createGraph}
           createLayout={createSettledLayout}
           pinStore={options.pins ?? createLibraryPinStore(null)}
           teachStore={teachShown(options.teach ?? false)}

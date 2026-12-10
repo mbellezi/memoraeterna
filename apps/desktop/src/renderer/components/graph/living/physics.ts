@@ -7,8 +7,14 @@ import {
   type SimulationNodeDatum
 } from "d3-force-3d";
 import type { LivingDims, LivingForces, LivingLayoutInit } from "./contract";
-import { livingPhysicsConfig } from "./physics-config";
-import { livingHash, livingSeeds, livingShellRadius } from "./seeds";
+import { livingForceDefaults, livingPhysicsConfig } from "./physics-config";
+import {
+  livingDirection,
+  livingGlobeRadius,
+  livingHash,
+  livingSeeds,
+  livingShellRadius
+} from "./seeds";
 
 /**
  * The living graph's simulation (F7): d3-force-3d in two or three dimensions, plus the forces a
@@ -397,6 +403,20 @@ function validate(init: LivingLayoutInit) {
   for (const value of init.clusterArea) check(value >= -1, "cluster area");
 }
 
+/** The k-th of `count` points evenly round the unit circle, turned by `turn` (z 0). */
+function circlePoint(k: number, count: number, turn: number): [number, number, number] {
+  const angle = turn + (2 * Math.PI * k) / Math.max(count, 1);
+  return [Math.cos(angle), Math.sin(angle), 0];
+}
+
+/** The k-th of `count` points spread evenly over the unit sphere (a Fibonacci lattice). */
+function spherePoint(k: number, count: number): [number, number, number] {
+  const h = 1 - (2 * k + 1) / Math.max(count, 1);
+  const ring = Math.sqrt(Math.max(0, 1 - h * h));
+  const angle = k * Math.PI * (3 - Math.sqrt(5));
+  return [Math.cos(angle) * ring, h, Math.sin(angle) * ring];
+}
+
 export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
   validate(init);
   const config = livingPhysicsConfig;
@@ -475,6 +495,8 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
    */
   function membership(a: number, b: number) {
     const share = config.link.membership;
+    // A note without a place in a library with places leans on its relations, never drags a ramo.
+    if (clusterCount > 0 && (clusterOf[a]! < 0 || clusterOf[b]! < 0)) return config.loose.linkShare;
     if (clusterOf[a]! < 0 || clusterOf[b]! < 0 || clusterOf[a] === clusterOf[b])
       return share.sameCluster;
     const area = areaOf(a);
@@ -574,6 +596,9 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
   function clusterForce(alpha: number) {
     const pull = forces.cluster * config.cluster.scale * alpha;
     const areaPull = pull * config.cluster.areaShare;
+    // The globe's ball holds its notes (`holdGroups`), except while the hand works: then its ball
+    // forces rest and the topics pull as on the flat picture, so the neighbourhood swings alike.
+    if (dims === 3 && !elasticNet() && !groupsHeld) return holdGroups(pull, areaPull);
     // Within `reach` link distances the pull grows as distance^falloff, not linearly: a linear trap
     // against the notes' repulsion packs a topic into an even disc whose rim is a ring of dots; a
     // softer law leaves a lump dense in the middle and thinning out, as a real topic looks. Beyond
@@ -588,6 +613,37 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
       const d = Math.hypot(dx, dy, dz);
       if (d < 1e-9) return;
       const scale = d < reference ? k * Math.pow(Math.max(d, 1) / reference, exponent) : k;
+      body.vx += dx * scale;
+      body.vy += dy * scale;
+      body.vz += dz * scale;
+    };
+    for (const body of bodies) {
+      const c = clusterOf[body.index]!;
+      if (c < 0) continue;
+      const own = pullOf[body.index]!;
+      toward(body, clusterSums, c * 5, pull * own);
+      const a = areaOfCluster[c]!;
+      if (a >= 0) toward(body, areaSums, a * 5, areaPull * own);
+    }
+  }
+
+  /**
+   * The globe's topics and ramos hold their notes without packing them (`config.globe.hold`): a
+   * group's notes are pulled toward its centre only beyond the radius its share of the ball would
+   * have (`livingGlobeRadius` of its notes, × `reach`), and inside it at a `core` share of that
+   * pull, so a topic is a soft lump inside its ramo and the ramos fill the ball up to their seams.
+   */
+  function holdGroups(pull: number, areaPull: number) {
+    const { reach, core } = config.globe.hold;
+    const toward = (body: Body, sums: Float64Array, at: number, k: number) => {
+      const n = sums[at + 3]!;
+      const dx = sums[at]! / n - body.x;
+      const dy = sums[at + 1]! / n - body.y;
+      const dz = sums[at + 2]! / n - body.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 1e-9) return;
+      const room = livingGlobeRadius(n, forces.linkDistance) * reach;
+      const scale = (k * (core * d + Math.max(0, d - room))) / d;
       body.vx += dx * scale;
       body.vy += dy * scale;
       body.vz += dz * scale;
@@ -682,6 +738,475 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
     }
   }
 
+  // The globe's notes with a place (all of them when the library has no clusters): they fill the
+  // ball; the others keep their slots outside it (`looseForce`).
+  const placed = clusterCount > 0 ? clusterOf.reduce((sum, c) => sum + (c >= 0 ? 1 : 0), 0) : count;
+  const placedOf = (index: number) => clusterCount === 0 || clusterOf[index]! >= 0;
+
+  /**
+   * The globe's ball (`config.globe`, `ballForce`). The notes with a place fill it evenly: each is
+   * drawn along its radius toward where its rank among the notes' distances from the middle would
+   * sit in a uniformly filled ball of radius R (R × the share of notes nearer the middle,
+   * cube-rooted), so the ball is filled to its core and as dense at its rim as inside, while every
+   * note keeps its order outward (a ramo seeded in the middle stays there).
+   */
+  const fillBins = 64;
+  const fillCount = new Float64Array(fillBins);
+  const fillBelow = new Float64Array(fillBins + 1);
+  let fillReach = 0;
+  function sumFill() {
+    fillCount.fill(0);
+    fillReach = 0;
+    for (const body of bodies)
+      if (placedOf(body.index)) fillReach = Math.max(fillReach, Math.hypot(body.x, body.y, body.z));
+    fillReach = fillReach * (1 + 1e-6) + 1e-9;
+    for (const body of bodies)
+      if (placedOf(body.index)) {
+        const r = Math.hypot(body.x, body.y, body.z);
+        fillCount[Math.min(fillBins - 1, Math.floor((r / fillReach) * fillBins))]! += 1;
+      }
+    for (let k = 0; k < fillBins; k += 1) fillBelow[k + 1] = fillBelow[k]! + fillCount[k]!;
+  }
+  /**
+   * The ramos as cells of one ball: a note nearer another ramo's centre than its own (or within
+   * `margin` of the plane halfway between them) is pushed back across that plane, so neighbouring
+   * ramos meet along a thin seam instead of mixing or leaving a gap.
+   */
+  const areaCentre = new Float64Array(areaCount * 3);
+  /** Each ramo's room: the square of the radius its notes' share of the ball would have. */
+  const areaRoom = new Float64Array(areaCount);
+  function cellForce(body: Body, a: number, pull: number, margin: number) {
+    const ax = areaCentre[a * 3]!;
+    const ay = areaCentre[a * 3 + 1]!;
+    const az = areaCentre[a * 3 + 2]!;
+    const own = (body.x - ax) ** 2 + (body.y - ay) ** 2 + (body.z - az) ** 2 - areaRoom[a]!;
+    for (let b = 0; b < areaCount; b += 1) {
+      if (b === a || !areaSums[b * 5 + 3]) continue;
+      const bx = areaCentre[b * 3]!;
+      const by = areaCentre[b * 3 + 1]!;
+      const bz = areaCentre[b * 3 + 2]!;
+      const apart = Math.hypot(ax - bx, ay - by, az - bz);
+      if (apart < 1e-6) continue;
+      const other = (body.x - bx) ** 2 + (body.y - by) ** 2 + (body.z - bz) ** 2 - areaRoom[b]!;
+      // How far past the halfway plane toward b the note stands (negative: on its own side).
+      const past = (own - other) / (2 * apart) + margin;
+      if (past <= 0) continue;
+      // Eased in over `margin` (quadratic, then linear): a hard onset would press the notes at a
+      // seam into one flat sheet, seen edge-on as a line of dots.
+      const push = past < 2 * margin ? (past * past) / (4 * margin) : past - margin;
+      const k = (pull * push) / apart;
+      body.vx += (ax - bx) * k;
+      body.vy += (ay - by) * k;
+      body.vz += (az - bz) * k;
+    }
+  }
+
+  /**
+   * The same along a few directions a tick (turning through the sphere from tick to tick): each
+   * note with a place is drawn along the direction toward where its rank would sit in a uniformly
+   * filled ball's profile seen from that side, so the ball is as wide from every side (a small
+   * library's handful of notes on the rim included).
+   */
+  const sliceBins = 256;
+  const sliceCount = new Float64Array(sliceBins);
+  const sliceBelow = new Float64Array(sliceBins + 1);
+  // A uniform ball's profile, inverted: the place (in radii, -1 to 1) below which a share k / 1024
+  // of its volume lies, from (2 + 3u - u³) / 4.
+  const profile = new Float64Array(1025);
+  for (let k = 0; k <= 1024; k += 1) {
+    let low = -1;
+    let high = 1;
+    for (let step = 0; step < 40; step += 1) {
+      const u = (low + high) / 2;
+      if ((2 + 3 * u - u * u * u) / 4 < k / 1024) low = u;
+      else high = u;
+    }
+    profile[k] = (low + high) / 2;
+  }
+  let sliceTurn = 0;
+  function sliceFill(radius: number, k: number) {
+    const { slices, sliceNotes } = config.globe;
+    const many = Math.max(slices, Math.ceil(sliceNotes / Math.max(placed, 1)));
+    // A displacement seen along evenly spread directions sums to a third of it per direction.
+    k *= 3 / many;
+    for (let s = 0; s < many; s += 1) {
+      const [ux, uy, uz] = livingDirection(sliceTurn++);
+      let low = Infinity;
+      let high = -Infinity;
+      for (const body of bodies) {
+        if (!placedOf(body.index)) continue;
+        const t = body.x * ux + body.y * uy + body.z * uz;
+        if (t < low) low = t;
+        if (t > high) high = t;
+      }
+      const span = (high - low) * (1 + 1e-6) + 1e-9;
+      sliceCount.fill(0);
+      for (const body of bodies) {
+        if (!placedOf(body.index)) continue;
+        const t = body.x * ux + body.y * uy + body.z * uz;
+        sliceCount[Math.min(sliceBins - 1, Math.floor(((t - low) / span) * sliceBins))]! += 1;
+      }
+      for (let b = 0; b < sliceBins; b += 1) sliceBelow[b + 1] = sliceBelow[b]! + sliceCount[b]!;
+      const total = Math.max(sliceBelow[sliceBins]!, 1);
+      for (const body of bodies) {
+        if (!placedOf(body.index)) continue;
+        const t = body.x * ux + body.y * uy + body.z * uz;
+        const at = Math.min(sliceBins, ((t - low) / span) * sliceBins);
+        const bin = Math.min(sliceBins - 1, Math.floor(at));
+        const share = ((sliceBelow[bin]! + (at - bin) * sliceCount[bin]!) / total) * 1024;
+        const j = Math.min(1023, Math.floor(share));
+        const u = profile[j]! + (share - j) * (profile[j + 1]! - profile[j]!);
+        const f = (u * radius - t) * k;
+        body.vx += ux * f;
+        body.vy += uy * f;
+        body.vz += uz * f;
+      }
+    }
+  }
+
+  /**
+   * The globe's free simulation in place of the flat picture's pull to the middle: the ball filled
+   * evenly (by radius and from every side), its ramos packed as cells and pulled whole toward the
+   * middle (the bigger ones harder); the notes without a place are `looseForce`'s.
+   */
+  function ballForce(alpha: number) {
+    // While the hand works the ball holds its shape as it stood (the notes away from the hand are
+    // still): its neighbourhood answers the relations alone, and swings as on the flat picture.
+    if (groupsHeld) return;
+    const { fill, areaGravity, sizeWeight } = config.globe;
+    const radius = livingGlobeRadius(placed, forces.linkDistance);
+    // The shaping pulls answer within the same few ticks at any damping: a velocity kept longer
+    // than the globe's default keeps (a lower damping slider) carries them further, so they are
+    // gentler by as much (else, summed, they ring up instead of settling).
+    const glide = (damping: number) => damping / (1 - damping);
+    const tame = Math.min(1, glide(forces.damping) / glide(livingForceDefaults.globe.damping));
+    if (config.globe.slice > 0) sliceFill(radius, config.globe.slice * alpha * tame);
+    sumFill();
+    const k = fill * alpha * tame;
+    const pull = forces.gravity * areaGravity * alpha;
+    const meanArea = areaCount > 0 ? placed / areaCount : 1;
+    for (let a = 0; a < areaCount; a += 1) {
+      const n = areaSums[a * 5 + 3]!;
+      const share = n > 0 ? (pull * Math.pow(n / meanArea, sizeWeight)) / n : 0;
+      areaPush[a * 3] = -areaSums[a * 5]! * share;
+      areaPush[a * 3 + 1] = -areaSums[a * 5 + 1]! * share;
+      areaPush[a * 3 + 2] = -areaSums[a * 5 + 2]! * share;
+    }
+    const total = fillBelow[fillBins]!;
+    const cellPull = config.globe.cells.strength * alpha * tame;
+    const margin = config.globe.cells.margin * forces.linkDistance;
+    for (let a = 0; a < areaCount; a += 1) {
+      const n = areaSums[a * 5 + 3]!;
+      areaCentre[a * 3] = n > 0 ? areaSums[a * 5]! / n : 0;
+      areaCentre[a * 3 + 1] = n > 0 ? areaSums[a * 5 + 1]! / n : 0;
+      areaCentre[a * 3 + 2] = n > 0 ? areaSums[a * 5 + 2]! / n : 0;
+      areaRoom[a] = livingGlobeRadius(n, forces.linkDistance) ** 2 * config.globe.cells.power;
+    }
+    for (const body of bodies) {
+      // The notes without a place keep their slots outside the ball (`looseForce`).
+      if (!placedOf(body.index)) continue;
+      const r = Math.hypot(body.x, body.y, body.z);
+      const c = clusterOf[body.index]!;
+      const a = c >= 0 ? areaOfCluster[c]! : -1;
+      if (a >= 0) {
+        body.vx += areaPush[a * 3]!;
+        body.vy += areaPush[a * 3 + 1]!;
+        body.vz += areaPush[a * 3 + 2]!;
+        if (cellPull > 0) cellForce(body, a, cellPull, margin);
+      }
+      const at = Math.min(fillBins, (r / fillReach) * fillBins);
+      const bin = Math.min(fillBins - 1, Math.floor(at));
+      const below = fillBelow[bin]! + (at - bin) * fillCount[bin]!;
+      const target = radius * Math.cbrt(Math.min(1, below / Math.max(total, 1)));
+      if (r < 1e-6) continue;
+      const f = (target - r) * k;
+      body.vx += (body.x / r) * f;
+      body.vy += (body.y / r) * f;
+      body.vz += (body.z / r) * f;
+    }
+  }
+
+  /**
+   * The notes without a place (`config.loose`): each has a slot of its own, fixed at the opening
+   * (a direction round the body, and in the plane a row), and is drawn to where that direction
+   * leaves the hull of the ramos, a little beyond: outside the map's body, never inside or between
+   * ramos, spread evenly, the ones with relations on the side of their neighbours.
+   */
+  const loose = (() => {
+    const list: number[] = [];
+    if (clusterCount > 0) for (let i = 0; i < count; i += 1) if (clusterOf[i]! < 0) list.push(i);
+    return Int32Array.from(list);
+  })();
+  const looseCount = loose.length;
+  const slotDir = new Float64Array(looseCount * 3);
+  const slotOut = new Float64Array(looseCount);
+  // The hull's sampled directions (unit vectors) and its support along each, per tick.
+  const hullCount = looseCount > 0 ? config.loose.directions : 0;
+  const hullDir = new Float64Array(hullCount * 3);
+  const hullSupport = new Float64Array(hullCount);
+  for (let d = 0; d < hullCount; d += 1) {
+    const [x, y, z] = dims === 2 ? circlePoint(d, hullCount, 0) : spherePoint(d, hullCount);
+    hullDir.set([x, y, z], d * 3);
+  }
+  // Each ramo's spread (R80 and its farthest note), measured every few ticks.
+  const areaR80 = new Float64Array(areaCount);
+  const areaFar = new Float64Array(areaCount);
+  const areaReachOf = new Float64Array(areaCount);
+  const areaStart = new Int32Array(areaCount + 1);
+  const areaFill = new Int32Array(areaCount);
+  const spreadScratch = new Float64Array(looseCount > 0 ? count : 0);
+  let statAge = 0;
+  const looseCentre = [0, 0, 0];
+
+  if (looseCount > 0) {
+    // The slots, from the opening's places (the seeds or the remembered rest).
+    const centre = [0, 0, 0];
+    let placedHome = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (clusterOf[i]! < 0) continue;
+      for (let k = 0; k < 3; k += 1) centre[k]! += home[i * 3 + k]!;
+      placedHome += 1;
+    }
+    for (let k = 0; k < 3; k += 1) centre[k]! /= Math.max(placedHome, 1);
+    let reach = 0;
+    for (let i = 0; i < count; i += 1)
+      if (clusterOf[i]! >= 0)
+        reach = Math.max(
+          reach,
+          Math.hypot(
+            home[i * 3]! - centre[0]!,
+            home[i * 3 + 1]! - centre[1]!,
+            dims === 3 ? home[i * 3 + 2]! - centre[2]! : 0
+          )
+        );
+    const link = forces.linkDistance;
+    // Each loose note's lean: the direction of its placed neighbours' middle, if it has any.
+    const lean = new Float64Array(looseCount * 3);
+    const leaning: number[] = [];
+    const leanWeight = new Float64Array(looseCount);
+    loose.forEach((note, k) => {
+      const sum = [0, 0, 0];
+      let n = 0;
+      for (let j = adjacencyStart[note]!; j < adjacencyStart[note + 1]!; j += 1) {
+        const other = adjacency[j]!;
+        if (clusterOf[other]! < 0) continue;
+        for (let c = 0; c < 3; c += 1) sum[c]! += home[other * 3 + c]! - centre[c]!;
+        n += 1;
+      }
+      if (dims === 2) sum[2] = 0;
+      const length = Math.hypot(sum[0]!, sum[1]!, sum[2]!);
+      if (n === 0 || length < 1e-9) return;
+      lean.set([sum[0]! / length, sum[1]! / length, sum[2]! / length], k * 3);
+      leanWeight[k] = n;
+      leaning.push(k);
+    });
+    leaning.sort((p, q) => leanWeight[q]! - leanWeight[p]! || loose[p]! - loose[q]!);
+    // The slots: the plane's rows of angles (a row holds notes `minArc` link distances apart),
+    // or the sphere's evenly spread directions.
+    const rowOf: number[] = [];
+    const rowSize: number[] = [];
+    if (dims === 2) {
+      let left = looseCount;
+      for (let row = 0; left > 0; row += 1) {
+        const around =
+          2 * Math.PI * (reach + (config.loose.clearance + row * config.loose.rowGap) * link);
+        const size = Math.min(left, Math.max(3, Math.floor(around / (config.loose.minArc * link))));
+        rowSize.push(size);
+        for (let j = 0; j < size; j += 1) rowOf.push(row);
+        left -= size;
+      }
+    }
+    const slots = new Float64Array(looseCount * 3);
+    const placeSlots = (phase: number) => {
+      if (dims === 3) {
+        for (let s = 0; s < looseCount; s += 1) slots.set(spherePoint(s, looseCount), s * 3);
+        return;
+      }
+      let s = 0;
+      rowSize.forEach((size, row) => {
+        // Each further row turned half a step, so its notes stand between the inner row's.
+        const turn = phase + (row % 2 ? Math.PI / size : 0);
+        for (let j = 0; j < size; j += 1, s += 1) slots.set(circlePoint(j, size, turn), s * 3);
+      });
+    };
+    const owner = new Int32Array(looseCount);
+    const assign = () => {
+      owner.fill(-1);
+      let cost = 0;
+      for (const k of leaning) {
+        let best = -1;
+        let score = -Infinity;
+        for (let s = 0; s < looseCount; s += 1) {
+          if (owner[s]! >= 0) continue;
+          const facing =
+            slots[s * 3]! * lean[k * 3]! +
+            slots[s * 3 + 1]! * lean[k * 3 + 1]! +
+            slots[s * 3 + 2]! * lean[k * 3 + 2]! -
+            (dims === 2 ? 0.5 * rowOf[s]! : 0);
+          if (facing > score) [score, best] = [facing, s];
+        }
+        owner[best] = k;
+        cost += 1 - score;
+      }
+      let s = 0;
+      for (let k = 0; k < looseCount; k += 1) {
+        if (leanWeight[k]! > 0) continue;
+        while (owner[s]! >= 0) s += 1;
+        owner[s] = k;
+      }
+      return cost;
+    };
+    // The plane's first row turned to suit the leaning notes best.
+    let phase = 0;
+    if (dims === 2 && leaning.length > 0) {
+      let least = Infinity;
+      for (let t = 0; t < 12; t += 1) {
+        const candidate = (t / 12) * ((2 * Math.PI) / rowSize[0]!);
+        placeSlots(candidate);
+        const cost = assign();
+        if (cost < least - 1e-9) [least, phase] = [cost, candidate];
+      }
+    }
+    placeSlots(phase);
+    assign();
+    for (let s = 0; s < looseCount; s += 1) {
+      const k = owner[s]!;
+      slotDir.set(slots.subarray(s * 3, s * 3 + 3), k * 3);
+      slotOut[k] =
+        dims === 2
+          ? (rowOf[s]! * config.loose.rowGap +
+              (livingHash(loose[k]!, -1, 9) - 0.5) * config.loose.jitter) *
+            link
+          : 0;
+    }
+  }
+
+  /** Each ramo's R80 and farthest note from its centre (`areaSums`' centres), and its reach. */
+  function measureAreas() {
+    areaStart.fill(0);
+    for (let i = 0; i < count; i += 1) {
+      const a = areaOf(i);
+      if (a >= 0) areaStart[a + 1]! += 1;
+    }
+    for (let a = 0; a < areaCount; a += 1) areaStart[a + 1]! += areaStart[a]!;
+    areaFill.set(areaStart.subarray(0, areaCount));
+    for (const body of bodies) {
+      const a = areaOf(body.index);
+      if (a < 0) continue;
+      const n = areaSums[a * 5 + 3]!;
+      spreadScratch[areaFill[a]!++] = Math.hypot(
+        body.x - areaSums[a * 5]! / n,
+        body.y - areaSums[a * 5 + 1]! / n,
+        body.z - areaSums[a * 5 + 2]! / n
+      );
+    }
+    const link = forces.linkDistance;
+    for (let a = 0; a < areaCount; a += 1) {
+      const spreads = spreadScratch.subarray(areaStart[a]!, areaStart[a + 1]!).sort();
+      if (spreads.length === 0) {
+        areaR80[a] = areaFar[a] = areaReachOf[a] = 0;
+        continue;
+      }
+      areaR80[a] = spreads[Math.floor(0.8 * (spreads.length - 1))]!;
+      areaFar[a] = spreads[spreads.length - 1]!;
+      areaReachOf[a] = Math.max(
+        config.loose.keepOut * areaR80[a]!,
+        dims === 2 ? areaFar[a]! + config.loose.clearance * link : 0
+      );
+    }
+  }
+
+  function looseForce() {
+    if (looseCount === 0 || elasticNet()) return;
+    if (statAge <= 0) {
+      measureAreas();
+      statAge = config.loose.statTicks;
+    }
+    statAge -= 1;
+    // The body's centre: the placed notes'.
+    looseCentre.fill(0);
+    let placedNow = 0;
+    for (let c = 0; c < clusterCount; c += 1) {
+      for (let k = 0; k < 3; k += 1) looseCentre[k]! += clusterSums[c * 5 + k]!;
+      placedNow += clusterSums[c * 5 + 3]!;
+    }
+    if (placedNow === 0) return;
+    for (let k = 0; k < 3; k += 1) looseCentre[k]! /= placedNow;
+    const [cx, cy, cz] = looseCentre as [number, number, number];
+    const ball =
+      dims === 3 ? livingGlobeRadius(placed, forces.linkDistance) * (1 + config.loose.shell) : 0;
+    for (let d = 0; d < hullCount; d += 1) {
+      const vx = hullDir[d * 3]!;
+      const vy = hullDir[d * 3 + 1]!;
+      const vz = hullDir[d * 3 + 2]!;
+      // The globe's ball is centred on the middle (its forces pull toward it).
+      let support = dims === 3 ? ball - (cx * vx + cy * vy + cz * vz) : 0;
+      for (let a = 0; a < areaCount; a += 1) {
+        const n = areaSums[a * 5 + 3]!;
+        if (!n) continue;
+        const along =
+          (areaSums[a * 5]! / n - cx) * vx +
+          (areaSums[a * 5 + 1]! / n - cy) * vy +
+          (areaSums[a * 5 + 2]! / n - cz) * vz;
+        support = Math.max(support, along + areaReachOf[a]!);
+      }
+      hullSupport[d] = support;
+    }
+    const pull = config.loose.pull;
+    for (let k = 0; k < looseCount; k += 1) {
+      const body = bodies[loose[k]!]!;
+      if (body.fx != null) continue;
+      const ux = slotDir[k * 3]!;
+      const uy = slotDir[k * 3 + 1]!;
+      const uz = slotDir[k * 3 + 2]!;
+      // Where the slot's direction leaves the hull: the sampled hull's polygon contains it.
+      let out = Infinity;
+      for (let d = 0; d < hullCount; d += 1) {
+        const facing = ux * hullDir[d * 3]! + uy * hullDir[d * 3 + 1]! + uz * hullDir[d * 3 + 2]!;
+        if (facing > 0.05) out = Math.min(out, hullSupport[d]! / facing);
+      }
+      if (!Number.isFinite(out)) continue;
+      const r = out + slotOut[k]!;
+      body.vx += (cx + ux * r - body.x) * pull;
+      body.vy += (cy + uy * r - body.y) * pull;
+      if (dims === 3) body.vz += (cz + uz * r - body.z) * pull;
+    }
+  }
+
+  /** After a tick, no free loose note stands inside a ramo's `hardKeepOut` × R80. */
+  function keepLooseOut() {
+    if (looseCount === 0 || elasticNet()) return;
+    const keep = config.loose.hardKeepOut;
+    for (let k = 0; k < looseCount; k += 1) {
+      const body = bodies[loose[k]!]!;
+      if (body.fx != null) continue;
+      for (let a = 0; a < areaCount; a += 1) {
+        const n = areaSums[a * 5 + 3]!;
+        const room = keep * areaR80[a]!;
+        if (!n || room <= 0) continue;
+        let dx = body.x - areaSums[a * 5]! / n;
+        let dy = body.y - areaSums[a * 5 + 1]! / n;
+        let dz = dims === 3 ? body.z - areaSums[a * 5 + 2]! / n : 0;
+        let d = Math.hypot(dx, dy, dz);
+        if (d >= room) continue;
+        if (d < 1e-9)
+          [dx, dy, dz, d] = [slotDir[k * 3]!, slotDir[k * 3 + 1]!, slotDir[k * 3 + 2]!, 1];
+        const push = room / d - 1;
+        body.x += dx * push;
+        body.y += dy * push;
+        if (dims === 3) body.z += dz * push;
+        // Its speed inward is spent on the ramo's rim.
+        const inward = (body.vx * dx + body.vy * dy + body.vz * dz) / d;
+        if (inward < 0) {
+          body.vx -= (dx / d) * inward;
+          body.vy -= (dy / d) * inward;
+          body.vz -= (dz / d) * inward;
+        }
+      }
+    }
+  }
+  const isLoose = (index: number) => clusterCount > 0 && clusterOf[index]! < 0;
+
   function shellForce(alpha: number) {
     const radius = livingShellRadius(count, forces.linkDistance);
     const pull = forces.shell * config.shellScale * alpha;
@@ -741,7 +1266,11 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
       strength: -forces.repulsion * alpha,
       theta: config.manyBody.theta,
       distanceMin: config.manyBody.distanceMin,
-      distanceMax: forces.linkDistance * config.manyBody.distanceMaxLinks,
+      distanceMax:
+        forces.linkDistance *
+        (dims === 3 && !elasticNet()
+          ? config.globe.repulsionReach
+          : config.manyBody.distanceMaxLinks),
       fadeStart: config.manyBody.fadeStart,
       collideReach: collides() ? forces.collide * 2 : 0,
       collideStrength: config.collide.strength
@@ -831,17 +1360,27 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
           )
         : null
     );
-    const gravity = forces.gravity > 0;
-    simulation.force("x", gravity ? forceX<Body>(0).strength(forces.gravity) : null);
-    simulation.force("y", gravity ? forceY<Body>(0).strength(forces.gravity) : null);
-    simulation.force("z", gravity && dims === 3 ? forceZ<Body>(0).strength(forces.gravity) : null);
+    // The globe's free simulation is held by its ball (`ballForce`); elsewhere every note is
+    // pulled to the middle.
+    const ball = dims === 3 && !elasticNet();
+    const gravity = forces.gravity > 0 && !ball;
+    // The notes without a place keep their slots outside the body instead (`looseForce`).
+    const pullOfGravity = (body: Body) => (isLoose(body.index) ? 0 : forces.gravity);
+    simulation.force("x", gravity ? forceX<Body>(0).strength(pullOfGravity) : null);
+    simulation.force("y", gravity ? forceY<Body>(0).strength(pullOfGravity) : null);
+    simulation.force("z", gravity && dims === 3 ? forceZ<Body>(0).strength(pullOfGravity) : null);
     // The groups' sums first: the cluster pull and the bodies read them.
     const grouped = clusterCount > 0;
     simulation.force("groups", grouped ? sumGroups : null);
     simulation.force("cluster", forces.cluster > 0 && grouped ? clusterForce : null);
-    simulation.force("bodies", grouped && !elasticNet() ? bodyForce : null);
+    // In the globe the ramos are cells of one ball instead (`cellForce`), packed, not apart, and its
+    // topics soft lumps (`holdGroups`): pushed apart inside a ramo pressed into the ball, the topics
+    // at its rim would be squeezed flat against the ball's edge.
+    simulation.force("bodies", grouped && !elasticNet() && !ball ? bodyForce : null);
+    simulation.force("ball", ball ? ballForce : null);
     simulation.force("shell", forces.shell > 0 && dims === 3 ? shellForce : null);
     simulation.force("anchor", forces.anchor > 0 ? anchorForce : null);
+    simulation.force("loose", looseCount > 0 && grouped && !elasticNet() ? looseForce : null);
   }
   configure(forces);
 
@@ -1017,6 +1556,35 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
     if (anchorEase === 1) softened.fill(0);
   }
 
+  /**
+   * The picture slides toward the middle (`config.centring`): what the scene is given is the notes'
+   * places less `shift`, which follows their centre (the notes with a place), and what it sends
+   * back has `shift` added. A view-only translation, so the forces never feel it and a flat
+   * picture moves exactly as without it. It holds still while a note is held, landing or pinned,
+   * and in the elastic net (a designed picture keeps its place).
+   */
+  const shift = [0, 0, 0];
+  function follow() {
+    if (groupsHeld || held || gliding.size || pinnedSet.size || elasticNet()) return;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let n = 0;
+    for (const body of bodies) {
+      if (!placedOf(body.index)) continue;
+      x += body.x;
+      y += body.y;
+      z += body.z;
+      n += 1;
+    }
+    if (n === 0) return;
+    // On a coarse grid, so a place handed back and forth (x + shift - shift) is exactly itself.
+    const snap = (value: number) => Math.round(value * 1024) / 1024;
+    shift[0] = snap(shift[0]! + (x / n - shift[0]!) * config.centring);
+    shift[1] = snap(shift[1]! + (y / n - shift[1]!) * config.centring);
+    shift[2] = dims === 3 ? snap(shift[2]! + (z / n - shift[2]!) * config.centring) : 0;
+  }
+
   function maxSpeed() {
     let max = 0;
     for (const body of bodies) max = Math.max(max, Math.hypot(body.vx, body.vy, body.vz));
@@ -1083,7 +1651,9 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
       stepHand();
       stepLandings();
       simulation.tick();
+      keepLooseOut();
       stepGlides();
+      follow();
       if (afterglow > 0 && --afterglow === 0 && !held) {
         simulation.alphaTarget(0);
         // The swing is done: what motion is left dies out quickly instead of ringing.
@@ -1100,18 +1670,19 @@ export function createLivingPhysics(init: LivingLayoutInit): LivingPhysics {
       check(out.length === count * 3, "positions target length");
       for (let i = 0; i < count; i += 1) {
         const body = bodies[i]!;
-        out[i * 3] = body.x;
-        out[i * 3 + 1] = body.y;
-        out[i * 3 + 2] = dims === 3 ? body.z : 0;
+        out[i * 3] = body.x - shift[0]!;
+        out[i * 3 + 1] = body.y - shift[1]!;
+        out[i * 3 + 2] = dims === 3 ? body.z - shift[2]! : 0;
       }
       return out;
     },
-    grab,
+    grab: (index, x, y, z) => grab(index, x + shift[0]!, y + shift[1]!, z + shift[2]!),
     drag(index, x, y, z) {
-      if (held?.body.index !== index) return grab(index, x, y, z);
-      held.tx = x;
-      held.ty = y;
-      held.tz = dims === 3 ? z : 0;
+      if (held?.body.index !== index)
+        return grab(index, x + shift[0]!, y + shift[1]!, z + shift[2]!);
+      held.tx = x + shift[0]!;
+      held.ty = y + shift[1]!;
+      held.tz = dims === 3 ? z + shift[2]! : 0;
       cold = 0;
     },
     release(index, velocity, pinIt) {

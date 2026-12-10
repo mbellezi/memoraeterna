@@ -7,6 +7,7 @@ import {
   deltaE2000,
   drawnInk,
   livingAreaColours,
+  oklchChroma,
   oklchLightness,
   paletteIsDark
 } from "./area-colours";
@@ -67,9 +68,7 @@ describe("the living graph's area colours (one colour per ramo)", () => {
       expect(paletteIsDark(palette)).toBe(theme === "dark");
     });
 
-    it(`gives the first area of each hue its token ink (${theme})`, () => {
-      const colours = livingAreaColours(palette, areasOf(12), theme);
-      for (let hue = 0; hue < 6; hue += 1) expect(colours[hue]).toBe(palette.topicInk[hue]);
+    it(`gives the neutral group its token (${theme})`, () => {
       expect(livingAreaColours(palette, [{ hue: -1 }], theme)).toEqual([palette.noteDot]);
     });
 
@@ -92,13 +91,15 @@ describe("the living graph's area colours (one colour per ramo)", () => {
       const areas = [{ hue: 2 }, { hue: 2 }, { hue: 0 }, { hue: 2 }, { hue: 5 }, { hue: -1 }];
       const once = livingAreaColours(palette, areas, theme);
       expect(livingAreaColours(palette, areas, theme)).toEqual(once);
-      expect(once[0]).toBe(palette.topicInk[2]);
-      expect(once[2]).toBe(palette.topicInk[0]);
+      if (theme === "dark") {
+        expect(once[0]).toBe(palette.topicInk[2]);
+        expect(once[2]).toBe(palette.topicInk[0]);
+      }
       expect(once[5]).toBe(palette.noteDot);
       // Three areas of one hue: three different colours, each still near its family.
       expect(new Set([once[0], once[1], once[3]]).size).toBe(3);
       for (const variant of [once[1]!, once[3]!])
-        expect(colourDifference(variant, palette.topicInk[2]!)).toBeLessThan(40);
+        expect(colourDifference(variant, once[0]!)).toBeLessThan(45);
     });
   }
 
@@ -109,23 +110,38 @@ describe("the living graph's area colours (one colour per ramo)", () => {
     );
   });
 
-  it("keeps the light theme's variants a hue one can name, never near-black, and inks its dots near 45 %", () => {
-    const colours = livingAreaColours(palettes.light, areasOf(12), "light");
-    const tokens = new Set(palettes.light.topicInk);
-    for (const colour of colours) {
-      if (tokens.has(colour)) continue;
-      expect(oklchLightness(colour)).toBeGreaterThanOrEqual(
-        config.areaColours.lightVariant[0] - 1e-6
+  it("gives the first area of each hue its token ink in the dark theme", () => {
+    const colours = livingAreaColours(palettes.dark, areasOf(12), "dark");
+    for (let hue = 0; hue < 6; hue += 1) expect(colours[hue]).toBe(palettes.dark.topicInk[hue]);
+  });
+
+  it("keeps a same-family variant well apart from its family in the dark theme (ΔE2000 ≥ 15 up to 12 ramos)", () => {
+    for (const count of [9, 12]) {
+      const colours = livingAreaColours(palettes.dark, areasOf(count), "dark").map((colour) =>
+        drawnInk(colour, palettes.dark, true)
       );
+      for (let i = 0; i < count; i += 1)
+        for (let j = i + 6; j < count; j += 6)
+          expect(colourDifference(colours[i]!, colours[j]!)).toBeGreaterThanOrEqual(15);
     }
-    for (const ink of palettes.light.topicInk) {
-      const drawn = drawnInk(ink, palettes.light, false);
-      const L = oklchLightness(ink);
-      expect(oklchLightness(drawn)).toBeCloseTo(
-        Math.max(Math.min(L, config.notes.lightInkFloor), L - config.notes.lightInk),
-        1
-      );
-      expect(contrastRatio(drawn, palettes.light.canvas)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("inks the light theme's dots at the ramo's hue, mid-light and saturated, the very colours it returns", () => {
+    const { lightBand, lightChroma, lightChromaFloor } = config.areaColours;
+    for (const count of [6, 9, 12]) {
+      const colours = livingAreaColours(palettes.light, areasOf(count), "light");
+      for (const colour of colours) {
+        // The scene draws exactly this colour (the lens's swatches use it as it is).
+        expect(drawnInk(colour, palettes.light, false)).toBe(colour);
+        expect(oklchLightness(colour)).toBeGreaterThanOrEqual(lightBand[0] - 0.01);
+        expect(oklchLightness(colour)).toBeLessThanOrEqual(lightBand[1] + 0.01);
+        expect(oklchChroma(colour)).toBeGreaterThanOrEqual(lightChromaFloor - 0.005);
+        expect(contrastRatio(colour, palettes.light.canvas)).toBeGreaterThanOrEqual(3);
+      }
+      // Most hues carry the full chroma; the narrow-gamut ones at this lightness (olive, teal, a
+      // deep green) keep what sRGB allows there.
+      const saturated = colours.filter((colour) => oklchChroma(colour) >= lightChroma[0] - 0.005);
+      expect(saturated.length).toBeGreaterThanOrEqual(Math.ceil(count / 2));
     }
   });
 });

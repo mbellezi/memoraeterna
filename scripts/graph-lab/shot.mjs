@@ -9,9 +9,11 @@
 //   wait:rest | wait:<ms>            the layout at rest and every fade done | a pause
 //   shot:<name>                      a PNG of the scene (WebGL and names), device scale 2
 //   select:hub|deep|<index>|none     choose a note (fly:… also frames it); deep: near the ball's middle
-//   hover:hub|<index>                the pointer rests on a note (real input events)
+//   hover:hub|loose|<index>          the pointer rests on a note (real input events); loose: the
+//                                    first note without a place
 //   pointer:<x>,<y>                  the pointer moves to a point (CSS px)
 //   clear                            no note chosen, no area focused
+//   fit                              the whole picture framed again (as the lens's "Enquadrar")
 //   focus:<area>|none   hint:<area>|none
 //   mode:flat|globe   theme:dark|light   names:on|off   reheat
 //   filter:suggested=0|orphans=0|…   the lab's filter
@@ -24,12 +26,23 @@
 //   drag:hub|<index>,<dx>,<dy>,<ms>  press, move, release
 //   pan:<x>,<y>,<dx>,<dy>,<ms>       Shift held: press at x,y (empty canvas), travel, release
 //   ball                             the ball's centre on screen and its radius (px) to the report
+//   fill                             how the body fills the free area (`probe.fill`) to the report
 //   frames:<n>                       draws n frames (moving or not) and records their times
 //   gpu:on|off                       time each frame to the end of the GPU's work
 //   eval:<expression>                its value goes to the report (debugging)
-//   depth:1|2   spotlight:<n>|none   visible:<min degree>|none   display:<key>=<value|on|off>
+//   depth:1|2   spotlight:none   visible:<min degree>|none   display:<key>=<value|on|off>
+//   spotlight:<n>[,frame]            a spotlight of n notes spread over the library (framed)
+//   spotarea:<area>,<n>[,frame]      a spotlight of a ramo's n best-connected notes (framed)
+//   spotpair:<a>,<b>                 the notes bridging two ramos, framed (the lens's pair)
+//   hidearea:<area>|none             every note of a ramo filtered out (filter.visible)
+//   insets:<top>,<right>,<bottom>,<left>   the bands the host reserves (setInsets)
 //   check                            the owner's acceptance check (notes visible, names at mid/near)
+//   fling:<dx>,<dy>,<ms>             the pressed pointer travels at an even speed (a flick: no slowing)
+//   landing[:<max px>]               once at rest, how far the last pressed note lies from the pointer
+//                                    (over <max px>, the run fails)
 // A run of two shots or more also writes `sheet.png`, every shot three across.
+// Every console line is kept; a WebGL error or warning (`GL_INVALID…`, a driver message, a lost
+// context) goes to `report.glErrors` and fails the run (exit code 1): the scene must stay clean.
 // Every step that animates (zoom, orbit, move, frames, wait:<ms>) records frame times.
 import { app, BrowserWindow } from "electron";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -59,6 +72,11 @@ const extra = option("query", "");
 app.setPath("userData", mkdtempSync(join(tmpdir(), "memora-graph-lab-")));
 
 let consoleLines = [];
+/** The first note without a place (cluster -1): `hover:loose`, `press:loose`, `drag:loose,…`. */
+const looseNote = "window.__lab.data.nodes.findIndex((node) => node.cluster < 0)";
+/** A console line that is a WebGL error or warning (Chromium forwards them to the page's console). */
+const glProblem =
+  /GL_INVALID|GL_OUT_OF_MEMORY|GL Driver Message|WebGL: |\[\.WebGL-|CONTEXT_LOST|context lost/iu;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function summarise(times) {
@@ -134,11 +152,12 @@ async function main() {
       modifiers
     });
   const noteAt = async (which) => {
-    const index = which === "hub" ? "window.__lab.probe.hub()" : Number(which);
+    const index =
+      which === "hub" ? "window.__lab.probe.hub()" : which === "loose" ? looseNote : Number(which);
     return page(`window.__lab.probe.screenOf(${index})`);
   };
   const where = async (spec) => {
-    if (spec.includes(",") && !spec.startsWith("hub")) {
+    if (spec.includes(",") && !spec.startsWith("hub") && !spec.startsWith("loose")) {
       const [x, y] = spec.split(",").map(Number);
       return { x, y };
     }
@@ -158,13 +177,21 @@ async function main() {
       intervals: summarise(stats.intervals)
     };
   };
-  const travel = async (dx, dy, ms) => {
+  let pressed = null;
+  let gpuTimed = false;
+  const indexOf = async (which) =>
+    which === "hub"
+      ? page("window.__lab.probe.hub()")
+      : which === "loose"
+        ? page(looseNote)
+        : Number(which);
+  const travel = async (dx, dy, ms, even = false) => {
     const from = { ...pointer };
     const count = Math.max(1, Math.round(ms / 16));
     for (let k = 1; k <= count; k += 1) {
       const t = k / count;
-      // Eased, as a hand moves: slow out, fast through, slow in.
-      const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      // Eased, as a hand moves: slow out, fast through, slow in (a fling: even, to the end).
+      const eased = even ? t : t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       pointer = { ...pointer, x: from.x + dx * eased, y: from.y + dy * eased };
       send("mouseMove", pointer.x, pointer.y);
       await sleep(16);
@@ -216,9 +243,18 @@ async function main() {
       case "pointer": {
         const [x, y] = value.split(",").map(Number);
         pointer = { ...pointer, x, y };
-        send("mouseMove", x, y);
+        // No button: a move with the left button named reads as a press-and-drag (it would carry
+        // the note under the pointer along).
+        window.webContents.sendInputEvent({
+          type: "mouseMove",
+          x: Math.round(x),
+          y: Math.round(y)
+        });
         break;
       }
+      case "fit":
+        await page("window.__lab.graph.fit(), 0");
+        break;
       case "clear":
         await page("window.__lab.graph.select(null), window.__lab.graph.focusArea(null), 0");
         break;
@@ -299,6 +335,7 @@ async function main() {
         break;
       }
       case "press": {
+        if (!value.includes(",") || value.startsWith("hub")) pressed = await indexOf(value);
         const at = await where(value);
         pointer = { x: at.x, y: at.y, down: true };
         send("mouseMove", at.x, at.y);
@@ -306,9 +343,24 @@ async function main() {
         send("mouseDown", at.x, at.y);
         break;
       }
-      case "move": {
+      case "move":
+      case "fling": {
         const [dx, dy, ms] = value.split(",").map(Number);
-        Object.assign(entry, await measure(step, () => travel(dx, dy, ms)));
+        Object.assign(entry, await measure(step, () => travel(dx, dy, ms, name === "fling")));
+        break;
+      }
+      case "landing": {
+        await page("window.__lab.waitRest(20000)");
+        const at = pressed === null ? null : await page(`window.__lab.probe.screenOf(${pressed})`);
+        if (!at) throw new Error("landing: no pressed note on screen");
+        const gap = Math.hypot(at.x - pointer.x, at.y - pointer.y);
+        entry.landing = {
+          note: pressed,
+          dx: Math.round((at.x - pointer.x) * 100) / 100,
+          dy: Math.round((at.y - pointer.y) * 100) / 100,
+          gap: Math.round(gap * 100) / 100
+        };
+        if (value !== "" && gap > Number(value)) report.failed = (report.failed ?? 0) + 1;
         break;
       }
       case "release":
@@ -317,6 +369,7 @@ async function main() {
         break;
       case "drag": {
         const [which, dx, dy, ms] = value.split(",");
+        pressed = await indexOf(which);
         const at = await where(which);
         pointer = { x: at.x, y: at.y, down: true };
         send("mouseMove", at.x, at.y);
@@ -356,9 +409,33 @@ async function main() {
       case "depth":
         await page(`window.__lab.graph.setDepth(${Number(value)}), 0`);
         break;
-      case "spotlight":
-        await page(`window.__lab.spotlight(${value === "none" ? "null" : Number(value)}), 0`);
+      case "spotlight": {
+        const [count, frame] = value.split(",");
+        await page(
+          `window.__lab.spotlight(${count === "none" ? "null" : Number(count)}, ${frame === "frame"}), 0`
+        );
         break;
+      }
+      case "spotarea": {
+        const [area, count, frame] = value.split(",");
+        await page(
+          `window.__lab.spotlightArea(${Number(area)}, ${Number(count)}, ${frame === "frame"}), 0`
+        );
+        break;
+      }
+      case "spotpair": {
+        const [a, b] = value.split(",").map(Number);
+        await page(`window.__lab.spotlightPair(${a}, ${b}), 0`);
+        break;
+      }
+      case "hidearea":
+        await page(`window.__lab.hideArea(${value === "none" ? "null" : Number(value)}), 0`);
+        break;
+      case "insets": {
+        const [top, right, bottom, left] = value.split(",").map(Number);
+        await page(`window.__lab.setInsets(${JSON.stringify({ top, right, bottom, left })}), 0`);
+        break;
+      }
       case "visible":
         await page(`window.__lab.visibleDegree(${value === "none" ? "null" : Number(value)}), 0`);
         break;
@@ -377,10 +454,14 @@ async function main() {
       case "ball":
         entry.ball = await page("window.__lab.probe.ballOf()");
         break;
+      case "fill":
+        entry.fill = await page("window.__lab.probe.fill()");
+        break;
       case "eval":
         entry.result = await page(value);
         break;
       case "gpu":
+        if (value === "on") gpuTimed = true;
         await page(`window.__lab.probe.measureGpu(${value === "on"}), 0`);
         break;
       default:
@@ -416,6 +497,12 @@ async function main() {
   }
   report.events = await page("window.__lab.events.slice(-60)");
   report.console = consoleLines.slice(-40);
+  // Any WebGL error or warning fails the run, so one never comes back unseen.
+  // (`gpu:on` reads a pixel back each frame on purpose: the driver's stall note is expected there.)
+  report.glErrors = consoleLines.filter(
+    (line) => glProblem.test(line) && !(gpuTimed && /stall due to ReadPixels/u.test(line))
+  );
+  if (report.glErrors.length > 0) report.failed = (report.failed ?? 0) + 1;
   writeFileSync(join(out, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   console.log(
     JSON.stringify(
@@ -423,15 +510,19 @@ async function main() {
         out,
         shots,
         steps: report.steps
-          .filter((s) => s.work || s.file || s.ball || s.check)
+          .filter((s) => s.work || s.file || s.ball || s.check || s.landing || s.fill)
           .map((s) => ({
             step: s.step,
             work: s.work,
             intervals: s.intervals,
             info: s.info,
             ball: s.ball,
-            check: s.check
-          }))
+            fill: s.fill,
+            check: s.check,
+            landing: s.landing
+          })),
+        glErrors: report.glErrors.length,
+        failed: report.failed ?? 0
       },
       null,
       1
@@ -439,6 +530,7 @@ async function main() {
   );
   window.destroy();
   await server.close();
+  if (report.failed) process.exitCode = 1;
 }
 
 const deadline = setTimeout(() => {

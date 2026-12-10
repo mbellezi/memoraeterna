@@ -44,6 +44,13 @@ export interface LabelCandidate {
    */
   ax?: number;
   ay?: number;
+  /**
+   * With a direction, the slots facing back toward it are tried too, last (a spotlight's name:
+   * turned away from its crowded neighbours when it can, named anyway when it cannot).
+   */
+  anyway?: boolean;
+  /** A ramo's name on the plane: the box of its dots on screen (its places just outside hug it). */
+  bounds?: Box | null;
 }
 
 export interface Box {
@@ -77,6 +84,11 @@ export function slotOrder(candidate: LabelCandidate, current: number, out: numbe
   out.length = 0;
   const ax = candidate.ax ?? 0;
   const ay = candidate.ay ?? 0;
+  if (candidate.kind === LabelKind.Area) {
+    if (current > 0) out.push(current);
+    for (let slot = 0; slot < areaSlots; slot += 1) if (slot !== current) out.push(slot);
+    return out;
+  }
   if (candidate.kind !== LabelKind.Note || candidate.r <= 0) {
     out.push(0);
     return out;
@@ -90,7 +102,7 @@ export function slotOrder(candidate: LabelCandidate, current: number, out: numbe
   for (let slot = 0; slot < directedSlots; slot += 1) {
     const [dx, dy] = slotDirection[slot]!;
     const facing = dx * ax + dy * ay;
-    if (facing < -0.25) continue;
+    if (facing < -0.25 && !candidate.anyway) continue;
     scored.push([slot, facing + (slot === current ? 0.35 : 0) - (slot >= noteSlots ? 0.05 : 0)]);
   }
   scored.sort((p, q) => q[1] - p[1] || p[0] - q[0]);
@@ -98,13 +110,105 @@ export function slotOrder(candidate: LabelCandidate, current: number, out: numbe
   return out;
 }
 
-export function slotBox(candidate: LabelCandidate, slot: number, out: Box): Box {
+/**
+ * A ramo's name tries, in order: its middle; inside its body (two rings of eight places); just
+ * outside it with a short gap (two rings); then farther out, turning (`areaSlots` in all). The
+ * directions: up, down, left, right, then the diagonals.
+ */
+export const areaInside = 17;
+export const areaNear = 33;
+export const areaSlots = 97;
+const areaDirections: readonly (readonly [number, number])[] = [
+  [0, -1],
+  [0, 1],
+  [-1, 0],
+  [1, 0],
+  [Math.SQRT1_2, -Math.SQRT1_2],
+  [-Math.SQRT1_2, -Math.SQRT1_2],
+  [Math.SQRT1_2, Math.SQRT1_2],
+  [-Math.SQRT1_2, Math.SQRT1_2]
+];
+
+function areaBox(candidate: LabelCandidate, slot: number, out: Box, width: number, height: number) {
+  const { x, y } = candidate;
+  const r = Math.max(candidate.r, 1);
+  const { areaRim, areaGap } = config.labels;
+  let cx = x;
+  let cy = y;
+  if (slot > 0 && slot < areaInside) {
+    const [dx, dy] = areaDirections[(slot - 1) % 8]!;
+    const share = slot <= 8 ? 0.45 : 0.85;
+    cx = x + dx * r * share;
+    cy = y + dy * r * share;
+  } else if (slot >= areaInside && slot < areaNear && candidate.bounds) {
+    // Just outside the box of its dots: the name's near edge a short gap beyond it, on that side
+    // (a second row one line further out).
+    const b = candidate.bounds;
+    const [dx, dy] = areaDirections[(slot - areaInside) % 8]!;
+    const row = slot >= areaInside + 8 ? height + areaGap : 0;
+    cx =
+      dx > 0.1
+        ? b.x1 + areaGap + width / 2 + row
+        : dx < -0.1
+          ? b.x0 - areaGap - width / 2 - row
+          : x;
+    cy =
+      dy > 0.1
+        ? b.y1 + areaGap + height / 2 + row
+        : dy < -0.1
+          ? b.y0 - areaGap - height / 2 - row
+          : y;
+    // Beside it, the name stays level with its middle; on a diagonal, it tucks in by a third.
+    if (dx !== 0 && dy !== 0) {
+      cx -= dx * Math.SQRT2 * (width / 3);
+      cy -= dy * Math.SQRT2 * (height / 3);
+    }
+  } else if (slot >= areaInside && slot < areaNear) {
+    // Just outside: the box's near edge a short gap beyond the body's rim.
+    const [dx, dy] = areaDirections[(slot - areaInside) % 8]!;
+    const extent = Math.abs(dx) * (width / 2) + Math.abs(dy) * (height / 2);
+    const away = r * areaRim + areaGap + extent + (slot >= areaInside + 8 ? height + areaGap : 0);
+    cx = x + dx * away;
+    cy = y + dy * away;
+  } else if (slot >= areaNear) {
+    // Farther, turning outward: some room is always found inside the frame.
+    const k = slot - areaNear;
+    const angle = k * 2.399963;
+    const away = r * areaRim + areaGap + height + (k + 1) * height * 0.9;
+    cx = x + Math.cos(angle) * away;
+    cy = y + Math.sin(angle) * away;
+  }
+  out.x0 = cx - width / 2;
+  out.y0 = cy - height / 2;
+}
+
+const inView = (candidate: LabelCandidate, viewport: { width: number; height: number }) =>
+  candidate.x >= 0 &&
+  candidate.y >= 0 &&
+  candidate.x <= viewport.width &&
+  candidate.y <= viewport.height;
+
+export function slotBox(
+  candidate: LabelCandidate,
+  slot: number,
+  out: Box,
+  /** A ramo's name is moved inside the view (its places near the frame's edge stay usable). */
+  viewport?: { width: number; height: number }
+): Box {
   const { x, y, r } = candidate;
   const width = candidate.width * candidate.scale;
   const height = candidate.height * candidate.scale;
   const gap = config.labels.gap;
   const diagonal = (r + gap) * Math.SQRT1_2 + 1;
-  if (candidate.kind !== LabelKind.Note || r <= 0) {
+  if (candidate.kind === LabelKind.Area) {
+    areaBox(candidate, slot, out, width, height);
+    // Only a ramo whose middle is in view looks for its name's place (moved inside the frame); one
+    // off the view keeps its middle, and leaves the frame with it.
+    if (viewport && inView(candidate, viewport)) {
+      out.x0 = Math.min(Math.max(out.x0, 0), Math.max(0, viewport.width - width));
+      out.y0 = Math.min(Math.max(out.y0, 0), Math.max(0, viewport.height - height));
+    }
+  } else if (candidate.kind !== LabelKind.Note || r <= 0) {
     out.x0 = x - width / 2;
     out.y0 = y - height / 2;
   } else if (slot === 4) {
@@ -211,6 +315,52 @@ export interface Placement {
   /** Per candidate (by position in the list): the slot it stands in, or -1. */
   slot: Int8Array;
   state: Uint8Array;
+  /** Per candidate: 1 a ramo's name over dots (no clean place was near): it wears its plate. */
+  plate?: Uint8Array;
+}
+
+/**
+ * The dots under a ramo's name's box: how many of its own ramo's, and how many of another's (or
+ * of a note without a place); `theirs` when the place lies nearer another ramo's body than its own
+ * (a name there would read as that ramo's).
+ */
+export interface DotCount {
+  own: number;
+  foreign: number;
+  theirs: boolean;
+}
+export type DotTest = (box: Box, area: number) => DotCount;
+
+/**
+ * What a place costs a ramo's name on the plane (lower is better): dots under it (another ramo's
+ * far more than its own), its distance from the ramo's middle (its slot's ring), and, outside the
+ * body, a place on the side facing the picture's middle (the name belongs on its ramo's own side).
+ */
+export function areaPlaceCost(slot: number, dots: DotCount, outward: number): number {
+  if (dots.theirs) return Infinity;
+  const ring =
+    slot === 0
+      ? 0
+      : slot < 9
+        ? 1
+        : slot < areaInside
+          ? 2
+          : slot < areaInside + 8
+            ? 3
+            : slot < areaNear
+              ? 6
+              : 22 + (slot - areaNear);
+  const facing = slot >= areaInside ? Math.max(0, -outward) * 4 : 0;
+  // Its own dots count up to a few (a name over its own body, on its plate, beats one far out).
+  return dots.foreign * 40 + Math.min(dots.own, 3) * 5 + ring + facing;
+}
+
+/** Each area slot's direction from the ramo's middle (0, 0 for its middle). */
+export function areaSlotDirection(slot: number): readonly [number, number] {
+  if (slot <= 0) return [0, 0];
+  if (slot < areaNear) return areaDirections[(slot - (slot < areaInside ? 1 : areaInside)) % 8]!;
+  const angle = (slot - areaNear) * 2.399963;
+  return [Math.cos(angle), Math.sin(angle)];
 }
 
 const scratch: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -223,7 +373,9 @@ function order(candidates: readonly LabelCandidate[], count: number): Int32Array
   return indices.sort((ia, ib) => {
     const a = candidates[ia]!;
     const b = candidates[ib]!;
-    return b.forced - a.forced || rank(b) - rank(a) || a.key - b.key;
+    // The ramos' names first, whatever else: nothing may take their room.
+    const areaFirst = Number(b.kind === LabelKind.Area) - Number(a.kind === LabelKind.Area);
+    return areaFirst || b.forced - a.forced || rank(b) - rank(a) || a.key - b.key;
   });
 }
 
@@ -248,7 +400,13 @@ export function placeLabels(
    * stands on one only if it is the chosen note's and no other place is left.
    */
   soft: readonly Box[] = [],
-  softGrid: BoxGrid = new BoxGrid()
+  softGrid: BoxGrid = new BoxGrid(),
+  /** The dots under a ramo's name (absent: none counted). */
+  dots?: DotTest,
+  /** Each ramo name's ramo, by the candidate's key. */
+  areaOf?: (key: number) => number,
+  /** A ramo's outward direction on screen (from the picture's middle to its own, unit), or none. */
+  outwardOf?: (area: number) => readonly [number, number]
 ): Placement {
   grid.clear();
   for (const obstacle of obstacles) grid.add(obstacle);
@@ -259,8 +417,11 @@ export function placeLabels(
     out.slot = new Int8Array(size);
     out.state = new Uint8Array(size);
   }
+  if (!out.plate || out.plate.length < out.slot.length) out.plate = new Uint8Array(out.slot.length);
   out.slot.fill(-1, 0, count);
   out.state.fill(LabelState.Absent, 0, count);
+  out.plate.fill(0, 0, count);
+  const plate = out.plate;
   const sorted = order(candidates, count);
   const fits = (box: Box) =>
     box.x0 >= 0 && box.y0 >= 0 && box.x1 <= viewport.width && box.y1 <= viewport.height;
@@ -271,10 +432,59 @@ export function placeLabels(
     const candidate = candidates[index]!;
     const ranked = candidate.kind === LabelKind.Note && candidate.forced === 0;
     const wanted = candidate.forced > 0 || (candidate.eligible && (!ranked || budget > 0));
-    const slots = candidate.kind === LabelKind.Note && candidate.r > 0 ? directedSlots : 1;
+    const slots =
+      candidate.kind === LabelKind.Area
+        ? areaSlots
+        : candidate.kind === LabelKind.Note && candidate.r > 0
+          ? directedSlots
+          : 1;
     const current =
       candidate.shown && candidate.slot >= 0 && candidate.slot < slots ? candidate.slot : -1;
-    if (wanted) {
+    if (wanted && candidate.kind === LabelKind.Area) {
+      slotOrder(candidate, current, tried);
+      const area = areaOf ? areaOf(candidate.key) : -1;
+      const searched = inView(candidate, viewport);
+      if (dots) {
+        // The plane: the cheapest free place (`areaPlaceCost`), the current one kept unless
+        // another is clearly better; over dots (no clean place) it wears its plate.
+        const [ox, oy] = outwardOf?.(area) ?? [0, 0];
+        let best = -1;
+        let bestCost = Infinity;
+        let bestDotted = false;
+        for (const slot of tried) {
+          if (slot > 0 && !searched) continue;
+          slotBox(candidate, slot, scratch, viewport);
+          if (!free(scratch)) continue;
+          const under = dots(scratch, area);
+          const [dx, dy] = areaSlotDirection(slot);
+          const cost =
+            areaPlaceCost(slot, under, dx * ox + dy * oy) -
+            (slot === current ? config.labels.areaStay : 0);
+          if (cost < bestCost)
+            [best, bestCost, bestDotted] = [slot, cost, under.own + under.foreign > 0];
+        }
+        if (best >= 0) {
+          slotBox(candidate, best, scratch, viewport);
+          grid.add(scratch);
+          out.slot[index] = best;
+          out.state[index] = LabelState.Placed;
+          plate[index] = bestDotted ? 1 : 0;
+        }
+      } else {
+        // The globe: its ball is dots all through, and a name out beyond its ramo would read as no
+        // ramo's: only its middle and the places just round it.
+        for (const slot of tried) {
+          if (slot >= areaInside || (slot > 0 && !searched)) continue;
+          slotBox(candidate, slot, scratch, viewport);
+          if (!free(scratch)) continue;
+          grid.add(scratch);
+          out.slot[index] = slot;
+          out.state[index] = LabelState.Placed;
+          break;
+        }
+      }
+      if (out.state[index] === LabelState.Placed || !candidate.shown) continue;
+    } else if (wanted) {
       slotOrder(candidate, current, tried);
       // Clear of the soft room first; the chosen note's name, if nothing else is left, on it.
       for (let pass = 0; pass < (candidate.forced === 2 ? 2 : 1); pass += 1) {
@@ -292,7 +502,7 @@ export function placeLabels(
       if (out.state[index] === LabelState.Placed || !candidate.shown) continue;
     } else if (!candidate.shown) continue;
     // Shown, without a place now: it fades out where it stands if that room is still free.
-    if (current >= 0 && free(slotBox(candidate, current, scratch))) {
+    if (current >= 0 && free(slotBox(candidate, current, scratch, viewport))) {
       grid.add(scratch);
       out.slot[index] = current;
       out.state[index] = LabelState.Leaving;

@@ -54,7 +54,11 @@ export const branchConfig = {
   /** A leader of a ranked note's label is at most this long, in px (round 8, J2). */
   rankedLeaderMax: 60,
   rankedLeaderMin: 8,
-  /** A count's plate keeps this far from any dot and from another count, in px; in a frame narrower than 600 px at most `countsNarrow` are printed, and none when the picture is crowded as well (round 8, J3; round 10). */
+  /**
+   * A count's plate keeps this far from any dot and from another count, in px; in a frame narrower
+   * than 600 px at most `countsNarrow` are printed, and none when the picture is crowded as well
+   * (round 8, J3; round 10).
+   */
   countDotGap: 4,
   countApart: 20,
   countsNarrow: 8,
@@ -64,7 +68,10 @@ export const branchConfig = {
   /** A dot is drawn this much larger than its measured radius when a count keeps clear of it (antialiasing), and a count keeps this far from another band's stroke (M2). */
   dotDrawnExtra: 1,
   countStrokeGap: 6,
-  /** On a crowded picture (more pairs than `bandsCounted`) the bands' largest width is this share of the usual one, and never under the hairline's width plus `bandMinOverHairline` px (round 10, N1). */
+  /**
+   * On a crowded picture (more pairs than `bandsCounted`) the bands' largest width is this share of
+   * the usual one, and never under the hairline's width plus `bandMinOverHairline` px (round 10, N1).
+   */
   bandCrowdedMax: 0.4,
   bandMinOverHairline: 1,
   /** A band ends this far before a name's plate (N3). */
