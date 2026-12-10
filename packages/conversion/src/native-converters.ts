@@ -173,6 +173,9 @@ export function convertLocalHtml(input: ConversionInput): MarkdownConversionResu
 
 export async function convertWebHtml(input: ConversionInput): Promise<MarkdownConversionResult> {
   const { document } = parseHTML(asHtmlDocument(textDecoder.decode(input.data)));
+  // An image's RDFa `resource` (Wikipedia names the file's description page there) would become
+  // its link in the Markdown instead of its `src`; the picture is what the text shows.
+  for (const image of document.querySelectorAll("img[resource]")) image.removeAttribute("resource");
   const extracted = await Defuddle(document as unknown as Document, input.sourceUrl, {
     markdown: true
   });

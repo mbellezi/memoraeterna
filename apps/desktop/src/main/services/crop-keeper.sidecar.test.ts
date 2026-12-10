@@ -4,7 +4,17 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// The web pictures' hosts: public, except an intranet one (the URL preview and the web image keeper
+// resolve every address before they fetch it).
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async (host: string) =>
+    host.startsWith("intranet.")
+      ? [{ address: "10.0.0.7", family: 4 }]
+      : [{ address: "93.184.216.34", family: 4 }]
+  )
+}));
 
 import {
   PostgresSidecarManager,
@@ -24,6 +34,7 @@ import {
 } from "../../shared/ipc.js";
 
 import { createCropKeeper } from "./crop-keeper.js";
+import { createWebImageKeeper } from "./web-image-keeper.js";
 import { HierarchicalIngestionService } from "./hierarchical-ingestion-service.js";
 import { IngestionService } from "./ingestion-service.js";
 
@@ -388,5 +399,234 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
     await expect(service.reconvertFromOriginal({ sourceItemId: owner })).rejects.toThrow(
       "sourcePage.reconvert.noOriginal"
     );
+  });
+  describe("a web page's pictures (F7)", () => {
+    const png = (width: number, height: number) => {
+      const bytes = new Uint8Array(33);
+      bytes.set([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52
+      ]);
+      new DataView(bytes.buffer).setUint32(16, width);
+      new DataView(bytes.buffer).setUint32(20, height);
+      // A distinct body per size, so two pictures are two files.
+      bytes[30] = width & 255;
+      return bytes;
+    };
+    const jpeg = (width: number, height: number) =>
+      Uint8Array.from([
+        0xff,
+        0xd8,
+        0xff,
+        0xc0,
+        0x00,
+        0x11,
+        8,
+        height >> 8,
+        height & 255,
+        width >> 8,
+        width & 255,
+        3,
+        1,
+        0x22,
+        0,
+        2,
+        0x11,
+        1,
+        3,
+        0x11,
+        1,
+        0xff,
+        0xd9
+      ]);
+    function server(files: Record<string, Uint8Array | string>) {
+      const asked: Array<{ url: string; init: RequestInit }> = [];
+      const fetch = async (url: string, init: RequestInit) => {
+        asked.push({ url, init });
+        const body = files[url];
+        if (body === undefined) return new Response("missing", { status: 404 });
+        return new Response(typeof body === "string" ? body : new Uint8Array(body), {
+          status: 200,
+          headers: { "content-type": typeof body === "string" ? "text/html" : "image/png" }
+        });
+      };
+      return { fetch, asked };
+    }
+    const webKeeper = (fetch: ReturnType<typeof server>["fetch"], describe = false) =>
+      createWebImageKeeper({
+        getPool: () => pool!,
+        userDataPath: workDir,
+        conversionDirectory: conversionDirectory(),
+        fetchExternalPage: fetch,
+        webImages: defaultImportConfig.webImages,
+        crops: defaultImportConfig.crops,
+        ...(describe
+          ? {
+              figureDescriber: {
+                begin: async () => ({
+                  titles: { description: "Figure description (AI-generated)", text: "Figure text" },
+                  describe: async () => ({ kind: "description" as const, text: "A bar chart." }),
+                  writer: {
+                    provider: "openai-codex",
+                    modelId: "gpt-5.6-luna",
+                    operation: "figure_description"
+                  },
+                  limit: 40,
+                  concurrency: 3,
+                  maxDescriptionChars: 1_600,
+                  maxTextChars: 1_200
+                })
+              }
+            }
+          : {})
+      });
+
+    it("keeps the pictures worth reading as crops and points their links at them", async () => {
+      const cdn = "https://cdn.example.org";
+      const { fetch, asked } = server({
+        [`${cdn}/chart.png`]: png(800, 600),
+        [`${cdn}/icon.png`]: png(32, 32),
+        [`${cdn}/logo.svg`]: '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+      });
+      const markdown = [
+        "Intro.",
+        `![A chart](${cdn}/chart.png)`,
+        `Text with ![an icon](${cdn}/icon.png) inline.`,
+        `![The chart again](${cdn}/chart.png "Chart")`,
+        `![Logo](${cdn}/logo.svg)`,
+        "![Private](https://intranet.example.org/plan.png)",
+        "![Plain](http://cdn.example.org/plain.png)",
+        `![Gone](${cdn}/gone.png)`
+      ].join("\n\n");
+      const kept = await webKeeper(fetch).keep(markdown, "https://news.example.org/a/article");
+      expect(kept).toMatchObject({ kept: 1, skipped: 4, described: 0 });
+      const id = /\(memora-asset:([0-9a-f-]{36})\)/u.exec(kept.markdown)![1]!;
+      expect(kept.markdown).toContain(`![A chart](memora-asset:${id})`);
+      expect(kept.markdown).toContain(`![The chart again](memora-asset:${id})`);
+      // Not kept: too small, not a kept format, a private host, plain HTTP, gone.
+      for (const link of [
+        `![an icon](${cdn}/icon.png)`,
+        `![Logo](${cdn}/logo.svg)`,
+        "![Private](https://intranet.example.org/plan.png)",
+        "![Plain](http://cdn.example.org/plain.png)",
+        `![Gone](${cdn}/gone.png)`
+      ])
+        expect(kept.markdown).toContain(link);
+      expect(asked.map((call) => call.url)).not.toContain("https://intranet.example.org/plan.png");
+      expect(asked.map((call) => call.url)).not.toContain("http://cdn.example.org/plain.png");
+      for (const { init } of asked) {
+        expect(init).toMatchObject({ credentials: "omit", redirect: "manual" });
+        expect((init.headers as Record<string, string>).Referer).toBe("https://news.example.org/");
+      }
+      const [row] = await rows([id]);
+      expect(row).toMatchObject({ role: "crop", sourceItemId: null });
+      expect(row!.metadata).toMatchObject({
+        kind: "picture",
+        caption: "A chart",
+        width: 800,
+        height: 600,
+        origin: "web",
+        url: `${cdn}/chart.png`
+      });
+      expect(existsSync(join(workDir, "assets", row!.relativePath))).toBe(true);
+      // The folder it fetched into is gone.
+      const left = await import("node:fs/promises").then(({ readdir }) =>
+        readdir(conversionDirectory()).catch(() => [] as string[])
+      );
+      expect(left.filter((name) => name.startsWith("web-images-"))).toEqual([]);
+    });
+
+    it("describes a kept picture where the writer reads images, after its paragraph", async () => {
+      const cdn = "https://cdn.example.org";
+      const { fetch } = server({ [`${cdn}/bars.jpg`]: jpeg(1200, 675) });
+      const kept = await webKeeper(fetch, true).keep(
+        `Before ![Bars](${cdn}/bars.jpg) after.\n\nNext paragraph.`,
+        "https://news.example.org/b"
+      );
+      const id = /\(memora-asset:([0-9a-f-]{36})\)/u.exec(kept.markdown)![1]!;
+      expect(kept.markdown).toBe(
+        `Before ![Bars](memora-asset:${id}) after.\n\n` +
+          "> [!figure-description] Figure description (AI-generated)\n> A bar chart.\n\nNext paragraph."
+      );
+      const [row] = await rows([id]);
+      expect(row!.metadata).toMatchObject({
+        width: 1200,
+        note: { kind: "description", modelId: "gpt-5.6-luna" }
+      });
+      const mime = (
+        await pool!.query<{ mime: string }>(
+          "select mime_type as mime from document_assets where id = $1",
+          [id]
+        )
+      ).rows[0]!.mime;
+      expect(mime).toBe("image/jpeg");
+    });
+
+    it("previews a page by its address with its pictures, and the import gives them to the source", async () => {
+      const page = "https://news.example.org/c/article";
+      const article = [
+        "<!doctype html><html><head><title>Braking noise</title></head><body><article>",
+        "<h1>Braking noise</h1>",
+        ...Array.from(
+          { length: 6 },
+          (_, index) =>
+            `<p>Paragraph ${index} about drum brakes and the squeal they make at low and high frequencies.</p>`
+        ),
+        '<figure><img src="/media/squeal.png" alt="Squeal by friction"><figcaption>Figure 1.</figcaption></figure>',
+        "<p>The end of the article, with a closing thought about friction and noise.</p>",
+        "</article></body></html>"
+      ].join("");
+      const { fetch } = server({
+        [page]: article,
+        "https://news.example.org/media/squeal.png": png(900, 500)
+      });
+      const service = new IngestionService({
+        getPool: () => pool!,
+        getStorageSettings: async () => ({
+          obsidianVaultPath: null,
+          managedRoot: "Memora",
+          obsidianSyncEnabled: false,
+          obsidianSyncPaused: false,
+          uploadCopiesEnabled: false,
+          uploadCopiesFolderPath: null,
+          updatedAt: new Date(0).toISOString()
+        }),
+        userDataPath: workDir,
+        resourcesPath: workDir,
+        workspaceRoot: workDir,
+        isPackaged: false,
+        fetchExternalPage: fetch,
+        hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool! })
+      });
+      const preview = await service.previewUrl({ type: "WebArticle", url: page });
+      const id = /!\[Squeal by friction\]\(memora-asset:([0-9a-f-]{36})\)/u.exec(
+        preview.markdown
+      )?.[1];
+      expect(id, preview.markdown).toBeDefined();
+      const result = await service.createManual(
+        manualIngestionInputSchema.parse({
+          descriptor: {
+            type: "WebArticle",
+            title: `Braking noise ${randomUUID()}`,
+            language: "en",
+            url: page,
+            creators: [],
+            tags: [],
+            provenance: {}
+          },
+          content: preview.markdown,
+          duplicatePolicy: "ignore",
+          processingPlan: {
+            preset: "import_only",
+            requestedStages: [],
+            scope: "source_only",
+            targetSourceItemIds: [],
+            forceRegeneration: false,
+            previousArtifactPolicy: "reuse_valid"
+          }
+        })
+      );
+      const [row] = await rows([id!]);
+      expect(row!.sourceItemId).toBe(result.sourceItemId);
+    });
   });
 });

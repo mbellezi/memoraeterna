@@ -40,6 +40,9 @@ retention, licensing, or adding dependencies and model artifacts.
   follow redirects.
 - Web page previews validate public DNS before every request and redirect, send
   no cookies or local credentials, and are bounded in size and time.
+- A web page's pictures are fetched the same way (public DNS on every request and redirect, no
+  cookies, the page's origin as referrer, bounded per picture, per page and in time) and kept only
+  when their bytes are PNG, JPEG, WebP or GIF; SVG and anything else stay remote links.
 
 ## Remote AI and spending
 

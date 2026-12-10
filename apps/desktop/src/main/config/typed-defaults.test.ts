@@ -85,6 +85,7 @@ const database = `${services}database-service.ts`;
 const ingestion = `${services}ingestion-service.ts`;
 const cropKeeper = `${services}crop-keeper.ts`;
 const figureDescriber = `${services}figure-describer.ts`;
+const webImageKeeper = `${services}web-image-keeper.ts`;
 const enrichment = `${services}metadata-enrichment-service.ts`;
 const preview = `${services}source-url-preview.ts`;
 const gateway = `${services}integration-gateway.ts`;
@@ -328,6 +329,62 @@ const constants: Constant[] = [
     key: "import.figures.maxTextChars",
     value: 1_200,
     reads: ["figures.maxTextChars"]
+  },
+  {
+    name: "web pictures kept per page",
+    file: webImageKeeper,
+    key: "import.webImages.maxImages",
+    value: 30,
+    reads: ["webImages.maxImages"]
+  },
+  {
+    name: "web pictures described per page",
+    file: webImageKeeper,
+    key: "import.webImages.maxDescriptions",
+    value: 12,
+    reads: ["webImages.maxDescriptions"]
+  },
+  {
+    name: "web pictures fetched at once",
+    file: webImageKeeper,
+    key: "import.webImages.concurrency",
+    value: 4,
+    reads: ["webImages.concurrency"]
+  },
+  {
+    name: "web picture fetch timeout",
+    file: webImageKeeper,
+    key: "import.webImages.fetchTimeoutMs",
+    value: 15_000,
+    reads: ["webImages.fetchTimeoutMs"]
+  },
+  {
+    name: "largest web picture (bytes)",
+    file: webImageKeeper,
+    key: "import.webImages.maxBytesPerImage",
+    value: 5 * 1024 * 1024,
+    reads: ["webImages.maxBytesPerImage"]
+  },
+  {
+    name: "web pictures per page (bytes)",
+    file: webImageKeeper,
+    key: "import.webImages.maxTotalBytes",
+    value: 40 * 1024 * 1024,
+    reads: ["webImages.maxTotalBytes"]
+  },
+  {
+    name: "narrowest web picture kept (px)",
+    file: webImageKeeper,
+    key: "import.webImages.minWidthPixels",
+    value: 160,
+    reads: ["webImages.minWidthPixels"]
+  },
+  {
+    name: "shortest web picture kept (px)",
+    file: webImageKeeper,
+    key: "import.webImages.minHeightPixels",
+    value: 100,
+    reads: ["webImages.minHeightPixels"]
   },
   {
     name: "chunk target (conversion)",

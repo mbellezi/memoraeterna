@@ -37,7 +37,8 @@ export function resolveImportConfig(
     },
     formulaOcr: base.formulaOcr,
     crops: base.crops,
-    figures: base.figures
+    figures: base.figures,
+    webImages: base.webImages
   });
 }
 

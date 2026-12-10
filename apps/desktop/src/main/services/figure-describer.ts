@@ -97,8 +97,14 @@ export function createFigureDescriber(options: {
         signal?: AbortSignal
       ): Promise<FigureDescription> => {
         const path = resolve(figure.imagePath);
-        // The sidecar writes only inside the conversion folder; any other path is not read.
-        if (!path.startsWith(`${root}${sep}`) || !path.endsWith(".png")) return { kind: "failed" };
+        // Crops are written only inside the conversion folder; any other path is not read. The
+        // writer reads PNG and JPEG; a picture kept in another format keeps its read text.
+        const mediaType = /\.png$/iu.test(path)
+          ? ("image/png" as const)
+          : /\.jpe?g$/iu.test(path)
+            ? ("image/jpeg" as const)
+            : null;
+        if (!path.startsWith(`${root}${sep}`) || !mediaType) return { kind: "failed" };
         const bytes = await readFile(path);
         const timeout = AbortSignal.timeout(options.figures.callTimeoutMs);
         try {
@@ -106,7 +112,7 @@ export function createFigureDescriber(options: {
             "text-generation",
             {
               text: buildFigureDescriptionPrompt(figure),
-              images: [{ mediaType: "image/png", base64: bytes.toString("base64") }]
+              images: [{ mediaType, base64: bytes.toString("base64") }]
             },
             {
               ...route,

@@ -76,6 +76,29 @@ export const ImportConfigSchema = z
         /** The longest read text the markdown takes, in characters (cut at a word). */
         maxTextChars: positive(20_000)
       })
+      .strict(),
+    /**
+     * The pictures of a web page read by its address: fetched like the page (public addresses only,
+     * no cookies, bounded), kept as crops of the source and linked from its Markdown.
+     */
+    webImages: z
+      .object({
+        /** The most pictures one page keeps, in the order its text shows them. */
+        maxImages: positive(1_000),
+        /** The most of them described by the writer (the rest keep their alt text). */
+        maxDescriptions: positive(1_000),
+        /** Pictures fetched at once. */
+        concurrency: positive(16),
+        /** How long one picture may take to arrive. */
+        fetchTimeoutMs: positive(120_000),
+        /** The largest picture kept, in bytes (at most what the reader draws inline). */
+        maxBytesPerImage: positive(5 * 1024 * 1024),
+        /** All the pictures of one page, in bytes; past it the rest are not fetched. */
+        maxTotalBytes: positive(1024 * 1024 * 1024),
+        /** A picture narrower or shorter than this, in pixels, is decoration (an icon, an avatar). */
+        minWidthPixels: positive(10_000),
+        minHeightPixels: positive(10_000)
+      })
       .strict()
   })
   .strict();
@@ -117,6 +140,16 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       callTimeoutMs: 120_000,
       maxDescriptionChars: 1_600,
       maxTextChars: 1_200
+    },
+    webImages: {
+      maxImages: 30,
+      maxDescriptions: 12,
+      concurrency: 4,
+      fetchTimeoutMs: 15_000,
+      maxBytesPerImage: 5 * 1024 * 1024,
+      maxTotalBytes: 40 * 1024 * 1024,
+      minWidthPixels: 160,
+      minHeightPixels: 100
     }
   })
 );

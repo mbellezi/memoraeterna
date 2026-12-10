@@ -27,8 +27,7 @@ export function createCropKeeper(options: {
   maxFormulas: number;
   storage?: AssetStorageService;
 }): CropKeeper {
-  const storage = options.storage ?? new AssetStorageService();
-  const assetsPath = join(options.userDataPath, "assets");
+  const store = createCropStore(options);
   const root = resolve(options.conversionDirectory);
   return {
     async begin(input: ConversionInput) {
@@ -36,7 +35,7 @@ export function createCropKeeper(options: {
       if (!croppedExtensions.has(extension) && input.mimeType !== "application/pdf") return null;
       const pool = options.getPool();
       if (!pool) return null;
-      await removeOrphans(pool).catch(() => undefined);
+      await store.removeOrphans(pool).catch(() => undefined);
       const directory = resolve(root, `crops-${randomUUID()}`);
       await mkdir(directory, { recursive: true, mode: 0o700 });
       return {
@@ -46,71 +45,104 @@ export function createCropKeeper(options: {
         minSidePoints: options.crops.minSidePoints,
         imagesScale: options.crops.imagesScale,
         skipClasses: options.crops.skipClasses,
-        keep: (crops: KeptCrop[]) => keep(pool, crops),
+        keep: (crops: KeptCrop[]) =>
+          store.store(
+            pool,
+            crops.map((crop) => ({
+              crop,
+              mimeType: "image/png" as const,
+              extension: ".png",
+              originalFileName: `${crop.kind}-${crop.pageNumber ?? 0}.png`
+            }))
+          ),
         cleanup: () => rm(directory, { recursive: true, force: true })
       };
     }
   };
+}
 
-  async function keep(pool: PgPool, crops: KeptCrop[]): Promise<void> {
-    // The sidecar names the files: each must sit inside this process's conversion folder.
-    for (const crop of crops) {
+/** One crop file to store: the kept crop, its format, and what its row says it came from. */
+export interface CropFile {
+  crop: KeptCrop;
+  mimeType: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  extension: string;
+  originalFileName: string;
+  /** More metadata for the row (a web picture's address). */
+  extra?: Record<string, unknown>;
+}
+
+/**
+ * Where kept crops go: each file, which must sit inside the conversion folder with its format's
+ * extension, stored in the managed asset store, then one row of role `crop` per file, owned by no
+ * source until an import links them; and the crops no source took within `orphanTtlMs` removed with
+ * their files.
+ */
+export function createCropStore(options: {
+  userDataPath: string;
+  conversionDirectory: string;
+  crops: Pick<ImportConfig["crops"], "orphanTtlMs">;
+  storage?: AssetStorageService;
+}) {
+  const storage = options.storage ?? new AssetStorageService();
+  const assetsPath = join(options.userDataPath, "assets");
+  const root = resolve(options.conversionDirectory);
+
+  async function store(pool: PgPool, files: CropFile[]): Promise<void> {
+    // The sidecar (or the web keeper) names the files: each must sit inside the conversion folder.
+    for (const { crop, extension } of files) {
       const path = resolve(crop.imagePath);
-      if (!path.startsWith(`${root}${sep}`) || extname(path).toLowerCase() !== ".png")
+      if (!path.startsWith(`${root}${sep}`) || extname(path).toLowerCase() !== extension)
         throw new Error("errors.conversion.doclingFailed");
     }
-    const stored = [];
-    for (const crop of crops)
+    const stored: Array<{
+      file: CropFile;
+      stored: Awaited<ReturnType<AssetStorageService["store"]>>;
+    }> = [];
+    for (const file of files)
       stored.push({
-        crop,
-        file: await storage.store({
-          sourcePath: crop.imagePath,
-          originalFileName: `${crop.kind}.png`,
+        file,
+        stored: await storage.store({
+          sourcePath: file.crop.imagePath,
+          originalFileName: `${file.crop.kind}${file.extension}`,
           basePath: assetsPath,
           storageBase: "app_internal"
         })
       });
     try {
-      await insertRows(pool, stored);
+      await withTransaction(pool, async (transaction) => {
+        const assets = createDocumentAssetRepository(transaction);
+        for (const { file, stored: saved } of stored)
+          await assets.create({
+            id: file.crop.assetId,
+            originalFileName: file.originalFileName,
+            sha256: saved.sha256,
+            mimeType: file.mimeType,
+            sizeBytes: saved.sizeBytes,
+            storageBase: saved.storageBase,
+            relativePath: saved.relativePath,
+            role: "crop",
+            metadata: {
+              kind: file.crop.kind,
+              label: file.crop.label,
+              caption: file.crop.caption,
+              page: file.crop.pageNumber,
+              width: file.crop.width,
+              height: file.crop.height,
+              ...(file.extra ?? {}),
+              // Who wrote the picture's note in the text: the AI description's model, or the read text.
+              ...(file.crop.note ? { note: file.crop.note } : {})
+            }
+          });
+      });
     } catch (error) {
       // A file this call wrote is no one's: it goes with the rows that failed.
       await Promise.allSettled(
         stored
-          .filter(({ file }) => !file.deduplicated)
-          .map(({ file }) => rm(file.absolutePath, { force: true }))
+          .filter(({ stored: saved }) => !saved.deduplicated)
+          .map(({ stored: saved }) => rm(saved.absolutePath, { force: true }))
       );
       throw error;
     }
-  }
-
-  async function insertRows(
-    pool: PgPool,
-    stored: { crop: KeptCrop; file: Awaited<ReturnType<AssetStorageService["store"]>> }[]
-  ): Promise<void> {
-    await withTransaction(pool, async (transaction) => {
-      const assets = createDocumentAssetRepository(transaction);
-      for (const { crop, file } of stored)
-        await assets.create({
-          id: crop.assetId,
-          originalFileName: `${crop.kind}-${crop.pageNumber ?? 0}.png`,
-          sha256: file.sha256,
-          mimeType: "image/png",
-          sizeBytes: file.sizeBytes,
-          storageBase: file.storageBase,
-          relativePath: file.relativePath,
-          role: "crop",
-          metadata: {
-            kind: crop.kind,
-            label: crop.label,
-            caption: crop.caption,
-            page: crop.pageNumber,
-            width: crop.width,
-            height: crop.height,
-            // Who wrote the picture's note in the text: the AI description's model, or the read text.
-            ...(crop.note ? { note: crop.note } : {})
-          }
-        });
-    });
   }
 
   async function removeOrphans(pool: PgPool): Promise<void> {
@@ -123,4 +155,6 @@ export function createCropKeeper(options: {
         .map((file) => rm(resolveInside(assetsPath, file.relativePath), { force: true }))
     );
   }
+
+  return { store, removeOrphans };
 }

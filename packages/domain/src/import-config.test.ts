@@ -39,6 +39,16 @@ describe("the import caps (F6 D34, T190)", () => {
         callTimeoutMs: 120_000,
         maxDescriptionChars: 1_600,
         maxTextChars: 1_200
+      },
+      webImages: {
+        maxImages: 30,
+        maxDescriptions: 12,
+        concurrency: 4,
+        fetchTimeoutMs: 15_000,
+        maxBytesPerImage: 5 * 1024 * 1024,
+        maxTotalBytes: 40 * 1024 * 1024,
+        minWidthPixels: 160,
+        minHeightPixels: 100
       }
     });
   });

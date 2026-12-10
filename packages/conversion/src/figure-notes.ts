@@ -201,27 +201,36 @@ export function withNoteRecords(
 }
 
 /**
- * The conversion with each picture's note after its link (a blank line before and after), and its
- * hash again. A picture whose link is not in the text gets no note.
+ * The markdown with each picture's note after the paragraph that holds its link (a PDF picture's
+ * link is a paragraph of its own; a web picture's may sit in one), a blank line before and after.
+ * A picture whose link is not in the text gets no note.
  */
+export function insertFigureNotes(
+  markdown: string,
+  notes: ReadonlyMap<string, FigureNote>,
+  titles: FigureDescribing["titles"]
+): string {
+  let text = markdown;
+  for (const [assetId, note] of notes) {
+    const at = text.indexOf(`](memora-asset:${assetId})`);
+    if (at < 0) continue;
+    const paragraphEnd = text.indexOf("\n\n", at);
+    const end = paragraphEnd < 0 ? text.length : paragraphEnd;
+    const block = figureNoteBlock(note, titles[note.kind]);
+    const rest = text.slice(end).replace(/^\s+/u, "");
+    text = `${text.slice(0, end).trimEnd()}\n\n${block}${rest ? `\n\n${rest}` : "\n"}`;
+  }
+  return text;
+}
+
+/** The conversion with its pictures' notes (see `insertFigureNotes`) and its hash again. */
 export function withFigureNotes(
   result: MarkdownConversionResult,
   notes: ReadonlyMap<string, FigureNote>,
   titles: FigureDescribing["titles"]
 ): MarkdownConversionResult {
   if (notes.size === 0) return result;
-  let markdown = result.markdown;
-  let added = 0;
-  for (const [assetId, note] of notes) {
-    const link = `![](memora-asset:${assetId})`;
-    const at = markdown.indexOf(link);
-    if (at < 0) continue;
-    const end = at + link.length;
-    const block = figureNoteBlock(note, titles[note.kind]);
-    const rest = markdown.slice(end).replace(/^[ \t]*\n*/u, "");
-    markdown = `${markdown.slice(0, end)}\n\n${block}${rest ? `\n\n${rest}` : "\n"}`;
-    added += 1;
-  }
-  if (added === 0) return result;
+  const markdown = insertFigureNotes(result.markdown, notes, titles);
+  if (markdown === result.markdown) return result;
   return { ...result, markdown, contentHash: sha256(markdown) };
 }

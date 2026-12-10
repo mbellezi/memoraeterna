@@ -61,6 +61,35 @@ describe("conversion", () => {
     expect(result.markdown).toContain("Main evidence");
   });
 
+  it("links a picture to its file, never to the page an RDFa resource names (Wikipedia)", async () => {
+    const result = await convertWebHtml({
+      data: encoder.encode(
+        "<html><head><title>Flowchart</title></head><body><article><h1>Flowchart</h1>" +
+          "<p>A flowchart is a diagram that represents a workflow or process, step by step.</p>" +
+          // Wikipedia's markup of a thumbnail (2026-12), lazy and with a srcset.
+          '<figure class="mw-default-size mw-halign-right" typeof="mw:File/Thumb">' +
+          '<a href="https://en.wikipedia.org/wiki/File:Lamp.jpg" class="mw-file-description">' +
+          '<img resource="https://en.wikipedia.org/wiki/File:Lamp.jpg" ' +
+          'src="//thumb.wikimedia.org/thumb/Lamp.jpg/250px-Lamp.jpg?utm_source=en.wikipedia.org" ' +
+          'decoding="async" loading="lazy" ' +
+          'srcset="//thumb.wikimedia.org/thumb/Lamp.jpg/500px-Lamp.jpg?utm_source=en.wikipedia.org 2x" ' +
+          'data-file-width="2550" data-file-height="3300" data-file-type="bitmap" height="324" ' +
+          'width="250" class="mw-file-element"/></a>' +
+          '<figcaption><a rel="mw:WikiLink" href="https://en.wikipedia.org/wiki/IBM">IBM</a> ' +
+          "flowcharting template</figcaption></figure>" +
+          "<p>Flowcharts are used in analyzing, designing and documenting processes.</p>" +
+          "</article></body></html>"
+      ),
+      fileName: "article.html",
+      mimeType: "text/html",
+      sourceUrl: "https://en.wikipedia.org/wiki/Flowchart"
+    });
+    expect(result.markdown).toMatch(
+      /!\[[^\]]*\]\(https:\/\/thumb\.wikimedia\.org\/thumb\/Lamp\.jpg\//u
+    );
+    expect(result.markdown).not.toMatch(/!\[[^\]]*\]\(https:\/\/en\.wikipedia\.org\/wiki\/File:/u);
+  });
+
   it("extracts an HTML fragment that has no html or body tag", async () => {
     // A rendered article body (a Wikipedia action=render response, an element's outerHTML) parses to
     // a document Defuddle finds nothing in unless the fragment is given a document skeleton.

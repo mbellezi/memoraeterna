@@ -57,9 +57,36 @@ export function youtubeIdFromUrl(value: string): string | null {
 /** Pin DNS results to the HTTPS connection, and revalidate each redirect. */
 export async function readPublicHtml(
   value: string,
-  fetchExternalPage: ExternalPageFetch,
-  redirects = 0
+  fetchExternalPage: ExternalPageFetch
 ): Promise<{ html: string; url: string }> {
+  const { response, url } = await openPublicUrl(value, fetchExternalPage, {
+    accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    timeoutMs: networkConfig.urlPreview.fetchTimeoutMs
+  });
+  const responseError = sourceUrlResponseError(
+    response.status,
+    response.headers.get("content-type") ?? undefined
+  );
+  if (responseError) throw new Error(responseError);
+  return {
+    html: new TextDecoder().decode(
+      await readBoundedBytes(response, networkConfig.urlPreview.bodyMaxBytes)
+    ),
+    url: url.toString()
+  };
+}
+
+/**
+ * A public HTTPS resource opened without cookies or local credentials: the address must resolve to
+ * public addresses only, checked again on every redirect (at most three, each followed by hand).
+ * The answer is the final response, its body unread, and the address it came from.
+ */
+export async function openPublicUrl(
+  value: string,
+  fetchExternalPage: ExternalPageFetch,
+  request: { accept: string; timeoutMs: number; referer?: string },
+  redirects = 0
+): Promise<{ response: Response; url: URL }> {
   if (redirects > 3) throw new Error("errors.ingestion.urlTooManyRedirects");
   let url: URL;
   try {
@@ -83,10 +110,11 @@ export async function readPublicHtml(
   }
   if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address)))
     throw new Error("errors.ingestion.urlUnsafe");
-  const headers = {
-    Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  const headers: Record<string, string> = {
+    Accept: request.accept,
     "Accept-Language": "en-US,en;q=0.8",
-    "User-Agent": chromeUserAgent()
+    "User-Agent": chromeUserAgent(),
+    ...(request.referer ? { Referer: request.referer } : {})
   };
   let response: Response;
   try {
@@ -95,11 +123,11 @@ export async function readPublicHtml(
       headers,
       redirect: "manual",
       credentials: "omit",
-      signal: AbortSignal.timeout(networkConfig.urlPreview.fetchTimeoutMs)
+      signal: AbortSignal.timeout(request.timeoutMs)
     });
   } catch (error) {
     throw new Error(
-      error instanceof Error && error.name === "AbortError"
+      error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")
         ? "errors.ingestion.urlTimeout"
         : error instanceof Error
           ? knownUrlError(error)
@@ -109,14 +137,14 @@ export async function readPublicHtml(
   if (response.status >= 300 && response.status < 400) {
     const location = response.headers.get("location");
     if (!location) throw new Error("errors.ingestion.urlFetchFailed");
-    return readPublicHtml(new URL(location, url).toString(), fetchExternalPage, redirects + 1);
+    return openPublicUrl(
+      new URL(location, url).toString(),
+      fetchExternalPage,
+      request,
+      redirects + 1
+    );
   }
-  const responseError = sourceUrlResponseError(
-    response.status,
-    response.headers.get("content-type") ?? undefined
-  );
-  if (responseError) throw new Error(responseError);
-  return { html: await readBoundedResponseBody(response), url: url.toString() };
+  return { response, url };
 }
 
 export function sourceUrlResponseError(
@@ -145,11 +173,12 @@ export function chromeUserAgent(
   return `Mozilla/5.0 (${platformToken}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVersion} Safari/537.36`;
 }
 
-async function readBoundedResponseBody(response: Response): Promise<string> {
+/** A response's body, refused past `maxBytes` (its declared length first, then as it streams). */
+export async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
   const declaredSize = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredSize) && declaredSize > networkConfig.urlPreview.bodyMaxBytes)
+  if (Number.isFinite(declaredSize) && declaredSize > maxBytes)
     throw new Error("errors.ingestion.urlTooLarge");
-  if (!response.body) return "";
+  if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -157,7 +186,7 @@ async function readBoundedResponseBody(response: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > networkConfig.urlPreview.bodyMaxBytes) {
+    if (bytes > maxBytes) {
       await reader.cancel();
       throw new Error("errors.ingestion.urlTooLarge");
     }
@@ -169,7 +198,7 @@ async function readBoundedResponseBody(response: Response): Promise<string> {
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(body);
+  return body;
 }
 
 function knownUrlError(error: Error): SourceUrlPreviewError {

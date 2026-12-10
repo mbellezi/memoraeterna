@@ -38,6 +38,10 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   Archives are extracted with byte, entry, depth, compression and path-traversal limits.
 - Converters and structure detection never fetch remote resources a document references; EPUB/HTML
   hrefs and fragments resolve safely inside the archive.
+- A page read by its address keeps its pictures after conversion, never inside a converter: the web
+  image keeper fetches the remote pictures its Markdown links, keeps the ones of a kept format and
+  size as crops linked as `![alt](memora-asset:<id>)` (with figure notes for the ones the writer
+  can read), and leaves every other link remote, which the reader shows as its alt text only.
 - Every textual source becomes normalized Markdown with engine, version, options,
   hashes and warnings recorded. Never report success for empty, corrupt or
   low-coverage output, and never circumvent passwords or DRM.

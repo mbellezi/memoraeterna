@@ -76,6 +76,7 @@ import { normalizeCaptureUrl } from "./capture-url.js";
 import { createCropKeeper } from "./crop-keeper.js";
 import type { AiService } from "./ai-service.js";
 import { createFigureDescriber } from "./figure-describer.js";
+import { createWebImageKeeper } from "./web-image-keeper.js";
 import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
 import {
   HierarchicalIngestionService,
@@ -162,6 +163,7 @@ type FileImportProgressListener = (progress: FileImportProgressUpdate) => void;
 export class IngestionService {
   private readonly assetStorage = new AssetStorageService();
   private readonly router: ConversionRouter;
+  private readonly webImages: ReturnType<typeof createWebImageKeeper>;
   private readonly youtube: YouTubeService;
   private readonly hierarchical: HierarchicalIngestionService;
   private readonly preparedFiles = new Map<string, PreparedFileImport>();
@@ -177,7 +179,21 @@ export class IngestionService {
       options.hierarchicalIngestionService ??
       new HierarchicalIngestionService({ getPool: options.getPool });
     const docling = resolveDoclingRuntime(options);
-    const { formulaOcr, crops, figures } = resolveImportConfig(process.env);
+    const { formulaOcr, crops, figures, webImages } = resolveImportConfig(process.env);
+    const conversionDirectory = join(options.userDataPath, "tmp", "conversion");
+    const figureDescriber = options.figureNotes
+      ? createFigureDescriber({ ...options.figureNotes, conversionDirectory, figures })
+      : undefined;
+    this.webImages = createWebImageKeeper({
+      getPool: options.getPool,
+      userDataPath: options.userDataPath,
+      conversionDirectory,
+      fetchExternalPage: options.fetchExternalPage,
+      webImages,
+      crops,
+      ...(figureDescriber ? { figureDescriber } : {}),
+      storage: this.assetStorage
+    });
     this.router = new ConversionRouter({
       ...(docling ? { doclingClient: new DoclingClient(docling) } : {}),
       cropKeeper: createCropKeeper({
@@ -188,15 +204,7 @@ export class IngestionService {
         maxFormulas: formulaOcr.maxFormulas,
         storage: this.assetStorage
       }),
-      ...(options.figureNotes
-        ? {
-            figureDescriber: createFigureDescriber({
-              ...options.figureNotes,
-              conversionDirectory: join(options.userDataPath, "tmp", "conversion"),
-              figures
-            })
-          }
-        : {}),
+      ...(figureDescriber ? { figureDescriber } : {}),
       ...(options.formulaOcr
         ? {
             formulaReader: createFormulaReader({
@@ -272,13 +280,17 @@ export class IngestionService {
       profile: "standard"
     });
     if (!converted.markdown.trim()) throw new Error("errors.common.validationFailed");
+    // The page's pictures kept with it (F7): a failure leaves their remote links, never the read.
+    const pictures = await this.webImages
+      .keep(converted.markdown, page.url)
+      .catch(() => ({ markdown: converted.markdown }));
     return {
       draft: descriptorDraftFromWebMetadata({
         title: String(converted.metadata.title ?? page.url),
         url: page.url,
         metadata: converted.metadata
       }),
-      markdown: converted.markdown
+      markdown: pictures.markdown
     };
   }
 
