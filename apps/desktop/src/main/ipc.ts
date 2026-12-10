@@ -29,6 +29,7 @@ import {
   sourceDocumentInputSchema,
   sourceUrlPreviewInputSchema,
   sourceEditInputSchema,
+  sourceReconvertInputSchema,
   transcriptTidyInputSchema,
   ipcChannels,
   appSettingsUpdateSchema,
@@ -300,6 +301,9 @@ export function registerIpcHandlers(
   });
   ipcMain.handle(ipcChannels.ingestionEditSource, (_event, payload: unknown) =>
     ingestionService.editSource(sourceEditInputSchema.parse(payload))
+  );
+  ipcMain.handle(ipcChannels.ingestionReconvertSource, (_event, payload: unknown) =>
+    ingestionService.reconvertFromOriginal(sourceReconvertInputSchema.parse(payload))
   );
   const transcriptTidy = new TranscriptTidyService({ ai: aiService });
   ipcMain.handle(ipcChannels.ingestionTidyTranscript, (_event, payload: unknown) =>

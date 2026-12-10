@@ -3728,6 +3728,15 @@
       "empty": "There is no transcript to tidy.",
       "unauthorized": "The writing model refused access. Sign in to it again in Settings › AI.",
       "unavailable": "The writing model did not answer. Try again in a moment."
+    },
+    "reconvert": {
+      "action": "Reconvert from original",
+      "converting": "Converting the original file…",
+      "done": "Text converted again from the original file and saved. The earlier text stays among the versions.",
+      "unchanged": "The original file gives the same text as now.",
+      "changed": "The text changed while the file was being converted. Try again.",
+      "noOriginal": "This source does not keep its original file.",
+      "failed": "The original file could not be converted."
     }
   },
   "sourceRelations": {

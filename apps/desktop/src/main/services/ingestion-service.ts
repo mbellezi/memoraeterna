@@ -69,7 +69,7 @@ import type {
 } from "../../shared/ipc.js";
 
 import { readPublicHtml, youtubeIdFromUrl, type ExternalPageFetch } from "./source-url-preview.js";
-import { AssetStorageService, type StoredAsset } from "./asset-storage-service.js";
+import { AssetStorageService, resolveInside, type StoredAsset } from "./asset-storage-service.js";
 import { publishObjectKindChanged } from "./object-events.js";
 import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
@@ -265,9 +265,47 @@ export class IngestionService {
 
   public async editSource(input: SourceEditInput, transaction?: PgClient) {
     const saved = await new SourceEditorialService(this.requirePool()).save(input, transaction);
+    // A text that links crops a conversion kept (a reconversion from the original) gives them to
+    // the source; crops it already owns stay as they are.
+    const crops = input.content ? cropLinkIds(input.content.markdown) : [];
+    if (saved.documentId && crops.length > 0)
+      await createDocumentAssetRepository(transaction ?? this.requirePool()).linkCrops(
+        input.sourceItemId,
+        saved.documentId,
+        crops
+      );
     // With the caller's transaction the commit is the caller's, and so is the announcement.
     if (!transaction) publishObjectKindChanged("source", [input.sourceItemId], "updated");
     return saved;
+  }
+
+  /**
+   * "Reconverter do original" (F7, the owner's request of 12-10): the source's stored original file
+   * converted again with today's conversion (crops of pictures, tables and formulas kept), returned
+   * for the page to save as a text edit, so the earlier text stays among the versions and the notes
+   * can be updated from the new one. Refused when the source keeps no original.
+   */
+  public async reconvertFromOriginal(input: {
+    sourceItemId: string;
+  }): Promise<{ markdown: string }> {
+    const original = (
+      await createDocumentAssetRepository(this.requirePool()).listBySourceItem(input.sourceItemId)
+    ).find((asset) => asset.role === "original" && asset.storageBase === "app_internal");
+    if (!original) throw new Error("sourcePage.reconvert.noOriginal");
+    const path = resolveInside(join(this.options.userDataPath, "assets"), original.relativePath);
+    if (!existsSync(path)) throw new Error("sourcePage.reconvert.noOriginal");
+    const fileName = original.originalFileName.normalize("NFC");
+    const isPdf =
+      extname(fileName).toLowerCase() === ".pdf" || original.mimeType === "application/pdf";
+    const conversion = await this.convertWithMonitoring({
+      data: isPdf ? new Uint8Array() : await readFile(path),
+      sourcePath: path,
+      fileName,
+      mimeType: original.mimeType,
+      profile: "standard"
+    });
+    assertConversionHasText(conversion);
+    return { markdown: conversion.markdown };
   }
 
   public async createManual(input: ManualIngestionInput): Promise<IngestionResult> {

@@ -17,7 +17,11 @@ import {
 import type { KeptCrop } from "@app/conversion";
 import { defaultImportConfig } from "@app/domain";
 
-import { manualIngestionInputSchema } from "../../shared/ipc.js";
+import {
+  fileImportInputSchema,
+  manualIngestionInputSchema,
+  sourceEditInputSchema
+} from "../../shared/ipc.js";
 
 import { createCropKeeper } from "./crop-keeper.js";
 import { HierarchicalIngestionService } from "./hierarchical-ingestion-service.js";
@@ -264,5 +268,113 @@ describe.skipIf(!sidecarInstalled)("kept crops on a real PostgreSQL database", (
     expect(left).toEqual([shared.assetId, recent.assetId].sort());
     expect(existsSync(sharedPath)).toBe(true);
     expect(existsSync(alonePath)).toBe(false);
+  });
+  it("converts a source's stored original again, and a saved text gives it the crops it links", async () => {
+    const service = new IngestionService({
+      getPool: () => pool!,
+      getStorageSettings: async () => ({
+        obsidianVaultPath: null,
+        managedRoot: "Memora",
+        obsidianSyncEnabled: false,
+        obsidianSyncPaused: false,
+        uploadCopiesEnabled: false,
+        uploadCopiesFolderPath: null,
+        updatedAt: new Date(0).toISOString()
+      }),
+      userDataPath: workDir,
+      resourcesPath: workDir,
+      workspaceRoot: workDir,
+      isPackaged: false,
+      fetchExternalPage: async () => new Response("", { status: 500 }),
+      hierarchicalIngestionService: new HierarchicalIngestionService({ getPool: () => pool! })
+    });
+    const plan = {
+      preset: "import_only",
+      requestedStages: [],
+      scope: "source_only",
+      targetSourceItemIds: [],
+      forceRegeneration: false,
+      previousArtifactPolicy: "reuse_valid"
+    };
+    const descriptor = {
+      type: "WebArticle",
+      title: `Reconvert ${randomUUID()}`,
+      language: "en",
+      creators: [],
+      tags: [],
+      provenance: {}
+    };
+    const file = join(workDir, `notes-${randomUUID()}.md`);
+    await writeFile(file, `# Notes\n\nA first paragraph ${randomUUID()}.\n`);
+    const imported = await service.importFile(
+      file,
+      fileImportInputSchema.parse({ descriptor, duplicatePolicy: "ignore", processingPlan: plan })
+    );
+    // The original file may be gone from where it was picked: the stored copy is converted.
+    await rm(file);
+    const document = (
+      await pool!.query<{ id: string; canonicalMarkdown: string }>(
+        `select id, canonical_markdown as "canonicalMarkdown" from documents where source_item_id = $1`,
+        [imported.sourceItemId]
+      )
+    ).rows[0]!;
+    const again = await service.reconvertFromOriginal({ sourceItemId: imported.sourceItemId });
+    expect(again.markdown).toBe(document.canonicalMarkdown);
+
+    // A crop the reconversion kept, linked by the text the page saves.
+    const begun = await keeper().begin({ data: new Uint8Array(), fileName: "paper.pdf" });
+    const picture = await crop(begun!.directory, "picture", `reconverted-${randomUUID()}`);
+    await begun!.keep([picture]);
+    await begun!.cleanup();
+    const source = (
+      await pool!.query<{ updatedAt: Date }>(
+        `select updated_at as "updatedAt" from source_items where id = $1`,
+        [imported.sourceItemId]
+      )
+    ).rows[0]!;
+    const markdown = `${again.markdown.trimEnd()}\n\n![](memora-asset:${picture.assetId})\n`;
+    const saved = await service.editSource(
+      sourceEditInputSchema.parse({
+        sourceItemId: imported.sourceItemId,
+        expectedUpdatedAt: source.updatedAt.toISOString(),
+        descriptor,
+        content: { documentId: document.id, markdown }
+      })
+    );
+    expect(saved.contentChanged).toBe(true);
+    const [row] = await rows([picture.assetId]);
+    expect(row!.sourceItemId).toBe(imported.sourceItemId);
+    expect(row!.documentId).toBe(saved.documentId);
+    expect(row!.documentId).not.toBe(document.id);
+  });
+
+  it("refuses to convert a source that keeps no original", async () => {
+    const owner = (
+      await pool!.query<{ id: string }>(
+        `insert into source_items (type, title, source_origin)
+         values ('WebArticle', $1, 'manual') returning id`,
+        [`Bare ${randomUUID()}`]
+      )
+    ).rows[0]!.id;
+    const service = new IngestionService({
+      getPool: () => pool!,
+      getStorageSettings: async () => ({
+        obsidianVaultPath: null,
+        managedRoot: "Memora",
+        obsidianSyncEnabled: false,
+        obsidianSyncPaused: false,
+        uploadCopiesEnabled: false,
+        uploadCopiesFolderPath: null,
+        updatedAt: new Date(0).toISOString()
+      }),
+      userDataPath: workDir,
+      resourcesPath: workDir,
+      workspaceRoot: workDir,
+      isPackaged: false,
+      fetchExternalPage: async () => new Response("", { status: 500 })
+    });
+    await expect(service.reconvertFromOriginal({ sourceItemId: owner })).rejects.toThrow(
+      "sourcePage.reconvert.noOriginal"
+    );
   });
 });

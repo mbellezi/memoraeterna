@@ -63,6 +63,11 @@ import {
   type TidyTranscriptCall
 } from "./edit/TranscriptTidy";
 import { EditTitle, RenameAsk } from "./edit/EditTitle";
+import {
+  SourceReconvertButton,
+  useSourceReconvert,
+  type ReconvertSourceCall
+} from "./edit/SourceReconvert";
 import { sourceDiscardCopy, sourceLeaveCopy } from "./edit/leave-copy";
 import { useSourceEdit, type EditApi, type EditSession } from "./edit/use-source-edit";
 import { partsTabLabel, showsPartsWorkbench } from "./parts/parts-model";
@@ -322,6 +327,7 @@ export function SourcePanelView({
   dropToken = 0,
   editApi,
   tidyTranscript,
+  reconvertSource,
   editInitial
 }: {
   t: Translator;
@@ -347,6 +353,8 @@ export function SourcePanelView({
   editApi?: () => EditApi;
   /** "Ajustar transcrição"'s call (F7); the app's by default. */
   tidyTranscript?: TidyTranscriptCall;
+  /** "Reconverter do original"'s call (F7); the app's by default. */
+  reconvertSource?: ReconvertSourceCall;
   /** Screens and tests: the edit the page opens with (as the A5 intent would). */
   editInitial?: EditSession | "form" | "text";
 }) {
@@ -684,6 +692,13 @@ export function SourcePanelView({
     workbench.read.status === "ready"
       ? workbench.read.parts.length + (workbench.read.truncated ? 1 : 0)
       : null;
+  const reconvert = useSourceReconvert({
+    detail,
+    edit,
+    // A container's parts are unknown while they are read: offered once it is known to have none.
+    hasParts: container !== null && partCount !== 0,
+    ...(reconvertSource ? { call: reconvertSource } : {})
+  });
   // While the parts are read, a page asked on its parts keeps the tab (an address anchored there);
   // once they are read, the predicate decides. The planner, opened from the "…" menu (T242), holds
   // the tab while it is open: a saved plan keeps it (the predicate), a closed planner gives it back.
@@ -1107,6 +1122,12 @@ export function SourcePanelView({
                 <TranscriptTidyButton
                   t={t}
                   tidy={tidy}
+                  unavailable={held || textBlocked}
+                  reasonId={ids.textReason}
+                />
+                <SourceReconvertButton
+                  t={t}
+                  reconvert={reconvert}
                   unavailable={held || textBlocked}
                   reasonId={ids.textReason}
                 />

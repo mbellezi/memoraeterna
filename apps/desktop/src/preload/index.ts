@@ -158,6 +158,8 @@ import {
   sourceUrlPreviewSchema,
   sourceEditInputSchema,
   sourceEditResultSchema,
+  sourceReconvertInputSchema,
+  sourceReconvertResultSchema,
   transcriptTidyInputSchema,
   transcriptTidyResultSchema,
   appSettingsSchema,
@@ -745,6 +747,14 @@ const api: DesktopApi = {
         await ipcRenderer.invoke(
           ipcChannels.ingestionEditSource,
           sourceEditInputSchema.parse(input)
+        )
+      );
+    },
+    async reconvertSource(input) {
+      return sourceReconvertResultSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.ingestionReconvertSource,
+          sourceReconvertInputSchema.parse(input)
         )
       );
     },

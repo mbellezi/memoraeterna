@@ -3728,6 +3728,15 @@
       "empty": "Não há transcrição para ajustar.",
       "unauthorized": "O modelo de escrita recusou o acesso. Entre nele de novo em Ajustes › IA.",
       "unavailable": "O modelo de escrita não respondeu. Tente de novo daqui a pouco."
+    },
+    "reconvert": {
+      "action": "Reconverter do original",
+      "converting": "Convertendo o arquivo original…",
+      "done": "Texto reconvertido do arquivo original e salvo. O texto anterior fica nas versões.",
+      "unchanged": "O arquivo original dá o mesmo texto de agora.",
+      "changed": "O texto mudou enquanto o arquivo era convertido. Tente de novo.",
+      "noOriginal": "Esta fonte não guarda o arquivo original.",
+      "failed": "Não foi possível converter o arquivo original."
     }
   },
   "sourceRelations": {

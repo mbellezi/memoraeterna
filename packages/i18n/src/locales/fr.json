@@ -3728,6 +3728,15 @@
       "empty": "Il n’y a pas de transcription à mettre en forme.",
       "unauthorized": "Le modèle d’écriture a refusé l’accès. Reconnectez-vous dans Réglages › IA.",
       "unavailable": "Le modèle d’écriture n’a pas répondu. Réessayez dans un instant."
+    },
+    "reconvert": {
+      "action": "Reconvertir depuis l’original",
+      "converting": "Conversion du fichier original…",
+      "done": "Texte reconverti depuis le fichier original et enregistré. Le texte précédent reste dans les versions.",
+      "unchanged": "Le fichier original donne le même texte qu’actuellement.",
+      "changed": "Le texte a changé pendant la conversion du fichier. Réessayez.",
+      "noOriginal": "Cette source ne conserve pas son fichier original.",
+      "failed": "Le fichier original n’a pas pu être converti."
     }
   },
   "sourceRelations": {

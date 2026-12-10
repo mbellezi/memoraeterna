@@ -110,6 +110,8 @@ interface Store {
   /** "Ajustar transcrição"'s calls, and what the next one answers (F7). */
   tidies: Array<{ sourceItemId: string; text: string; language: string }>;
   tidyAnswer: { text: string; passages: number; kept: number } | string;
+  reconverts: Array<{ sourceItemId: string }>;
+  reconvertAnswer: { markdown: string } | string;
 }
 
 /** Lets every held read and save answer. */
@@ -201,6 +203,12 @@ function installApp() {
       store.processes.push(request);
       if (store.busy) throw new Error("sourceWorkspace.processing");
       return queuedRun(uuid(1));
+    },
+    "ingestion.reconvertSource": async (input: Store["reconverts"][number]) => {
+      store.reconverts.push(input);
+      await gate();
+      if (typeof store.reconvertAnswer === "string") throw new Error(store.reconvertAnswer);
+      return store.reconvertAnswer;
     },
     "ingestion.tidyTranscript": async (input: Store["tidies"][number]) => {
       store.tidies.push(input);
@@ -307,7 +315,9 @@ beforeEach(() => {
     hold: false,
     held: [],
     tidies: [],
-    tidyAnswer: { text: "", passages: 1, kept: 0 }
+    tidyAnswer: { text: "", passages: 1, kept: 0 },
+    reconverts: [],
+    reconvertAnswer: { markdown: "" }
   };
   installApp();
   dom = createTestDom();
@@ -2439,5 +2449,86 @@ describe("“Ajustar transcrição” on a video (F7, the owner's request of 11-
     await mount();
     await tab("content");
     expect(tidyButton()).toBeNull();
+  });
+});
+
+describe("“Reconverter do original” (F7, the owner's request of 12-10)", () => {
+  const converted =
+    "# The paper\n\nFigure 1: A flowchart.\n\n![](memora-asset:5d0f3c2e-8f3a-4b7e-9a51-2a1f0c9b7e10)\n";
+  function withOriginal() {
+    store.detail = {
+      ...store.detail,
+      assets: [
+        ...store.detail.assets,
+        {
+          id: uuid(81),
+          originalFileName: "paper.pdf",
+          mimeType: "application/pdf",
+          role: "original"
+        }
+      ]
+    };
+  }
+  const button = () => $("[data-source-reconvert]");
+  const status = () => $("[data-source-reconvert-status]");
+
+  it("converts the stored original again and saves it in place as a text edit", async () => {
+    withOriginal();
+    store.reconvertAnswer = { markdown: converted };
+    await mount();
+    await tab("content");
+    store.hold = true;
+    await click(button());
+    expect(store.reconverts).toEqual([{ sourceItemId: uuid(1) }]);
+    expect(status()?.textContent).toBe(t("sourcePage.reconvert.converting"));
+    expect(button()?.getAttribute("aria-disabled")).toBe("true");
+    await release();
+    expect(store.edits).toHaveLength(1);
+    expect(store.edits[0]?.content).toEqual({ documentId: uuid(2), markdown: converted });
+    expect(status()?.textContent).toBe(t("sourcePage.reconvert.done"));
+    // The text changed: the page offers to update the notes, as after any text save.
+    expect($("[data-after-save]")).not.toBeNull();
+  });
+
+  it("saves nothing when the original gives the same text, its crops named afresh", async () => {
+    withOriginal();
+    store.detail = {
+      ...store.detail,
+      documents: store.detail.documents.map((document, index) =>
+        index === 0 ? { ...document, canonicalMarkdown: converted } : document
+      )
+    };
+    store.reconvertAnswer = {
+      markdown: converted.replace(
+        "5d0f3c2e-8f3a-4b7e-9a51-2a1f0c9b7e10",
+        "0b6c2f1d-3e4a-4c8b-8d7e-6f5a4b3c2d1e"
+      )
+    };
+    await mount();
+    await tab("content");
+    await click(button());
+    expect(store.edits).toEqual([]);
+    expect(status()?.textContent).toBe(t("sourcePage.reconvert.unchanged"));
+  });
+
+  it("says why a reconversion failed, and saves nothing", async () => {
+    withOriginal();
+    store.reconvertAnswer = "Error invoking remote method: Error: sourcePage.reconvert.noOriginal";
+    await mount();
+    await tab("content");
+    await click(button());
+    expect(store.edits).toEqual([]);
+    expect(status()?.textContent).toBe(t("sourcePage.reconvert.noOriginal"));
+    expect(status()?.getAttribute("data-source-reconvert-status")).toBe("problem");
+  });
+
+  it("is offered only on a source that keeps its original file", async () => {
+    store.detail = {
+      ...store.detail,
+      assets: store.detail.assets.filter((asset) => asset.role !== "original")
+    };
+    await mount();
+    await tab("content");
+    expect(button()).toBeNull();
   });
 });

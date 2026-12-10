@@ -6,7 +6,9 @@
 //   - the pictures are drawn from stored files (`data:image/png`), never from a path or the network;
 //   - the table carries "Ver original", which opens its crop; the unread formula shows its crop;
 //   - "Modo leitura" off shows the stored Markdown with its `memora-asset:` links, on again the
-//     reading; the crops are rows of role `crop` owned by the source.
+//     reading; the crops are rows of role `crop` owned by the source;
+//   - "Reconverter do original" converts the stored PDF again: the same file gives the same text
+//     (its crops named afresh), so nothing is saved and the page says so.
 // Not a gating journey: run it with its own `--grep`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -138,6 +140,23 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
     await captureStep(session, "f7-figures", 2, "raw-markdown");
     await panel.getByRole("button", { name: t("sourcePage.reader.readingMode") }).click();
     await expect(panel.locator('[data-reading-mode="rendered"]')).toBeVisible();
+
+    // "Reconverter do original": the stored PDF through Docling again, compared without crop ids.
+    const revisions = async () =>
+      (
+        await db!.query<{ count: string }>(
+          "select count(*)::text as count from documents where source_item_id = any($1::uuid[])",
+          [sourceIds]
+        )
+      )[0]?.count;
+    const before = await revisions();
+    await panel.locator("[data-source-reconvert]").click();
+    await expect(panel.locator('[data-source-reconvert-status="done"]')).toHaveText(
+      t("sourcePage.reconvert.unchanged"),
+      { timeout: 180_000 }
+    );
+    expect(await revisions()).toBe(before);
+    await captureStep(session, "f7-figures", 4, "reconvert");
 
     const remote = await page.evaluate(
       () =>

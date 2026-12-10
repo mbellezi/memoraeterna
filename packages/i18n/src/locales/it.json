@@ -3728,6 +3728,15 @@
       "empty": "Non c’è nessuna trascrizione da sistemare.",
       "unauthorized": "Il modello di scrittura ha rifiutato l’accesso. Accedi di nuovo in Impostazioni › IA.",
       "unavailable": "Il modello di scrittura non ha risposto. Riprova tra poco."
+    },
+    "reconvert": {
+      "action": "Riconverti dall’originale",
+      "converting": "Conversione del file originale…",
+      "done": "Testo riconvertito dal file originale e salvato. Il testo precedente resta tra le versioni.",
+      "unchanged": "Il file originale dà lo stesso testo di adesso.",
+      "changed": "Il testo è cambiato mentre il file veniva convertito. Riprova.",
+      "noOriginal": "Questa fonte non conserva il file originale.",
+      "failed": "Non è stato possibile convertire il file originale."
     }
   },
   "sourceRelations": {

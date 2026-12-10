@@ -263,6 +263,7 @@ export const ipcChannels = {
   ingestionPreviewUrl: "app:ingestion:preview-url",
   ingestionEditSource: "app:ingestion:edit-source",
   ingestionTidyTranscript: "app:ingestion:tidy-transcript",
+  ingestionReconvertSource: "app:ingestion:reconvert-source",
   ingestionExtractFileMetadata: "app:ingestion:extract-file-metadata",
   ingestionPreviewFileStructure: "app:ingestion:preview-file-structure",
   ingestionEnrichMetadata: "app:ingestion:enrich-metadata",
@@ -973,6 +974,12 @@ export const sourceEditResultSchema = z
   })
   .strict();
 export type SourceEditInput = z.infer<typeof sourceEditInputSchema>;
+/** "Reconverter do original" (F7): the source's stored original converted again; the page saves it. */
+export const sourceReconvertInputSchema = z.object({ sourceItemId: z.string().uuid() }).strict();
+export const sourceReconvertResultSchema = z
+  .object({ markdown: z.string().min(1).max(20_000_000) })
+  .strict();
+export type SourceReconvertResult = z.infer<typeof sourceReconvertResultSchema>;
 /** "Ajustar transcrição" (F7): a video transcript's paragraphs, tidied by the writing model. */
 export const transcriptTidyInputSchema = z
   .object({
@@ -1930,6 +1937,10 @@ export interface DesktopApi {
       input: z.infer<typeof sourceUrlPreviewInputSchema>
     ) => Promise<z.infer<typeof sourceUrlPreviewSchema>>;
     editSource: (input: SourceEditInput) => Promise<z.infer<typeof sourceEditResultSchema>>;
+    /** Converts the source's stored original again; the caller saves the text as an edit. */
+    reconvertSource: (
+      input: z.infer<typeof sourceReconvertInputSchema>
+    ) => Promise<SourceReconvertResult>;
     /** Tidies a transcript's text with the writing model; the caller saves it as an edit. */
     tidyTranscript: (
       input: z.infer<typeof transcriptTidyInputSchema>
