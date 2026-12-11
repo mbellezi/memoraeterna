@@ -30,9 +30,11 @@ import {
   descriptorDraftFromWebMetadata,
   extractFileMetadata as extractLocalFileMetadata,
   normalizeMarkdown,
+  previousCropsInText,
   readPdfPageCount,
   sha256,
   type ConversionProgress,
+  type PreviousCrop,
   type StructureDetectionResult,
   type MarkdownConversionResult
 } from "@app/conversion";
@@ -328,15 +330,51 @@ export class IngestionService {
     const { path, fileName } = original;
     const isPdf =
       extname(fileName).toLowerCase() === ".pdf" || original.mimeType === "application/pdf";
+    // The crops the current text links: one the file gives again, byte for byte, keeps its id and
+    // its description or formula read, with no AI call (the owner's ruling of 12-11).
+    const previousCrops = await this.linkedCrops(input.sourceItemId);
     const conversion = await this.convertWithMonitoring({
       data: isPdf ? new Uint8Array() : await readFile(path),
       sourcePath: path,
       fileName,
       mimeType: original.mimeType,
-      profile: "standard"
+      profile: "standard",
+      ...(previousCrops.length > 0 ? { previousCrops } : {})
     });
     assertConversionHasText(conversion);
     return { markdown: conversion.markdown };
+  }
+
+  /**
+   * The crops of this source (never another's) that its current text links and whose stored file is
+   * still there, each with the description or formula read that text gives it.
+   */
+  private async linkedCrops(sourceItemId: string): Promise<PreviousCrop[]> {
+    const pool = this.requirePool();
+    const current = (await createDocumentRepository(pool).listBySourceItem(sourceItemId))[0];
+    if (!current) return [];
+    const linked = new Set(cropLinkIds(current.canonicalMarkdown));
+    if (linked.size === 0) return [];
+    const assetsPath = join(this.options.userDataPath, "assets");
+    const kinds = new Set<string>(["picture", "table", "formula"]);
+    const stored = (await createDocumentAssetRepository(pool).listBySourceItem(sourceItemId))
+      .filter(
+        (asset) =>
+          asset.role === "crop" &&
+          linked.has(asset.id) &&
+          asset.sourceItemId === sourceItemId &&
+          asset.storageBase === "app_internal" &&
+          kinds.has(String(asset.metadata.kind)) &&
+          existsSync(resolveInside(assetsPath, asset.relativePath))
+      )
+      .map((asset) => ({
+        assetId: asset.id,
+        kind: asset.metadata.kind as PreviousCrop["kind"],
+        sha256: asset.sha256,
+        label: typeof asset.metadata.label === "string" ? asset.metadata.label : null,
+        caption: typeof asset.metadata.caption === "string" ? asset.metadata.caption : ""
+      }));
+    return previousCropsInText(current.canonicalMarkdown, stored);
   }
 
   /**

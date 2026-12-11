@@ -177,6 +177,25 @@ export interface KeptCrop {
 export type FigureNoteRecord =
   { kind: "description"; provider: string; modelId: string; operation: string } | { kind: "text" };
 
+/**
+ * A crop the source's current text already links, offered to a reconversion of the same source
+ * (`ConversionInput.previousCrops`): a crop of the new conversion with the same kind and the same
+ * bytes (and, for a picture, the same class and caption) is that crop again, so it keeps this id
+ * and the description or formula read the current text gives it, with no AI call.
+ */
+export interface PreviousCrop {
+  assetId: string;
+  kind: KeptCrop["kind"];
+  /** The SHA-256 of the stored crop file's bytes (hex), as the asset row records it. */
+  sha256: string;
+  label: string | null;
+  caption: string;
+  /** A picture's note in the current text (its AI description or read text), else null. */
+  note: { kind: "description" | "text"; text: string } | null;
+  /** A formula's LaTeX in the current text, or null when it stayed undecoded. */
+  latex: string | null;
+}
+
 /** The link a kept crop has in the markdown; group 1 is its asset id. Use with `matchAll`. */
 export const cropLinkPattern =
   /!\[[^\]\n]*\]\(memora-asset:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?: "original")?\)/g;
@@ -220,6 +239,11 @@ export interface ConversionInput {
   profile?: ConversionProfile;
   privacyMode?: "offline" | "allow_remote";
   quality?: "fast" | "balanced" | "high";
+  /**
+   * The crops the source's current text links, for a reconversion of that same source only (never
+   * another source's): an identical crop reuses its id, description and formula read.
+   */
+  previousCrops?: readonly PreviousCrop[];
 }
 
 export interface Converter {

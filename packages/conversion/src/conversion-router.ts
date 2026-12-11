@@ -21,12 +21,14 @@ import {
   type FigureNote
 } from "./figure-notes.js";
 import { resolveFormulaTokens } from "./formula-ocr.js";
+import { hashCropFiles, matchPreviousCrops, withPreviousCropIds } from "./crop-reuse.js";
 import type {
   ConversionInput,
   ConversionProgressListener,
   FormulaImages,
   KeptCrop,
-  MarkdownConversionResult
+  MarkdownConversionResult,
+  PreviousCrop
 } from "./types.js";
 import { convertZip } from "./zip-converter.js";
 
@@ -217,27 +219,66 @@ export class ConversionRouter {
       );
       // Each kept picture's note, written while its crop is still in the folder.
       const kept = crops ? keptCrops(converted) : [];
+      // A reconversion of the same source: the crops that are byte for byte ones its text already
+      // links keep their description or formula read, with no AI call (crop-reuse).
+      const previous =
+        crops && kept.length > 0 && input.previousCrops?.length
+          ? matchPreviousCrops(
+              kept,
+              await hashCropFiles(kept, [
+                crops.directory,
+                ...(formulas ? [formulas.directory] : [])
+              ]),
+              input.previousCrops
+            )
+          : new Map<string, PreviousCrop>();
+      const reusedNotes = new Map<string, FigureNote>();
+      for (const [assetId, crop] of previous)
+        if (crop.kind === "picture" && crop.note?.kind === "description")
+          reusedNotes.set(assetId, crop.note);
       let describing: FigureDescribing | null = null;
       let notes = new Map<string, FigureNote>();
       if (this.options.figureDescriber && kept.some((crop) => crop.kind === "picture")) {
         describing = await this.options.figureDescriber.begin(input);
-        notes = await describeFigures(kept, describing, signal, onProgress);
+        notes = await describeFigures(kept, describing, signal, onProgress, reusedNotes);
       }
+      // A crop found again keeps its earlier id and row, unless a picture's note is not the one
+      // its row records (a picture described now that had only its read text): that one is new.
+      const earlierIds = new Map<string, string>();
+      for (const [assetId, crop] of previous)
+        if (crop.kind !== "picture" || sameNote(notes.get(assetId), crop.note))
+          earlierIds.set(assetId, crop.assetId);
+      const toStore = kept.filter((crop) => !earlierIds.has(crop.assetId));
       // Stored before the folders go: the markdown already links every crop by its id.
-      if (crops && kept.length > 0)
-        await crops.keep(withNoteRecords(kept, notes, describing?.writer ?? null));
-      const withoutElements = withoutElementImages(converted, kept, notes);
+      if (crops && toStore.length > 0)
+        await crops.keep(withNoteRecords(toStore, notes, describing?.writer ?? null));
+      const withoutElements = withoutElementImages(converted, kept, notes, earlierIds.size);
       const noted = (result: MarkdownConversionResult) =>
-        describing ? withFigureNotes(result, notes, describing.titles) : result;
+        withPreviousCropIds(
+          describing ? withFigureNotes(result, notes, describing.titles) : result,
+          earlierIds
+        );
       if (!withoutElements.formulaImages) return noted(withoutElements);
-      const readings =
-        formulas && withoutElements.formulaImages.images.length > 0
+      const reusedReadings = new Map<string, string>();
+      for (const image of withoutElements.formulaImages.images) {
+        const latex = image.assetId ? previous.get(image.assetId)?.latex : null;
+        if (latex) reusedReadings.set(image.token, latex);
+      }
+      const toRead = withoutElements.formulaImages.images.filter(
+        (image) => !reusedReadings.has(image.token)
+      );
+      const readings = new Map<string, string | null>(
+        formulas && toRead.length > 0
           ? await this.options.formulaReader!.read(
-              withoutElements.formulaImages,
+              reusedReadings.size > 0
+                ? { ...withoutElements.formulaImages, images: toRead }
+                : withoutElements.formulaImages,
               signal,
               onProgress
             )
-          : new Map<string, string | null>();
+          : []
+      );
+      for (const [token, latex] of reusedReadings) readings.set(token, latex);
       const resolved = resolveFormulaTokens(withoutElements, readings);
       if (!formulas) return noted(resolved);
       const read = [...readings.values()].filter((latex) => latex !== null).length;
@@ -266,7 +307,8 @@ export class ConversionRouter {
 function withoutElementImages(
   result: MarkdownConversionResult,
   kept: readonly KeptCrop[],
-  notes: ReadonlyMap<string, FigureNote> = new Map()
+  notes: ReadonlyMap<string, FigureNote> = new Map(),
+  reused = 0
 ): MarkdownConversionResult {
   const elements = result.elementImages;
   const options = { ...result.options };
@@ -291,8 +333,16 @@ function withoutElementImages(
               described: [...notes.values()].filter((note) => note.kind === "description").length,
               readText: [...notes.values()].filter((note) => note.kind === "text").length
             }
-          : {})
+          : {}),
+        // Crops a reconversion found again under the source's earlier ids.
+        ...(reused > 0 ? { reused } : {})
       }
     }
   };
+}
+
+/** Whether a picture's note now is the one the source's text gave it (both none counts). */
+function sameNote(now: FigureNote | undefined, before: PreviousCrop["note"]): boolean {
+  if (!now || !before) return !now && !before;
+  return now.kind === before.kind && now.text === before.text;
 }

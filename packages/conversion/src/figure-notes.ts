@@ -123,22 +123,33 @@ export function figureNoteBlock(note: FigureNote, title: string): string {
 /**
  * Each kept picture's note: its description where the describer wrote one, else its read text,
  * else none. Pictures are described a few at a time, up to the limit, in the order they were kept.
+ * A picture in `reused` (the same picture a reconverted source already describes) keeps that
+ * description as it is and is never sent to the describer.
  */
 export async function describeFigures(
   crops: readonly KeptCrop[],
   describing: FigureDescribing,
   signal?: AbortSignal,
-  onProgress?: ConversionProgressListener
+  onProgress?: ConversionProgressListener,
+  reused: ReadonlyMap<string, FigureNote> = new Map()
 ): Promise<Map<string, FigureNote>> {
   const notes = new Map<string, FigureNote>();
   const pictures = crops.filter((crop) => crop.kind === "picture");
   for (const picture of pictures) {
+    const earlier = reused.get(picture.assetId);
+    if (earlier) {
+      notes.set(picture.assetId, earlier);
+      continue;
+    }
     const text = readTextLine(picture.text, describing.maxTextChars);
     if (text) notes.set(picture.assetId, { kind: "text", text });
   }
   const describe = describing.describe;
   if (!describe || describing.limit <= 0 || pictures.length === 0) return notes;
-  const queue = pictures.slice(0, describing.limit);
+  const queue = pictures
+    .slice(0, describing.limit)
+    .filter((picture) => !reused.has(picture.assetId));
+  if (queue.length === 0) return notes;
   let stopped = false;
   const report = () => {
     try {
