@@ -912,7 +912,9 @@ export const structureReadingDescriptionSchema = z.discriminatedUnion("available
           lines: z.number().int().positive(),
           characters: z.number().int().positive(),
           /** The document's own navigation the sheet lists, `none` without one. */
-          navigation: z.enum(["epub-nav", "epub-ncx", "pdf-outline", "none"])
+          navigation: z.enum(["epub-nav", "epub-ncx", "pdf-outline", "none"]),
+          /** At most this many characters of the text after each line go with it (the sheet's `->`). */
+          followingChars: z.number().int().positive()
         })
         .strict(),
       tokens: z
@@ -939,6 +941,15 @@ export const structureReadingDescriptionSchema = z.discriminatedUnion("available
     })
     .strict()
 ]);
+
+export const structureReadingCallCauseSchema = z.enum([
+  "offline",
+  "signed_out",
+  "rate_limited",
+  "provider_down",
+  "timeout"
+]);
+export type StructureReadingCallCause = z.infer<typeof structureReadingCallCauseSchema>;
 
 export const structureReadingUsageSchema = z
   .object({
@@ -983,6 +994,11 @@ export const structureReadingResultSchema = z.discriminatedUnion("ok", [
     .object({
       ok: z.literal(false),
       reason: structureReadingFailureReasonSchema,
+      /**
+       * Why the call failed, when the provider's error says it reliably (`call_failed` only): the
+       * network did not answer, the sign-in was refused, a rate limit, the provider out, too slow.
+       */
+      cause: structureReadingCallCauseSchema.optional(),
       /** Null when no call was made or none answered. */
       usage: structureReadingUsageSchema.nullable()
     })

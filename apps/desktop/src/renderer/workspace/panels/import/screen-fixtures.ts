@@ -351,6 +351,83 @@ export function sertoesAiReadingSeveral(): Extract<StructureReadingResult, { ok:
   };
 }
 
+/**
+ * A reading that differs from the automatic one at one point of one kind, for the review's tags
+ * and its sentence: "merge" joins the two chapters of "O homem"; "retitle" names the first chapter
+ * otherwise; "otherStart" starts "Capítulo III" a few lines later (p. 44); "skip" skips "Nota
+ * preliminar"; "parts" keeps every chapter but puts the two of "O homem" under "A terra".
+ */
+export function sertoesAiReadingOf(
+  kind: "merge" | "retitle" | "otherStart" | "skip" | "parts"
+): Extract<StructureReadingResult, { ok: true }> {
+  const base = sertoesAiReading();
+  // The automatic reading's divisions, each the AI's own: the pair is not split here.
+  const fresh = new Map(
+    sertoesStructure.divisions.map((item, index) => [item.id, id(400 + index)])
+  );
+  const marked = (item: DocumentDivisionCandidate): DocumentDivisionCandidate => ({
+    ...item,
+    id: fresh.get(item.id) ?? item.id,
+    parentId: item.parentId === null ? null : (fresh.get(item.parentId) ?? item.parentId),
+    confidence: 0.8,
+    evidence: [{ kind: "ai-proposal", source: readerModel, score: 0.8, metadata: {} }],
+    metadata: { derivedFrom: "ai-proposal" }
+  });
+  let divisions = sertoesStructure.divisions.map(marked);
+  const named = (title: string) => divisions.find((item) => item.title === title)!;
+  if (kind === "merge") {
+    const conselheiro = named("Antônio Conselheiro");
+    divisions = divisions
+      .filter((item) => item !== conselheiro)
+      .map((item) =>
+        item.title === "O sertanejo"
+          ? {
+              ...item,
+              title: "O sertanejo e o Conselheiro",
+              endPage: conselheiro.endPage,
+              markdownEnd: conselheiro.markdownEnd
+            }
+          : item
+      );
+  } else if (kind === "retitle")
+    divisions = divisions.map((item) =>
+      item.title === "Preliminares" ? { ...item, title: "Capítulo I — Preliminares" } : item
+    );
+  else if (kind === "otherStart")
+    divisions = divisions.map((item) =>
+      item.title === "Capítulo III"
+        ? { ...item, startPage: 44, markdownStart: (item.markdownStart ?? 0) + 40 }
+        : item
+    );
+  else if (kind === "skip")
+    divisions = divisions.map((item) =>
+      item.title === "Nota preliminar"
+        ? { ...item, isProcessable: false, reviewStatus: "rejected" as const }
+        : item
+    );
+  else {
+    const terra = named("A terra").id;
+    const homem = named("O homem").id;
+    divisions = divisions
+      .filter((item) => item.id !== homem)
+      .map((item) => (item.parentId === homem ? { ...item, parentId: terra } : item));
+  }
+  return {
+    ...base,
+    divisions: divisions.map((item, position) => ({ ...item, position })),
+    note: {
+      merge: "O sumário traz O sertanejo e Antônio Conselheiro como um só capítulo.",
+      retitle: "O sumário chama o primeiro capítulo de Capítulo I — Preliminares.",
+      otherStart: "O capítulo III começa depois da epígrafe, na p. 44.",
+      skip: "A nota preliminar é do editor, não do livro: fica de fora.",
+      parts:
+        "Os capítulos de O homem continuam a descrição da terra; o sumário não os separa em outra parte."
+    }[kind],
+    rejectedLines: 0,
+    rejectedTitles: []
+  };
+}
+
 /** The AI read exactly what the detector read: the same units, starts and titles. */
 export function sertoesSameReading(): Extract<StructureReadingResult, { ok: true }> {
   return {
@@ -386,7 +463,7 @@ export function readingDescription(
         billing === "local" ? null : billing === "subscription" ? "ChatGPT / Codex" : "OpenAI",
       ownRoute: billing !== "subscription"
     },
-    evidence: { lines: 214, characters: 9100, navigation: "pdf-outline" },
+    evidence: { lines: 214, characters: 9100, navigation: "pdf-outline", followingChars: 60 },
     tokens: { inputAtMost: 9400, outputAtMost: 3000 },
     cost:
       billing === "local"

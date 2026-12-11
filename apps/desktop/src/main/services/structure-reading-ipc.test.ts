@@ -129,7 +129,7 @@ describe("the structure reading's IPC contract", () => {
           providerName: "Work key",
           ownRoute: true
         },
-        evidence: { lines: 12, characters: 900, navigation: "pdf-outline" },
+        evidence: { lines: 12, characters: 900, navigation: "pdf-outline", followingChars: 60 },
         tokens: { inputAtMost: 2_000, outputAtMost: 2_336 },
         cost: { billing: "per_token", usdAtMost: 0.01, known: false }
       }).success

@@ -9,6 +9,7 @@ import {
   estimateFixture,
   readingDescription,
   sertoesAiReading,
+  sertoesAiReadingOf,
   sertoesAiReadingSeveral,
   sertoesKeptAiReading,
   sertoesMissingParent,
@@ -46,7 +47,13 @@ const noop = () => undefined;
  *   "aiArrivedAiTab": the AI's tab opened after it; "aiSeveral": a reading that differs at four
  *   points, with "Próxima diferença";
  * - "aiSame": it read exactly the automatic reading; "aiFailed": the call failed, to ask again;
- * - "aiKept": a draft kept from the AI's reading and opened again ("Atual", read by the AI).
+ * - "aiKept": a draft kept from the AI's reading and opened again ("Atual", read by the AI);
+ * - "aiMerge", "aiRetitle", "aiOtherStart", "aiSkip", "aiParts": a reading that differs at one point
+ *   of that kind (two chapters joined, another title, another start, a unit skipped, only the parts);
+ * - "aiNavigate": the four-point reading with "Próxima diferença" pressed once (the join, its two
+ *   rows marked);
+ * - "aiPending": the AI tab opened and asked again, a row moved while the new reading ran: the
+ *   question whether the new reading replaces the tab.
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
@@ -58,8 +65,25 @@ const sends = [
   "aiArrivedAiTab",
   "aiSeveral",
   "aiSame",
-  "aiFailed"
+  "aiFailed",
+  "aiMerge",
+  "aiRetitle",
+  "aiOtherStart",
+  "aiSkip",
+  "aiParts",
+  "aiNavigate",
+  "aiPending"
 ].includes(aiVariant ?? "");
+const oneKind = {
+  aiMerge: "merge",
+  aiRetitle: "retitle",
+  aiOtherStart: "otherStart",
+  aiSkip: "skip",
+  aiParts: "parts"
+} as const;
+let requests = 0;
+/** "aiPending": the second reading answers once a row of the AI tab has moved. */
+let answerPending: (() => void) | null = null;
 
 const preview =
   aiVariant === "aiKept"
@@ -88,16 +112,25 @@ const describeAnswer =
             : readingDescription("subscription");
 
 /** The answer to "Pedir leitura": still reading (never answers), arrived, the same, or failed. */
-const requestAnswer = () =>
-  aiVariant === "aiReading"
+const requestAnswer = () => {
+  requests += 1;
+  if (aiVariant && aiVariant in oneKind)
+    return sertoesAiReadingOf(oneKind[aiVariant as keyof typeof oneKind]);
+  // The second reading of "aiPending" answers once a row moved while it ran.
+  if (aiVariant === "aiPending" && requests > 1)
+    return new Promise((resolve) => {
+      answerPending = () => resolve(sertoesAiReadingSeveral());
+    });
+  return aiVariant === "aiReading"
     ? new Promise<never>(() => undefined)
     : aiVariant === "aiSame"
       ? sertoesSameReading()
       : aiVariant === "aiFailed"
-        ? { ok: false, reason: "call_failed", usage: null }
-        : aiVariant === "aiSeveral"
+        ? { ok: false, reason: "call_failed", cause: "rate_limited", usage: null }
+        : aiVariant === "aiSeveral" || aiVariant === "aiNavigate"
           ? sertoesAiReadingSeveral()
           : sertoesAiReading();
+};
 
 /** The design's chosen row: the low-confidence pair, with a boundary inside it. */
 const pairId = (structure: { divisions: Array<{ id: string; title: string }> }) =>
@@ -170,6 +203,8 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const element = host.current;
     if (!opens || !element) return undefined;
+    // Each mount (a theme, a width) asks its own first reading.
+    requests = 0;
     const press = () => {
       if (step.current === 0) {
         const ask = element.querySelector<HTMLButtonElement>(
@@ -183,11 +218,41 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
         if (!send || send.getAttribute("aria-disabled") === "true") return;
         step.current = 2;
         send.click();
-      } else if (step.current === 2 && aiVariant === "aiArrivedAiTab") {
+      } else if (
+        step.current === 2 &&
+        (aiVariant === "aiArrivedAiTab" || aiVariant === "aiPending")
+      ) {
         const tab = element.querySelector<HTMLButtonElement>('[data-reading-tab="ai"]');
         if (!tab) return;
         step.current = 3;
         tab.click();
+      } else if (step.current === 2 && aiVariant === "aiNavigate") {
+        const next = element.querySelector<HTMLButtonElement>("[data-next-difference]");
+        if (!next) return;
+        step.current = 3;
+        next.click();
+      } else if (step.current === 3 && aiVariant === "aiPending") {
+        const again = element.querySelector<HTMLButtonElement>(
+          '[data-ai-reading="arrived"] [data-ai-reading-trigger][aria-expanded="false"]'
+        );
+        if (!again) return;
+        step.current = 4;
+        again.click();
+      } else if (step.current === 4 && aiVariant === "aiPending") {
+        const send = element.querySelector<HTMLButtonElement>("[data-ai-reading-send]");
+        if (!send || send.getAttribute("aria-disabled") === "true") return;
+        step.current = 5;
+        send.click();
+      } else if (step.current === 5 && aiVariant === "aiPending") {
+        if (!element.querySelector('[data-ai-reading="reading"]')) return;
+        // The chosen row's own actions are the only ones shown.
+        const down = element.querySelector<HTMLButtonElement>(
+          `button[aria-label="${t("import.structureEditor.moveDown")}"]`
+        );
+        if (!down) return;
+        step.current = 6;
+        down.click();
+        window.setTimeout(() => answerPending?.(), 0);
       }
     };
     press();

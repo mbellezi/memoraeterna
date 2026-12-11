@@ -36,7 +36,11 @@ export const lookupServices = (source: "auto" | "openLibrary" | "google"): Looku
 
 /** Where a job runs: on this Mac, in the cloud (by the profile or provider named), on the internet, or not at all. */
 export type Where =
-  | { kind: "local" }
+  | {
+      kind: "local";
+      /** The model, where the row names it (the structure reading's reader). */
+      model?: string | undefined;
+    }
   | { kind: "cloud"; name: string | null }
   | {
       kind: "internet";
@@ -124,7 +128,7 @@ export function leaveRows(input: LeavesInput): LeaveRow[] {
             kind: "cloud",
             name: readerName === null ? null : (input.providerNames?.get(readerName) ?? readerName)
           }
-        : { kind: "local" };
+        : { kind: "local", model: reader.modelId };
   rows.push({ job: "structure", where: structure, leaves: structure.kind === "cloud" });
   const judge = routeWhere(input.routes.judge, input.providerNames);
   rows.push({ job: "judge", where: judge, leaves: judge.kind === "cloud" });

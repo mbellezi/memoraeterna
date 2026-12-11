@@ -1,5 +1,6 @@
 import {
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
@@ -7,12 +8,17 @@ import {
   type ReactNode
 } from "react";
 import { AlertTriangle, ChevronDown, Sparkles } from "lucide-react";
-import type { Translator } from "@app/i18n";
+import type { MessageKey, Translator } from "@app/i18n";
 
-import type { StructureReadingFailureReason, StructureReadingResult } from "../../../../shared/ipc";
+import type {
+  StructureReadingCallCause,
+  StructureReadingFailureReason,
+  StructureReadingResult
+} from "../../../../shared/ipc";
 import { formatUsd } from "../../../components/onboarding/onboarding-model";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
+import { Tooltip } from "../../../components/ui/tooltip";
 import { RunningRing } from "../../../components/ui/solid-glyphs";
 import { cn } from "../../../lib/cn";
 import {
@@ -24,7 +30,10 @@ import {
   unavailableKeys,
   type Offer,
   type ReadingKey,
-  type ReadingRun
+  type ReadingRun,
+  type DifferenceKind,
+  type RowTag,
+  type RowTagKind
 } from "./structure-reading";
 
 /** The AI's glyph, as the figure notes and the AI notes draw it: never colour alone. */
@@ -39,17 +48,23 @@ export function AiGlyph({ className }: { className?: string }) {
 function InlineLink({
   children,
   onPress,
+  onClick,
   tone = "accent",
   className,
   ...props
-}: Omit<ComponentPropsWithoutRef<"button">, "onClick"> & {
+}: ComponentPropsWithoutRef<"button"> & {
   onPress: () => void;
   tone?: "accent" | "muted";
 }) {
   return (
     <button
       type="button"
-      onClick={onPress}
+      {...props}
+      // A wrapper's own click (a tooltip's trigger) runs too, never in place of the link's.
+      onClick={(event) => {
+        onClick?.(event);
+        onPress();
+      }}
       className={cn(
         "inline rounded-sm font-medium underline-offset-2 hover:underline",
         tone === "muted"
@@ -58,27 +73,32 @@ function InlineLink({
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         className
       )}
-      {...props}
     >
       {children}
     </button>
   );
 }
 
-/** One line of the bar: a glyph that stays beside the first line of text, however the text wraps. */
+/**
+ * One line of the bar: a glyph that stays beside the first line of text, however the text wraps.
+ * It takes the focus when the control that had it goes (`tabIndex` -1: never a tab stop).
+ */
 function BarLine({
   glyph,
   state,
-  children
+  children,
+  ...props
 }: {
   glyph: ReactNode;
-  state: string;
+  state?: string;
   children: ReactNode;
-}) {
+} & Omit<ComponentPropsWithoutRef<"p">, "children">) {
   return (
     <p
-      className="m-0 flex min-h-7 min-w-0 items-start gap-2 py-1 text-sm text-secondary-foreground"
-      data-ai-reading={state}
+      tabIndex={-1}
+      className="m-0 flex min-h-7 min-w-0 items-start gap-2 py-1 text-sm text-secondary-foreground outline-none"
+      {...(state ? { "data-ai-reading": state } : {})}
+      {...props}
     >
       <span className="mt-[3px] inline-flex shrink-0">{glyph}</span>
       <span className="min-w-0 flex-1 [text-wrap:pretty]">{children}</span>
@@ -124,18 +144,36 @@ function unavailableSentence(t: Translator, reason: keyof typeof unavailableKeys
   return key ? `${t("import.structureEditor.aiReading.unavailablePrefix")} ${t(key)}` : null;
 }
 
+/** A failed call's cause in words, from the class the provider's error carries. */
+const causeKeys: Record<StructureReadingCallCause, MessageKey> = {
+  offline: "import.structureEditor.aiReading.cause.offline",
+  signed_out: "import.structureEditor.aiReading.cause.signedOut",
+  rate_limited: "import.structureEditor.aiReading.cause.rateLimited",
+  provider_down: "import.structureEditor.aiReading.cause.providerDown",
+  timeout: "import.structureEditor.aiReading.cause.timeout"
+};
+
 /** What failed, in the person's words, and that their structure stayed as it was. */
 export function failureSentence(
   t: Translator,
   reason: StructureReadingFailureReason,
-  model: string | null
+  model: string | null,
+  cause?: StructureReadingCallCause
 ): string {
   const key = failureKeys[reason];
   const what =
     reason === "call_failed"
-      ? model
-        ? t("import.structureEditor.aiReading.failed.callFailed", { values: { model } })
-        : t("import.structureEditor.aiReading.failed.callFailedNoModel")
+      ? cause
+        ? model
+          ? t("import.structureEditor.aiReading.failed.callCause", {
+              values: { model, cause: t(causeKeys[cause]) }
+            })
+          : t("import.structureEditor.aiReading.failed.callCauseNoModel", {
+              values: { cause: t(causeKeys[cause]) }
+            })
+        : model
+          ? t("import.structureEditor.aiReading.failed.callFailed", { values: { model } })
+          : t("import.structureEditor.aiReading.failed.callFailedNoModel")
       : key && key.startsWith("import.structureEditor.aiReading.unavailable.")
         ? unavailableSentence(t, reason as keyof typeof unavailableKeys)
         : key
@@ -155,9 +193,12 @@ const retryable = (reason: StructureReadingFailureReason) =>
 /**
  * The reading's offer under the review's title (never in the footer with the import's buttons),
  * in one stable line: the offer, the reading under way with its cancel, a failure with its way out,
- * an outcome with "Pedir outra leitura". The disclosure (who reads, what leaves this Mac, the cost)
- * opens inline under the offer, so the tree stays readable. Unavailable, one quiet line says why,
- * with the way to fix it where there is one.
+ * an outcome. The disclosure (who reads, what leaves this Mac, the cost) opens inline under its
+ * toggle, so the tree stays readable. Unavailable, one quiet line says why, with the way to fix it.
+ *
+ * With two readings (`tabs`), the bar's own line says what happened (the reading under way, a
+ * failure, the arrival until the AI tab is opened) and a second row holds "Importar:", the tabs and,
+ * at its end, the quiet "Pedir outra leitura" with the disclosure under it.
  */
 export function StructureReadingBar({
   t,
@@ -165,6 +206,9 @@ export function StructureReadingBar({
   run,
   asked,
   sameSentence,
+  kept,
+  arrival,
+  tabs,
   busy,
   panelId,
   onOpen,
@@ -181,6 +225,12 @@ export function StructureReadingBar({
   asked: boolean;
   /** What the "same" outcome says (the editor compares the two readings). */
   sameSentence: string;
+  /** The structure shown is a draft kept from the AI's reading: the bar says so, by its model. */
+  kept?: { model: string | null } | null | undefined;
+  /** What the arrival says, until the AI tab is opened. */
+  arrival?: string | null | undefined;
+  /** The two readings' tabs: the bar becomes the comparison's first row. */
+  tabs?: ReactNode;
   /** The import is under way: nothing new is asked. */
   busy: boolean;
   panelId: string;
@@ -192,7 +242,7 @@ export function StructureReadingBar({
   onOpenSetting?: ((address: string) => void) | undefined;
 }) {
   const toggle = useRef<HTMLButtonElement>(null);
-  if (offer.status === "hidden") return null;
+  if (offer.status === "hidden" && !tabs) return null;
   const model = offer.status === "available" ? offer.description.reader.model : null;
   const fix = (reason: StructureReadingFailureReason) => {
     const target = fixOf(reason);
@@ -200,8 +250,8 @@ export function StructureReadingBar({
     return <InlineLink onPress={() => onOpenSetting(target.address)}>{t(target.label)}</InlineLink>;
   };
 
-  if (run.status === "reading")
-    return (
+  const statusLine =
+    run.status === "reading" ? (
       <BarLine state="reading" glyph={<RunningRing />}>
         <Words
           parts={[
@@ -213,10 +263,7 @@ export function StructureReadingBar({
           ]}
         />
       </BarLine>
-    );
-
-  if (run.status === "failed")
-    return (
+    ) : run.status === "failed" ? (
       <BarLine
         state="failed"
         glyph={<AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />}
@@ -224,7 +271,7 @@ export function StructureReadingBar({
         <Words
           parts={[
             <span key="what" className="text-foreground">
-              {failureSentence(t, run.reason, model)}
+              {failureSentence(t, run.reason, model, run.cause)}
             </span>,
             <LinkRow
               key="links"
@@ -246,10 +293,7 @@ export function StructureReadingBar({
           ]}
         />
       </BarLine>
-    );
-
-  if (offer.status === "checkFailed" && run.status !== "same")
-    return (
+    ) : offer.status === "checkFailed" && run.status !== "same" ? (
       <BarLine state="checkFailed" glyph={<AiGlyph />}>
         <Words
           parts={[
@@ -260,16 +304,14 @@ export function StructureReadingBar({
           ]}
         />
       </BarLine>
-    );
-
-  if (offer.status === "unavailable" && run.status !== "same")
-    return (
+    ) : offer.status === "unavailable" && run.status !== "same" ? (
       <BarLine state="unavailable" glyph={<AiGlyph />}>
         <Words parts={[unavailableSentence(t, offer.reason), fix(offer.reason)]} />
       </BarLine>
-    );
+    ) : null;
+  if (statusLine && !tabs) return statusLine;
 
-  const open = run.status === "disclosure";
+  const open = run.status === "disclosure" && offer.status !== "unavailable";
   const description = offer.status === "available" ? offer.description : null;
   const canSend = !busy && description !== null;
   const send = () => {
@@ -279,6 +321,10 @@ export function StructureReadingBar({
     onClose();
     toggle.current?.focus();
   };
+  // One name, open or closed (only `aria-expanded` and the chevron change): "Pedir leitura da IA",
+  // or "Pedir outra leitura" once a reading came back or the structure is the AI's.
+  const again = asked || Boolean(kept) || Boolean(tabs);
+  const quiet = Boolean(tabs) || Boolean(kept);
   const trigger = (
     <button
       ref={toggle}
@@ -290,21 +336,21 @@ export function StructureReadingBar({
       onClick={() => (open ? onClose() : onOpen())}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md text-sm font-medium",
-        // In the "same" sentence it is one more word of the line; alone, a row of its own.
-        run.status === "same" ? "align-baseline" : "-ml-1.5 min-h-7 px-1.5",
+        // Inside a sentence it is one more word of the line; alone, a row of its own.
+        run.status === "same" || kept ? "align-baseline" : "-mx-1.5 min-h-7 px-1.5",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         "disabled:cursor-not-allowed disabled:text-secondary-foreground",
-        open ? "text-foreground" : "text-accent hover:bg-surface-hover hover:text-accent-hover"
+        open
+          ? "text-foreground"
+          : quiet
+            ? "text-secondary-foreground hover:text-accent"
+            : "text-accent hover:bg-surface-hover hover:text-accent-hover"
       )}
     >
-      {run.status === "same" ? null : <AiGlyph />}
-      {open
-        ? t("import.structureEditor.aiReading.disclosureTitle")
-        : t(
-            asked
-              ? "import.structureEditor.aiReading.askAgain"
-              : "import.structureEditor.aiReading.ask"
-          )}
+      {run.status === "same" || kept ? null : <AiGlyph />}
+      {t(
+        again ? "import.structureEditor.aiReading.askAgain" : "import.structureEditor.aiReading.ask"
+      )}
       <ChevronDown
         aria-hidden="true"
         className={cn(
@@ -314,34 +360,96 @@ export function StructureReadingBar({
       />
     </button>
   );
+  const disclosure = open ? (
+    <section
+      id={panelId}
+      aria-label={t("import.structureEditor.aiReading.disclosureLabel")}
+      className="mt-2 grid w-full gap-3 rounded-lg border border-border-strong bg-surface px-4 py-3 text-sm"
+    >
+      <h3 className="m-0 text-sm font-semibold text-foreground">
+        {t("import.structureEditor.aiReading.disclosureTitle")}
+      </h3>
+      {description ? (
+        <Disclosure t={t} description={description} {...(onOpenSetting ? { onOpenSetting } : {})} />
+      ) : (
+        <p className="m-0 text-secondary-foreground">
+          {t("import.structureEditor.aiReading.checking")}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size="compact"
+          unavailable={!canSend}
+          onClick={send}
+          data-ai-reading-send=""
+        >
+          <AiGlyph className="text-accent" />
+          {t(
+            description?.reader.runsOn === "this_computer"
+              ? "import.structureEditor.aiReading.sendLocal"
+              : "import.structureEditor.aiReading.send"
+          )}
+        </Button>
+        <Button variant="ghost" size="compact" onClick={closeAndReturn}>
+          {t("import.structureEditor.aiReading.cancel")}
+        </Button>
+      </div>
+    </section>
+  ) : null;
+  // The disclosure's own key: Esc closes it, never the panel or a dialog behind it. ⌘↵ is the
+  // page's: it imports the reading shown, and the request goes only by its button.
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeAndReturn();
+  };
+
+  if (tabs)
+    return (
+      <div
+        {...(statusLine ? {} : { "data-ai-reading": open ? "disclosure" : run.status })}
+        onKeyDown={onKeyDown}
+      >
+        {statusLine ??
+          (arrival ? (
+            <BarLine glyph={<AiGlyph className="text-accent" />} data-ai-reading-arrived="">
+              <span className="text-foreground">{arrival}</span>
+            </BarLine>
+          ) : null)}
+        <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className="text-secondary-foreground" aria-hidden="true">
+            {t("import.structureEditor.aiReading.importLabel")}
+          </span>
+          {tabs}
+          {run.status === "reading" || offer.status === "unavailable" ? null : (
+            <span className="ml-auto">{trigger}</span>
+          )}
+        </div>
+        {disclosure}
+      </div>
+    );
+
   return (
     <div
       data-ai-reading={open ? "disclosure" : run.status === "idle" ? "offer" : run.status}
-      onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-        if (!open) return;
-        const typing =
-          event.target instanceof HTMLElement &&
-          Boolean(event.target.closest("button, a, input, select, textarea"));
-        if (event.key === "Escape") {
-          // The disclosure closes, never the panel or a dialog behind it.
-          event.preventDefault();
-          event.stopPropagation();
-          closeAndReturn();
-        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-          // ⌘↵ inside the disclosure sends the request: it never imports.
-          event.preventDefault();
-          event.stopPropagation();
-          send();
-        } else if (event.key === "Enter" && !typing && !event.shiftKey && !event.altKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          send();
-        }
-      }}
+      onKeyDown={onKeyDown}
     >
       {run.status === "same" ? (
         <BarLine state="same" glyph={<AiGlyph />}>
-          <Words parts={[sameSentence, open ? null : trigger]} />
+          <Words parts={[sameSentence, trigger]} />
+        </BarLine>
+      ) : kept ? (
+        <BarLine glyph={<AiGlyph />}>
+          <Words
+            parts={[
+              kept.model
+                ? t("import.structureEditor.aiReading.keptLine", { values: { model: kept.model } })
+                : t("import.structureEditor.aiReading.keptLineNoModel"),
+              trigger
+            ]}
+          />
         </BarLine>
       ) : (
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
@@ -349,47 +457,7 @@ export function StructureReadingBar({
           {open || asked ? null : <span>{t("import.structureEditor.aiReading.askHint")}</span>}
         </div>
       )}
-      {open ? (
-        <section
-          id={panelId}
-          aria-label={t("import.structureEditor.aiReading.disclosureLabel")}
-          className={cn(
-            "mt-2 grid max-w-[34rem] gap-3 rounded-lg border border-border-strong bg-surface",
-            "px-4 py-3 text-sm"
-          )}
-        >
-          {description ? (
-            <Disclosure
-              t={t}
-              description={description}
-              {...(onOpenSetting ? { onOpenSetting } : {})}
-            />
-          ) : (
-            <p className="m-0 text-secondary-foreground">
-              {t("import.structureEditor.aiReading.checking")}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="compact"
-              unavailable={!canSend}
-              onClick={send}
-              data-ai-reading-send=""
-            >
-              <AiGlyph className="text-accent" />
-              {t(
-                description?.reader.runsOn === "this_computer"
-                  ? "import.structureEditor.aiReading.sendLocal"
-                  : "import.structureEditor.aiReading.send"
-              )}
-            </Button>
-            <Button variant="ghost" size="compact" onClick={closeAndReturn}>
-              {t("import.structureEditor.aiReading.cancel")}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+      {disclosure}
     </div>
   );
 }
@@ -414,11 +482,13 @@ function Disclosure({
           provider: reader.providerName ?? t("import.structureEditor.aiReading.unnamedProvider")
         }
       });
+  // What leaves, as the sheet builds it: the title, the outline when there is one, and each line
+  // with the start of the text after it, cut at the limit the describe call states.
   const evidenceText = t(
     evidence.navigation === "none"
       ? "import.structureEditor.aiReading.evidenceHeadings"
       : "import.structureEditor.aiReading.evidenceOutline",
-    { values: { lines: evidence.lines } }
+    { values: { lines: evidence.lines, chars: evidence.followingChars } }
   );
   // The size rides on the cost: what the request may spend, in tokens, never a time we cannot ground.
   const size = formatTokens(t.locale, tokens.inputAtMost + tokens.outputAtMost);
@@ -436,19 +506,12 @@ function Disclosure({
             : t("import.structureEditor.aiReading.costAtMost", {
                 values: { amount: formatUsd(t.locale, cost.usdAtMost), tokens: size }
               });
-  const rows: Array<[string, ReactNode]> = [
+  const rows: Array<[string, string, ReactNode, Record<string, string | number>?]> = [
     [
+      "who",
       t("import.structureEditor.aiReading.who"),
       <>
-        {who}
-        {reader.ownRoute ? null : (
-          <span className="text-secondary-foreground">
-            {" "}
-            {t("import.structureEditor.aiReading.followsQuickWriting", {
-              values: { route: t("settingsRegistry.aiRouteWriteFast.label") }
-            })}
-          </span>
-        )}
+        <span className="[overflow-wrap:anywhere]">{who}</span>
         {onOpenSetting ? (
           <>
             <span aria-hidden="true" className="text-secondary-foreground">
@@ -462,26 +525,36 @@ function Disclosure({
             </InlineLink>
           </>
         ) : null}
+        {reader.ownRoute ? null : (
+          <span className="block text-secondary-foreground">
+            {t("import.structureEditor.aiReading.followsQuickWriting", {
+              values: { route: t("settingsRegistry.aiRouteWriteFast.label") }
+            })}
+          </span>
+        )}
       </>
     ],
     [
+      "evidence",
       t(
         local
           ? "import.structureEditor.aiReading.whatRead"
           : "import.structureEditor.aiReading.whatSent"
       ),
-      evidenceText
+      evidenceText,
+      { "data-lines": evidence.lines }
     ],
-    [t("import.structureEditor.aiReading.cost"), costText]
+    ["cost", t("import.structureEditor.aiReading.cost"), costText, { "data-billing": cost.billing }]
   ];
   return (
-    <dl className="m-0 grid gap-x-4 gap-y-1.5 @min-[34rem]/import:grid-cols-[max-content_minmax(0,1fr)]">
-      {rows.map(([term, value]) => (
-        <div key={term} className="contents">
+    <dl className="m-0 grid gap-x-4 gap-y-1.5 @min-[34rem]/import:grid-cols-[10rem_minmax(0,1fr)]">
+      {rows.map(([row, term, value, attributes]) => (
+        <div key={row} className="contents" data-ai-reading-row={row}>
           <dt className="text-secondary-foreground">{term}</dt>
           <dd
+            {...attributes}
             className={cn(
-              "m-0 mb-1 min-w-0 text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]",
+              "m-0 mb-1 min-w-0 text-foreground [text-wrap:pretty]",
               "@min-[34rem]/import:mb-0"
             )}
           >
@@ -495,9 +568,9 @@ function Disclosure({
 
 /**
  * The two readings as tabs (the right control for views): the one shown is the one "Importar" and
- * "Continuar depois" use, as the footer says. The AI's tab carries the glyph and the word; ← → Home
- * and End move between them, with one tab stop (never ↑ ↓: the tree below uses them, and each
- * switch changes what is imported).
+ * "Continuar depois" use, as the footer says. The AI's tab carries the glyph and the word, and a
+ * quiet "nova" until it is first opened; ← → Home and End move between them, with one tab stop
+ * (never ↑ ↓: the tree below uses them, and each switch changes what is imported).
  */
 export function ReadingTabs({
   t,
@@ -509,7 +582,7 @@ export function ReadingTabs({
   t: Translator;
   id: string;
   active: ReadingKey;
-  labels: Record<ReadingKey, { name: string; count: string; ai: boolean }>;
+  labels: Record<ReadingKey, { name: string; count: string; ai: boolean; fresh?: boolean }>;
   onChoose: (key: ReadingKey) => void;
 }) {
   const refs = useRef(new Map<ReadingKey, HTMLButtonElement>());
@@ -558,13 +631,13 @@ export function ReadingTabs({
             aria-controls={`${id}-panel`}
             tabIndex={selected ? 0 : -1}
             data-reading-tab={key}
-            title={label.ai ? t("import.structureEditor.aiReading.generated") : undefined}
             onClick={() => choose(key)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium",
+              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              // Selected: the accent's ground and an accent ring, so it reads apart in both themes.
               selected
-                ? "bg-accent-soft text-accent"
+                ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent"
                 : "text-secondary-foreground hover:bg-soft hover:text-foreground"
             )}
           >
@@ -575,6 +648,11 @@ export function ReadingTabs({
             {label.ai ? (
               <span className="sr-only">{t("import.structureEditor.aiReading.generated")}</span>
             ) : null}
+            {label.fresh ? (
+              <span className="text-xs font-normal text-accent" data-reading-tab-new="">
+                {t("import.structureEditor.aiReading.tabNew")}
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -582,124 +660,392 @@ export function ReadingTabs({
   );
 }
 
-/** One kind of line the code set aside, with its titles behind a quiet "Ver". */
-function SetAside({ t, sentence, titles }: { t: Translator; sentence: string; titles: string[] }) {
+/** The names a tag needs: the first reading's name, as a tab and inside a sentence. */
+export interface TagNames {
+  first: string;
+  firstInline: string;
+}
+
+/** A row's tag in words, and whether it sits in the AI's tree (it then carries the AI's glyph). */
+export function tagWords(
+  t: Translator,
+  tag: RowTag,
+  names: TagNames
+): { kind: RowTagKind; label: string; ai: boolean; other?: string } {
+  return { kind: tag.kind, ...tagLabel(t, tag, names) };
+}
+
+function tagLabel(
+  t: Translator,
+  tag: RowTag,
+  names: TagNames
+): { label: string; ai: boolean; other?: string } {
+  const base = { ai: false };
+  switch (tag.kind) {
+    case "aiSplits":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiSplits") };
+    case "aiJoins":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiJoins") };
+    case "aiRetitles":
+      return {
+        ...base,
+        label: t("import.structureEditor.aiReading.tag.aiRetitles"),
+        other: t("import.structureEditor.aiReading.tag.otherTitle", {
+          values: { name: t("import.structureEditor.aiReading.tabAi"), title: tag.other }
+        })
+      };
+    case "aiStartsElsewhere":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiStartsElsewhere") };
+    case "aiSkips":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiSkips") };
+    case "aiIncludes":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiIncludes") };
+    case "onlyFirst":
+      return {
+        ...base,
+        label: t("import.structureEditor.aiReading.tag.onlyFirst", {
+          values: { name: names.firstInline }
+        })
+      };
+    case "aiMoves":
+      return { ...base, label: t("import.structureEditor.aiReading.tag.aiMoves") };
+    case "partOf":
+      return {
+        ai: true,
+        label: t("import.structureEditor.aiReading.tag.partOf", { values: { title: tag.title } })
+      };
+    case "joins":
+      return {
+        ai: true,
+        label: t("import.structureEditor.aiReading.tag.joins", { values: { count: tag.count } })
+      };
+    case "retitled":
+      return {
+        ai: true,
+        label: t("import.structureEditor.aiReading.tag.retitled"),
+        other: t("import.structureEditor.aiReading.tag.otherTitle", {
+          values: { name: names.first, title: tag.other }
+        })
+      };
+    case "startsElsewhere":
+      return { ai: true, label: t("import.structureEditor.aiReading.tag.startsElsewhere") };
+    case "importedFirst":
+      return {
+        ai: true,
+        label: t("import.structureEditor.aiReading.tag.importedFirst", {
+          values: { name: names.firstInline }
+        })
+      };
+    case "skippedFirst":
+      return {
+        ai: true,
+        label: t("import.structureEditor.aiReading.tag.skippedFirst", {
+          values: { name: names.firstInline }
+        })
+      };
+    case "onlyAi":
+      return { ai: true, label: t("import.structureEditor.aiReading.tag.onlyAi") };
+    case "moved":
+      return { ai: true, label: t("import.structureEditor.aiReading.tag.moved") };
+  }
+}
+
+/**
+ * A row's difference tag: one family with the tabs (the accent's outline; the AI's glyph on the AI
+ * tab's tags), never quieter than "confiança baixa". The other reading's title follows it in quiet
+ * text, cut with an ellipsis and whole in the tooltip.
+ */
+export function DifferenceChip({
+  kind,
+  label,
+  ai,
+  other,
+  portal = true
+}: {
+  kind: RowTagKind;
+  label: string;
+  ai: boolean;
+  other?: string | undefined;
+  portal?: boolean;
+}) {
+  return (
+    <>
+      <span
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-accent px-2 text-xs font-medium leading-5 text-accent"
+        data-reading-difference={kind}
+      >
+        {ai ? <AiGlyph className="size-3" /> : null}
+        {label}
+      </span>
+      {other ? (
+        <Tooltip label={other} portal={portal}>
+          <span
+            tabIndex={-1}
+            className="max-w-[16rem] truncate text-xs text-secondary-foreground"
+            data-difference-other=""
+          >
+            {other}
+          </span>
+        </Tooltip>
+      ) : null}
+    </>
+  );
+}
+
+/** One kind of line the code set aside: its sentence, then an accent "Ver quais" for its titles. */
+function SetAside({
+  t,
+  sentence,
+  titles,
+  count
+}: {
+  t: Translator;
+  sentence: string;
+  titles: string[];
+  count: number;
+}) {
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const one = titles.length === 1;
   return (
-    <div className="grid gap-1">
-      <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
-        {sentence}
-        {titles.length > 0 ? (
+    <>
+      {sentence}
+      {titles.length > 0 ? (
+        <>
+          {" "}
+          <InlineLink
+            aria-expanded={open}
+            aria-controls={open ? listId : undefined}
+            aria-label={
+              open
+                ? t("import.structureEditor.aiReading.hideTitlesLabel")
+                : one
+                  ? t("import.structureEditor.aiReading.seeTitleLabel")
+                  : t("import.structureEditor.aiReading.seeTitlesLabel", {
+                      values: { count: Math.min(count, titles.length) }
+                    })
+            }
+            onPress={() => setOpen((value) => !value)}
+          >
+            {t(
+              open
+                ? "import.structureEditor.aiReading.hideLines"
+                : one
+                  ? "import.structureEditor.aiReading.seeOne"
+                  : "import.structureEditor.aiReading.seeLines"
+            )}
+          </InlineLink>
+          {open ? (
+            <ul
+              id={listId}
+              className="m-0 mt-1 grid list-none gap-0.5 border-l border-border-strong pl-3 text-secondary-foreground"
+            >
+              {titles.map((title, index) => (
+                <li key={index} className="font-reading [overflow-wrap:anywhere]">
+                  {title}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** The AI's note on one line, with "mais" when it does not fit and "menos" once it is open. */
+function NoteLine({
+  t,
+  result
+}: {
+  t: Translator;
+  result: Extract<StructureReadingResult, { ok: true }>;
+}) {
+  const note = result.note.trim();
+  const [open, setOpen] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const text = useRef<HTMLSpanElement>(null);
+  const noteId = useId();
+  useLayoutEffect(() => {
+    const node = text.current;
+    if (!node || open) return;
+    const measure = () => setOverflows(node.scrollWidth > node.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [open, note]);
+  return (
+    <p className="m-0 flex min-w-0 items-start gap-1.5 text-secondary-foreground">
+      <AiGlyph className="mt-[3px]" />
+      <span
+        ref={text}
+        id={noteId}
+        className={cn("min-w-0 flex-1", open ? "[text-wrap:pretty]" : "truncate")}
+      >
+        {t("import.structureEditor.aiReading.noteLabel", {
+          values: { confidence: t(confidenceKeys[result.confidence]) }
+        })}
+        {note ? (
           <>
             {" "}
-            <InlineLink
-              tone="muted"
-              aria-expanded={open}
-              aria-controls={open ? listId : undefined}
-              onPress={() => setOpen((value) => !value)}
-            >
-              {t(
-                open
-                  ? "import.structureEditor.aiReading.hideLines"
-                  : "import.structureEditor.aiReading.seeLines"
-              )}
-            </InlineLink>
+            <q lang={result.noteLanguage} className="text-foreground [overflow-wrap:anywhere]">
+              {note}
+            </q>
           </>
         ) : null}
-      </p>
-      {open ? (
-        <ul
-          id={listId}
-          className="m-0 grid list-none gap-0.5 border-l border-border-strong pl-3 text-secondary-foreground"
+      </span>
+      {overflows || open ? (
+        <InlineLink
+          className="shrink-0"
+          aria-expanded={open}
+          aria-controls={noteId}
+          aria-label={t(
+            open
+              ? "import.structureEditor.aiReading.noteLessLabel"
+              : "import.structureEditor.aiReading.noteMoreLabel"
+          )}
+          onPress={() => setOpen((value) => !value)}
+          data-ai-reading-note-more=""
         >
-          {titles.map((title, index) => (
-            <li key={index} className="font-reading [overflow-wrap:anywhere]">
-              {title}
-            </li>
-          ))}
-        </ul>
+          {t(
+            open
+              ? "import.structureEditor.aiReading.noteLess"
+              : "import.structureEditor.aiReading.noteMore"
+          )}
+        </InlineLink>
       ) : null}
-    </div>
+    </p>
   );
 }
 
 /**
- * Under the tabs: the sentence that helps choose (where the readings differ, with "Próxima
- * diferença" when they differ at more than one point), the AI's own short note as quoted model text
- * (plain React text, never HTML, in the language it was asked in) with its confidence in words, and,
- * only when it happened, what the code set aside of the lines the AI chose.
+ * Under the tabs: one line that says where the readings differ (no counts: the tabs show them),
+ * with "Próxima diferença · 1 de 4 ⌘G" when they differ at more than one point and "Mostrar
+ * diferença" when the one point has no sentence of its own; the AI's note on one line, as quoted
+ * model text (plain React text, never HTML, in the language it was asked in) with its certainty in
+ * words; and, only when it happened, what the code set aside of the lines the AI chose.
  */
 export function ReadingNote({
   t,
   sentence,
   points,
+  position,
+  named,
+  hidden = false,
+  kind,
   onNextDifference,
+  portal = true,
   result
 }: {
   t: Translator;
   sentence: string;
   /** How many points the readings differ at. */
   points: number;
+  /** The point the chosen row is in (1-based), when it is in one. */
+  position: number | null;
+  /** The sentence names the one point itself. */
+  named: boolean;
+  /** The one point's row is inside a folded part: "Mostrar diferença" shows it, named or not. */
+  hidden?: boolean;
+  /** The one point's kind, when the sentence names it. */
+  kind?: DifferenceKind | undefined;
   onNextDifference: () => void;
+  portal?: boolean;
   result: Extract<StructureReadingResult, { ok: true }>;
 }) {
-  const note = result.note.trim();
+  const setAside = [
+    result.rejectedLines > 0 ? (
+      <SetAside
+        key="rejected"
+        t={t}
+        count={result.rejectedLines}
+        titles={result.rejectedTitles}
+        sentence={t(
+          result.rejectedLines === 1
+            ? "import.structureEditor.aiReading.rejectedOne"
+            : "import.structureEditor.aiReading.rejected",
+          { values: { count: result.rejectedLines } }
+        )}
+      />
+    ) : null,
+    result.demotedLines > 0 ? (
+      <SetAside
+        key="demoted"
+        t={t}
+        count={result.demotedLines}
+        titles={result.demotedTitles}
+        sentence={t(
+          result.demotedLines === 1
+            ? "import.structureEditor.aiReading.demotedOne"
+            : "import.structureEditor.aiReading.demoted",
+          { values: { count: result.demotedLines } }
+        )}
+      />
+    ) : null
+  ].filter(Boolean);
   return (
-    <div className="grid gap-1.5 text-sm" data-ai-reading="note">
-      <p className="m-0 text-secondary-foreground [text-wrap:pretty]">
+    <div className="grid gap-1 text-sm" data-ai-reading="note">
+      <p
+        className="m-0 text-foreground [text-wrap:pretty]"
+        data-reading-compare=""
+        data-points={points}
+        {...(named && kind ? { "data-kind": kind } : {})}
+      >
         {sentence}
         {points > 1 ? (
           <>
             {" "}
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <InlineLink onPress={onNextDifference} data-next-difference="">
-                {t("import.structureEditor.aiReading.nextDifference")}
-              </InlineLink>
+            <span
+              className="inline-flex items-center gap-1.5 whitespace-nowrap"
+              data-reading-next-difference=""
+              data-position={position ?? 0}
+              data-total={points}
+            >
+              <Tooltip
+                label={t("import.structureEditor.aiReading.previousDifference")}
+                shortcut="⌘⇧G"
+                portal={portal}
+              >
+                <InlineLink
+                  onPress={onNextDifference}
+                  data-next-difference=""
+                  aria-keyshortcuts="Meta+G"
+                >
+                  {t("import.structureEditor.aiReading.nextDifference")}
+                </InlineLink>
+              </Tooltip>
+              {position !== null ? (
+                <span className="text-secondary-foreground" data-difference-position="">
+                  {"· "}
+                  {t("import.structureEditor.aiReading.position", {
+                    values: { at: position, count: points }
+                  })}
+                </span>
+              ) : null}
               <Kbd aria-hidden="true">⌘G</Kbd>
             </span>
           </>
+        ) : points === 1 && (!named || hidden) ? (
+          <>
+            {" "}
+            <InlineLink onPress={onNextDifference} data-show-difference="">
+              {t("import.structureEditor.aiReading.showDifference")}
+            </InlineLink>
+          </>
         ) : null}
       </p>
-      <p className="m-0 flex min-w-0 items-start gap-1.5 text-secondary-foreground [text-wrap:pretty]">
-        <AiGlyph className="mt-[3px]" />
-        <span className="min-w-0">
-          {t("import.structureEditor.aiReading.noteLabel", {
-            values: { confidence: t(confidenceKeys[result.confidence]) }
-          })}
-          {note ? (
-            <>
-              {" "}
-              <q lang={result.noteLanguage} className="text-foreground [overflow-wrap:anywhere]">
-                {note}
-              </q>
-            </>
-          ) : null}
-        </span>
-      </p>
-      {result.rejectedLines > 0 ? (
-        <SetAside
-          t={t}
-          titles={result.rejectedTitles}
-          sentence={t(
-            result.rejectedLines === 1
-              ? "import.structureEditor.aiReading.rejectedOne"
-              : "import.structureEditor.aiReading.rejected",
-            { values: { count: result.rejectedLines } }
-          )}
-        />
-      ) : null}
-      {result.demotedLines > 0 ? (
-        <SetAside
-          t={t}
-          titles={result.demotedTitles}
-          sentence={t(
-            result.demotedLines === 1
-              ? "import.structureEditor.aiReading.demotedOne"
-              : "import.structureEditor.aiReading.demoted",
-            { values: { count: result.demotedLines } }
-          )}
-        />
+      <NoteLine t={t} result={result} />
+      {setAside.length > 0 ? (
+        <div className="text-secondary-foreground [text-wrap:pretty]">
+          {setAside.map((part, index) => (
+            <span key={index}>
+              {index > 0 ? " " : null}
+              {part}
+            </span>
+          ))}
+        </div>
       ) : null}
     </div>
   );

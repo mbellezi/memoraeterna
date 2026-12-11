@@ -114,6 +114,8 @@ export function KindChip({
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button
           type="button"
+          data-field="compose-kind"
+          data-kind={kind}
           aria-label={t("import.composer.kindLabel", {
             values: { kind: t(`import.sourceTypes.${kind}` as MessageKey) }
           })}

@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "@app/i18n";
 
-import { sertoesAiReading, sertoesAiReadingSeveral, sertoesStructure } from "./screen-fixtures";
+import {
+  sertoesAiReading,
+  sertoesAiReadingOf,
+  sertoesAiReadingSeveral,
+  sertoesStructure
+} from "./screen-fixtures";
 import { setSkipped, type Division } from "./structure-model";
 import {
   compareReadings,
-  comparisonSentence,
+  differenceLine,
   failureKeys,
   fixOf,
   formatTokens,
+  identicalSentence,
   promptsAddress,
   readByAi,
   readingDifferences,
   roundUpTokens,
   structureReaderAddress,
   unavailableKeys,
-  unitKindOf
+  unitKindOf,
+  type DifferenceKind,
+  type RowTagKind
 } from "./structure-reading";
 import { unitKey } from "./StructureEditor";
 
@@ -23,18 +31,16 @@ const en = createTranslator("en");
 const pt = createTranslator("pt-BR");
 const auto = sertoesStructure.divisions;
 const ai = sertoesAiReading().divisions;
-const unit =
-  (t: typeof en, divisions: { auto: Division[]; ai: Division[] }) =>
-  (reading: "auto" | "ai", count: number) =>
-    t(unitKey(unitKindOf(divisions[reading]), count));
-
-const words = (t: typeof en, list: { auto: Division[]; ai: Division[] }) => ({
-  name: t("import.structureEditor.aiReading.tabAuto"),
+const words = (t: typeof en) => ({
   inline: t("import.structureEditor.aiReading.nameAuto"),
-  unit: unit(t, list)
+  unit: (count: number) => t(unitKey(unitKindOf(auto), count))
 });
+const line = (t: typeof en, other: readonly Division[]) =>
+  differenceLine(t, readingDifferences(auto, other), words(t));
 const idOf = (list: readonly Division[], title: string) =>
   list.find((item) => item.title === title)!.id;
+const kinds = (map: ReadonlyMap<string, { kind: RowTagKind }>) =>
+  [...new Set([...map.values()].map((tag) => tag.kind))].sort();
 
 describe("what the two readings share", () => {
   it("counts the units each makes and whether they start and are named alike", () => {
@@ -52,6 +58,9 @@ describe("what the two readings share", () => {
     // A unit skipped in one reading is a difference, not a sameness.
     const skipped = setSkipped(auto, idOf(auto, "Capítulo III"), true);
     expect(compareReadings(auto, skipped)).toMatchObject({ aiCount: 9, sameStarts: false });
+    // Only the parts differ: not identical (both tabs stay).
+    const parts = sertoesAiReadingOf("parts").divisions;
+    expect(compareReadings(auto, parts)).toMatchObject({ identical: false, sameStarts: true });
   });
 
   it("knows a reading the model made", () => {
@@ -61,94 +70,181 @@ describe("what the two readings share", () => {
 });
 
 describe("where the two readings differ", () => {
-  it("tags each side of a split and counts it as one point, by start, never by id", () => {
+  it("tags every row of a split by what happened to it, as one point, never by id", () => {
     expect(ai.some((item) => auto.some((other) => other.id === item.id))).toBe(false);
     const differences = readingDifferences(auto, ai);
+    expect(differences.tags.auto).toEqual(
+      new Map([[idOf(auto, "Capítulos IV e V"), { kind: "aiSplits" }]])
+    );
+    // Both halves are parts of the automatic unit, the one that kept its start included.
     expect(differences.tags.ai).toEqual(
       new Map([
-        [idOf(ai, "Capítulo IV"), "title"],
-        [idOf(ai, "Capítulo V — A seca"), "onlyAi"]
+        [idOf(ai, "Capítulo IV"), { kind: "partOf", title: "Capítulos IV e V" }],
+        [idOf(ai, "Capítulo V — A seca"), { kind: "partOf", title: "Capítulos IV e V" }]
       ])
     );
-    expect(differences.tags.auto).toEqual(new Map([[idOf(auto, "Capítulos IV e V"), "title"]]));
     expect(differences.points).toEqual([
-      { auto: idOf(auto, "Capítulos IV e V"), ai: idOf(ai, "Capítulo IV") }
+      {
+        kind: "split",
+        auto: idOf(auto, "Capítulos IV e V"),
+        ai: idOf(ai, "Capítulo IV"),
+        rows: {
+          auto: [idOf(auto, "Capítulos IV e V")],
+          ai: [idOf(ai, "Capítulo IV"), idOf(ai, "Capítulo V — A seca")]
+        }
+      }
     ]);
-    expect(differences.single).toEqual({ kind: "split", title: "Capítulos IV e V", page: 79 });
+    expect(differences.single).toEqual({
+      kind: "split",
+      title: "Capítulos IV e V",
+      page: 79,
+      parts: 2
+    });
   });
 
-  it("follows each reading as it is edited: a tag goes when an edit removes its difference", () => {
-    // The person renames the automatic pair as the AI's first half: one tag fewer on each side.
+  it("follows each reading as it is edited: the point goes when an edit removes it", () => {
+    // Renaming the automatic pair does not undo the split: the point and its tags stay.
     const renamed = auto.map((item) =>
       item.title === "Capítulos IV e V" ? { ...item, title: "Capítulo IV" } : item
     );
     const differences = readingDifferences(renamed, ai);
-    expect([...differences.tags.auto]).toEqual([]);
-    expect([...differences.tags.ai]).toEqual([[idOf(ai, "Capítulo V — A seca"), "onlyAi"]]);
+    expect(kinds(differences.tags.auto)).toEqual(["aiSplits"]);
     expect(differences.points).toHaveLength(1);
     // …and the AI's tab joins its two halves back: nothing differs.
     expect(readingDifferences(auto, auto).points).toEqual([]);
   });
 
-  it("names a join, a title, an addition and a unit left out when it is the only point", () => {
-    const several = sertoesAiReadingSeveral().divisions;
-    const differences = readingDifferences(auto, several);
-    expect(differences.points).toHaveLength(4);
-    expect(differences.single).toBeNull();
-    expect(differences.tags.auto.get(idOf(auto, "Nota preliminar"))).toBe("onlyAuto");
-    expect(differences.tags.auto.get(idOf(auto, "Antônio Conselheiro"))).toBe("onlyAuto");
-    expect(differences.tags.auto.get(idOf(auto, "Preliminares"))).toBe("title");
-    // One point at a time.
-    const only = (keep: (item: Division) => Division | null) =>
-      readingDifferences(
-        auto,
-        auto.flatMap((item) => {
-          const kept = keep(item);
-          return kept ? [kept] : [];
-        })
-      ).single;
-    expect(only((item) => (item.title === "Nota preliminar" ? null : item))).toEqual({
-      kind: "left",
-      title: "Nota preliminar"
-    });
-    expect(
-      only((item) =>
-        item.title === "Preliminares" ? { ...item, title: "Capítulo I — Preliminares" } : item
-      )
-    ).toEqual({ kind: "retitled", auto: "Preliminares", ai: "Capítulo I — Preliminares" });
-    expect(only((item) => (item.title === "Antônio Conselheiro" ? null : item))).toEqual({
+  // For each kind of point: the sentence names that kind, and the tags on every row of it agree.
+  const cases: Array<{
+    kind: DifferenceKind;
+    other: Division[];
+    auto: RowTagKind[];
+    ai: RowTagKind[];
+    pt: string;
+  }> = [
+    {
+      kind: "split",
+      other: ai,
+      auto: ["aiSplits"],
+      ai: ["partOf"],
+      pt: "A IA divide “Capítulos IV e V” na p. 79."
+    },
+    {
       kind: "join",
-      first: "O sertanejo",
-      second: "Antônio Conselheiro"
+      other: sertoesAiReadingOf("merge").divisions,
+      auto: ["aiJoins"],
+      ai: ["joins"],
+      pt: "A IA junta “O sertanejo” e “Antônio Conselheiro”."
+    },
+    {
+      kind: "retitled",
+      other: sertoesAiReadingOf("retitle").divisions,
+      auto: ["aiRetitles"],
+      ai: ["retitled"],
+      pt: "A IA chama “Preliminares” de “Capítulo I — Preliminares”."
+    },
+    {
+      kind: "otherStart",
+      other: sertoesAiReadingOf("otherStart").divisions,
+      auto: ["aiStartsElsewhere"],
+      ai: ["startsElsewhere"],
+      pt: "A IA começa “Capítulo III” na p. 44."
+    },
+    {
+      kind: "aiSkips",
+      other: sertoesAiReadingOf("skip").divisions,
+      auto: ["aiSkips"],
+      ai: ["importedFirst"],
+      pt: "A IA pula “Nota preliminar”."
+    },
+    {
+      kind: "left",
+      other: auto.filter((item) => item.title !== "Nota preliminar"),
+      auto: ["onlyFirst"],
+      ai: [],
+      pt: "A IA deixa “Nota preliminar” de fora."
+    },
+    {
+      kind: "moved",
+      other: sertoesAiReadingOf("parts").divisions,
+      auto: ["aiMoves"],
+      ai: ["moved"],
+      pt: "As partes mudam; a divisão em capítulos é a mesma."
+    }
+  ];
+  for (const example of cases)
+    it(`agrees on a ${example.kind}: the sentence's kind and every tag of the point`, () => {
+      const differences = readingDifferences(auto, example.other);
+      expect(differences.points.map((point) => point.kind)).toEqual([example.kind]);
+      if (example.kind === "moved") expect(differences.hierarchyOnly).toBe(true);
+      else expect(differences.single?.kind).toBe(example.kind);
+      expect(kinds(differences.tags.auto)).toEqual(example.auto);
+      expect(kinds(differences.tags.ai)).toEqual(example.ai);
+      // Every row the point lands on carries a tag, in each tab that has one.
+      const [point] = differences.points;
+      for (const key of ["auto", "ai"] as const)
+        for (const id of point![key] ? [point![key]!, ...point!.rows[key]] : [])
+          expect(differences.tags[key].has(id), `${key} ${id}`).toBe(true);
+      expect(differenceLine(pt, differences, words(pt))).toBe(example.pt);
     });
+
+  it("names an addition, and an AI unit the first reading skips", () => {
     const added = readingDifferences(
       auto.filter((item) => item.title !== "Nota preliminar"),
       auto
-    ).single;
-    expect(added).toEqual({ kind: "added", title: "Nota preliminar", page: 7 });
+    );
+    expect(added.single).toEqual({ kind: "added", title: "Nota preliminar", page: 7 });
+    expect(kinds(added.tags.ai)).toEqual(["onlyAi"]);
+    const skippedHere = setSkipped(auto, idOf(auto, "Nota preliminar"), true);
+    const included = readingDifferences(skippedHere, auto);
+    expect(included.single).toEqual({ kind: "aiIncludes", title: "Nota preliminar" });
+    expect(kinds(included.tags.auto)).toEqual(["aiIncludes"]);
+    expect(kinds(included.tags.ai)).toEqual(["skippedFirst"]);
   });
 
-  it("says the difference in one sentence, or how many points differ", () => {
-    expect(comparisonSentence(pt, auto, ai, words(pt, { auto, ai }))).toBe(
-      "Automática: 10 capítulos. IA: 11. A IA separa “Capítulos IV e V” em dois (p. 79)."
-    );
-    expect(comparisonSentence(en, auto, ai, words(en, { auto, ai }))).toBe(
-      "Automatic: 10 chapters. AI: 11. The AI splits “Capítulos IV e V” in two (p. 79)."
-    );
+  it("finds the four points of a reading that differs in several ways, each tagged by its kind", () => {
     const several = sertoesAiReadingSeveral().divisions;
-    expect(comparisonSentence(pt, auto, several, words(pt, { auto, ai: several }))).toBe(
-      "Automática: 10 capítulos. IA: 9. Diferem em 4 pontos."
-    );
-    expect(comparisonSentence(pt, auto, auto, words(pt, { auto, ai: auto }))).toBe(
-      "A IA chegou à mesma divisão: 10 capítulos, nos mesmos pontos e com os mesmos títulos. Segue a leitura automática."
-    );
+    const differences = readingDifferences(auto, several);
+    expect(differences.points.map((point) => point.kind)).toEqual([
+      "left",
+      "retitled",
+      "split",
+      "join"
+    ]);
+    expect(differences.single).toBeNull();
+    expect(differences.tags.auto.get(idOf(auto, "Nota preliminar"))).toEqual({
+      kind: "onlyFirst"
+    });
+    expect(differences.tags.auto.get(idOf(auto, "Antônio Conselheiro"))).toEqual({
+      kind: "aiJoins"
+    });
+    expect(differences.tags.auto.get(idOf(auto, "O sertanejo"))).toEqual({ kind: "aiJoins" });
+    expect(differences.tags.ai.get(idOf(several, "O sertanejo e o Conselheiro"))).toEqual({
+      kind: "joins",
+      count: 2
+    });
+    expect(differences.tags.auto.get(idOf(auto, "Preliminares"))).toEqual({
+      kind: "aiRetitles",
+      other: "Capítulo I — Preliminares"
+    });
+    // The join's point holds both automatic rows: "Próxima diferença" marks them together.
+    expect(differences.points[3]!.rows.auto).toEqual([
+      idOf(auto, "O sertanejo"),
+      idOf(auto, "Antônio Conselheiro")
+    ]);
+  });
+
+  it("says where they differ without the counts the tabs show", () => {
+    expect(line(en, ai)).toBe("The AI splits “Capítulos IV e V” at p. 79.");
+    expect(line(pt, sertoesAiReadingSeveral().divisions)).toBe("As leituras diferem em 4 pontos.");
     const renamed = auto.map((item) =>
       item.title === "Capítulo II" || item.title === "Capítulo III"
         ? { ...item, title: `${item.title} — novo` }
         : item
     );
-    expect(comparisonSentence(pt, auto, renamed, words(pt, { auto, ai: renamed }))).toBe(
-      "As duas dividem nos mesmos pontos (10 capítulos); só alguns títulos mudam."
+    expect(line(pt, renamed)).toBe("As leituras dividem nos mesmos pontos; 2 títulos mudam.");
+    expect(identicalSentence(pt, auto, words(pt))).toBe(
+      "A IA chegou à mesma divisão: 10 capítulos, nos mesmos pontos e com os mesmos títulos. Fica a leitura automática."
     );
   });
 });

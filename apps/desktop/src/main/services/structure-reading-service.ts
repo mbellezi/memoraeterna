@@ -4,6 +4,7 @@ import { extname } from "node:path";
 import {
   applyStructureProposal,
   proposalDivisionTitle,
+  STRUCTURE_PROPOSAL_LIMITS,
   readNativeNavigation,
   STRUCTURE_PROPOSAL_WARNINGS,
   structureReadingEvidence,
@@ -197,7 +198,8 @@ export class StructureReadingService {
       evidence: {
         lines: prepared.value.evidence.lines.length,
         characters: fullSheet(prepared.value.sheet).length,
-        navigation: prepared.value.navigation
+        navigation: prepared.value.navigation,
+        followingChars: STRUCTURE_PROPOSAL_LIMITS.followingChars
       },
       tokens: { inputAtMost, outputAtMost },
       cost: this.costOf(route, inputAtMost, outputAtMost)
@@ -258,8 +260,10 @@ export class StructureReadingService {
       throw error;
     }
     if (signal.aborted) return failed("cancelled", outcome.usage && usageOf(outcome.usage));
-    if (!outcome.ok)
-      return failed(failureOf(outcome.reason), outcome.usage && usageOf(outcome.usage));
+    if (!outcome.ok) {
+      const result = failed(failureOf(outcome.reason), outcome.usage && usageOf(outcome.usage));
+      return outcome.cause && !result.ok ? { ...result, cause: outcome.cause } : result;
+    }
     const usage = usageOf(outcome.usage);
     const applied = applyStructureProposal(evidence, outcome.answer, source.markdown, {
       modelLabel: outcome.usage.model ?? route.modelId

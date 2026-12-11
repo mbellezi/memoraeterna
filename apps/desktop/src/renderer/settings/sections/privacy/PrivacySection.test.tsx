@@ -133,9 +133,14 @@ describe("what leaves this Mac, by job", () => {
       where: { kind: "cloud", name: "ChatGPT subscription" },
       leaves: true
     });
+    // On this Mac, the row names its model on its second line.
     expect(
-      withReader({ profileId: "0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61", remote: false })
-    ).toMatchObject({ where: { kind: "local" }, leaves: false });
+      withReader({
+        profileId: "0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61",
+        modelId: "qwen3-8b-mlx",
+        remote: false
+      })
+    ).toMatchObject({ where: { kind: "local", model: "qwen3-8b-mlx" }, leaves: false });
     expect(withReader({ modelId: null, remote: false })).toMatchObject({
       where: { kind: "noModel" },
       leaves: false
@@ -254,7 +259,7 @@ describe("Privacy, drawn from the registry", () => {
       [
         "Leitura de estrutura",
         "Na nuvem · Assinatura ChatGPT",
-        "O sumário e as linhas que parecem títulos, só quando você pede"
+        "Título, sumário e linhas que parecem títulos (com o começo do texto seguinte), só quando você pede"
       ],
       ["Juiz das conexões", "Na nuvem · Assinatura ChatGPT", "Notas e trechos comparados"],
       // The job is a task; the vendor product is the provider line, also while it is off.

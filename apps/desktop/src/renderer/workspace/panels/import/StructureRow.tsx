@@ -17,6 +17,8 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { QuietTag } from "./page-parts";
+import { DifferenceChip } from "./StructureReading";
+import type { RowTagKind } from "./structure-reading";
 import {
   lowConfidence,
   pageRange,
@@ -83,6 +85,7 @@ export function StructureTreeRow({
   fixed,
   problem,
   difference,
+  grouped = false,
   renaming,
   canSplit,
   canMerge,
@@ -108,8 +111,11 @@ export function StructureTreeRow({
   folded: boolean;
   fixed: boolean;
   problem: RowProblem | undefined;
-  /** Where the other reading differs here, in words ("só na IA", "título diferente"). */
-  difference?: string | undefined;
+  /** What the other reading does here, in words ("a IA divide", "parte de …"), with its glyph. */
+  difference?:
+    { kind: RowTagKind; label: string; ai: boolean; other?: string | undefined } | undefined;
+  /** The row is one of the point "Próxima diferença" went to: every row of it is marked. */
+  grouped?: boolean;
   renaming: boolean;
   canSplit: boolean;
   canMerge: boolean;
@@ -147,7 +153,9 @@ export function StructureTreeRow({
     ? "bg-warning-soft before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-warning"
     : active
       ? "bg-surface-selected before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
-      : "";
+      : grouped
+        ? "bg-accent-soft/50 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent/60"
+        : "";
 
   return (
     <div role="none">
@@ -159,6 +167,7 @@ export function StructureTreeRow({
         {...(copy ? { "aria-describedby": sentenceId } : {})}
         {...(hasChildren ? { "aria-expanded": !folded } : {})}
         data-reveal={active ? "true" : undefined}
+        data-difference-group={grouped ? "" : undefined}
         tabIndex={tabbable ? 0 : -1}
         onClick={onSelect}
         onKeyDown={onKeyDown}
@@ -236,7 +245,14 @@ export function StructureTreeRow({
               {division.title}
             </span>
           )}
-          {difference ? <QuietTag>{difference}</QuietTag> : null}
+          {difference ? (
+            <DifferenceChip
+              kind={difference.kind}
+              label={difference.label}
+              ai={difference.ai}
+              other={difference.other}
+            />
+          ) : null}
           {skip ? (
             <QuietTag>
               <CircleSlash aria-hidden="true" className="size-3" />

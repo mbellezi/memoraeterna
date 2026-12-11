@@ -74,7 +74,8 @@ function whereCell(t: Translator, where: Where, product?: string): ReactNode {
     case "local":
       return word(
         <SolidCheck className="size-3.5 text-success" />,
-        t("settingsPrivacy.leaves.local")
+        t("settingsPrivacy.leaves.local"),
+        where.model
       );
     case "cloud":
       return word(

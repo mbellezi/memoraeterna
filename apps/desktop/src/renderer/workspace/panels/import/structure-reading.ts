@@ -3,13 +3,14 @@ import type { DocumentDivisionKind, ProcessingPlanRequest } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
 import type {
+  StructureReadingCallCause,
   StructureReadingDescription,
   StructureReadingFailureReason,
   StructureReadingOrigin,
   StructureReadingResult,
   StructureReadingUnavailableReason
 } from "../../../../shared/ipc";
-import { cutoffLevels, currentCutoff, isImported, type Division } from "./structure-model";
+import { cutoffLevels, currentCutoff, isImported, roleOf, type Division } from "./structure-model";
 
 /**
  * The structure reading in the review (F7; the owner's ruling of 2026-12-11, "Pode oferecer como
@@ -104,44 +105,95 @@ export interface ReadingComparison {
   aiCount: number;
   /** Both make the same units at the same starts. */
   sameStarts: boolean;
-  /** …and give each the same title: there is nothing to choose. */
+  /** …and give each the same title, under the same parts: there is nothing to choose. */
   identical: boolean;
 }
 
-/** What a row's tag says it is: a unit one reading starts and the other does not, or another title. */
-export type DifferenceTag = "onlyAi" | "onlyAuto" | "title";
+/**
+ * What a row's tag says, by what happened to its group (never by its start alone). The first tab's
+ * tags say what the AI does there ("a IA divide"); the AI tab's say what its row is ("parte de …").
+ */
+export type RowTag =
+  | { kind: "aiSplits" }
+  | { kind: "aiJoins" }
+  | { kind: "aiRetitles"; other: string }
+  | { kind: "aiStartsElsewhere" }
+  | { kind: "aiSkips" }
+  | { kind: "aiIncludes" }
+  | { kind: "onlyFirst" }
+  | { kind: "aiMoves" }
+  | { kind: "partOf"; title: string }
+  | { kind: "joins"; count: number }
+  | { kind: "retitled"; other: string }
+  | { kind: "startsElsewhere" }
+  | { kind: "importedFirst" }
+  | { kind: "skippedFirst" }
+  | { kind: "onlyAi" }
+  | { kind: "moved" };
+export type RowTagKind = RowTag["kind"];
+
+/** What happened at one point where the readings differ. */
+export type DifferenceKind =
+  | "split"
+  | "join"
+  | "retitled"
+  | "otherStart"
+  | "aiSkips"
+  | "aiIncludes"
+  | "left"
+  | "added"
+  | "moved"
+  | "mixed";
 
 /** The one difference said in words, when there is exactly one and it reads simply. */
 export type SingleDifference =
-  | { kind: "split"; title: string; page: number | undefined }
-  | { kind: "join"; first: string; second: string }
+  | { kind: "split"; title: string; page: number | undefined; parts: number }
+  | { kind: "join"; first: string; second: string; count: number }
   | { kind: "retitled"; auto: string; ai: string }
+  | { kind: "otherStart"; title: string; page: number | undefined }
+  | { kind: "aiSkips"; title: string }
+  | { kind: "aiIncludes"; title: string }
   | { kind: "added"; title: string; page: number | undefined }
   | { kind: "left"; title: string };
 
-export interface ReadingDifferences {
-  /** The tag of each differing unit, by id, in each reading's tree. */
-  tags: Record<ReadingKey, ReadonlyMap<string, DifferenceTag>>;
-  /**
-   * The points where the readings differ, in document order: a unit split or joined, a unit only
-   * one reading has, a title. Each names its row in each reading (null when that reading has none).
-   */
-  points: Array<Record<ReadingKey, string | null>>;
-  single: SingleDifference | null;
+/** One point where the readings differ: its rows in each tab and the row a step lands on. */
+export interface DifferencePoint {
+  kind: DifferenceKind;
+  auto: string | null;
+  ai: string | null;
+  rows: Record<ReadingKey, string[]>;
 }
+
+export interface ReadingDifferences {
+  /** The tag of each row a difference touches, by id, in each reading's tree. */
+  tags: Record<ReadingKey, ReadonlyMap<string, RowTag>>;
+  /** The points where the readings differ, in document order. */
+  points: DifferencePoint[];
+  single: SingleDifference | null;
+  /** The units, starts and titles are the same; only the parts that hold them differ. */
+  hierarchyOnly: boolean;
+}
+
+const normalTitle = (title: string) => title.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
 
 /**
  * Where the two readings differ, from their units (the processable, kept divisions an import makes)
- * as they stand now, compared by where each starts in the document's Markdown. A unit one reading
- * starts and the other does not is tagged in its own tree; a shared start with another title is
- * tagged in both. Differences that touch the same units (an AI unit that splits an automatic one,
- * with the title of its first half changed) count as one point.
+ * as they stand now, compared by where each starts in the document's Markdown. Units that start at
+ * the same place are twins. The rest are linked to what explains them, in this order: a unit of the
+ * same title in the same gap (another start), a division the other reading skips at the same start,
+ * else the unit of the other reading it falls in (a split or a join). Linked units form one point,
+ * and every row of a point is tagged by what happened to the point, so a split reads "a IA divide"
+ * on its automatic row and "parte de …" on each of the AI's rows. With the same units, starts and
+ * titles, units under other parts are the difference ("As partes mudam").
  */
 export function readingDifferences(
   auto: readonly Division[],
   ai: readonly Division[]
 ): ReadingDifferences {
-  const units = { auto: auto.filter(isImported), ai: ai.filter(isImported) };
+  const lists: Record<ReadingKey, readonly Division[]> = { auto, ai };
+  const byPosition = (list: readonly Division[]) =>
+    list.filter(isImported).sort((a, b) => positionOf(a) - positionOf(b));
+  const units = { auto: byPosition(auto), ai: byPosition(ai) };
   const firstAt = (list: readonly Division[]) => {
     const map = new Map<string, Division>();
     for (const unit of list) {
@@ -151,8 +203,13 @@ export function readingDifferences(
     return map;
   };
   const starts = { auto: firstAt(units.auto), ai: firstAt(units.ai) };
-  const tags = { auto: new Map<string, DifferenceTag>(), ai: new Map<string, DifferenceTag>() };
-  // Union-find over the units of both readings ("auto:id", "ai:id").
+  const other = (reading: ReadingKey): ReadingKey => (reading === "auto" ? "ai" : "auto");
+  const twin = (reading: ReadingKey, unit: Division): Division | undefined => {
+    const start = startOf(unit);
+    if (start === null || starts[reading].get(start) !== unit) return undefined;
+    return starts[other(reading)].get(start);
+  };
+  // Union-find over rows of both readings ("auto:id", "ai:id").
   const parent = new Map<string, string>();
   const find = (node: string): string => {
     const up = parent.get(node) ?? node;
@@ -161,100 +218,290 @@ export function readingDifferences(
     parent.set(node, root);
     return root;
   };
-  const join = (a: string, b: string) => {
+  const link = (a: string, b: string) => {
     const [ra, rb] = [find(a), find(b)];
     if (ra !== rb) parent.set(rb, ra);
   };
-  const node = (reading: ReadingKey, unit: Division) => `${reading}:${unit.id}`;
-  const containing = (list: readonly Division[], unit: Division) => {
-    let found: Division | null = null;
-    for (const candidate of list) {
-      if (positionOf(candidate) > positionOf(unit)) break;
-      found = candidate;
-    }
-    return found;
+  const node = (reading: ReadingKey, division: Division) => `${reading}:${division.id}`;
+  const tags = { auto: new Map<string, RowTag>(), ai: new Map<string, RowTag>() };
+  const touched = new Set<string>();
+  const touch = (reading: ReadingKey, division: Division) => {
+    touched.add(node(reading, division));
+    if (!parent.has(node(reading, division)))
+      parent.set(node(reading, division), node(reading, division));
   };
-  const marked = new Set<string>();
-  for (const [reading, other] of [
-    ["ai", "auto"],
-    ["auto", "ai"]
-  ] as const)
-    for (const unit of units[reading]) {
-      const start = startOf(unit);
-      if (start !== null && starts[reading].get(start) !== unit) continue;
-      if (start !== null && starts[other].has(start)) continue;
-      tags[reading].set(unit.id, reading === "ai" ? "onlyAi" : "onlyAuto");
-      marked.add(node(reading, unit));
-      parent.set(node(reading, unit), parent.get(node(reading, unit)) ?? node(reading, unit));
-      // The unit it falls in on the other side, and that unit's twin on this side: a split (or a
-      // join) is one point with the half that kept the start.
-      const host = containing(units[other], unit);
-      if (!host) continue;
-      join(node(reading, unit), node(other, host));
-      const hostStart = startOf(host);
-      const twin = hostStart === null ? undefined : starts[reading].get(hostStart);
-      if (twin && twin !== unit) join(node(reading, unit), node(reading, twin));
+
+  // Units with no twin, by reading.
+  const loose = {
+    auto: units.auto.filter((unit) => !twin("auto", unit)),
+    ai: units.ai.filter((unit) => !twin("ai", unit))
+  };
+  const paired = new Set<Division>();
+  // The gap a loose unit sits in: the twin pair before it (both readings name it by the auto unit).
+  const gapOf = (reading: ReadingKey, unit: Division) => {
+    let gap = "start";
+    for (const candidate of units[reading]) {
+      if (positionOf(candidate) >= positionOf(unit)) break;
+      const pair = twin(reading, candidate);
+      if (pair) gap = reading === "auto" ? candidate.id : pair.id;
     }
-  for (const [start, unit] of starts.auto) {
-    const twin = starts.ai.get(start);
-    if (!twin || twin.title.trim() === unit.title.trim()) continue;
-    tags.auto.set(unit.id, "title");
-    tags.ai.set(twin.id, "title");
-    marked.add(node("auto", unit));
-    marked.add(node("ai", twin));
-    join(node("auto", unit), node("ai", twin));
+    return gap;
+  };
+  // Another start: the same title in the same gap.
+  const otherStart = new Map<Division, Division>();
+  for (const unit of loose.auto) {
+    const match = loose.ai.find(
+      (candidate) =>
+        !paired.has(candidate) &&
+        normalTitle(candidate.title) === normalTitle(unit.title) &&
+        gapOf("ai", candidate) === gapOf("auto", unit)
+    );
+    if (!match) continue;
+    paired.add(unit).add(match);
+    otherStart.set(unit, match).set(match, unit);
+    touch("auto", unit);
+    touch("ai", match);
+    link(node("auto", unit), node("ai", match));
+    tags.auto.set(unit.id, { kind: "aiStartsElsewhere" });
+    tags.ai.set(match.id, { kind: "startsElsewhere" });
   }
-  // The points: each group of linked units holding at least one tag.
-  const groups = new Map<string, { auto: Division[]; ai: Division[] }>();
+  // A unit the other reading has at the same start but skips.
+  for (const reading of ["auto", "ai"] as const)
+    for (const unit of loose[reading]) {
+      if (paired.has(unit)) continue;
+      const start = startOf(unit);
+      const theirs = lists[other(reading)];
+      const skipped =
+        start === null
+          ? undefined
+          : theirs.find(
+              (division) => startOf(division) === start && roleOf(theirs, division) === "skipped"
+            );
+      if (!skipped) continue;
+      paired.add(unit);
+      touch(reading, unit);
+      touch(other(reading), skipped);
+      link(node(reading, unit), node(other(reading), skipped));
+      if (reading === "auto") {
+        tags.auto.set(unit.id, { kind: "aiSkips" });
+        tags.ai.set(skipped.id, { kind: "importedFirst" });
+      } else {
+        tags.ai.set(unit.id, { kind: "skippedFirst" });
+        tags.auto.set(skipped.id, { kind: "aiIncludes" });
+      }
+    }
+  // The rest falls in a unit of the other reading (a split or a join), or nowhere (only one has it).
+  const hostOf = new Map<Division, Division>();
+  const inside = new Map<Division, Division[]>();
+  for (const reading of ["auto", "ai"] as const)
+    for (const unit of loose[reading]) {
+      if (paired.has(unit)) continue;
+      touch(reading, unit);
+      let host: Division | null = null;
+      for (const candidate of units[other(reading)]) {
+        if (positionOf(candidate) > positionOf(unit)) break;
+        host = candidate;
+      }
+      if (!host) continue;
+      hostOf.set(unit, host);
+      inside.set(host, [...(inside.get(host) ?? []), unit]);
+      touch(other(reading), host);
+      link(node(reading, unit), node(other(reading), host));
+      const hostTwin = twin(other(reading), host);
+      if (hostTwin) {
+        touch(reading, hostTwin);
+        link(node(reading, unit), node(reading, hostTwin));
+      }
+    }
+  // Twins under another title.
+  for (const unit of units.auto) {
+    const pair = twin("auto", unit);
+    if (!pair || normalTitle(pair.title) === normalTitle(unit.title)) continue;
+    touch("auto", unit);
+    touch("ai", pair);
+    link(node("auto", unit), node("ai", pair));
+  }
+  // Each touched unit's tag, by what happened to it.
   for (const reading of ["auto", "ai"] as const)
     for (const unit of units[reading]) {
-      const key = node(reading, unit);
-      if (!parent.has(key) && !marked.has(key)) continue;
+      if (!touched.has(node(reading, unit)) || tags[reading].has(unit.id)) continue;
+      const pair = twin(reading, unit);
+      const host = hostOf.get(unit);
+      const holds = inside.get(unit) ?? [];
+      const pairHolds = pair ? (inside.get(pair) ?? []) : [];
+      let tag: RowTag | null;
+      if (reading === "auto") {
+        tag =
+          holds.length > 0
+            ? { kind: "aiSplits" }
+            : host || pairHolds.length > 0
+              ? { kind: "aiJoins" }
+              : pair && normalTitle(pair.title) !== normalTitle(unit.title)
+                ? { kind: "aiRetitles", other: pair.title.trim() }
+                : pair
+                  ? null
+                  : { kind: "onlyFirst" };
+      } else {
+        tag =
+          holds.length > 0
+            ? { kind: "joins", count: holds.length + (pair ? 1 : 0) }
+            : host
+              ? { kind: "partOf", title: host.title.trim() }
+              : pair && pairHolds.length > 0
+                ? { kind: "partOf", title: pair.title.trim() }
+                : pair && normalTitle(pair.title) !== normalTitle(unit.title)
+                  ? { kind: "retitled", other: pair.title.trim() }
+                  : pair
+                    ? null
+                    : { kind: "onlyAi" };
+      }
+      if (tag) tags[reading].set(unit.id, tag);
+    }
+
+  // The points: each group of linked rows, in document order.
+  const groups = new Map<string, Record<ReadingKey, Division[]>>();
+  for (const reading of ["auto", "ai"] as const)
+    for (const division of lists[reading]) {
+      const key = node(reading, division);
+      if (!touched.has(key)) continue;
       const root = find(key);
       const group = groups.get(root) ?? { auto: [], ai: [] };
-      group[reading].push(unit);
+      group[reading].push(division);
       groups.set(root, group);
     }
+  const firstPosition = (group: Record<ReadingKey, Division[]>) =>
+    Math.min(...[...group.auto, ...group.ai].map(positionOf));
   const ordered = [...groups.values()]
-    .filter((group) =>
-      [...group.auto.map((u) => node("auto", u)), ...group.ai.map((u) => node("ai", u))].some(
-        (key) => marked.has(key)
-      )
+    .filter(
+      (group) =>
+        group.auto.some((d) => tags.auto.has(d.id)) || group.ai.some((d) => tags.ai.has(d.id))
     )
-    .sort(
-      (a, b) =>
-        Math.min(...[...a.auto, ...a.ai].map(positionOf)) -
-        Math.min(...[...b.auto, ...b.ai].map(positionOf))
-    );
-  const rowOf = (reading: ReadingKey, list: Division[]) =>
-    (list.find((unit) => tags[reading].has(unit.id)) ?? list[0])?.id ?? null;
+    .sort((a, b) => firstPosition(a) - firstPosition(b));
+  let points = ordered.map((group) => pointOf(group, tags));
+  let hierarchyOnly = false;
+  if (points.length === 0) {
+    points = movedPoints(lists, units, twin, tags);
+    hierarchyOnly = points.length > 0;
+  }
   return {
     tags,
-    points: ordered.map((group) => ({
-      auto: rowOf("auto", group.auto),
-      ai: rowOf("ai", group.ai)
-    })),
-    single: ordered.length === 1 ? describeGroup(ordered[0]!, tags) : null
+    points,
+    single:
+      points.length === 1 && !hierarchyOnly ? describeGroup(points[0]!.kind, ordered[0]!) : null,
+    hierarchyOnly
   };
 }
 
+/** A part's name for a unit: the title and start of the heading it sits under (none at the top). */
+function partOf(list: readonly Division[], unit: Division): string {
+  const up = unit.parentId ? list.find((division) => division.id === unit.parentId) : undefined;
+  return up ? `${normalTitle(up.title)}@${startOf(up) ?? ""}` : "";
+}
+
+/**
+ * With the same units, starts and titles, the units that sit under another part: each run of them
+ * that moves between the same two parts is one point.
+ */
+function movedPoints(
+  lists: Record<ReadingKey, readonly Division[]>,
+  units: Record<ReadingKey, Division[]>,
+  twin: (reading: ReadingKey, unit: Division) => Division | undefined,
+  tags: { auto: Map<string, RowTag>; ai: Map<string, RowTag> }
+): DifferencePoint[] {
+  const points: DifferencePoint[] = [];
+  let run: { key: string; point: DifferencePoint } | null = null;
+  for (const unit of units.auto) {
+    const pair = twin("auto", unit);
+    if (!pair) continue;
+    const [mine, theirs] = [partOf(lists.auto, unit), partOf(lists.ai, pair)];
+    if (mine === theirs) {
+      run = null;
+      continue;
+    }
+    tags.auto.set(unit.id, { kind: "aiMoves" });
+    tags.ai.set(pair.id, { kind: "moved" });
+    const key = `${mine}>${theirs}`;
+    if (run && run.key === key) {
+      run.point.rows.auto.push(unit.id);
+      run.point.rows.ai.push(pair.id);
+      continue;
+    }
+    const point: DifferencePoint = {
+      kind: "moved",
+      auto: unit.id,
+      ai: pair.id,
+      rows: { auto: [unit.id], ai: [pair.id] }
+    };
+    points.push(point);
+    run = { key, point };
+  }
+  return points;
+}
+
+const kindsOf = (group: Division[], tags: ReadonlyMap<string, RowTag>) =>
+  new Set(group.flatMap((division) => tags.get(division.id)?.kind ?? []));
+
+function pointOf(
+  group: Record<ReadingKey, Division[]>,
+  tags: Record<ReadingKey, ReadonlyMap<string, RowTag>>
+): DifferencePoint {
+  const [a, b] = [kindsOf(group.auto, tags.auto), kindsOf(group.ai, tags.ai)];
+  const only = (set: Set<RowTagKind>, kind: RowTagKind) => set.size === 1 && set.has(kind);
+  const units = (list: Division[]) => list.filter(isImported).length;
+  const kind: DifferenceKind =
+    only(a, "aiSplits") && units(group.auto) === 1 && only(b, "partOf")
+      ? "split"
+      : only(a, "aiJoins") && only(b, "joins") && units(group.ai) === 1
+        ? "join"
+        : only(a, "aiRetitles") && only(b, "retitled")
+          ? "retitled"
+          : only(a, "aiStartsElsewhere") && only(b, "startsElsewhere")
+            ? "otherStart"
+            : only(a, "aiSkips") && only(b, "importedFirst")
+              ? "aiSkips"
+              : only(a, "aiIncludes") && only(b, "skippedFirst")
+                ? "aiIncludes"
+                : only(a, "onlyFirst") && b.size === 0
+                  ? "left"
+                  : only(b, "onlyAi") && a.size === 0
+                    ? "added"
+                    : "mixed";
+  const tagged = (list: Division[], map: ReadonlyMap<string, RowTag>) =>
+    list.filter((division) => map.has(division.id)).map((division) => division.id);
+  const rows = { auto: tagged(group.auto, tags.auto), ai: tagged(group.ai, tags.ai) };
+  return { kind, auto: rows.auto[0] ?? null, ai: rows.ai[0] ?? null, rows };
+}
+
 function describeGroup(
-  group: { auto: Division[]; ai: Division[] },
-  tags: Record<ReadingKey, ReadonlyMap<string, DifferenceTag>>
+  kind: DifferenceKind,
+  group: Record<ReadingKey, Division[]>
 ): SingleDifference | null {
-  const [a, b] = [group.auto, group.ai];
-  const onlyAi = b.filter((unit) => tags.ai.get(unit.id) === "onlyAi");
-  const onlyAuto = a.filter((unit) => tags.auto.get(unit.id) === "onlyAuto");
-  if (a.length === 1 && b.length === 2 && onlyAi.length === 1 && onlyAuto.length === 0)
-    return { kind: "split", title: a[0]!.title.trim(), page: onlyAi[0]!.startPage };
-  if (a.length === 2 && b.length === 1 && onlyAuto.length === 1 && onlyAi.length === 0)
-    return { kind: "join", first: a[0]!.title.trim(), second: a[1]!.title.trim() };
-  if (a.length === 1 && b.length === 1 && tags.auto.get(a[0]!.id) === "title")
-    return { kind: "retitled", auto: a[0]!.title.trim(), ai: b[0]!.title.trim() };
-  if (a.length === 0 && b.length === 1)
-    return { kind: "added", title: b[0]!.title.trim(), page: b[0]!.startPage };
-  if (b.length === 0 && a.length === 1) return { kind: "left", title: a[0]!.title.trim() };
-  return null;
+  // In document order, whatever order the person moved the rows into.
+  const inOrder = (list: Division[]) =>
+    list.filter(isImported).sort((x, y) => positionOf(x) - positionOf(y));
+  const a = inOrder(group.auto);
+  const b = inOrder(group.ai);
+  const title = (division: Division | undefined) => division?.title.trim() ?? "";
+  switch (kind) {
+    case "split":
+      return { kind, title: title(a[0]), page: b[1]?.startPage, parts: b.length };
+    case "join":
+      return { kind, first: title(a[0]), second: title(a[1]), count: a.length };
+    case "retitled":
+      return { kind, auto: title(a[0]), ai: title(b[0]) };
+    case "otherStart":
+      return { kind, title: title(b[0]), page: b[0]?.startPage };
+    case "aiSkips":
+      return { kind, title: title(a[0]) };
+    case "aiIncludes":
+      return { kind, title: title(b[0]) };
+    case "added":
+      return { kind, title: title(b[0]), page: b[0]?.startPage };
+    case "left":
+      return { kind, title: title(a[0]) };
+    default:
+      return null;
+  }
 }
 
 /** How many units each reading makes and whether they start, and are named, alike. */
@@ -263,13 +510,14 @@ export function compareReadings(
   ai: readonly Division[]
 ): ReadingComparison {
   const differences = readingDifferences(auto, ai);
-  const tagged = [...differences.tags.auto.values(), ...differences.tags.ai.values()];
-  const sameStarts = !tagged.some((tag) => tag !== "title");
+  const sameStarts = differences.points.every(
+    (point) => point.kind === "retitled" || point.kind === "moved"
+  );
   return {
     autoCount: auto.filter(isImported).length,
     aiCount: ai.filter(isImported).length,
     sameStarts,
-    identical: sameStarts && tagged.length === 0
+    identical: differences.points.length === 0
   };
 }
 
@@ -278,31 +526,48 @@ type Translate = (
   options?: { values?: Record<string, string | number> }
 ) => string;
 
-/** The one difference in a sentence, or how many points differ. */
-function differenceSentence(t: Translate, differences: ReadingDifferences): string {
-  const single = differences.single;
-  if (!single)
-    return differences.points.length === 1
-      ? t("import.structureEditor.aiReading.compare.onePoint")
-      : t("import.structureEditor.aiReading.compare.points", {
-          values: { count: differences.points.length }
-        });
+/** The one difference in a sentence ("A IA divide “Capítulos IV e V” na p. 79."). */
+function singleSentence(t: Translate, single: SingleDifference, inline: string): string {
   switch (single.kind) {
     case "split":
-      return single.page !== undefined
-        ? t("import.structureEditor.aiReading.compare.split", {
-            values: { title: single.title, page: single.page }
+      return single.parts > 2
+        ? t("import.structureEditor.aiReading.compare.splitMany", {
+            values: { title: single.title, count: single.parts }
           })
-        : t("import.structureEditor.aiReading.compare.splitNoPage", {
-            values: { title: single.title }
-          });
+        : single.page !== undefined
+          ? t("import.structureEditor.aiReading.compare.split", {
+              values: { title: single.title, page: single.page }
+            })
+          : t("import.structureEditor.aiReading.compare.splitNoPage", {
+              values: { title: single.title }
+            });
     case "join":
-      return t("import.structureEditor.aiReading.compare.join", {
-        values: { first: single.first, second: single.second }
-      });
+      return single.count > 2
+        ? t("import.structureEditor.aiReading.compare.joinMany", {
+            values: { first: single.first, count: single.count - 1 }
+          })
+        : t("import.structureEditor.aiReading.compare.join", {
+            values: { first: single.first, second: single.second }
+          });
     case "retitled":
       return t("import.structureEditor.aiReading.compare.retitled", {
         values: { auto: single.auto, ai: single.ai }
+      });
+    case "otherStart":
+      return single.page !== undefined
+        ? t("import.structureEditor.aiReading.compare.otherStart", {
+            values: { title: single.title, page: single.page }
+          })
+        : t("import.structureEditor.aiReading.compare.otherStartNoPage", {
+            values: { title: single.title }
+          });
+    case "aiSkips":
+      return t("import.structureEditor.aiReading.compare.aiSkips", {
+        values: { title: single.title }
+      });
+    case "aiIncludes":
+      return t("import.structureEditor.aiReading.compare.aiIncludes", {
+        values: { title: single.title, name: inline }
       });
     case "added":
       return single.page !== undefined
@@ -320,44 +585,39 @@ function differenceSentence(t: Translate, differences: ReadingDifferences): stri
 }
 
 /**
- * The sentence under the tabs that helps the person choose: how many units each reading makes and
- * where they differ ("Automática: 10 capítulos. IA: 11. A IA separa “Capítulos IV e V” em dois
- * (p. 79)."). `name` is the first tab's name ("Automática", "Atual"); `unit` names a count in a
- * reading's own word; `inline` is the first reading's name inside a sentence ("automática").
+ * The line under the tabs that says where the readings differ, without the counts the tabs
+ * already show: the one difference in words, "As partes mudam; …" when only the parts differ,
+ * "…; 3 títulos mudam" when only titles do, else how many points. `inline` is the first reading's
+ * name inside a sentence ("automática"); `unit` names a count in a reading's own word.
  */
-export function comparisonSentence(
+export function differenceLine(
   t: Translate,
-  auto: readonly Division[],
-  ai: readonly Division[],
-  {
-    name,
-    inline,
-    unit
-  }: { name: string; inline: string; unit: (reading: ReadingKey, count: number) => string }
+  differences: ReadingDifferences,
+  { inline, unit }: { inline: string; unit: (count: number) => string }
 ): string {
-  const comparison = compareReadings(auto, ai);
-  const { autoCount, aiCount } = comparison;
-  if (comparison.identical)
-    return t("import.structureEditor.aiReading.compare.identical", {
-      values: { count: autoCount, unit: unit("auto", autoCount), name: inline }
-    });
-  const differences = readingDifferences(auto, ai);
-  if (comparison.sameStarts && differences.points.length > 1)
+  const { points, single } = differences;
+  if (differences.hierarchyOnly)
+    return t("import.structureEditor.aiReading.compare.partsOnly", { values: { unit: unit(2) } });
+  if (single) return singleSentence(t, single, inline);
+  if (points.length > 1 && points.every((point) => point.kind === "retitled"))
     return t("import.structureEditor.aiReading.compare.sameStarts", {
-      values: { count: autoCount, unit: unit("auto", autoCount) }
+      values: { count: points.length }
     });
-  const autoUnit = unit("auto", autoCount);
-  const aiUnit = unit("ai", aiCount);
-  // "IA: 11." when both count in the same word; the AI's word otherwise ("IA: 9 seções.").
-  const counts =
-    aiUnit === unit("auto", aiCount)
-      ? t("import.structureEditor.aiReading.compare.countsSameUnit", {
-          values: { name, autoCount, autoUnit, aiCount }
-        })
-      : t("import.structureEditor.aiReading.compare.counts", {
-          values: { name, autoCount, autoUnit, aiCount, aiUnit }
-        });
-  return `${counts} ${differenceSentence(t, differences)}`;
+  return points.length === 1
+    ? t("import.structureEditor.aiReading.compare.onePoint")
+    : t("import.structureEditor.aiReading.compare.points", { values: { count: points.length } });
+}
+
+/** The sentence of a reading identical to the first one: nothing to choose, the first stays. */
+export function identicalSentence(
+  t: Translate,
+  divisions: readonly Division[],
+  { inline, unit }: { inline: string; unit: (count: number) => string }
+): string {
+  const count = divisions.filter(isImported).length;
+  return t("import.structureEditor.aiReading.compare.identical", {
+    values: { count, unit: unit(count), name: inline }
+  });
 }
 
 /** A planning bound rounded up to two significant figures, so "about" never reads low. */
@@ -391,7 +651,12 @@ export type ReadingRun =
   /** The disclosure is open: who reads, what it receives and the cost, then ask. */
   | { status: "disclosure" }
   | { status: "reading"; requestId: string }
-  | { status: "failed"; reason: StructureReadingFailureReason }
+  | {
+      status: "failed";
+      reason: StructureReadingFailureReason;
+      /** Why the call failed, when the provider said it reliably. */
+      cause?: StructureReadingCallCause | undefined;
+    }
   /** The AI read the same units with the same titles: nothing to choose, the first reading stays. */
   | { status: "same" }
   | { status: "arrived"; result: Extract<StructureReadingResult, { ok: true }> };
@@ -421,7 +686,10 @@ export function useStructureReading(
     active?: boolean;
     onArrived: (result: Extract<StructureReadingResult, { ok: true }>) => boolean;
     /** A request came back without a reading (never a cancel): the editor says why. */
-    onFailed?: (reason: StructureReadingFailureReason) => void;
+    onFailed?: (
+      reason: StructureReadingFailureReason,
+      cause: StructureReadingCallCause | undefined
+    ) => void;
   }
 ) {
   const [offer, setOffer] = useState<Offer>(() =>
@@ -512,8 +780,8 @@ export function useStructureReading(
     if (!result.ok) {
       if (result.reason === "cancelled") setRun(settled.current);
       else {
-        failedRef.current?.(result.reason);
-        setRun({ status: "failed", reason: result.reason });
+        failedRef.current?.(result.reason, result.cause);
+        setRun({ status: "failed", reason: result.reason, cause: result.cause });
       }
       return;
     }
@@ -531,5 +799,26 @@ export function useStructureReading(
     setRun(settled.current);
   }, [cancelRunning]);
 
-  return { offer, run, asked, open, close, send, cancel, cancelRunning, recheck: describe };
+  /**
+   * The editor settled an answer it first held (a new reading while the AI tab was being edited):
+   * replaced by one identical to the first reading, the outcome becomes "same".
+   */
+  const settleSame = useCallback(() => {
+    const outcome: ReadingRun = { status: "same" };
+    settled.current = outcome;
+    setRun(outcome);
+  }, []);
+
+  return {
+    offer,
+    run,
+    asked,
+    open,
+    close,
+    send,
+    cancel,
+    cancelRunning,
+    recheck: describe,
+    settleSame
+  };
 }

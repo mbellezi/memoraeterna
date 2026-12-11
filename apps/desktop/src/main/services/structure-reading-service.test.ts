@@ -1,4 +1,5 @@
-import { pageRunsOfBlocks } from "@app/conversion";
+import { AiProviderError } from "@app/ai";
+import { pageRunsOfBlocks, STRUCTURE_PROPOSAL_LIMITS } from "@app/conversion";
 import type { ProcessingPlanRequest, ResolvedPrice } from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
@@ -176,7 +177,8 @@ describe("describing a structure reading (no AI call)", () => {
         providerName: "Work key",
         ownRoute: false
       },
-      evidence: { navigation: "none" },
+      // The sheet's "->" carries the text after each line, cut at the evidence limit.
+      evidence: { navigation: "none", followingChars: STRUCTURE_PROPOSAL_LIMITS.followingChars },
       cost: { billing: "per_token", known: true }
     });
     if (!description.available) throw new Error("unavailable");
@@ -390,6 +392,38 @@ describe("requesting a structure reading", () => {
     expect(
       await failing.reading.request({ origin: fileOrigin, plan: fullPlan, requestId })
     ).toEqual({ ok: false, reason: "call_failed", usage: null });
+    // A classified provider error says why; a plain one says nothing it cannot ground.
+    for (const [error, cause] of [
+      [
+        new AiProviderError("denied", { kind: "http", transient: false, status: 401 }),
+        "signed_out"
+      ],
+      [
+        new AiProviderError("slow down", { kind: "http", transient: true, status: 429 }),
+        "rate_limited"
+      ],
+      [
+        new AiProviderError("down", { kind: "http", transient: true, status: 503 }),
+        "provider_down"
+      ],
+      [new AiProviderError("late", { kind: "timeout", transient: true }), "timeout"],
+      [
+        new AiProviderError("dns", { kind: "network", transient: true, code: "ENOTFOUND" }),
+        "offline"
+      ]
+    ] as const) {
+      const classified = service();
+      vi.mocked(classified.runDefaultTask).mockRejectedValueOnce(
+        new Error("wrapped", { cause: error })
+      );
+      const result = await classified.reading.request({
+        origin: fileOrigin,
+        plan: fullPlan,
+        requestId
+      });
+      expect(result, cause).toEqual({ ok: false, reason: "call_failed", cause, usage: null });
+      expect(structureReadingResultSchema.safeParse(result).success).toBe(true);
+    }
     const unrouted = service();
     vi.mocked(unrouted.runDefaultTask).mockResolvedValueOnce(null as never);
     expect(

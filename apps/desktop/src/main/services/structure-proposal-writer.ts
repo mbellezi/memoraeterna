@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { AiProviderError, ProviderUnavailableError, providerFailureKind } from "@app/ai";
 import {
   parseSingleJsonObject,
   STRUCTURE_SHEET_BEGIN,
@@ -89,6 +90,37 @@ export interface StructureProposalUsage {
   noteCut: boolean;
 }
 
+/** Why a call failed, read from a classified provider error (never guessed from a message). */
+export type StructureProposalCallCause =
+  "offline" | "signed_out" | "rate_limited" | "provider_down" | "timeout";
+
+/**
+ * The cause of a failed call, from the provider error it carries (through `cause` links): the
+ * breaker's outage and how the lane last failed, 401/403, 429, a connection that never reached
+ * the provider, 5xx, a deadline or a stall. Undefined for anything else.
+ */
+export function callFailureCause(error: unknown): StructureProposalCallCause | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== undefined && current !== null; depth++) {
+    if (current instanceof ProviderUnavailableError)
+      return current.failure === "unreachable"
+        ? "offline"
+        : current.failure === "unauthorized"
+          ? "signed_out"
+          : "provider_down";
+    if (current instanceof AiProviderError) {
+      if (current.status === 401 || current.status === 403) return "signed_out";
+      if (current.status === 429) return "rate_limited";
+      if (providerFailureKind(current) === "unreachable") return "offline";
+      if (current.kind === "timeout" || current.kind === "stalled") return "timeout";
+      if (current.status !== undefined && current.status >= 500) return "provider_down";
+      return undefined;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
 export type StructureProposalOutcome =
   | { ok: true; answer: StructureProposalAnswer; usage: StructureProposalUsage }
   | {
@@ -96,6 +128,8 @@ export type StructureProposalOutcome =
       reason: StructureProposalFailureReason;
       /** The first line of the failure, at most 200 characters; never prompt or answer text. */
       message: string;
+      /** A failed call's cause, when the provider's error says it reliably. */
+      cause?: StructureProposalCallCause;
       /** Null when no answer came back (nothing reported). */
       usage: StructureProposalUsage | null;
     };
@@ -332,7 +366,14 @@ async function askWriter(
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
-    return { ok: false, reason: "call_failed", message: firstLine(error), usage: null };
+    const cause = callFailureCause(error);
+    return {
+      ok: false,
+      reason: "call_failed",
+      message: firstLine(error),
+      ...(cause ? { cause } : {}),
+      usage: null
+    };
   }
   if (!result)
     return { ok: false, reason: "no_route", message: "no route serves the call", usage: null };
