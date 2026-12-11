@@ -453,7 +453,10 @@ The image reproduces `packages/conversion/sidecar/runtime-manifest.json` for lin
 - System libraries the darwin runtime gets from macOS: `libgl1` and `libglib2.0-0` (opencv) and
   `media-types` (`/etc/mime.types`). Without the latter, docling-core rejects every EPUB
   (`'application/epub+zip' is not a valid MIME type`): Python's `mimetypes` reads the system table,
-  which macOS ships as `/etc/apache2/mime.types`.
+  which macOS ships as `/etc/apache2/mime.types`. The sidecar now registers the EPUB type itself
+  when the system's table lacks it (`_register_mime_types` in `docling_sidecar.py`), so an EPUB
+  converts without that file, byte for byte as with it; the package stays in the image only until
+  its next rebuild.
 - Node 24.24.0 (the host's) and `pdfjs-dist`, `fflate`, `linkedom`, `zod`, `defuddle` with their
   dependencies, installed by `npm ci` from the subset of the repository's `package-lock.json`
   (same versions and integrity hashes).

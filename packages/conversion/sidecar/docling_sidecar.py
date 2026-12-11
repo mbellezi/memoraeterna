@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import sys
 import time
 import uuid
@@ -28,6 +29,27 @@ from docling_core.types.doc import (
 )
 
 PROTOCOL_VERSION = 3
+
+EPUB_MIME_TYPE = "application/epub+zip"
+
+
+def _register_mime_types() -> None:
+    """Makes docling-core accept an EPUB's origin on any system.
+
+    docling-core validates `DocumentOrigin.mimetype` against Python's `mimetypes` table plus a short
+    list of its own, and Docling's EPUB backend gives every EPUB `application/epub+zip`. Python's
+    built-in table has no EPUB entry: it comes only from the system's MIME file (macOS
+    /etc/apache2/mime.types, Linux /etc/mime.types when a package installs it, the registry on
+    Windows). Without it every EPUB fails. The entry is added only when the system's table lacks the
+    type, so a system that has it keeps its table unchanged.
+    """
+    if not mimetypes.inited:
+        mimetypes.init()  # the system's table, read now as the first lookup would read it
+    if EPUB_MIME_TYPE not in mimetypes.types_map.values():
+        mimetypes.add_type(EPUB_MIME_TYPE, ".epub")
+
+
+_register_mime_types()
 
 # RapidOCR on onnxruntime runs the bundled PP-OCRv6 detector and recognizer, which read Portuguese
 # accents (Docling's automatic choice fell back to the PyTorch PP-OCRv4 Chinese set, which drops
