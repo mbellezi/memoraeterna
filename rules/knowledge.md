@@ -66,11 +66,9 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   read inside the picture. A local writer never describes, a failed description leaves the read
   text, and a note never carries a link. The crop records which one its note is, with the model
   that wrote a description.
-- Converting a source's stored original again reuses each crop whose bytes (and, for a picture, class
-  and caption) equal a crop of that same source its current text links: the crop keeps its id and row
-  and the description or formula read that text gives it, with no AI call. Only new or changed crops,
-  and ones the text gives no description or read, are described or read; crops of another source are
-  never reused. A first import, or the same file imported as a new source, reuses nothing.
+- Converting a source's stored original again reuses each crop of that same source (never another's)
+  its current text links whose bytes (for a picture, also class and caption) are equal: same id and
+  row, same description or formula read, no AI call. A first import reuses nothing.
 - Display formulas are read through the OCR route only when it has a model; an unread formula stays
   exactly as Docling's plain conversion gives it, followed by its crop.
 - A model that reads text only (embeddings) reads a chunk without its crop links.

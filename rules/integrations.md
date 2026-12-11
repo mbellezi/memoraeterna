@@ -34,8 +34,7 @@ deep links.
   shows (at least 160 x 100 px), each read inside the page with the browser's
   session and sent before the page under its request id; the desktop holds them
   in memory briefly, never receives a cookie, and fetches other sites' pictures
-  itself without cookies. A desktop without the picture route gets the page
-  alone.
+  itself without cookies. A desktop without the picture route gets the page alone.
 - Non-interactive captures never trigger generative AI the user has not seen;
   they are made searchable by a ready local embedding model, or stored only
   with a notice.

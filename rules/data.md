@@ -73,8 +73,7 @@ pgvector, AGE, projection views, provenance storage or data wipes.
   with `safeStorage`, use SCRAM, and TCP `trust` is never configured.
 - Detect stale `postmaster.pid`, orphaned processes and competing instances.
   Bound every connection pool, including worker-owned pools.
-- A PostgreSQL major upgrade requires an explicit dump/restore or `pg_upgrade`
-  plan.
+- A PostgreSQL major upgrade requires an explicit dump/restore or `pg_upgrade` plan.
 
 ## Vectors, text search and graph
 

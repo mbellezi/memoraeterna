@@ -26,8 +26,7 @@ This is the small contract that applies to every repository task. Read it with
   embeddings, AGE graphs, layouts and read-only projection views are derived and
   never define identity.
 - Stable IDs and source evidence survive derivation, synchronization and
-  reprocessing. Derived knowledge keeps its provenance to exact sources and
-  spans.
+  reprocessing. Derived knowledge keeps its provenance to exact sources and spans.
 - Automation on AI-managed content is automatic but reversible: every automatic
   change is recorded in a change-set that can be undone for its retention window.
 - Human-created, human-edited, pinned or protected content is never changed by
