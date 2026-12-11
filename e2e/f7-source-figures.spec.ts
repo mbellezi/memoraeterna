@@ -10,8 +10,10 @@
 //   - "Reconverter do original" converts the stored PDF again: the same file gives the same text
 //     (its crops named afresh), so nothing is saved and the page says so.
 //   - each picture is followed by its note (figure notes): an AI description where the writer reads
-//     images, else the text read inside it. Until the cassette holds the descriptions (owed record),
-//     the launch misses one `text-generation` call per picture and shows the read text.
+//     images, else the text read inside it. The cassette does not hold the descriptions: the launch
+//     misses one `text-generation` call per picture and shows the read text (on a BASE-J built since
+//     the formula OCR, also one `document-ocr` call). A record run cannot add them, since it launches
+//     only the profiles of `recordProfiles` (`support/record.ts`), and this one is not among them.
 // Not a gating journey: run it with its own `--grep`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";

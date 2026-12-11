@@ -11,6 +11,9 @@
 // the root, no area), it was nine swatches and no mark (the chart drew no path bar on that tree); since T233's round 2 (2026-11-26) a tree
 // whose blocks all share one colour class draws its key as one line with one swatch, so on that base (a first import:
 // every note new) it is seven, read in both themes by the first replay after that merge; a new BASE-J re-measures it.
+// Since 2026-12-10 a new workspace's Map opens on the Grafo's globe (`mapDefaultLens`, `defaultGraphScope`), a WebGL
+// scene with no tagged drawing: on a BASE-J built after that (the record of 2026-12-11) the Map leaves nothing out.
+// An older base whose stored workspace kept the Árvore still draws its chart there.
 export interface SkippedCeiling {
   drawing: number;
   swatch: number;
@@ -23,6 +26,6 @@ export const skippedCeilings: Record<string, SkippedCeiling> = {
   explore: { drawing: 0, swatch: 0, mark: 0 },
   library: { drawing: 0, swatch: 0, mark: 0 },
   inbox: { drawing: 0, swatch: 0, mark: 0 },
-  map: { drawing: 1, swatch: 0, mark: 0 },
+  map: { drawing: 0, swatch: 0, mark: 0 },
   settings: { drawing: 0, swatch: 0, mark: 0 }
 };
