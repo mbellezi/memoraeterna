@@ -481,3 +481,38 @@ keeps its Space unless the pointer is over the canvas. "Como ler" says it in bot
 the lab's hidden window: in the plane the pressed hub and another note travelled together (-124, -81) with no
 pin and no event, where the same drag without Space moved only the hub and pinned it; on the globe the ball
 turned, no pin, no event. Not walked in the built app.
+
+### The import structure battery (the owner's request, Thu 2026-12-10, 20:00 to Fri 2026-12-11, 05:00 -03)
+
+The owner asked for a battery that tests the first stage of import (a PDF or EPUB becomes the
+source's Markdown and its divisions: sections of a paper, chapters of a book) on public documents
+with varied structures, in Portuguese and English, treated as hostile and run in a container, and
+for the heuristics to be tuned against it.
+
+- **The lab** (`scripts/import-lab/`, its README is the reference): 114 public documents (53 papers,
+  30 PDF books, 31 EPUB books; 12 books in both formats), fetched and parsed only inside a
+  locked-down Docker container, converted with the app's router and Docling at the sidecar's pinned
+  versions, scored against gold files written from each document's evidence sheet. The repository
+  holds the manifest and the gold; the documents stay in `.cache/import-lab/corpus/`.
+- **The detector** (`packages/conversion/src/structure/`, commit `6901d4ec`): rewritten for EPUB
+  books, PDF books and papers and split into modules. Documents meeting the gold: 14 before, 89
+  after (papers 3 to 45, EPUB books 9 to 24, PDF books 2 to 20: 18 of the 23 born-digital and 2 of
+  the 7 scans; the owner's ruling: born-digital PDF books are the bar, scans are best effort);
+  documents with overlapping units: 12 before, none after. Each path went through an adversarial
+  review and independent verification against generated documents; what they left open is listed in
+  the lab's README. The owner's 29 private samples lost no text from units.
+- **A behaviour change the owner has yet to confirm**: a paper's level-1 sections are the units and
+  contain their subsections (before: every heading on the Markdown path, only leaves on the outline
+  path). One constant holds the choice (`PAPER_UNIT_POLICY` in `structure/paper.ts`).
+- **The model-assisted reading** (the owner's order: measure a ready-made model, his writer
+  `gpt-5.6-luna`, then build a hybrid): built up to the model call (`structure/proposal*.ts`,
+  `apps/desktop/src/main/services/structure-proposal-*`) and measured live in three designs. None
+  beats the heuristics (model alone 85 of 114, model reviewing the heuristics 89, heuristics 89);
+  the two readers are complementary (at least one is right on 99). It is NOT wired into the import
+  flow. The name the owner chose for its route in Settings, when it is built: "Leitura de
+  estrutura".
+- **Found on the way**: Docling refuses every EPUB when the system has no MIME types file (macOS
+  ships one; a Linux or Windows build of the app would fail to import EPUBs).
+- **Checks**: `npm run check` green on `23354fdb` (18,551 tests). The trial worktree is still at
+  `507a0933`: the new detector reaches the trial at an update point, on the owner's word (no
+  migration; documents already imported keep their divisions until they are detected again).
