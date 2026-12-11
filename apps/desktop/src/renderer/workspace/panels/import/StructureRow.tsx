@@ -88,6 +88,7 @@ export function StructureTreeRow({
   difference,
   grouped = false,
   inside = 0,
+  problemInside = false,
   take,
   takeRefused,
   taken,
@@ -123,6 +124,8 @@ export function StructureTreeRow({
   grouped?: boolean;
   /** Folded, the part holds this many differences: its own row says so ("2 diferenças dentro"). */
   inside?: number;
+  /** Folded, the part holds a row with a problem: its own row shows the problem's mark. */
+  problemInside?: boolean;
   /** The chosen row is of a difference: taking the other reading's version there (⌘J). */
   take?: TakeAction | null | undefined;
   /** Why that version cannot be taken here, in a few words: it stands where the take would. */
@@ -214,6 +217,11 @@ export function StructureTreeRow({
         <span className="flex justify-end whitespace-nowrap font-reading text-xs tabular-nums text-secondary-foreground">
           {problem ? (
             <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+          ) : problemInside ? (
+            <span data-problem-inside="">
+              <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+              <span className="sr-only">{t("import.structureEditor.problemInside")}</span>
+            </span>
           ) : (
             ordinal
           )}
@@ -336,11 +344,14 @@ export function StructureTreeRow({
         </div>
       ) : null}
       {active && !renaming ? (
-        <RowActions t={t} depth={depth}>
+        // With the take in it, the strip keeps one line: the edit verbs leave their keys to the
+        // legend under the tree, "Unir ao anterior" says "Unir" (its name and tooltip say it
+        // whole), and the buttons sit a little closer.
+        <RowActions t={t} depth={depth} tight={Boolean(take || takeRefused)}>
           {take ? (
             // The other reading's version is not an edit verb: its own group, first, set apart.
             <span
-              className="mr-1.5 inline-flex items-center border-r border-border pr-1.5"
+              className="mr-1 inline-flex items-center border-r border-border pr-1"
               data-reading-take-group=""
             >
               <Tooltip label={take.tip} shortcut="⌘J">
@@ -349,12 +360,14 @@ export function StructureTreeRow({
                   size="sm"
                   onClick={take.onTake}
                   aria-keyshortcuts="Meta+J"
+                  aria-label={take.label}
                   data-reading-take=""
                   data-kind={take.kind}
                   data-from={take.from}
                 >
                   {take.from === "ai" ? <AiGlyph /> : <ArrowLeftRight aria-hidden="true" />}
-                  {take.label}
+                  {/* Short here, so the strip keeps one line: its name and tooltip say it whole. */}
+                  {take.short}
                   <Kbd>⌘J</Kbd>
                 </Button>
               </Tooltip>
@@ -372,7 +385,7 @@ export function StructureTreeRow({
           <Button variant="ghost" size="sm" onClick={onRenameStart}>
             <PencilLine aria-hidden="true" />
             {t("import.structureEditor.rename")}
-            <Kbd>↵</Kbd>
+            {take || takeRefused ? null : <Kbd>↵</Kbd>}
           </Button>
           <Button variant="ghost" size="sm" disabled={!canSplit} onClick={onSplit}>
             <Split aria-hidden="true" />
@@ -388,9 +401,16 @@ export function StructureTreeRow({
 
                 disabled={!canMerge}
                 onClick={onMerge}
+                {...(take || takeRefused
+                  ? { "aria-label": t("import.structureEditor.merge") }
+                  : {})}
               >
                 <Combine aria-hidden="true" />
-                {t("import.structureEditor.merge")}
+                {t(
+                  take || takeRefused
+                    ? "import.structureEditor.mergeShort"
+                    : "import.structureEditor.merge"
+                )}
               </Button>
             </span>
           </Tooltip>
@@ -430,7 +450,7 @@ export function StructureTreeRow({
               >
                 <CircleSlash aria-hidden="true" />
                 {t(skip ? "import.structureEditor.include" : "import.structureEditor.skip")}
-                <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>
+                {take || takeRefused ? null : <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>}
               </Button>
             </span>
           </Tooltip>
@@ -440,17 +460,28 @@ export function StructureTreeRow({
   );
 }
 
-function RowActions({ t, depth, children }: { t: Translator; depth: number; children: ReactNode }) {
+function RowActions({
+  t,
+  depth,
+  tight,
+  children
+}: {
+  t: Translator;
+  depth: number;
+  tight: boolean;
+  children: ReactNode;
+}) {
   return (
     <div
       role="group"
       aria-label={t("import.structureEditor.rowActions")}
       className={cn(
         "relative flex flex-wrap items-center gap-0.5 border-b border-border bg-surface-selected py-1 pr-2",
-        "[&>*]:shrink-0 [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-2",
+        "[&>*]:shrink-0 [&_button]:shrink-0 [&_button]:whitespace-nowrap",
+        tight ? "[&_button]:px-1.5" : "[&_button]:px-2",
         "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent"
       )}
-      style={{ paddingLeft: `${1.75 + depth * 1.125}rem` }}
+      style={{ paddingLeft: `${(tight ? 1.25 : 1.75) + depth * 1.125}rem` }}
     >
       {children}
     </div>

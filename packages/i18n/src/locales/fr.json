@@ -2077,7 +2077,7 @@
         "arrivedHere": "Nouvelle lecture de l’IA dans cet onglet : {count} {unit}.",
         "tabNew": "nouvelle",
         "importLabel": "Importer :",
-        "position": "{at} sur {count}",
+        "position": "Différence {at} sur {count}",
         "showDifference": "Aller à la différence",
         "tag": {
           "aiSplits": "l’IA divise",
@@ -2116,7 +2116,7 @@
         "laterAuto": "« Terminer plus tard » ne garde que la lecture automatique ; celle de l’IA est perdue.",
         "laterCurrent": "« Terminer plus tard » ne garde que la lecture actuelle ; celle de l’IA est perdue.",
         "nextDifferenceTip": "Différence suivante ⌘G · précédente ⌘⇧G",
-        "positionTab": "{at} sur {count} dans cet onglet",
+        "positionTab": "Différence {at} sur {count} dans cet onglet ({total} au total)",
         "step": "Différence {at} sur {count}",
         "stepTab": "Différence {at} sur {count} dans cet onglet",
         "wrappedFirst": ", retour à la première",
@@ -2207,7 +2207,7 @@
           "parent": "Dans l’autre lecture, “{unit}” se trouve dans “{title}”, une partie que cet onglet n’a pas : pour l’avoir ainsi, importez l’autre lecture.",
           "cycle": "“{unit}” se retrouverait dans elle-même : laissez cette différence telle quelle.",
           "order": "Deux divisions auraient la même place dans la liste : laissez cette différence telle quelle.",
-          "outside": "“{title}”, dans “{unit}”, finirait avant le nouveau début : ajustez d’abord “{title}”.",
+          "outside": "“{title}”, dans “{unit}”, en sortirait avec le nouveau début : ajustez d’abord “{title}”.",
           "heading": "“{unit}” est une partie et vaut par ses chapitres : ignorez ou incluez ses chapitres.",
           "gone": "Une modification a changé ce point : revenez à la différence avec ⌘G."
         },
@@ -2261,8 +2261,8 @@
           }
         },
         "takenMark": {
-          "ai": "de l’IA",
-          "first": "de la lecture {name}"
+          "ai": "repris de l’IA",
+          "first": "repris de la lecture {name}"
         },
         "takeWhere": "Allez à la différence avec ⌘G pour utiliser ⌘J.",
         "takeRefusedShort": {
@@ -2273,10 +2273,20 @@
           "outside": "“{title}” resterait dehors",
           "heading": "C’est une partie",
           "gone": "Le point a changé"
+        },
+        "takeMadeProblem": "Cela a créé 1 problème.",
+        "takeMadeProblems": "Cela a créé {count} problèmes.",
+        "takeNone": "Ici les lectures diffèrent de plus d’une façon : ajustez à la main.",
+        "takeNoneShort": "Ajustez à la main",
+        "takeShort": {
+          "ai": "Comme l’IA",
+          "first": "Comme la lecture {name}"
         }
       },
       "keysDifference": "différence suivante et précédente",
-      "keysTake": "prend la version de l’autre lecture"
+      "keysTake": "prend la version de l’autre lecture",
+      "problemInside": "Un problème dans cette partie",
+      "mergeShort": "Fusionner"
     },
     "leave": {
       "title": "Quitter sans enregistrer ?",

@@ -128,6 +128,8 @@ interface ReadingState {
   folded: Set<string>;
   renaming: string | null;
   notices: string[];
+  /** The newest edit was a take: what it did, said alone (the footer joins a problem it made). */
+  takenSaid: string | null;
   fixed: ReadonlySet<string>;
 }
 
@@ -147,6 +149,7 @@ function readingState(
     ]),
     renaming: null,
     notices: [],
+    takenSaid: null,
     fixed: new Set()
   };
 }
@@ -241,7 +244,7 @@ export function StructureEditor({
   const [activeKey, setActiveKey] = useState<ReadingKey>("auto");
   const key: ReadingKey = activeKey === "ai" && states.ai ? "ai" : "auto";
   const state = states[key]!;
-  const { history, index, selectedId, folded, renaming, notices, fixed } = state;
+  const { history, index, selectedId, folded, renaming, notices, takenSaid, fixed } = state;
   /** Changes the shown reading's state only. */
   const patch = useCallback(
     (change: (current: ReadingState) => ReadingState) =>
@@ -541,10 +544,10 @@ export function StructureEditor({
   }, [edited, onEdited]);
 
   /**
-   * One edit of the open tab. Its notice joins the last one ("Dividido na p. 79; …"), or, `alone`,
-   * replaces it (a take's count of what is left would be stale beside the one before).
+   * One edit of the open tab. Its notice joins the last one ("Dividido na p. 79; …"); a take's
+   * (`taken`: what it did, said alone) replaces it, as its count of what is left would be stale.
    */
-  function commit(next: Division[], message?: string, alone = false) {
+  function commit(next: Division[], message?: string, taken?: string) {
     if (next === divisions) return;
     setHighlight(null);
     setKeyHint(null);
@@ -552,7 +555,8 @@ export function StructureEditor({
       ...current,
       history: [...current.history.slice(0, current.index + 1), next],
       index: current.index + 1,
-      notices: message ? (alone ? [message] : [...current.notices, message].slice(-2)) : []
+      notices: message ? (taken ? [message] : [...current.notices, message].slice(-2)) : [],
+      takenSaid: taken ?? null
     }));
   }
   /**
@@ -586,9 +590,13 @@ export function StructureEditor({
         (back.find((item) => positionOf(item) === at) ?? nearest(back) ?? nearest(restored))?.id ??
         null;
     }
-    patch((current) => ({ ...current, index: to, notices: [] }));
+    // A step pressed outside the tree (the footer's "Desfazer", whose line goes with the notice)
+    // puts the focus back on the chosen row; one from a row keeps it where it is unless it went.
+    const fromRow = document.activeElement?.getAttribute("role") === "treeitem";
+    patch((current) => ({ ...current, index: to, notices: [], takenSaid: null }));
     setKeyHint(null);
-    if (land) focusRow(land);
+    const target = land ?? (fromRow ? null : selectedId);
+    if (target) focusRow(target);
   }
   const undo = () => stepHistory(index - 1);
   const redo = () => stepHistory(index + 1);
@@ -639,7 +647,8 @@ export function StructureEditor({
             history: [...current.history.slice(0, current.index + 1), next],
             index: current.index + 1,
             renaming: null,
-            notices: []
+            notices: [],
+            takenSaid: null
           };
     });
   }
@@ -768,8 +777,21 @@ export function StructureEditor({
     [takeTarget, theirsNow, divisions, key]
   );
   const takeWords = offer ? takeLabel(t, offer, firstInlineName) : "";
-  const takeBlocked = offer && tried && !tried.ok ? takeRefusal(t, tried) : null;
-  const takeBlockedShort = offer && tried && !tried.ok ? takeRefusalShort(t, tried) : null;
+  // A point that mixes several changes has no take: said where the action would be, and by ⌘J.
+  const takeBlocked = !takeTarget
+    ? null
+    : !offer
+      ? t("import.structureEditor.aiReading.takeNone")
+      : tried && !tried.ok
+        ? takeRefusal(t, tried)
+        : null;
+  const takeBlockedShort = !takeTarget
+    ? null
+    : !offer
+      ? t("import.structureEditor.aiReading.takeNoneShort")
+      : tried && !tried.ok
+        ? takeRefusalShort(t, tried)
+        : null;
   function takeNow() {
     if (!offer || !tried || !aiNow) return;
     if (!tried.ok) {
@@ -785,11 +807,8 @@ export function StructureEditor({
     ).points.length;
     // The footer's notice says what it did and what is left, with "Desfazer ⌘Z" (its own status
     // line is read out: the live region says nothing more).
-    commit(
-      tried.divisions,
-      `${takenSentence(t, offer, firstInlineName, titles)} ${differencesLeft(t, left)}`,
-      true
-    );
+    const said = takenSentence(t, offer, firstInlineName, titles);
+    commit(tried.divisions, `${said} ${differencesLeft(t, left)}`, said);
     setStepAt(null);
     // The tab now holds the other reading's point: the arrival line and "nova" have done their part
     // (as a first visit to the AI tab does).
@@ -805,6 +824,12 @@ export function StructureEditor({
     offer && takeTarget && tried?.ok
       ? {
           label: takeWords,
+          short:
+            offer.from === "ai"
+              ? t("import.structureEditor.aiReading.takeShort.ai")
+              : t("import.structureEditor.aiReading.takeShort.first", {
+                  values: { name: firstInlineName }
+                }),
           tip: takeTip(
             t,
             offer,
@@ -925,7 +950,11 @@ export function StructureEditor({
       // how to get there. Nothing changes in either case.
       event.preventDefault();
       if (offer) takeNow();
-      else setKeyHint({ text: t("import.structureEditor.aiReading.takeWhere"), at: selectedId });
+      else
+        setKeyHint({
+          text: takeBlocked ?? t("import.structureEditor.aiReading.takeWhere"),
+          at: selectedId
+        });
     }
   }
 
@@ -976,6 +1005,12 @@ export function StructureEditor({
     );
 
   const keyHint = keyHintAt && keyHintAt.at === selectedId ? keyHintAt.text : null;
+  // The newest edit is a take that made problems (an include whose text another unit holds, on
+  // purpose): the footer says both in one line, with "Mostrar" and its undo.
+  const madeProblems =
+    takenSaid && firstProblem && index > 0
+      ? problems.size - rowProblems(history[index - 1] ?? readingOriginal).size
+      : 0;
   const status = failure ? (
     <>
       <AlertTriangle aria-hidden="true" />
@@ -983,6 +1018,26 @@ export function StructureEditor({
     </>
   ) : keyHint ? (
     <span>{keyHint}</span>
+  ) : firstProblem && madeProblems > 0 ? (
+    <>
+      <AlertTriangle aria-hidden="true" />
+      <span>
+        {takenSaid}{" "}
+        {madeProblems === 1
+          ? t("import.structureEditor.aiReading.takeMadeProblem")
+          : t("import.structureEditor.aiReading.takeMadeProblems", {
+              values: { count: madeProblems }
+            })}
+      </span>
+      <Button variant="link" size="sm" onClick={() => focusRow(firstProblem.id)}>
+        {t("import.structureEditor.showProblem")}
+      </Button>
+      <span aria-hidden="true">·</span>
+      <Button variant="link" size="sm" onClick={undo}>
+        {t("import.structureEditor.undo")}
+        <Kbd>⌘Z</Kbd>
+      </Button>
+    </>
   ) : firstProblem ? (
     <>
       <AlertTriangle aria-hidden="true" />
@@ -1104,6 +1159,10 @@ export function StructureEditor({
         onChoose={chooseReading}
       />
     ) : null;
+  /** The parts above a row with a problem: folded, such a part shows the problem's mark. */
+  const partsWithProblems = new Set(
+    [...problems.keys()].flatMap((id) => ancestorIds(divisions, id))
+  );
   /** The chosen row is in the tree as shown (else its first row takes the Tab stop). */
   const selectedShown = rows.some((row) => row.division.id === selectedId);
   /** One point left, and the chosen row is not at it (or it is folded out of sight). */
@@ -1510,6 +1569,9 @@ export function StructureEditor({
                   })()}
                   inside={
                     row.hasChildren && folded.has(division.id) ? (inside.get(division.id) ?? 0) : 0
+                  }
+                  problemInside={
+                    row.hasChildren && folded.has(division.id) && partsWithProblems.has(division.id)
                   }
                   take={active && takeTarget ? takeAction : null}
                   takeRefused={active && takeTarget ? takeBlockedShort : null}

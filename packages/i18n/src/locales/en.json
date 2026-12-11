@@ -2077,7 +2077,7 @@
         "arrivedHere": "New AI reading in this tab: {count} {unit}.",
         "tabNew": "new",
         "importLabel": "Import:",
-        "position": "{at} of {count}",
+        "position": "Difference {at} of {count}",
         "showDifference": "Go to the difference",
         "tag": {
           "aiSplits": "the AI splits",
@@ -2116,7 +2116,7 @@
         "laterAuto": "“Finish later” keeps only the automatic reading; the AI one is lost.",
         "laterCurrent": "“Finish later” keeps only the current reading; the AI one is lost.",
         "nextDifferenceTip": "Next difference ⌘G · previous ⌘⇧G",
-        "positionTab": "{at} of {count} in this tab",
+        "positionTab": "Difference {at} of {count} in this tab ({total} in all)",
         "step": "Difference {at} of {count}",
         "stepTab": "Difference {at} of {count} in this tab",
         "wrappedFirst": ", back to the first",
@@ -2207,7 +2207,7 @@
           "parent": "On the other reading, “{unit}” sits in “{title}”, a part this tab doesn’t have: to have it so, import the other reading.",
           "cycle": "“{unit}” would end up inside itself: leave this difference as it is.",
           "order": "Two divisions would share one place in the list: leave this difference as it is.",
-          "outside": "“{title}”, inside “{unit}”, would end before the new start: adjust “{title}” first.",
+          "outside": "“{title}”, inside “{unit}”, would fall outside it with the new start: adjust “{title}” first.",
           "heading": "“{unit}” is a part and counts by its chapters: skip or include its chapters.",
           "gone": "An edit changed this point: go to the difference again with ⌘G."
         },
@@ -2261,8 +2261,8 @@
           }
         },
         "takenMark": {
-          "ai": "from the AI",
-          "first": "from the {name} reading"
+          "ai": "brought from the AI",
+          "first": "brought from the {name} reading"
         },
         "takeWhere": "Go to the difference with ⌘G to use ⌘J.",
         "takeRefusedShort": {
@@ -2273,10 +2273,20 @@
           "outside": "“{title}” would fall outside",
           "heading": "It is a part",
           "gone": "The point changed"
+        },
+        "takeMadeProblem": "That made 1 problem.",
+        "takeMadeProblems": "That made {count} problems.",
+        "takeNone": "Here the readings differ in more than one way: adjust by hand.",
+        "takeNoneShort": "Adjust by hand",
+        "takeShort": {
+          "ai": "Like the AI",
+          "first": "Like the {name} reading"
         }
       },
       "keysDifference": "next and previous difference",
-      "keysTake": "takes the other reading’s version"
+      "keysTake": "takes the other reading’s version",
+      "problemInside": "A problem inside this part",
+      "mergeShort": "Merge"
     },
     "leave": {
       "title": "Leave without saving?",

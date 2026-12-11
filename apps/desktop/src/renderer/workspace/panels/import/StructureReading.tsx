@@ -980,6 +980,8 @@ function NoteLine({
 /** The take action at a difference: its words, what it does, and where it comes from. */
 export interface TakeAction {
   label: string;
+  /** The words in the row's strip ("Como a IA"): the tooltip and the line say the whole effect. */
+  short: string;
   /** Its full effect, naming the units ("Junta “O sertanejo” e “Antônio Conselheiro”, como…"). */
   tip: string;
   kind: DifferenceKind;
@@ -1177,9 +1179,9 @@ export function takeRefusalShort(t: Translator, refusal: TakeRefusal): string {
 }
 
 /**
- * A row that holds a point taken from the other reading says so in quiet words after its title
- * ("da IA"), as a renamed row shows the other title: no glyph (the AI's sparkle reads as a
- * suggestion), no border, the secondary colour.
+ * A row that holds a point taken from the other reading says so in quiet words set apart from its
+ * title ("· trazido da IA"): the interface's face, never the title's serif, the secondary colour,
+ * no glyph (the AI's sparkle reads as a suggestion) and no border.
  */
 export function TakenMark({
   t,
@@ -1192,9 +1194,10 @@ export function TakenMark({
 }) {
   return (
     <span
-      className="min-w-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]"
+      className="min-w-0 font-sans text-xs text-secondary-foreground [overflow-wrap:anywhere]"
       data-reading-taken={from}
     >
+      <span aria-hidden="true">· </span>
       {from === "ai"
         ? t("import.structureEditor.aiReading.takenMark.ai")
         : t("import.structureEditor.aiReading.takenMark.first", { values: { name } })}
@@ -1307,21 +1310,21 @@ export function ReadingNote({
         data-points={points}
         {...(named && kind ? { "data-kind": kind } : {})}
       >
-        {sentence}
         {points > 1 && position !== null ? (
-          <>
-            {" "}
-            <span data-difference-position="">
-              {t(
-                walk.tabOnly
-                  ? "import.structureEditor.aiReading.positionTab"
-                  : "import.structureEditor.aiReading.position",
-                { values: { at: position, count: walk.count } }
-              )}
-              {current ? `: ${current}` : null}
-            </span>
-          </>
-        ) : null}
+          // On a point, the line says which, one count only ("Diferença 2 de 3 nesta aba (4 no
+          // total): …"), never beside the sentence of how many there are.
+          <span data-difference-position="">
+            {t(
+              walk.tabOnly
+                ? "import.structureEditor.aiReading.positionTab"
+                : "import.structureEditor.aiReading.position",
+              { values: { at: position, count: walk.count, total: points } }
+            )}
+            {current ? `: ${current}` : "."}
+          </span>
+        ) : (
+          sentence
+        )}
         {take || refused ? (
           <>
             {" "}

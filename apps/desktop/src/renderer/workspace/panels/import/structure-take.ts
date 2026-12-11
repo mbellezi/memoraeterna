@@ -299,7 +299,7 @@ export function takePoint({
  * Another start: only the unit's start moves to where the other reading starts it (its id, its
  * title and what is under it stay as the person left them), and the unit before ends there. A
  * division under it that started with it starts with it again; one that would end before the new
- * start is named, and nothing changes.
+ * start, or begin before it without moving, is named, and nothing changes.
  */
 function moveStart(
   open: readonly Division[],
@@ -317,6 +317,12 @@ function moveStart(
       ? under.filter((item) => item.markdownStart === oldStart).map((item) => item.id)
       : []
   );
+  // One that does not move with it and begins before the new start would begin before its part.
+  const early = under.find(
+    (item) =>
+      !withIt.has(item.id) && item.markdownStart !== undefined && item.markdownStart < newStart
+  );
+  if (early) return refuse("outside", { unit: row.title, title: early.title });
   const before =
     oldStart === undefined
       ? undefined

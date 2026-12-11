@@ -2077,7 +2077,7 @@
         "arrivedHere": "Nova leitura da IA nesta aba: {count} {unit}.",
         "tabNew": "nova",
         "importLabel": "Importar:",
-        "position": "{at} de {count}",
+        "position": "Diferença {at} de {count}",
         "showDifference": "Ir para a diferença",
         "tag": {
           "aiSplits": "a IA divide",
@@ -2116,7 +2116,7 @@
         "laterAuto": "“Continuar depois” guarda só a leitura automática; a da IA se perde.",
         "laterCurrent": "“Continuar depois” guarda só a leitura atual; a da IA se perde.",
         "nextDifferenceTip": "Próxima diferença ⌘G · anterior ⌘⇧G",
-        "positionTab": "{at} de {count} nesta aba",
+        "positionTab": "Diferença {at} de {count} nesta aba ({total} no total)",
         "step": "Diferença {at} de {count}",
         "stepTab": "Diferença {at} de {count} nesta aba",
         "wrappedFirst": ", de volta à primeira",
@@ -2207,7 +2207,7 @@
           "parent": "Na outra leitura, “{unit}” fica dentro de “{title}”, parte que esta aba não tem: para tê-la assim, importe a outra leitura.",
           "cycle": "“{unit}” ficaria dentro de si mesma: deixe esta diferença como está.",
           "order": "Duas divisões ficariam no mesmo lugar da lista: deixe esta diferença como está.",
-          "outside": "“{title}”, dentro de “{unit}”, terminaria antes do novo começo: ajuste “{title}” primeiro.",
+          "outside": "“{title}”, dentro de “{unit}”, ficaria fora dele com o novo começo: ajuste “{title}” primeiro.",
           "heading": "“{unit}” é uma parte e vale pelos seus capítulos: pule ou inclua os capítulos dela.",
           "gone": "Este ponto mudou com uma edição: vá de novo à diferença com ⌘G."
         },
@@ -2261,8 +2261,8 @@
           }
         },
         "takenMark": {
-          "ai": "da IA",
-          "first": "da {name}"
+          "ai": "trazido da IA",
+          "first": "trazido da {name}"
         },
         "takeWhere": "Vá à diferença com ⌘G para usar ⌘J.",
         "takeRefusedShort": {
@@ -2273,10 +2273,20 @@
           "outside": "“{title}” ficaria de fora",
           "heading": "É uma parte",
           "gone": "O ponto mudou"
+        },
+        "takeMadeProblem": "Isso criou 1 problema.",
+        "takeMadeProblems": "Isso criou {count} problemas.",
+        "takeNone": "Aqui as leituras diferem em mais de uma coisa: ajuste à mão.",
+        "takeNoneShort": "Ajuste à mão",
+        "takeShort": {
+          "ai": "Como a IA",
+          "first": "Como a {name}"
         }
       },
       "keysDifference": "diferença seguinte e anterior",
-      "keysTake": "fica com a versão da outra leitura"
+      "keysTake": "fica com a versão da outra leitura",
+      "problemInside": "Há um problema dentro desta parte",
+      "mergeShort": "Unir"
     },
     "leave": {
       "title": "Sair sem salvar?",

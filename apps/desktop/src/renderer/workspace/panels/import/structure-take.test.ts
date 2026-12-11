@@ -412,6 +412,17 @@ describe("what a take leaves behind", () => {
       unit: "Capítulo III",
       title: "O clima"
     });
+    // One that begins between the old start and the new one and ends after it does not move:
+    // it would begin before its chapter, and is named so (never "order").
+    const late = open.map((item) =>
+      item.id === child.id ? { ...item, markdownStart: third.markdownStart! + 20 } : item
+    );
+    expect(takePoint({ open: late, theirs: ai, point, key: "auto", newId, takeId: "l" })).toEqual({
+      ok: false,
+      reason: "outside",
+      unit: "Capítulo III",
+      title: "O clima"
+    });
   });
 
   it("never copies the other tab's own takes along with its divisions", () => {
