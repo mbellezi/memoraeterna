@@ -12,6 +12,26 @@ PDF's bytes are not passed, an EPUB's are; `documentKind` comes from the manifes
 conversions are cached by file hash, so after a change to `structure-detection.ts` a re-run is
 `bundle` + `run` + `score` and takes seconds.
 
+## Rebuilding from nothing
+
+The repository keeps only what cannot be regenerated: these scripts, the `Dockerfile`, the manifest
+(one link and one sha256 per document) and the gold files. The Docker image, the downloaded
+documents and every output are disposable, and were removed from this machine on 2026-12-11. To
+have the battery again:
+
+```bash
+node scripts/import-lab/lab.mjs build-image   # the image, ~4 min, ~2 GB downloaded
+node scripts/import-lab/lab.mjs selftest      # proves the lockdown and the pipeline on generated files
+node scripts/import-lab/lab.mjs fetch         # the 114 documents, from the manifest's links, inside the container
+node scripts/import-lab/lab.mjs run           # converts each one (Docling; hours for the whole corpus) and detects
+node scripts/import-lab/lab.mjs score         # against the gold
+```
+
+`fetch` refuses a download whose sha256 differs from the manifest's, so a document that changed at
+its source shows as a refusal, not as a silent change of the battery. A link that died is replaced
+or dropped in the manifest by hand. The model-assisted steps (`propose`, `apply`, `ceiling`) start
+from `run`'s outputs and need the app's writer for live answers (see their section).
+
 ## Layout
 
 | Path | What |
@@ -19,9 +39,10 @@ conversions are cached by file hash, so after a change to `structure-detection.t
 | `scripts/import-lab/lab.mjs` | Host entry point (every command below). |
 | `scripts/import-lab/Dockerfile` | The image: the sidecar's Python runtime, models and JS dependencies. |
 | `scripts/import-lab/manifest.json` | The corpus: one entry per document (schema below). |
+| `scripts/import-lab/RESULTS.md` | The statistics of the last full measurement. |
 | `scripts/import-lab/gold/<id>.json` | The true divisions of a document, when curated. |
 | `scripts/import-lab/src/` | Runner, scorer and fetcher (bundled), with their tests. |
-| `.cache/import-lab/` (gitignored) | Bundle, corpus, conversion cache, outputs, self-test. |
+| `.cache/import-lab/` (gitignored) | Bundle, corpus, conversion cache, outputs, self-test: all disposable. |
 
 Outputs, in `.cache/import-lab/out/`: per document `<id>/source.md`, `<id>/structure.json` (the
 regression runner's snapshot plus, per division, every id-independent field, its parent's title,
@@ -385,8 +406,11 @@ The two readers are complementary rather than ranked: the model alone and the he
 (subsections of a paper made units; references and contents a navigation does not list; an annex
 printed as an ordinary line) and loses 7 (five of them by listing navigation lines the gold does not,
 with the units still right). No reading measured so far beats the heuristics on this criterion, so
-the proposal is not wired into the import flow; `apps/desktop/src/main/services/structure-proposal-*`
-holds the call and its DEV probe.
+the model's reading is never applied by itself: since 2026-12-11 the app offers it on demand in the
+structure review, beside the heuristics' reading, and the person chooses.
+
+The statistics of the last full measurement (by kind, language, area and trait, the failing
+documents by cause, the model's runs and their flaw) are in `RESULTS.md`.
 
 ## Manifest
 
