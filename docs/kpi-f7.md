@@ -533,10 +533,16 @@ BASE-J builds again: 22 misses since the source figures).
   - `-rec1211`: BASE-J recorded with 154,775 live tokens (the PLOS import's summaries, notes,
     graph and figure descriptions written afresh). The writer is `gpt-5.6-luna` on the Codex
     sign-in and no AI call failed.
-  - The pass was then interrupted in J1. With the detector of `6901d4ec` (a paper's level-1
-    sections are the units), the PLOS first source gave 11 notes. The topic build waits for 12
-    (`waiting_for_items`, 11 clusterable), so no topic forms and no note gets a path chip. The
-    journey would have waited out its two hours.
+  - The pass was then interrupted in J1. Its PLOS first source gave 11 notes. The topic build
+    waits for 12 (`waiting_for_items`, 11 clusterable), so no topic forms and no note gets a path
+    chip. The journey would have waited out its two hours.
+  - The cause is not the detector (corrected the same morning; the first reading blamed the paper
+    unit policy). J1's first-run import is one source with no divisions (`document_divisions` 0)
+    and one note-writing call over the whole paper, as on 12-03. Since the source figures of 12-10
+    that call's text carries the crop links and the AI-written figure descriptions (85,208 to
+    91,236 characters, nothing else differs), so the old answer no longer matches, and the writer
+    asked again gave 11 notes where the 12-03 record held 13. The journey always stood one note
+    above the tree's minimum.
   - `-rec1211b`: J2, J3's walk, J4, J8 and J0's second source, all green, on a staging cassette
     `journeys-f6-r1211` (tonight's take). 14,433 live tokens; total recorded: 169,208, plus J1's
     unrecorded launch.
@@ -549,8 +555,9 @@ BASE-J builds again: 22 misses since the source figures).
   - **J-idle**: the Map's pin is now 0 drawings. Since 12-10 a new workspace's Map opens on the
     Grafo's globe, which has no tagged chart. The pin was changed deliberately and J-idle passes
     (`20261211T085653Z-idle`).
-  - **J1**: red at R3 (the Activity pill already idle), for the cause above. A ruling is owed:
-    either the journey's first source or the paper unit policy.
+  - **J1**: red at R3 (the Activity pill already idle), for the cause above. A ruling is owed on
+    how the journey stops depending on one answer's note count (a first source that gives well
+    over 12 notes, or a journey that also accepts the waiting tree).
   - **f7-source-figures**: 3 misses (document-ocr 1, text-generation 2) on its own profile, which a
     record run does not launch. Changing the harness is the owner's decision.
 - **Side drag**: the journey now starts each drag on the border where it is, and fails on a text
