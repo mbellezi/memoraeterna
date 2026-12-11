@@ -9,6 +9,52 @@ export { detectEpubStructure } from "./structure/epub.js";
 export { detectMarkdownStructure } from "./structure/markdown.js";
 export { detectPdfStructure, readPdfPageCount } from "./structure/pdf.js";
 export { PDF_BOOK_LIMITS, detectPdfBookStructure } from "./structure/pdf-book.js";
+export {
+  buildStructureEvidence,
+  contentsEntryTitle,
+  headingLikeLine
+} from "./structure/proposal-evidence.js";
+export {
+  EVIDENCE_SOURCES,
+  parseStructureProposal,
+  quoteEvidenceText,
+  renderEvidenceLine,
+  renderStructurePrompt,
+  STRUCTURE_PROMPT_INSTRUCTIONS,
+  STRUCTURE_PROPOSAL_KINDS,
+  STRUCTURE_PROPOSAL_LIMITS,
+  structureProposalJsonSchema,
+  structureProposalSchema,
+  stripMarkdownMarks
+} from "./structure/proposal.js";
+export type {
+  EvidenceAnchor,
+  EvidenceBlock,
+  EvidenceLine,
+  EvidenceSource,
+  NativeNavigationEntry,
+  NativeNavigationKind,
+  StructureEvidence,
+  StructureEvidenceInput,
+  StructurePromptMeta,
+  StructureProposal,
+  StructureProposalLimits
+} from "./structure/proposal.js";
+export {
+  applyStructureProposal,
+  assessStructure,
+  proposalDivisionTitle,
+  STRUCTURE_PROPOSAL_WARNINGS,
+  STRUCTURE_WARNING_CODES,
+  WEAK_STRUCTURE_WARNING_CODES
+} from "./structure/proposal-apply.js";
+export type {
+  RejectedLineReason,
+  StructureAssessment,
+  StructureAssessmentInput,
+  StructureProposalApplication,
+  StructureProposalApplyOptions
+} from "./structure/proposal-apply.js";
 export type {
   StructureDetectionResult,
   StructureDetectionInput,
