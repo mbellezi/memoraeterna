@@ -174,6 +174,24 @@ describe("what the code keeps of an answer", () => {
     ).toBe("ESQUECIMENTO E DESTRUICAO");
   });
 
+  it("puts an apostrophe left between two spaces back on its word, and leaves a quotation alone", () => {
+    const paper = "Replication and Analysis of Ebbinghaus ' Forgetting Curve\nJaap Murre 2015";
+    const kept = (title: string) => checkFirstPageAnswer(answer({ title }), paper, now)?.title;
+    expect(kept("Replication and Analysis of Ebbinghaus ' Forgetting Curve")).toBe(
+      "Replication and Analysis of Ebbinghaus' Forgetting Curve"
+    );
+    expect(kept("Analysis of Ebbinghaus ’ Forgetting Curve")).toBe(
+      "Analysis of Ebbinghaus’ Forgetting Curve"
+    );
+    expect(
+      checkFirstPageAnswer(
+        answer({ title: "o 'esquecimento' e a destruição" }),
+        `o 'esquecimento' e a destruição ${page}`,
+        now
+      )?.title
+    ).toBe("o 'esquecimento' e a destruição");
+  });
+
   it("refuses an answer whose title the page does not print, a translated one included", () => {
     expect(
       checkFirstPageAnswer(answer({ title: "Forgetting and destruction" }), page, now)

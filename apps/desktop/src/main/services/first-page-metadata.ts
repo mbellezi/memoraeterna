@@ -153,10 +153,14 @@ export function foldForMatch(text: string): string {
   );
 }
 
-/** One line of printed text: spaces closed up, footnote marks and stray punctuation off its end. */
+/**
+ * One line of printed text: spaces closed up, an apostrophe the conversion left between two spaces
+ * ("Ebbinghaus ' Forgetting Curve") back on its word, footnote marks and stray punctuation off its end.
+ */
 function printed(value: string): string {
   return value
     .replace(/\s+/gu, " ")
+    .replace(/(?<=[\p{L}\p{N}]) (['’])(?= |$)/gu, "$1")
     .replace(/[\s*†‡§¹²³⁴⁵⁶⁷⁸⁹⁰,;:]+$/u, "")
     .replace(/^[\s*†‡§,;:]+/u, "")
     .trim();
