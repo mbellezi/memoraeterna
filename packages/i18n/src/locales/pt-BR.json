@@ -2202,9 +2202,13 @@
         "takenLeftOne": "Resta 1 diferença.",
         "takenNone": "Não há mais diferenças.",
         "takeRefused": {
-          "overlap": "Nada mudou: com essa versão, duas divisões ficariam com o mesmo texto.",
-          "parent": "Nada mudou: a parte de onde essa versão vem não existe nesta aba.",
-          "gone": "Nada mudou: uma edição mudou este ponto; escolha de novo."
+          "overlap": "Não dá para “{action}” aqui: “{title}” já ocupa parte desse trecho nesta aba.",
+          "overlapAny": "Não dá para “{action}” aqui: outra divisão já ocupa parte desse trecho nesta aba.",
+          "inside": "Não dá para “{action}” aqui: esse trecho já está dentro de “{title}” nesta aba.",
+          "parent": "Não dá para “{action}” aqui: a parte em que “{title}” fica na outra leitura não existe nesta aba.",
+          "cycle": "Não dá para “{action}” aqui: “{title}” ficaria dentro de si mesma.",
+          "order": "Não dá para “{action}” aqui: duas divisões ficariam no mesmo lugar da lista.",
+          "gone": "Não dá para “{action}” aqui: uma edição mudou este ponto; escolha de novo."
         },
         "mixedAi": "com {count} pontos da IA",
         "mixedAiOne": "com 1 ponto da IA",
@@ -2212,7 +2216,51 @@
         "mixedFirstOne": "com 1 ponto da {name}",
         "footerAutoWith": "(leitura automática, {with})",
         "footerCurrentWith": "(leitura atual, {with})",
-        "footerAiWith": "(leitura da IA, {with})"
+        "footerAiWith": "(leitura da IA, {with})",
+        "takenFromAi": "Ponto da leitura da IA",
+        "takenFromFirst": "Ponto da leitura {name}",
+        "laterAutoWith": "“Continuar depois” guarda a leitura automática com os {count} pontos da IA; o resto da leitura da IA se perde.",
+        "laterAutoWithOne": "“Continuar depois” guarda a leitura automática com o ponto da IA; o resto da leitura da IA se perde.",
+        "laterCurrentWith": "“Continuar depois” guarda a leitura atual com os {count} pontos da IA; o resto da leitura da IA se perde.",
+        "laterCurrentWithOne": "“Continuar depois” guarda a leitura atual com o ponto da IA; o resto da leitura da IA se perde.",
+        "laterTwoWith": "“Continuar depois” guarda a leitura da IA com os {count} pontos da automática; o resto da leitura automática se perde.",
+        "laterTwoWithOne": "“Continuar depois” guarda a leitura da IA com o ponto da automática; o resto da leitura automática se perde.",
+        "laterTwoCurrentWith": "“Continuar depois” guarda a leitura da IA com os {count} pontos da atual; o resto da leitura atual se perde.",
+        "laterTwoCurrentWithOne": "“Continuar depois” guarda a leitura da IA com o ponto da atual; o resto da leitura atual se perde.",
+        "takeTip": {
+          "divide": {
+            "ai": "Divide {own} em {theirs}, como na leitura da IA",
+            "first": "Divide {own} em {theirs}, como na leitura {name}"
+          },
+          "join": {
+            "ai": "Junta {own}, como na leitura da IA",
+            "first": "Junta {own}, como na leitura {name}"
+          },
+          "retitle": {
+            "ai": "Renomeia {own} para {theirs}, como na leitura da IA",
+            "first": "Renomeia {own} para {theirs}, como na leitura {name}"
+          },
+          "start": {
+            "ai": "Muda o começo de {own} para o da leitura da IA",
+            "first": "Muda o começo de {own} para o da leitura {name}"
+          },
+          "skip": {
+            "ai": "Pula {own}, como na leitura da IA",
+            "first": "Pula {own}, como na leitura {name}"
+          },
+          "include": {
+            "ai": "Inclui {own}, como na leitura da IA",
+            "first": "Inclui {own}, como na leitura {name}"
+          },
+          "add": {
+            "ai": "Acrescenta {theirs}, como na leitura da IA",
+            "first": "Acrescenta {theirs}, como na leitura {name}"
+          },
+          "regroup": {
+            "ai": "Agrupa {own} como na leitura da IA",
+            "first": "Agrupa {own} como na leitura {name}"
+          }
+        }
       },
       "keysDifference": "diferença seguinte e anterior",
       "keysTake": "fica com a versão da outra leitura"

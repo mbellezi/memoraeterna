@@ -14,7 +14,14 @@ import {
   type DifferenceKind,
   type ReadingKey
 } from "./structure-reading";
-import { takeOffer, takePoint, takesIn, unitText, type TakeVerb } from "./structure-take";
+import {
+  settledTakes,
+  takeOffer,
+  takePoint,
+  takesIn,
+  unitText,
+  type TakeVerb
+} from "./structure-take";
 
 const auto = sertoesStructure.divisions;
 const named = (list: readonly Division[], title: string) =>
@@ -99,7 +106,7 @@ describe("taking the other reading's version at one point", () => {
     expect(fourth.evidence.map((item) => item.kind)).toEqual(["ai-proposal", readingTakeEvidence]);
     expect(fourth.metadata?.derivedFrom).toBe("ai-proposal");
     expect(fourth.parentId).toBe(named(auto, "A terra").id);
-    expect(takesIn(first.after)).toEqual({ ai: 1, first: 0 });
+    expect(takesIn(first.after)).toMatchObject({ ai: 1, first: 0 });
     // A tab with one point of the AI's is still the automatic reading.
     expect(readByAi(first.after)).toBe(false);
 
@@ -110,7 +117,7 @@ describe("taking the other reading's version at one point", () => {
     expect(pair.evidence.at(-1)).toMatchObject({ kind: readingTakeEvidence, source: "first" });
     expect(pair.parentId).toBe(named(ai, "A terra").id);
     expect(unitText(back.after)).toEqual(unitText(ai));
-    expect(takesIn(back.after)).toEqual({ ai: 0, first: 1 });
+    expect(takesIn(back.after)).toMatchObject({ ai: 0, first: 1 });
     expect(readByAi(back.after)).toBe(true);
   });
 
@@ -271,6 +278,109 @@ describe("taking the other reading's version at one point", () => {
         newId,
         takeId: "x"
       })
-    ).toEqual({ ok: false, reason: "overlap" });
+    ).toEqual({ ok: false, reason: "overlap", title: "Capítulo II" });
+  });
+
+  it("names the unit in the way: the part that holds a row's text", () => {
+    // "Nota preliminar" under "Preliminares", which holds its text: including it is refused.
+    const nested = auto.map((item) =>
+      item.title === "Nota preliminar"
+        ? { ...item, parentId: named(auto, "Preliminares").id, isProcessable: false }
+        : item
+    );
+    const skipped = aiOf("skip");
+    const include = {
+      kind: "aiIncludes" as const,
+      auto: named(nested, "Nota preliminar").id,
+      ai: named(skipped, "Nota preliminar").id,
+      rows: {
+        auto: [named(nested, "Nota preliminar").id],
+        ai: [named(skipped, "Nota preliminar").id]
+      },
+      at: named(nested, "Nota preliminar").markdownStart!,
+      said: null
+    };
+    expect(
+      takePoint({ open: nested, theirs: skipped, point: include, key: "auto", newId, takeId: "x" })
+    ).toEqual({ ok: false, reason: "inside", title: "Preliminares" });
+  });
+});
+
+describe("what a take leaves behind", () => {
+  it("moves only the start: the unit's own title and what is under it stay as edited", () => {
+    // "Fig. 3" sits under "Capítulo III" in both readings. The person renamed the chapter in both
+    // tabs (renamed in one only, the point would mix two changes and offer no take) and the
+    // figure in the open one.
+    const under = (list: readonly Division[]) => {
+      const third = named(list, "Capítulo III");
+      return rename(
+        list.map((item) =>
+          item.title.startsWith("Fig. 3")
+            ? { ...item, parentId: third.id, level: item.level + 1 }
+            : item
+        ),
+        third.id,
+        "Capítulo III — o clima"
+      );
+    };
+    const ai = under(aiOf("otherStart"));
+    let open = under(auto);
+    const figure = open.find((item) => item.title.startsWith("Fig. 3"))!;
+    open = rename(open, figure.id, "Fig. 3 — o mapa");
+    const point = readingDifferences(open, ai).points.find((item) => item.kind === "otherStart")!;
+    const result = takePoint({ open, theirs: ai, point, key: "auto", newId, takeId: "start" });
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    const third = named(result.divisions, "Capítulo III — o clima");
+    expect(third.id).toBe(named(open, "Capítulo III — o clima").id);
+    expect(third.startPage).toBe(44);
+    expect(third.evidence.at(-1)).toMatchObject({ kind: readingTakeEvidence, source: "ai" });
+    expect(named(result.divisions, "Fig. 3 — o mapa").parentId).toBe(third.id);
+    expect(named(result.divisions, "Capítulo II").markdownEnd).toBe(third.markdownStart);
+    expect(unitText(result.divisions)).toEqual(unitText(open));
+    expect(result.divisions).toHaveLength(open.length);
+  });
+
+  it("never copies the other tab's own takes along with its divisions", () => {
+    // The AI tab's "Capítulo IV" came from the first reading (an earlier take there).
+    const ai = sertoesAiReading().divisions.map((item) =>
+      item.title === "Capítulo IV"
+        ? {
+            ...item,
+            evidence: [
+              ...item.evidence,
+              { kind: readingTakeEvidence, source: "first", score: 1, metadata: { take: "t0" } }
+            ]
+          }
+        : item
+    );
+    const split = take({ auto, ai }, "auto", "split", "divide");
+    const fourth = named(split.after, "Capítulo IV");
+    expect(fourth.evidence.filter((item) => item.kind === readingTakeEvidence)).toEqual([
+      expect.objectContaining({ source: "ai" })
+    ]);
+    expect(takesIn(split.after)).toMatchObject({ ai: 1, first: 0 });
+  });
+
+  it("counts a take only while its rows agree with the other reading, and drops it when saved", () => {
+    const ai = aiOf("skip");
+    const skipped = take({ auto, ai }, "auto", "aiSkips", "skip").after;
+    const note = named(skipped, "Nota preliminar").id;
+    const differingIn = (open: readonly Division[]) =>
+      new Set(readingDifferences(open, ai).points.flatMap((point) => point.rows.auto));
+    expect(takesIn(skipped, differingIn(skipped))).toMatchObject({ ai: 1, first: 0 });
+    expect(takesIn(skipped, differingIn(skipped)).rows.get(note)).toBe("ai");
+    // Included again: the automatic version, the point differs again, the take no longer holds.
+    const back = skipped.map((item) =>
+      item.id === note ? { ...item, isProcessable: true, reviewStatus: "accepted" as const } : item
+    );
+    const differing = differingIn(back);
+    expect(differing.has(note)).toBe(true);
+    expect(takesIn(back, differing)).toMatchObject({ ai: 0, first: 0 });
+    const saved = settledTakes(back, differing);
+    expect(saved.some((item) => item.evidence.some((e) => e.kind === readingTakeEvidence))).toBe(
+      false
+    );
+    // Without the other reading to compare, the evidence stands as it is.
+    expect(settledTakes(back, null)).toBe(back);
   });
 });

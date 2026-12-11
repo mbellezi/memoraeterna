@@ -2202,9 +2202,13 @@
         "takenLeftOne": "Il reste 1 différence.",
         "takenNone": "Plus aucune différence.",
         "takeRefused": {
-          "overlap": "Rien n’a changé : avec cette version, deux divisions auraient le même texte.",
-          "parent": "Rien n’a changé : la partie de cette version n’existe pas dans cet onglet.",
-          "gone": "Rien n’a changé : une modification a changé ce point ; choisissez à nouveau."
+          "overlap": "« {action} » est impossible ici : “{title}” occupe déjà une partie de ce passage dans cet onglet.",
+          "overlapAny": "« {action} » est impossible ici : une autre division occupe déjà une partie de ce passage dans cet onglet.",
+          "inside": "« {action} » est impossible ici : ce passage est déjà dans “{title}” dans cet onglet.",
+          "parent": "« {action} » est impossible ici : la partie où “{title}” se trouve dans l’autre lecture n’existe pas dans cet onglet.",
+          "cycle": "« {action} » est impossible ici : “{title}” se retrouverait dans elle-même.",
+          "order": "« {action} » est impossible ici : deux divisions auraient la même place dans la liste.",
+          "gone": "« {action} » est impossible ici : une modification a changé ce point ; choisissez à nouveau."
         },
         "mixedAi": "avec {count} points de l’IA",
         "mixedAiOne": "avec 1 point de l’IA",
@@ -2212,7 +2216,51 @@
         "mixedFirstOne": "avec 1 point de la lecture {name}",
         "footerAutoWith": "(lecture automatique, {with})",
         "footerCurrentWith": "(lecture actuelle, {with})",
-        "footerAiWith": "(lecture de l’IA, {with})"
+        "footerAiWith": "(lecture de l’IA, {with})",
+        "takenFromAi": "Point de la lecture de l’IA",
+        "takenFromFirst": "Point de la lecture {name}",
+        "laterAutoWith": "« Terminer plus tard » garde la lecture automatique avec les {count} points de l’IA ; le reste de la lecture de l’IA est perdu.",
+        "laterAutoWithOne": "« Terminer plus tard » garde la lecture automatique avec le point de l’IA ; le reste de la lecture de l’IA est perdu.",
+        "laterCurrentWith": "« Terminer plus tard » garde la lecture actuelle avec les {count} points de l’IA ; le reste de la lecture de l’IA est perdu.",
+        "laterCurrentWithOne": "« Terminer plus tard » garde la lecture actuelle avec le point de l’IA ; le reste de la lecture de l’IA est perdu.",
+        "laterTwoWith": "« Terminer plus tard » garde la lecture de l’IA avec les {count} points de la lecture automatique ; le reste de celle-ci est perdu.",
+        "laterTwoWithOne": "« Terminer plus tard » garde la lecture de l’IA avec le point de la lecture automatique ; le reste de celle-ci est perdu.",
+        "laterTwoCurrentWith": "« Terminer plus tard » garde la lecture de l’IA avec les {count} points de la lecture actuelle ; le reste de celle-ci est perdu.",
+        "laterTwoCurrentWithOne": "« Terminer plus tard » garde la lecture de l’IA avec le point de la lecture actuelle ; le reste de celle-ci est perdu.",
+        "takeTip": {
+          "divide": {
+            "ai": "Divise {own} en {theirs}, comme dans la lecture de l’IA",
+            "first": "Divise {own} en {theirs}, comme dans la lecture {name}"
+          },
+          "join": {
+            "ai": "Réunit {own}, comme dans la lecture de l’IA",
+            "first": "Réunit {own}, comme dans la lecture {name}"
+          },
+          "retitle": {
+            "ai": "Renomme {own} en {theirs}, comme dans la lecture de l’IA",
+            "first": "Renomme {own} en {theirs}, comme dans la lecture {name}"
+          },
+          "start": {
+            "ai": "Fait commencer {own} là où la lecture de l’IA le fait",
+            "first": "Fait commencer {own} là où la lecture {name} le fait"
+          },
+          "skip": {
+            "ai": "Ignore {own}, comme dans la lecture de l’IA",
+            "first": "Ignore {own}, comme dans la lecture {name}"
+          },
+          "include": {
+            "ai": "Inclut {own}, comme dans la lecture de l’IA",
+            "first": "Inclut {own}, comme dans la lecture {name}"
+          },
+          "add": {
+            "ai": "Ajoute {theirs}, comme dans la lecture de l’IA",
+            "first": "Ajoute {theirs}, comme dans la lecture {name}"
+          },
+          "regroup": {
+            "ai": "Regroupe {own} comme dans la lecture de l’IA",
+            "first": "Regroupe {own} comme dans la lecture {name}"
+          }
+        }
       },
       "keysDifference": "différence suivante et précédente",
       "keysTake": "prend la version de l’autre lecture"

@@ -62,7 +62,8 @@ const noop = () => undefined;
  *   ("aiNavigate" shows the same on the first tab);
  * - "aiTaken": the first tab right after taking the AI's version at one point;
  * - "aiTakenSeveral": the first tab after three takes (one difference left);
- * - "aiTakeRefused": a take the editor refuses (two divisions would hold the same text).
+ * - "aiTakeRefused": a point whose take would be refused: its reason stands where the action
+ *   would be ("Preliminares" already holds part of that text), and no action is offered.
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
@@ -203,7 +204,8 @@ const scripts: Partial<Record<string, ScriptStep[]>> = {
       row?.click();
       return Boolean(row);
     },
-    (element) => pressIn(element, "[data-reading-compare] [data-reading-take]")
+    // Nothing to press: the line says why the take cannot be done once the row is chosen.
+    (element) => element.querySelector("[data-reading-take-refused]") !== null
   ]
 };
 

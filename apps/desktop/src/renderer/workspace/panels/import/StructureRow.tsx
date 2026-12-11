@@ -18,7 +18,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { QuietTag } from "./page-parts";
-import { AiGlyph, DifferenceChip, type TakeAction } from "./StructureReading";
+import { AiGlyph, DifferenceChip, TakenMark, type TakeAction } from "./StructureReading";
 import type { RowTagKind } from "./structure-reading";
 import {
   lowConfidence,
@@ -89,6 +89,7 @@ export function StructureTreeRow({
   grouped = false,
   inside = 0,
   take,
+  taken,
   renaming,
   canSplit,
   canMerge,
@@ -123,6 +124,11 @@ export function StructureTreeRow({
   inside?: number;
   /** The chosen row is of a difference: taking the other reading's version there (⌘J). */
   take?: TakeAction | null | undefined;
+  /**
+   * The row holds a point taken from the other reading that still agrees with it: the reading it
+   * came from, and the first reading's name for its tooltip.
+   */
+  taken?: { from: "ai" | "first"; name: string } | null | undefined;
   renaming: boolean;
   canSplit: boolean;
   canMerge: boolean;
@@ -252,6 +258,7 @@ export function StructureTreeRow({
               {division.title}
             </span>
           )}
+          {taken && !renaming ? <TakenMark t={t} from={taken.from} name={taken.name} /> : null}
           {difference ? (
             <DifferenceChip
               kind={difference.kind}
@@ -328,21 +335,27 @@ export function StructureTreeRow({
       {active && !renaming ? (
         <RowActions t={t} depth={depth}>
           {take ? (
-            <Tooltip label={take.label} shortcut="⌘J">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={take.onTake}
-                aria-keyshortcuts="Meta+J"
-                data-reading-take=""
-                data-kind={take.kind}
-                data-from={take.from}
-              >
-                {take.from === "ai" ? <AiGlyph /> : <ArrowLeftRight aria-hidden="true" />}
-                {take.label}
-                <Kbd>⌘J</Kbd>
-              </Button>
-            </Tooltip>
+            // The other reading's version is not an edit verb: its own group, first, set apart.
+            <span
+              className="mr-1.5 inline-flex items-center border-r border-border pr-1.5"
+              data-reading-take-group=""
+            >
+              <Tooltip label={take.tip} shortcut="⌘J">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={take.onTake}
+                  aria-keyshortcuts="Meta+J"
+                  data-reading-take=""
+                  data-kind={take.kind}
+                  data-from={take.from}
+                >
+                  {take.from === "ai" ? <AiGlyph /> : <ArrowLeftRight aria-hidden="true" />}
+                  {take.label}
+                  <Kbd>⌘J</Kbd>
+                </Button>
+              </Tooltip>
+            </span>
           ) : null}
           <Button variant="ghost" size="sm" onClick={onRenameStart}>
             <PencilLine aria-hidden="true" />
@@ -369,26 +382,29 @@ export function StructureTreeRow({
               </Button>
             </span>
           </Tooltip>
-          <Tooltip label={t("import.structureEditor.moveUp")} shortcut="⌘↑">
-            <Button
-              variant="ghost"
-              size="iconSm"
-              aria-label={t("import.structureEditor.moveUp")}
-              onClick={() => onMove(-1)}
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-          </Tooltip>
-          <Tooltip label={t("import.structureEditor.moveDown")} shortcut="⌘↓">
-            <Button
-              variant="ghost"
-              size="iconSm"
-              aria-label={t("import.structureEditor.moveDown")}
-              onClick={() => onMove(1)}
-            >
-              <ArrowDown aria-hidden="true" />
-            </Button>
-          </Tooltip>
+          {/* The two arrows are one control: they never part across lines. */}
+          <span className="inline-flex flex-nowrap items-center gap-0.5">
+            <Tooltip label={t("import.structureEditor.moveUp")} shortcut="⌘↑">
+              <Button
+                variant="ghost"
+                size="iconSm"
+                aria-label={t("import.structureEditor.moveUp")}
+                onClick={() => onMove(-1)}
+              >
+                <ArrowUp aria-hidden="true" />
+              </Button>
+            </Tooltip>
+            <Tooltip label={t("import.structureEditor.moveDown")} shortcut="⌘↓">
+              <Button
+                variant="ghost"
+                size="iconSm"
+                aria-label={t("import.structureEditor.moveDown")}
+                onClick={() => onMove(1)}
+              >
+                <ArrowDown aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          </span>
           <Tooltip
             label={t(canSkip ? "import.structureEditor.skip" : "import.structureEditor.skipOff")}
           >

@@ -14,8 +14,9 @@ import {
  * arbitration). The open tab stays the reading that is imported: a take is one edit of it, like a
  * split or a rename (it enters the tab's own history, so ⌘Z undoes it), and the other tab is never
  * touched. The divisions brought over come from the other reading as it stands now (its edits
- * included), under new ids, with their own evidence, plus one `reading-take` evidence that says
- * which reading they came from; the result passes the editor's own validation, or nothing changes.
+ * included), under new ids, with their own evidence (never a take of that tab's own), plus one
+ * `reading-take` evidence that says which reading they came from; the result passes the editor's
+ * own validation, or nothing changes and the refusal names why.
  */
 
 /** What the take does, in the open tab's terms (the word on its action). */
@@ -31,16 +32,32 @@ export interface TakeOffer {
   page?: number | undefined;
 }
 
-export type TakeRefusal =
-  /** Two units would share text (or a skipped row's text is held by another unit). */
+/** Why a take would change nothing, by what it would break. */
+export type TakeRefusalReason =
+  /** Another unit of the tab already holds part of that text (`title` names it). */
   | "overlap"
-  /** The part the brought divisions sit under is not in this tab. */
+  /** The row sits inside a unit of the tab (`title`), which holds its text. */
+  | "inside"
+  /** The part the unit (`title`) sits under in the other reading is not in this tab. */
   | "parent"
+  /** A division (`title`) would end up inside itself. */
+  | "cycle"
+  /** Two divisions would share one place in the list. */
+  | "order"
   /** The point is no longer what it was (an edit changed it). */
   | "gone";
 
+export interface TakeRefusal {
+  reason: TakeRefusalReason;
+  /** The unit the reason names, as the open tab (or, for "parent", the other reading) calls it. */
+  title?: string | undefined;
+}
+
 export type TakeResult =
-  { ok: true; divisions: Division[]; rows: string[] } | { ok: false; reason: TakeRefusal };
+  { ok: true; divisions: Division[]; rows: string[] } | ({ ok: false } & TakeRefusal);
+
+const refuse = (reason: TakeRefusalReason, title?: string): TakeResult =>
+  title === undefined ? { ok: false, reason } : { ok: false, reason, title };
 
 const other = (key: ReadingKey): ReadingKey => (key === "auto" ? "ai" : "auto");
 
@@ -152,18 +169,46 @@ function counterpart(list: readonly Division[], division: Division): Division | 
   );
 }
 
-/** The issues the editor blocks on, by the ids they name. */
-const issueIds = (divisions: readonly Division[]) =>
-  new Set(blockingProblems(divisions).map((issue) => issue.divisionIds.join("|")));
+/** The issues the editor blocks on, keyed by their code and the ids they name. */
+const issueKeys = (divisions: readonly Division[]) =>
+  new Set(
+    blockingProblems(divisions).map((issue) => `${issue.code}:${issue.divisionIds.join("|")}`)
+  );
 
-/** Refuses a result that adds a blocking problem the open tab did not have. */
+/**
+ * Refuses a result that adds a blocking problem the open tab did not have, saying which: the unit
+ * that already holds the text, the part that is missing, the division that would hold itself.
+ */
 function checked(before: readonly Division[], after: Division[], rows: string[]): TakeResult {
-  const had = issueIds(before);
+  const had = issueKeys(before);
   const divisions = renumber(after);
-  for (const issue of issueIds(divisions))
-    if (!had.has(issue)) return { ok: false, reason: "overlap" };
+  const titleOf = (id: string | undefined) =>
+    divisions.find((division) => division.id === id)?.title;
+  for (const issue of blockingProblems(divisions)) {
+    if (had.has(`${issue.code}:${issue.divisionIds.join("|")}`)) continue;
+    const [first, second] = issue.divisionIds;
+    switch (issue.code) {
+      case "overlap": {
+        // The unit that was there: of the two, the one this take did not bring or change.
+        const holder = first && rows.includes(first) ? second : first;
+        return refuse("overlap", titleOf(holder));
+      }
+      case "missing_parent":
+        return refuse("parent", titleOf(first));
+      case "cycle":
+        return refuse("cycle", titleOf(first));
+      default:
+        return refuse("order");
+    }
+  }
   return { ok: true, divisions, rows };
 }
+
+/** A division's evidence without the takes of another tab (a copy never says it came twice). */
+const withoutTakes = (division: Division): Division => ({
+  ...division,
+  evidence: division.evidence.filter((item) => item.kind !== readingTakeEvidence)
+});
 
 /**
  * Takes the other reading's version at one point into the open tab (`key`): `open` is that tab's
@@ -188,7 +233,7 @@ export function takePoint({
   takeId: string;
 }): TakeResult {
   const verb = verbOf(point, key);
-  if (!verb) return { ok: false, reason: "gone" };
+  if (!verb) return refuse("gone");
   const from = key === "auto" ? "ai" : "first";
   const mark = (division: Division, metadata: Record<string, unknown> = {}): Division => ({
     ...division,
@@ -200,7 +245,7 @@ export function takePoint({
   const mine = point.rows[key].map((id) => open.find((division) => division.id === id));
   const yours = point.rows[other(key)].map((id) => theirs.find((division) => division.id === id));
   if (mine.some((division) => !division) || yours.some((division) => !division))
-    return { ok: false, reason: "gone" };
+    return refuse("gone");
   const own = mine as Division[];
   const their = yours as Division[];
   const list = [...open];
@@ -208,7 +253,7 @@ export function takePoint({
   switch (verb) {
     case "retitle": {
       const [row, source] = [own[0], their[0]];
-      if (!row || !source) return { ok: false, reason: "gone" };
+      if (!row || !source) return refuse("gone");
       const next = list.map((division) =>
         division.id === row.id
           ? mark(
@@ -219,14 +264,21 @@ export function takePoint({
       );
       return checked(open, next, [row.id]);
     }
+    case "start":
+      return moveStart(open, own[0], their[0], mark);
     case "skip":
     case "include": {
       const row = verb === "skip" ? own.find(isImported) : own[0];
-      if (!row) return { ok: false, reason: "gone" };
+      if (!row) return refuse("gone");
       const toggled = setSkipped(list, row.id, verb === "skip");
       const after = toggled.find((division) => division.id === row.id)!;
-      // An included row whose text another unit holds stays out: that is not the other's version.
-      if (verb === "include" && !isImported(after)) return { ok: false, reason: "overlap" };
+      // An included row whose text a unit around it (or under it) holds stays out: that is not
+      // the other's version, and the unit that holds it is named.
+      if (verb === "include" && !isImported(after)) {
+        const around = parentsOf(open, row).find(isImported);
+        if (around) return refuse("inside", around.title);
+        return refuse("overlap", descendantsOf(open, row.id).find(isImported)?.title);
+      }
       const next = toggled.map((division) => (division.id === row.id ? mark(division) : division));
       return checked(open, next, [row.id]);
     }
@@ -237,8 +289,63 @@ export function takePoint({
   }
 }
 
+/** The parts above a division, nearest first. */
+function parentsOf(divisions: readonly Division[], division: Division): Division[] {
+  const found: Division[] = [];
+  let up = divisions.find((item) => item.id === division.parentId);
+  while (up && !found.includes(up)) {
+    found.push(up);
+    const next = up.parentId;
+    up = divisions.find((item) => item.id === next);
+  }
+  return found;
+}
+
 /**
- * Split, join, another start, a unit added: the open tab's units of the point (with what is under
+ * Another start: only the unit's start moves to where the other reading starts it (its id, its
+ * title and what is under it stay as the person left them), and the unit before ends there.
+ */
+function moveStart(
+  open: readonly Division[],
+  row: Division | undefined,
+  source: Division | undefined,
+  mark: (division: Division) => Division
+): TakeResult {
+  if (!row || !source || source.markdownStart === undefined) return refuse("gone");
+  const [oldStart, newStart] = [row.markdownStart, source.markdownStart];
+  const before =
+    oldStart === undefined
+      ? undefined
+      : open.find(
+          (item) => isImported(item) && item.id !== row.id && item.markdownEnd === oldStart
+        );
+  if (before && (before.markdownStart ?? 0) >= newStart) return refuse("overlap", before.title);
+  const page =
+    before && source.startPage !== undefined && before.startPage !== undefined
+      ? Math.max(before.startPage, source.startPage - 1)
+      : before?.endPage;
+  const next = open.map((item) =>
+    item.id === row.id
+      ? mark({
+          ...item,
+          markdownStart: newStart,
+          startSelector: { ...item.startSelector, offset: newStart },
+          ...(source.startPage !== undefined ? { startPage: source.startPage } : {})
+        })
+      : before && item.id === before.id
+        ? {
+            ...item,
+            markdownEnd: newStart,
+            endSelector: { ...item.endSelector, offset: newStart },
+            ...(page !== undefined ? { endPage: page } : {})
+          }
+        : item
+  );
+  return checked(open, next, [row.id]);
+}
+
+/**
+ * Split, join, a unit added: the open tab's units of the point (with what is under
  * them) go, the other reading's come in their place, under the same part. The text stays tiled:
  * the unit before ends where the brought ones start, the unit after starts where they end.
  */
@@ -252,7 +359,7 @@ function replace(
 ): TakeResult {
   const units = own.filter(isImported).sort((a, b) => positionOf(a) - positionOf(b));
   const brought = their.filter(isImported).sort((a, b) => positionOf(a) - positionOf(b));
-  if (brought.length === 0) return { ok: false, reason: "gone" };
+  if (brought.length === 0) return refuse("gone");
   const removed = new Set(units.flatMap((unit) => subtree(open, unit).map((item) => item.id)));
   let list = open.filter((division) => !removed.has(division.id));
   // Each brought unit's part: the same part in this tab, else the part the replaced unit was in.
@@ -269,14 +376,14 @@ function replace(
   const rows: string[] = [];
   for (const unit of brought) {
     const parent = parentFor(unit);
-    if (parent === "missing") return { ok: false, reason: "parent" };
+    if (parent === "missing") return refuse("parent", unit.title);
     const block = subtree(theirs, unit);
     const ids = new Map(block.map((item) => [item.id, newId()]));
     const level = parent ? parent.level + 1 : (units[0]?.level ?? unit.level);
     const shift = level - unit.level;
     const copies = block.map((item) =>
       mark({
-        ...item,
+        ...withoutTakes(item),
         id: ids.get(item.id)!,
         parentId: item === unit ? (parent?.id ?? null) : (ids.get(item.parentId!) ?? null),
         level: item.level + shift
@@ -301,7 +408,7 @@ function replace(
         (item) => isImported(item) && !inserted.has(item.id) && item.markdownEnd === oldStart
       );
       if (before) {
-        if ((before.markdownStart ?? 0) >= newStart) return { ok: false, reason: "overlap" };
+        if ((before.markdownStart ?? 0) >= newStart) return refuse("overlap", before.title);
         const page =
           firstBrought.startPage !== undefined && before.startPage !== undefined
             ? Math.max(before.startPage, firstBrought.startPage - 1)
@@ -323,7 +430,7 @@ function replace(
         (item) => isImported(item) && !inserted.has(item.id) && item.markdownStart === oldEnd
       );
       if (after) {
-        if ((after.markdownEnd ?? Infinity) <= newEnd) return { ok: false, reason: "overlap" };
+        if ((after.markdownEnd ?? Infinity) <= newEnd) return refuse("overlap", after.title);
         const page =
           lastBrought.endPage !== undefined && after.endPage !== undefined
             ? Math.min(after.endPage, lastBrought.endPage + 1)
@@ -362,19 +469,19 @@ function regroup(
   const rows: string[] = [];
   for (const unit of own) {
     const twin = their.find((item) => startOf(item) === startOf(unit));
-    if (!twin) return { ok: false, reason: "gone" };
+    if (!twin) return refuse("gone");
     let parent: Division | null = null;
     if (twin.parentId !== null) {
       const up = theirs.find((item) => item.id === twin.parentId);
-      if (!up) return { ok: false, reason: "gone" };
+      if (!up) return refuse("gone");
       parent = counterpart(list, up) ?? null;
       if (!parent) {
         // Its part is made here from the other reading's heading, under that heading's own part.
         const grand = up.parentId ? theirs.find((item) => item.id === up.parentId) : undefined;
         const grandHere = grand ? counterpart(list, grand) : null;
-        if (grand && !grandHere) return { ok: false, reason: "parent" };
+        if (grand && !grandHere) return refuse("parent", unit.title);
         parent = mark({
-          ...up,
+          ...withoutTakes(up),
           id: newId(),
           parentId: grandHere?.id ?? null,
           level: grandHere ? grandHere.level + 1 : up.level
@@ -410,17 +517,69 @@ function regroup(
   return checked(open, list, rows);
 }
 
-/** The points taken from each reading in a tab's divisions, by the takes their evidence names. */
-export function takesIn(divisions: readonly Division[]): { ai: number; first: number } {
-  const seen = { ai: new Set<string>(), first: new Set<string>() };
+const takeKey = (evidence: Division["evidence"][number]) =>
+  evidence.kind === readingTakeEvidence && (evidence.source === "ai" || evidence.source === "first")
+    ? `${evidence.source}:${String(evidence.metadata?.take ?? "")}`
+    : null;
+
+/** Each take a tab's divisions name, with its reading and the rows it marked. */
+function takeGroups(divisions: readonly Division[]) {
+  const takes = new Map<string, { source: "ai" | "first"; rows: string[] }>();
   for (const division of divisions)
-    for (const evidence of division.evidence)
-      if (
-        evidence.kind === readingTakeEvidence &&
-        (evidence.source === "ai" || evidence.source === "first")
-      )
-        seen[evidence.source].add(String(evidence.metadata?.take ?? ""));
-  return { ai: seen.ai.size, first: seen.first.size };
+    for (const evidence of division.evidence) {
+      const id = takeKey(evidence);
+      if (!id) continue;
+      const take = takes.get(id) ?? { source: evidence.source as "ai" | "first", rows: [] };
+      take.rows.push(division.id);
+      takes.set(id, take);
+    }
+  return takes;
+}
+
+/**
+ * The points taken from each reading that still hold in a tab, and the rows that show one. A take
+ * holds while every row it marked agrees with the other reading (`differing`: the tab's rows at a
+ * point where the two still differ); an edit that makes one of them differ again (a row included
+ * back, renamed, moved) undoes it as a point taken. Without the other reading to compare
+ * (`differing` null) every take holds.
+ */
+export function takesIn(
+  divisions: readonly Division[],
+  differing: ReadonlySet<string> | null = null
+): { ai: number; first: number; rows: Map<string, "ai" | "first"> } {
+  const counts = { ai: 0, first: 0 };
+  const rows = new Map<string, "ai" | "first">();
+  for (const take of takeGroups(divisions).values()) {
+    if (differing && take.rows.some((id) => differing.has(id))) continue;
+    counts[take.source] += 1;
+    for (const id of take.rows) rows.set(id, take.source);
+  }
+  return { ...counts, rows };
+}
+
+/**
+ * The divisions as they are saved or imported: a take that no longer holds (see `takesIn`) leaves
+ * no evidence behind, so a reopened draft does not count it.
+ */
+export function settledTakes(
+  divisions: Division[],
+  differing: ReadonlySet<string> | null
+): Division[] {
+  if (!differing) return divisions;
+  const stale = new Set(
+    [...takeGroups(divisions)]
+      .filter(([, take]) => take.rows.some((id) => differing.has(id)))
+      .map(([id]) => id)
+  );
+  if (stale.size === 0) return divisions;
+  return divisions.map((division) =>
+    division.evidence.some((evidence) => stale.has(takeKey(evidence) ?? ""))
+      ? {
+          ...division,
+          evidence: division.evidence.filter((evidence) => !stale.has(takeKey(evidence) ?? ""))
+        }
+      : division
+  );
 }
 
 /** The text the units cover, as merged [start, end) ranges (what an import makes sources of). */

@@ -90,9 +90,10 @@ import {
   takeLabel,
   takenSentence,
   takeRefusal,
+  takeTip,
   type TakeAction
 } from "./StructureReading";
-import { takeOffer, takePoint, takesIn } from "./structure-take";
+import { settledTakes, takeOffer, takePoint, takesIn } from "./structure-take";
 
 /** The word a count of imported divisions takes, by the kind the cut-off names. */
 export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
@@ -316,8 +317,6 @@ export function StructureEditor({
   const [arrival, setArrival] = useState<string | null>(null);
   /** A new reading the AI tab did not take, in words (it was the same as the first one). */
   const [readingNotice, setReadingNotice] = useState<string | null>(null);
-  /** Why the last take changed nothing (cleared by the next edit, step or tab). */
-  const [takeRefused, setTakeRefused] = useState<string | null>(null);
   /** The point the last step went to, by where it starts, in the tab it was taken in. */
   const [stepAt, setStepAt] = useState<{ key: ReadingKey; at: number } | null>(null);
   /** The AI tab holds a reading the person has not opened yet ("nova"). */
@@ -442,6 +441,11 @@ export function StructureEditor({
     () => (aiNow ? readingDifferences(autoNow, aiNow) : null),
     [autoNow, aiNow]
   );
+  /** The open tab's rows where the readings still differ (a take on one of them does not hold). */
+  const differing = useMemo(
+    () => (differences ? new Set(differences.points.flatMap((point) => point.rows[key])) : null),
+    [differences, key]
+  );
 
   const runStatus = ai.run.status;
 
@@ -529,15 +533,18 @@ export function StructureEditor({
     onEdited?.(edited);
   }, [edited, onEdited]);
 
-  function commit(next: Division[], message?: string) {
+  /**
+   * One edit of the open tab. Its notice joins the last one ("Dividido na p. 79; …"), or, `alone`,
+   * replaces it (a take's count of what is left would be stale beside the one before).
+   */
+  function commit(next: Division[], message?: string, alone = false) {
     if (next === divisions) return;
     setHighlight(null);
-    setTakeRefused(null);
     patch((current) => ({
       ...current,
       history: [...current.history.slice(0, current.index + 1), next],
       index: current.index + 1,
-      notices: message ? [...current.notices, message].slice(-2) : []
+      notices: message ? (alone ? [message] : [...current.notices, message].slice(-2)) : []
     }));
   }
   const undo = () =>
@@ -604,7 +611,6 @@ export function StructureEditor({
     // A tab opened is what the arrival line waited for: the tabs and "nova" say the rest.
     setArrival(null);
     setReadingNotice(null);
-    setTakeRefused(null);
     if (next === "ai") setAiFresh(false);
   }
 
@@ -677,7 +683,6 @@ export function StructureEditor({
       next = found >= 0 ? found : step === 1 ? 0 : total - 1;
     }
     goToStop(stops[next]!);
-    setTakeRefused(null);
     const values = { at: next + 1, count: total };
     announce(
       t(
@@ -710,45 +715,67 @@ export function StructureEditor({
     : null;
   const theirsNow = key === "ai" ? autoNow : aiNow;
   const offer = takeTarget && theirsNow ? takeOffer(takeTarget, key, theirsNow) : null;
+  // The take is tried as soon as it is offered: one that would be refused is never offered, its
+  // reason is said where the action would be (and by ⌘J).
+  const tried = useMemo(
+    () =>
+      takeTarget && theirsNow
+        ? takePoint({
+            open: divisions,
+            theirs: theirsNow,
+            point: takeTarget,
+            key,
+            newId: () => crypto.randomUUID(),
+            takeId: crypto.randomUUID()
+          })
+        : null,
+    [takeTarget, theirsNow, divisions, key]
+  );
+  const takeWords = offer ? takeLabel(t, offer, firstInlineName) : "";
+  const takeBlocked = offer && tried && !tried.ok ? takeRefusal(t, tried, takeWords) : null;
   function takeNow() {
-    if (!takeTarget || !offer || !theirsNow || !aiNow) return;
-    const result = takePoint({
-      open: divisions,
-      theirs: theirsNow,
-      point: takeTarget,
-      key,
-      newId: () => crypto.randomUUID(),
-      takeId: crypto.randomUUID()
-    });
-    if (!result.ok) {
-      // Nothing changes; the line under the tabs and the live region say why.
-      const said = takeRefusal(t, result.reason);
-      setTakeRefused(said);
-      announce(said);
+    if (!offer || !tried || !aiNow) return;
+    if (!tried.ok) {
+      announce(takeRefusal(t, tried, takeWords));
       return;
     }
-    commit(result.divisions);
-    setStepAt(null);
-    const titles = result.rows
-      .map((id) => result.divisions.find((division) => division.id === id)?.title ?? "")
+    const titles = tried.rows
+      .map((id) => tried.divisions.find((division) => division.id === id)?.title ?? "")
       .filter(Boolean);
     const left = readingDifferences(
-      key === "auto" ? result.divisions : autoNow,
-      key === "ai" ? result.divisions : aiNow
+      key === "auto" ? tried.divisions : autoNow,
+      key === "ai" ? tried.divisions : aiNow
     ).points.length;
-    announce(`${takenSentence(t, offer, firstInlineName, titles)} ${differencesLeft(t, left)}`);
+    // The footer's notice says what it did and what is left, with "Desfazer ⌘Z" (its own status
+    // line is read out: the live region says nothing more).
+    commit(
+      tried.divisions,
+      `${takenSentence(t, offer, firstInlineName, titles)} ${differencesLeft(t, left)}`,
+      true
+    );
+    setStepAt(null);
     // The focus stays on the row that now holds the point (⌘G goes on from there).
-    const focus = result.rows[0];
+    const focus = tried.rows[0];
     if (focus) focusRow(focus);
   }
-  const takeAction: TakeAction | null = offer
-    ? {
-        label: takeLabel(t, offer, firstInlineName),
-        kind: offer.kind,
-        from: offer.from,
-        onTake: takeNow
-      }
-    : null;
+  const titlesOf = (list: readonly Division[] | null | undefined, ids: readonly string[]) =>
+    ids.flatMap((id) => list?.find((division) => division.id === id)?.title ?? []);
+  const takeAction: TakeAction | null =
+    offer && takeTarget && tried?.ok
+      ? {
+          label: takeWords,
+          tip: takeTip(
+            t,
+            offer,
+            firstInlineName,
+            titlesOf(divisions, takeTarget.rows[key]),
+            titlesOf(theirsNow, takeTarget.rows[key === "ai" ? "auto" : "ai"])
+          ),
+          kind: offer.kind,
+          from: offer.from,
+          onTake: takeNow
+        }
+      : null;
 
   /** "Enviar e pedir leitura": a new reading replaces an edited AI tab only once the person agrees. */
   function requestReading() {
@@ -851,8 +878,9 @@ export function StructureEditor({
       // As the platform's "find next" (⌘G, ⌘⇧G): the next place the readings differ.
       event.preventDefault();
       stepDifference(event.shiftKey ? -1 : 1);
-    } else if (key === "j" && !event.shiftKey && !event.altKey && takeAction) {
-      // ⌘J: the other reading's version at this difference (no menu, editing or platform key).
+    } else if (key === "j" && !event.shiftKey && !event.altKey && offer) {
+      // ⌘J: the other reading's version at this difference (no menu, editing or platform key);
+      // where it cannot be taken, it says why and changes nothing.
       event.preventDefault();
       takeNow();
     }
@@ -948,9 +976,11 @@ export function StructureEditor({
   const unitOf = (reading: ReadingKey, n: number) =>
     t(unitKey(unitKindOf(reading === "ai" && aiNow ? aiNow : autoNow), n));
   const tagNames = { first: firstTab, firstInline: firstInlineName };
-  // Points taken from the other reading: the place line and the footer say so in words (and the
-  // saved divisions keep saying it, each by its own evidence).
-  const takes = takesIn(divisions);
+  // Points taken from the other reading that still hold: the place line and the footer say so in
+  // words, their rows show it, and the saved divisions keep saying it, each by its own evidence.
+  const takes = takesIn(divisions, differing);
+  /** What "Continuar depois" and the import take: the open tab, less takes that no longer hold. */
+  const kept = () => settledTakes(divisions, differing);
   const takenName = twoReadings ? firstInlineName : t("import.structureEditor.aiReading.nameAuto");
   const mixed =
     [
@@ -1039,7 +1069,7 @@ export function StructureEditor({
           walk={{ count: walk?.stops.length ?? 0, tabOnly: walk?.tabOnly ?? false }}
           current={stepped ? pointSentence(t, stepped.point.said, differenceWords) : null}
           take={takeAction}
-          refused={takeRefused}
+          refused={takeBlocked}
           named={differences.single !== null}
           hidden={(() => {
             const land = differences.points.length === 1 ? (walk?.stops[0]?.land ?? null) : null;
@@ -1084,7 +1114,7 @@ export function StructureEditor({
       onSubmit={() => {
         if (!canImport) return;
         leave();
-        onImport(divisions);
+        onImport(kept());
       }}
       onKeyDown={onEditorKey}
       sheet={
@@ -1134,18 +1164,39 @@ export function StructureEditor({
               </span>
             );
             // Two readings: "Continuar depois" keeps the open one only, said where it can be read.
+            const brought = key === "ai" ? takes.first : takes.ai;
+            const laterKey = (): MessageKey => {
+              const current = Boolean(reading?.current);
+              if (brought === 0)
+                return key === "ai"
+                  ? current
+                    ? "import.structureEditor.aiReading.laterTwoCurrent"
+                    : "import.structureEditor.aiReading.laterTwo"
+                  : current
+                    ? "import.structureEditor.aiReading.laterCurrent"
+                    : "import.structureEditor.aiReading.laterAuto";
+              const one = brought === 1;
+              if (key === "ai")
+                return current
+                  ? one
+                    ? "import.structureEditor.aiReading.laterTwoCurrentWithOne"
+                    : "import.structureEditor.aiReading.laterTwoCurrentWith"
+                  : one
+                    ? "import.structureEditor.aiReading.laterTwoWithOne"
+                    : "import.structureEditor.aiReading.laterTwoWith";
+              return current
+                ? one
+                  ? "import.structureEditor.aiReading.laterCurrentWithOne"
+                  : "import.structureEditor.aiReading.laterCurrentWith"
+                : one
+                  ? "import.structureEditor.aiReading.laterAutoWithOne"
+                  : "import.structureEditor.aiReading.laterAutoWith";
+            };
+            // With points taken, it says what of the other reading goes with the open one.
             const later =
               twoReadings && onLater ? (
                 <span id={laterNoteId} className="block">
-                  {t(
-                    key === "ai"
-                      ? reading?.current
-                        ? "import.structureEditor.aiReading.laterTwoCurrent"
-                        : "import.structureEditor.aiReading.laterTwo"
-                      : reading?.current
-                        ? "import.structureEditor.aiReading.laterCurrent"
-                        : "import.structureEditor.aiReading.laterAuto"
-                  )}
+                  {t(laterKey(), { values: { count: brought } })}
                 </span>
               ) : null;
             return estimate || later ? (
@@ -1180,7 +1231,7 @@ export function StructureEditor({
                   {...(twoReadings ? { "aria-describedby": laterNoteId } : {})}
                   onClick={() => {
                     leave();
-                    onLater(divisions);
+                    onLater(kept());
                   }}
                 >
                   {t("import.structureEditor.later")}
@@ -1190,7 +1241,7 @@ export function StructureEditor({
                 disabled={!canImport}
                 onClick={() => {
                   leave();
-                  onImport(divisions);
+                  onImport(kept());
                 }}
               >
                 {t(busy ? "import.flow.importing" : "import.structureEditor.import", {
@@ -1202,7 +1253,8 @@ export function StructureEditor({
         />
       }
     >
-      <div ref={pageRef} className="relative max-w-[37.5rem]">
+      {/* Room under the key legend (pb-6): its last line clears the footer at the scroll's end. */}
+      <div ref={pageRef} className="relative max-w-[37.5rem] pb-6">
         <PlaceLine icon={shownByAi ? <AiGlyph /> : <BookOpen aria-hidden="true" />}>
           <span
             className="min-w-0 [overflow-wrap:anywhere]"
@@ -1403,6 +1455,10 @@ export function StructureEditor({
                       ? takeAction
                       : null
                   }
+                  taken={(() => {
+                    const from = takes.rows.get(division.id);
+                    return from ? { from, name: firstInlineName } : null;
+                  })()}
                   // The chosen row is of the group too (its own tint wins): the journey reads it so.
                   grouped={
                     highlight !== null &&

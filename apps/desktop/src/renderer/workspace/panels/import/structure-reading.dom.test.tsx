@@ -1052,6 +1052,10 @@ describe("choosing point by point", () => {
     dom.document.querySelector<HTMLButtonElement>("[data-reading-compare] [data-reading-take]");
   const placeText = () =>
     dom.document.querySelector("[data-structure-place]")?.parentElement?.textContent ?? "";
+  const footerStatus = () =>
+    dom.document.querySelector("footer [role='status']")?.textContent ?? "";
+  const takenMark = (title: string) => rowNamed(title).querySelector("[data-reading-taken]");
+  const refusal = () => dom.document.querySelector("[data-reading-take-refused]");
 
   async function stepTo(title: string) {
     for (let step = 0; step < 6 && !selectedTitle().includes(title); step += 1) {
@@ -1073,11 +1077,14 @@ describe("choosing point by point", () => {
     expect(link.getAttribute("data-from")).toBe("ai");
     expect(link.getAttribute("aria-keyshortcuts")).toBe("Meta+J");
     expect(text()).toContain("takes the other reading’s version");
-    // The selected row's strip offers the same action.
+    // The selected row's strip offers the same action, set apart from the edits, first.
     const strip = dom.document.querySelector<HTMLButtonElement>(
-      "[role='group'] [data-reading-take]"
+      "[role='group'] [data-reading-take-group] [data-reading-take]"
     );
     expect(strip?.textContent).toContain("Split like the AI");
+    expect(
+      strip?.closest("[role='group']")?.firstElementChild?.hasAttribute("data-reading-take-group")
+    ).toBe(true);
     await click(link);
     await settle();
     // The point is no longer a difference: its tag gone, the count down, the rows the AI's.
@@ -1087,14 +1094,26 @@ describe("choosing point by point", () => {
     expect(rows().some((row) => row.textContent?.includes("Capítulos IV e V"))).toBe(false);
     expect(differenceOf("Capítulo IV")).toBeUndefined();
     expect(summary()).toBe("11 chapters to create · 1 skipped");
-    // The live region says what happened, and the focus is on the row that now holds it.
-    expect(await heard()).toBe(
-      "Split like the AI: “Capítulo IV” and “Capítulo V — A seca”. 3 differences left."
-    );
+    // The footer's notice says what happened and what is left, with its undo; its status line is
+    // what is read out, so the live region does not say it again. The focus is on the row that
+    // now holds the point.
+    const said = "Split like the AI: “Capítulo IV” and “Capítulo V — A seca”. 3 differences left.";
+    expect(footerStatus()).toContain(said);
+    expect(footerStatus()).toContain("Undo");
+    expect(await heard()).not.toContain("Split like the AI");
     expect(focused()?.textContent).toContain("Capítulo IV");
+    // Both rows show, quietly, that they came from the AI's reading.
+    for (const title of ["Capítulo IV", "Capítulo V — A seca"]) {
+      expect(takenMark(title)?.getAttribute("data-reading-taken")).toBe("ai");
+      expect(takenMark(title)?.getAttribute("aria-label")).toBe("Point from the AI’s reading");
+    }
+    expect(takenMark("A terra")).toBeNull();
     // The place line and the footer say the automatic reading holds one point of the AI's.
     expect(placeText()).toContain("structure detected by the headings, with 1 point from the AI");
     expect(footerText()).toContain("(automatic reading, with 1 point from the AI)");
+    expect(footerText()).toContain(
+      "“Finish later” keeps the automatic reading with the point from the AI; the rest of the AI reading is lost."
+    );
     // The AI's tab is untouched, and its own tags for that point are gone too.
     await openAiTab();
     expect(summary()).toBe("9 chapters to create · 1 skipped");
@@ -1133,10 +1152,16 @@ describe("choosing point by point", () => {
     expect(summary()).toBe("10 chapters to create · 1 skipped");
     expect(compareLine().getAttribute("data-points")).toBe("0");
     expect(compareLine().textContent).toContain("The readings no longer differ.");
-    expect(await heard()).toBe(
+    expect(footerStatus()).toContain(
       "Joined like the automatic reading: “Capítulos IV e V”. No differences left."
     );
     expect(footerText()).toContain("(the AI’s reading, with 1 point from the automatic reading)");
+    expect(footerText()).toContain(
+      "“Finish later” keeps the AI reading with the point from the automatic one; the rest of the automatic reading is lost."
+    );
+    expect(takenMark("Capítulos IV e V")?.getAttribute("aria-label")).toBe(
+      "Point from the automatic reading"
+    );
     // The import takes the open tab as it stands: the AI's reading with the automatic pair, which
     // keeps the detector's evidence and says where it came from.
     await click(button("Import 10 chapters")!);
@@ -1166,21 +1191,70 @@ describe("choosing point by point", () => {
     expect(selectedTitle()).toContain("Nota preliminar");
   });
 
-  it("refuses a take that would make two divisions hold the same text, and changes nothing", async () => {
+  it("says up front why a take cannot be done, offers none, and ⌘J only says it again", async () => {
     await renderEditor({ request: sertoesAiReadingOf("skipOverlap") });
     await askAndSend();
     await openAiTab();
     await click(rowNamed("Nota preliminar"));
     await settle();
-    expect(takeLink()?.textContent).toBe("Include like the automatic reading");
+    // No action, in the line or in the row's strip: the reason stands where it would be.
+    expect(takeLink()).toBeNull();
+    expect(dom.document.querySelector("[data-reading-take]")).toBeNull();
+    const said =
+      "“Include like the automatic reading” can’t be done here: “Preliminares” already holds part of that text in this tab.";
+    expect(refusal()?.textContent).toBe(said);
+    expect(compareLine().contains(refusal())).toBe(true);
     const before = summary();
-    await click(takeLink()!);
+    dom.key(rowNamed("Nota preliminar"), "j", { metaKey: true });
     await settle();
-    const said = "Nothing changed: with that version, two divisions would hold the same text.";
-    expect(dom.document.querySelector("[data-reading-take-refused]")?.textContent).toBe(said);
     expect(await heard()).toBe(said);
     expect(summary()).toBe(before);
     expect(compareLine().getAttribute("data-points")).toBe("2");
+  });
+
+  it("stops counting a take once its row differs again: included back, or renamed", async () => {
+    const { onImport } = await renderEditor({ request: sertoesAiReadingOf("skip") });
+    await askAndSend();
+    await click(rowNamed("Nota preliminar"));
+    await settle();
+    expect(takeLink()?.textContent).toBe("Skip like the AI");
+    dom.key(rowNamed("Nota preliminar"), "j", { metaKey: true });
+    await settle();
+    expect(footerText()).toContain("with 1 point from the AI");
+    expect(takenMark("Nota preliminar")).toBeTruthy();
+    // Space includes it again: the automatic version, the difference back, no point taken.
+    dom.key(rowNamed("Nota preliminar"), " ");
+    await settle();
+    expect(compareLine().getAttribute("data-points")).toBe("1");
+    expect(footerText()).not.toContain("point from the AI");
+    expect(placeText()).not.toContain("point from the AI");
+    expect(takenMark("Nota preliminar")).toBeNull();
+    expect(footerText()).toContain("“Finish later” keeps only the automatic reading");
+    // Saved or imported, the take that no longer holds leaves no evidence behind.
+    await click(button("Import")!);
+    const imported = onImport.mock.calls[0]![0] as Division[];
+    expect(evidenceKinds(imported).has("reading-take")).toBe(false);
+  });
+
+  it("stops counting a title taken from the AI once the row is renamed", async () => {
+    await renderEditor({ request: sertoesAiReadingOf("retitle") });
+    await askAndSend();
+    dom.key(rowNamed("A terra"), "ArrowRight");
+    await settle();
+    await click(rowNamed("Preliminares"));
+    await settle();
+    expect(takeLink()?.textContent).toBe("Use the AI’s title");
+    dom.key(rowNamed("Preliminares"), "j", { metaKey: true });
+    await settle();
+    expect(footerText()).toContain("with 1 point from the AI");
+    dom.key(rowNamed("Capítulo I — Preliminares"), "Enter");
+    await settle();
+    const field = dom.document.querySelector<HTMLInputElement>("[role='treeitem'] input")!;
+    field.value = "Preliminares de Os sertões";
+    dom.key(field, "Enter");
+    await settle();
+    expect(footerText()).not.toContain("point from the AI");
+    expect(takenMark("Preliminares de Os sertões")).toBeNull();
   });
 });
 

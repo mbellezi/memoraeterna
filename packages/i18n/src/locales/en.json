@@ -2202,9 +2202,13 @@
         "takenLeftOne": "1 difference left.",
         "takenNone": "No differences left.",
         "takeRefused": {
-          "overlap": "Nothing changed: with that version, two divisions would hold the same text.",
-          "parent": "Nothing changed: the part that version sits in is not in this tab.",
-          "gone": "Nothing changed: an edit changed this point; choose again."
+          "overlap": "“{action}” can’t be done here: “{title}” already holds part of that text in this tab.",
+          "overlapAny": "“{action}” can’t be done here: another division already holds part of that text in this tab.",
+          "inside": "“{action}” can’t be done here: that text is already inside “{title}” in this tab.",
+          "parent": "“{action}” can’t be done here: the part “{title}” sits in on the other reading is not in this tab.",
+          "cycle": "“{action}” can’t be done here: “{title}” would end up inside itself.",
+          "order": "“{action}” can’t be done here: two divisions would share one place in the list.",
+          "gone": "“{action}” can’t be done here: an edit changed this point; choose again."
         },
         "mixedAi": "with {count} points from the AI",
         "mixedAiOne": "with 1 point from the AI",
@@ -2212,7 +2216,51 @@
         "mixedFirstOne": "with 1 point from the {name} reading",
         "footerAutoWith": "(automatic reading, {with})",
         "footerCurrentWith": "(current reading, {with})",
-        "footerAiWith": "(the AI’s reading, {with})"
+        "footerAiWith": "(the AI’s reading, {with})",
+        "takenFromAi": "Point from the AI’s reading",
+        "takenFromFirst": "Point from the {name} reading",
+        "laterAutoWith": "“Finish later” keeps the automatic reading with the {count} points from the AI; the rest of the AI reading is lost.",
+        "laterAutoWithOne": "“Finish later” keeps the automatic reading with the point from the AI; the rest of the AI reading is lost.",
+        "laterCurrentWith": "“Finish later” keeps the current reading with the {count} points from the AI; the rest of the AI reading is lost.",
+        "laterCurrentWithOne": "“Finish later” keeps the current reading with the point from the AI; the rest of the AI reading is lost.",
+        "laterTwoWith": "“Finish later” keeps the AI reading with the {count} points from the automatic one; the rest of the automatic reading is lost.",
+        "laterTwoWithOne": "“Finish later” keeps the AI reading with the point from the automatic one; the rest of the automatic reading is lost.",
+        "laterTwoCurrentWith": "“Finish later” keeps the AI reading with the {count} points from the current one; the rest of the current reading is lost.",
+        "laterTwoCurrentWithOne": "“Finish later” keeps the AI reading with the point from the current one; the rest of the current reading is lost.",
+        "takeTip": {
+          "divide": {
+            "ai": "Splits {own} into {theirs}, as in the AI’s reading",
+            "first": "Splits {own} into {theirs}, as in the {name} reading"
+          },
+          "join": {
+            "ai": "Joins {own}, as in the AI’s reading",
+            "first": "Joins {own}, as in the {name} reading"
+          },
+          "retitle": {
+            "ai": "Renames {own} to {theirs}, as in the AI’s reading",
+            "first": "Renames {own} to {theirs}, as in the {name} reading"
+          },
+          "start": {
+            "ai": "Starts {own} where the AI’s reading does",
+            "first": "Starts {own} where the {name} reading does"
+          },
+          "skip": {
+            "ai": "Skips {own}, as in the AI’s reading",
+            "first": "Skips {own}, as in the {name} reading"
+          },
+          "include": {
+            "ai": "Includes {own}, as in the AI’s reading",
+            "first": "Includes {own}, as in the {name} reading"
+          },
+          "add": {
+            "ai": "Adds {theirs}, as in the AI’s reading",
+            "first": "Adds {theirs}, as in the {name} reading"
+          },
+          "regroup": {
+            "ai": "Groups {own} as in the AI’s reading",
+            "first": "Groups {own} as in the {name} reading"
+          }
+        }
       },
       "keysDifference": "next and previous difference",
       "keysTake": "takes the other reading’s version"
