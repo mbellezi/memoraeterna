@@ -683,3 +683,73 @@ outgoing diff scanned).
   setup is a preset (never under Custom); a library without topics would get its tree at the
   startup sweep (his has topics already); the review of a book or paper offers "Pedir leitura da
   IA"; Settings shows the route "Leitura de estrutura". The nightly runner stays paused.
+
+### The owner's decisions of Fri 2026-12-11 afternoon: seven points, five changes (14:45 -03 on)
+
+Asked one by one, with options: chunk pages ("Só novas importações"), the per-difference choice in
+the structure review ("Construir agora"), the first-tree race ("Corrigir agora"), "Reconverter do
+original" ("Reaproveitar descrições"), the paper's units ("Seções de nível 1": stays), measuring
+Luna again ("Não agora"), a PDF with no title of its own ("Pedir à IA"). His standing word of the
+same hour: a cassette that becomes obsolete is deleted without asking.
+
+- **The first-tree race** (`ca644c26`). The startup sweep set aside at a first launch was released
+  by the first notes with its debounce cap still counted from its own `created_at`, so a new
+  library's first build ran 60 s after the launch, wherever the import was. `enqueueDeduped` takes
+  `restartDebounceOnRelease` (only the topic sweep asks for it): the release time goes into the
+  payload envelope (`debounceFrom`), the cap counts from it, every claim removes it. No column, no
+  migration. Two database tests reproduce BASE-J's order and a long import; with the flag off the
+  first one builds from 25 of 30 notes, as BASE-J did.
+- **"Reconverter do original" reuses what it finds again** (`3ac23853`, rule in
+  `rules/knowledge.md`). A crop of the new conversion with the same kind and bytes (a picture: also
+  class and caption) as one the source's current text links keeps that crop's id, row, description
+  and formula read: no AI call, no new row. Measured before trusting it: two conversions of three
+  bench PDFs in separate sidecar processes gave 33 of 33 crops byte-identical. An unchanged file
+  comes back as the same text; the figures journey requires it again (`c64f1ad6`: same text, no
+  revision, no crop row, no AI call).
+- **Chunk pages, new imports only** (`37163627`). A chunk takes its page, block and box from the
+  block that holds its first non-blank character, the blocks placed where their text is found
+  (`placeBlocksInMarkdown`). Stored spans are not repaired. Chunk text and offsets are unchanged.
+  Left as it was: `pdf-book.ts` `pageAt`, and the sidecar's own offsets (the root cause).
+- **A PDF that names no title** (`5d9ee639`, `09330e66`). When the plan uses a writer and one is
+  routed, one call on the Quick writing class (operation `first_page_metadata`, catalog prompt
+  `metadata.first_page`, strict answer) reads the first page's text only, at most 4,000 characters.
+  Code keeps a title only when that page prints it, an author when it prints the surname, a year
+  when it prints it; an apostrophe the conversion left between two spaces goes back on its word.
+  Saved before the processing is queued, marked `extracted` / `ai-first-page`; never over a title
+  the file or the person gave; a failure, or 30 s, leaves the file name. The privacy table's Quick
+  writing row names it. Not done: no line in the Source panel says the title was read by AI; the
+  duplicate check by title runs before the rename; EPUBs are not read this way.
+- **One difference at a time in the structure review** (`2a4e3fb0`, `e7832dd3`). At a point where
+  the readings differ, the open tab offers the other reading's version of that point (⌘J), as an
+  edit in that tab's own history. A unit one reading leaves out is skipped, never deleted.
+  Three pairs of fresh critics, a fix round after each (`e7832dd3`, `21014156`, `e4085562`):
+  4/3/3/3/3 twice; then 4/4/3/4/4 and 4/3/3/3/4; then 4/4/3/4/3 and 4/4/3/3/4 (useful,
+  beautiful, intuitive, professional, colour and composition; the bar is 4 on each). **Not at the
+  bar: "intuitive" stayed at 3 in every pair.** The last pair's three defects with concrete inputs
+  (a take that causes a problem lost its report and undo; the footer's Desfazer dropped the focus;
+  ⌘J at a point with no take gave a false hint) are fixed in `e4085562`, which no pair judged.
+- **Cassette** (`af76dc9d` adds the take to the structure journey). Two record passes under the
+  final name, both 8 of 8 with no reason to void: `-rec1211e` (166,340 live tokens; J1 15.5 min,
+  its graph written again because the requests now name the paper's real title) and, after the
+  apostrophe fix, `-rec1211f` (170,162 live tokens). BASE-J came out with 71 notes and 11 topics in
+  both, where three earlier runs gave 11, 9 and 8. In both, the structure journey took one point
+  from the AI's reading live ("Pular como a IA", 5 to 4 points) and undid it, and the figures
+  journey's reconversion made no AI call. `journeys-f6` is the second take (4,076 entries: each
+  take held every entry of the cassette before it, so it was copied over, nothing deleted); its
+  stub base is `.cache/f6/scratch/journeys/20261211T184729Z-rec1211f/stub/profiles/base`.
+- **Replay after the promotion** (`20261211T191750Z-post3`, every spec, the app built on
+  `e4085562`, 19.2 min): 27 passed; `cmdk-latency` failed at once for want of its own ENV-C
+  profile (not a BASE-J journey), 1 skipped. The screen's captures of the last pass are
+  `.cache/f6/screens/structure-reading-r8-<state>`.
+- **Full check** (`npm run check` on `e4085562`): exit 0, 18,767 tests passed, 23 skipped. Two of
+  the skipped are new and are this day's cleanup, not this batch: `scripts/golden/identity-merges.test.ts`
+  reads the F3 cassette `golden-x7-f3` (X7-REF's recorded identity calls: 69 rows over 26 calls),
+  which was among the 77 old cassettes deleted in the afternoon on the owner's word; I had said
+  the inputs of the scripts were kept and missed this one. It cannot be recorded again as it was
+  (today's prompts differ from F3's), so those two checks of a closed phase's baseline now skip;
+  the numbers stay in `docs/f3-decisions.md`.
+- **Obsolete takes deleted** (his standing word): the first pass's take, the stub base of the
+  morning's cassette, the replay's clones, the record passes' profiles and staging copies, and the
+  small records of the morning's attempts. Kept: `journeys-f6` and its stub base.
+- **Not delivered to the trial yet**: `0a040d99` to this head changes what an import writes (the
+  first-page title, chunk pages, the reconversion's crops), so it is a full update point, on his word.
