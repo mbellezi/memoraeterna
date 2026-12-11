@@ -174,6 +174,10 @@ Per document, two comparisons:
   unit-level divisions are all left "either way" (a book of 200 poems) asks for no unit: its units
   score is the share of detected units that fall on the divisions it lists.
 
+A detected division marked `metadata.derivedFrom: "untitled-lead"` (the unit the detector derives
+for body text printed under no heading, such as an introduction with no title) is left out of both
+comparisons: no gold can name it. It still counts in the coverage signal.
+
 A gold document passes when the navigation F1 and (when the gold flags units) the units F1 reach
 `--min-f1` and there is no invariant issue. Structural signals need no gold (divisions, share of
 the Markdown covered by processable divisions, share held by the largest one, processable
@@ -218,6 +222,32 @@ nothing from a shadow library. Hosts that refuse an automated client (Standard E
 HTML page; some publishers answer 403 or 405) are not worked around: such documents are left out.
 Entries exported on demand (Wikisource) may differ in bytes on a later fetch; their pin then
 refuses the download and the entry is re-pinned on purpose.
+
+## Results and known limits
+
+With the detector as first measured (HEAD `e94c07fa`), 14 of the 114 documents met the gold (EPUB
+books 9 of 31, PDF books 2 of 30, papers 3 of 53) and 12 had overlapping units. After the December
+2026 rewrite of the detector (`packages/conversion/src/structure/`): 89 of 114 (EPUB books 24, PDF
+books 20: 18 of the 23 born-digital and 2 of the 7 scans, papers 45), none with an invariant issue.
+
+What still fails, and why (these are the cases a model-assisted proposal is meant for):
+
+- The source text is unreadable or carries no structure a rule can read: scans with a poor OCR
+  layer, a PDF whose text layer is in a broken font encoding, EPUBs generated from scans with no
+  navigation and no headings. The detector proposes nothing there, with a warning.
+- The converter lost a heading, or the document prints it as an ordinary line: a story title, a
+  chapter of a report, sections printed in italics inside one navigation entry, an annex or an
+  abstract run into a paragraph.
+- The units are right but the document's own navigation does not list something the gold does
+  (references, a bibliography, sub-lists).
+- Units finer than the gold: subsections of a section that has long text of its own come out as
+  units, because nothing in the converted text says they are subordinate.
+
+Defects that independent verification left open, none of which loses text: an EPUB title page made
+of 500 or more letters of plain contents lines, or a long copyright page before an unprinted entry,
+can become a unit; in a PDF, a chapter whose heading the converter lost, right after a page holding
+only a part title, comes out with the right text under the part's name; the last chapter with a
+lost heading is placed at the next heading the outline does not list (as before the rewrite).
 
 ## Manifest
 

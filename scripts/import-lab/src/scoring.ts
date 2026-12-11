@@ -45,6 +45,16 @@ export interface DetectedDivision {
   processable: boolean;
   markdownStart: number | null;
   markdownEnd: number | null;
+  metadata?: Record<string, unknown> | undefined;
+}
+
+/**
+ * A unit the detector derives for body text that the document prints under no heading (a paper's
+ * introduction with no "Introduction" title). No gold can name it, so the comparison leaves it out:
+ * neither matched nor extra. It still counts in the structural signals (coverage).
+ */
+export function isUntitledLead(division: DetectedDivision): boolean {
+  return division.metadata?.derivedFrom === "untitled-lead";
 }
 
 export interface ScoreThreshold {
@@ -364,7 +374,8 @@ export function structuralSignals(
  */
 export function scoreDocument(input: DocumentScoreInput, threshold: ScoreThreshold): DocumentScore {
   const ran = input.status === "ok" || input.status === "invalid";
-  const gold = input.gold ? compareWithGold(ran ? input.divisions : [], input.gold) : null;
+  const compared = ran ? input.divisions.filter((division) => !isUntitledLead(division)) : [];
+  const gold = input.gold ? compareWithGold(compared, input.gold) : null;
   return {
     id: input.id,
     status: input.status,

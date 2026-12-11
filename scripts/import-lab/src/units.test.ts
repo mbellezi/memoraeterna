@@ -388,3 +388,43 @@ describe("what the gold asks for", () => {
     expect(withLicence.f1).toBeCloseTo(0.8);
   });
 });
+
+describe("untitled lead", () => {
+  it("is neither matched nor extra, in the navigation and in the units", () => {
+    const section = (title: string, metadata?: Record<string, unknown>) => ({
+      title,
+      level: 0,
+      kind: "section",
+      processable: true,
+      markdownStart: 0,
+      markdownEnd: 10,
+      metadata
+    });
+    const score = scoreDocument(
+      {
+        id: "paper",
+        status: "ok",
+        divisions: [
+          section("Untitled opening", { derivedFrom: "untitled-lead" }),
+          section("Methods"),
+          section("Results")
+        ],
+        issues: [],
+        markdownLength: 30,
+        gold: {
+          id: "paper",
+          basis: "t",
+          divisions: [
+            { title: "Methods", level: 1, kind: "section", processable: true },
+            { title: "Results", level: 1, kind: "section", processable: true }
+          ]
+        }
+      },
+      { minF1: 0.9 }
+    );
+    expect(score.gold).toMatchObject({ extra: [], precision: 1, recall: 1 });
+    expect(score.gold?.units).toMatchObject({ extra: [], f1: 1 });
+    expect(score.signals.processable).toBe(3);
+    expect(score.passed).toBe(true);
+  });
+});

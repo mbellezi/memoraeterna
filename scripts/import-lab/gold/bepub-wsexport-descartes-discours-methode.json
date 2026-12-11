@@ -11,8 +11,7 @@
     {
       "title": "DISCOURS DE LA MÉTHODE (1637)",
       "level": 1,
-      "kind": "frontmatter",
-      "processable": false
+      "kind": "frontmatter"
     },
     {
       "title": "Première partie",
@@ -57,5 +56,5 @@
       "processable": false
     }
   ],
-  "notes": "The six parts are the units; nav wording is kept ('Deuxième partie' where the text prints 'SECONDE PARTIE.'). The nav entry 'DISCOURS DE LA MÉTHODE (1637)' is the main subpage: an editor's notice (about 2,000 characters) followed by the printed title; it is front matter, as is the export's cover page. The 'À propos' page (Wikisource's about-this-edition) is back matter. The text appears once: no 'Texte entier' duplicate in this export. Orchestrator: titles of the export's own pages and of the appendix use the navigation's wording, as the conventions ask."
+  "notes": "The six parts are the units; nav wording is kept ('Deuxième partie' where the text prints 'SECONDE PARTIE.'). The nav entry 'DISCOURS DE LA MÉTHODE (1637)' is the main subpage: an editor's notice (about 2,000 characters) followed by the printed title; it is front matter, as is the export's cover page. The 'À propos' page (Wikisource's about-this-edition) is back matter. The text appears once: no 'Texte entier' duplicate in this export. Orchestrator: titles of the export's own pages and of the appendix use the navigation's wording, as the conventions ask. Orchestrator: the title-named entry carries about 1,300 letters of prose of its own, so its unit flag is left off (either way)."
 }

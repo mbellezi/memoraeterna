@@ -17,7 +17,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -262,9 +262,16 @@ async function bundle() {
     },
     logLevel: "warning"
   });
-  const detector = await readFile(
-    join(root, "packages", "conversion", "src", "structure-detection.ts")
-  );
+  // The detector is the entry file plus its modules; their bytes, in name order, make the hash.
+  const detectorRoot = join(root, "packages", "conversion", "src");
+  const detectorFiles = [
+    join(detectorRoot, "structure-detection.ts"),
+    ...(await readdir(join(detectorRoot, "structure")))
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .sort()
+      .map((name) => join(detectorRoot, "structure", name))
+  ];
+  const detector = Buffer.concat(await Promise.all(detectorFiles.map((file) => readFile(file))));
   const info = {
     builtAt: new Date().toISOString(),
     gitHead: git(["rev-parse", "HEAD"]),
