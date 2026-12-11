@@ -6,9 +6,10 @@
  * furniture the Markdown leaves out, spacing or escapes the export changed), puts it at the cursor
  * and moves the cursor past it; one miss or one later duplicate shifts every block after it. The
  * detectors never read those offsets for pages (they match a heading to its block by text), so the
- * structure reading must not either: here each block is found again in the Markdown by its letters
- * and digits, the blocks kept in reading order, and only the blocks found give pages. A block without text (a run a
- * stored draft kept, already placed this way) is taken as it is. Pure.
+ * structure reading and the chunks (`chunking.ts`) must not either: here each block is found again
+ * in the Markdown by its letters and digits, the blocks kept in reading order, and only the blocks
+ * found give pages. A block without text (a run a stored draft kept, already placed this way) is
+ * taken as it is. Pure.
  */
 import type { EvidenceBlock } from "./proposal.js";
 
@@ -84,19 +85,26 @@ function occurrences(target: string, text: string): Array<{ first: number; last:
   return found;
 }
 
+/** Where a block was found: its index in the list given and its range in the Markdown. */
+export interface PlacedBlock {
+  index: number;
+  markdownStart: number;
+  markdownEnd: number;
+}
+
 /**
- * The blocks placed where their text is in the Markdown, in Markdown order, each with its page.
- * Every place each block's text occurs is a candidate; the placement kept is the chain of
- * candidates in reading order and in Markdown order, without overlap, that covers the most text
- * (a block found too often, out of order, or not at all is left out). A greedy search would follow
- * the first occurrence after its cursor and lose every block after one wrong jump, the sidecar's
- * own failure.
+ * The blocks placed where their text is in the Markdown, in Markdown order. Every place each
+ * block's text occurs is a candidate; the placement kept is the chain of candidates in reading
+ * order and in Markdown order, without overlap, that covers the most text (a block found too often,
+ * out of order, or not at all is left out). A greedy search would follow the first occurrence after
+ * its cursor and lose every block after one wrong jump, the sidecar's own failure. A block without
+ * text (a page run a stored draft kept) keeps its own range; furniture is never searched.
  */
-export function alignBlocksToMarkdown(
+export function placeBlocksInMarkdown(
   markdown: string,
-  blocks: readonly EvidenceBlock[]
-): EvidenceBlock[] {
-  const kept: EvidenceBlock[] = [];
+  blocks: ReadonlyArray<Pick<EvidenceBlock, "type" | "text" | "markdownStart" | "markdownEnd">>
+): PlacedBlock[] {
+  const kept: PlacedBlock[] = [];
   const target = squash(markdown);
   const size = target.key.length;
   // Best chain value among candidates ending at or before an index (a Fenwick tree of maxima).
@@ -122,9 +130,8 @@ export function alignBlocksToMarkdown(
   const candidates: Candidate[] = [];
   const previous: number[] = [];
   blocks.forEach((block, index) => {
-    if (typeof block.page !== "number") return;
     if (block.text === undefined) {
-      kept.push(block);
+      kept.push({ index, markdownStart: block.markdownStart, markdownEnd: block.markdownEnd });
       return;
     }
     if (FURNITURE.has(block.type)) return;
@@ -150,15 +157,35 @@ export function alignBlocksToMarkdown(
   });
   for (let id = best(size).candidate; id >= 0; id = previous[id]!) {
     const candidate = candidates[id]!;
-    const block = blocks[candidate.block]!;
     kept.push({
-      type: block.type,
-      page: block.page,
+      index: candidate.block,
       markdownStart: lineStart(markdown, target.at[candidate.first]!),
       markdownEnd: target.at[candidate.last]! + 1
     });
   }
   return kept.toSorted((left, right) => left.markdownStart - right.markdownStart);
+}
+
+/**
+ * The blocks with a page placed where their text is in the Markdown (`placeBlocksInMarkdown`), in
+ * Markdown order, each with its page.
+ */
+export function alignBlocksToMarkdown(
+  markdown: string,
+  blocks: readonly EvidenceBlock[]
+): EvidenceBlock[] {
+  const paged = blocks.filter((block) => typeof block.page === "number");
+  return placeBlocksInMarkdown(markdown, paged).map((placed) => {
+    const block = paged[placed.index]!;
+    return block.text === undefined
+      ? block
+      : {
+          type: block.type,
+          page: block.page,
+          markdownStart: placed.markdownStart,
+          markdownEnd: placed.markdownEnd
+        };
+  });
 }
 
 /**
