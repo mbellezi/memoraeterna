@@ -516,3 +516,47 @@ for the heuristics to be tuned against it.
 - **Checks**: `npm run check` green on `23354fdb` (18,551 tests). The trial worktree is still at
   `507a0933`: the new detector reaches the trial at an update point, on the owner's word (no
   migration; documents already imported keep their divisions until they are detected again).
+
+### The journeys cassette recorded again (Fri 2026-12-11, 04:30 to 06:05 -03)
+
+The owner's order of the night: after the commit and push, the checks, the docs, then the cassettes
+re-recorded so the journeys run. It also carried the record owed since 12-10 (`journeys-f6`, so that
+BASE-J builds again: 22 misses since the source figures).
+
+- **Replay before** (`20261211T073538Z-pre`, on the base of `-batch1203g`, 15.5 min): 20 of 26.
+  - Cassette misses: J1 (document-ocr 1, reranking 1), J3 read topic (structured-output 1),
+    J4 (embedding 1) and f7-source-figures (text-generation 2).
+  - f7-atlas: red for the old base's notes.
+  - J-idle: the Map's pin.
+- **Record** (cap 700,000 by start value and cap file, no raise; credential: the 12-03 export,
+  about 45 h left).
+  - `-rec1211`: BASE-J recorded with 154,775 live tokens (the PLOS import's summaries, notes,
+    graph and figure descriptions written afresh). The writer is `gpt-5.6-luna` on the Codex
+    sign-in and no AI call failed.
+  - The pass was then interrupted in J1. With the detector of `6901d4ec` (a paper's level-1
+    sections are the units), the PLOS first source gave 11 notes. The topic build waits for 12
+    (`waiting_for_items`, 11 clusterable), so no topic forms and no note gets a path chip. The
+    journey would have waited out its two hours.
+  - `-rec1211b`: J2, J3's walk, J4, J8 and J0's second source, all green, on a staging cassette
+    `journeys-f6-r1211` (tonight's take). 14,433 live tokens; total recorded: 169,208, plus J1's
+    unrecorded launch.
+  - Its one reason to void is J1's missing launch, so the take is **not promoted**:
+    `journeys-f6` is unchanged and the staging cassette is kept beside it.
+- **Replay after** (`20261211T083758Z-post`, `MEMORA_JOURNEYS_CASSETTE=journeys-f6-r1211` on
+  `-rec1211b/stub/profiles/base`, 18.7 min): 23 of 26.
+  - Green: books ×3, f7-atlas, context tabs, Grafo keep, names and vivo, side drag, the composer,
+    J2, J3 (both), the source deletion, J4, J5 (both), J6, J7, J8, J0 (both) and the title edit.
+  - **J-idle**: the Map's pin is now 0 drawings. Since 12-10 a new workspace's Map opens on the
+    Grafo's globe, which has no tagged chart. The pin was changed deliberately and J-idle passes
+    (`20261211T085653Z-idle`).
+  - **J1**: red at R3 (the Activity pill already idle), for the cause above. A ruling is owed:
+    either the journey's first source or the paper unit policy.
+  - **f7-source-figures**: 3 misses (document-ocr 1, text-generation 2) on its own profile, which a
+    record run does not launch. Changing the harness is the owner's decision.
+- **Side drag**: the journey now starts each drag on the border where it is, and fails on a text
+  selection or a border that did not move.
+  - Border x 343 → 551 → 343 → 523 on every topic walked.
+  - The context panel's rows: 3+Mais at 320, 4+Mais at 360 to 400, all six from 440.
+- **Seen on the way, not fixed**: in J1's first run the OCR model's install settled before the
+  ranker was validated. `adoptInstalledOcr` logged "Routing the installed OCR model failed"
+  (`rankerNotValidated`), and the route keeps what it had.
