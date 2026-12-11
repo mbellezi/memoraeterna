@@ -41,6 +41,7 @@ import {
   applyEvents,
   canonicalStateDump,
   canonicalTopicTreeConfig,
+  coldStartGate,
   compareContentKeys,
   compareStrings,
   defaultTopicTreeConfig,
@@ -80,7 +81,7 @@ import { emptyPlaceSummary, preparePlacement } from "./topic-place.js";
 import type { PlaceSummary } from "./topic-place.js";
 import { compareTreeSpace } from "./topic-space.js";
 import type { RouteSpace, SpaceResolution, SpaceResolver } from "./topic-space.js";
-import { immediateDebounce } from "./topic-triggers.js";
+import { immediateDebounce, noteWorkPending } from "./topic-triggers.js";
 import type { EnqueuedTopicJob, TopicTriggers } from "./topic-triggers.js";
 
 /** The seed of a tree's builds (the pre-registered evaluation seed of F2). */
@@ -407,8 +408,9 @@ export class TopicTreeService {
 
   /**
    * D39: no item-by-item PLACE into a tree without topics while at least `bootstrap.minItems`
-   * items are placed or wait unplaced. `unplaced` is the scope's own count, already part of the
-   * library's.
+   * items are placed or wait unplaced, or, from `earlyBootstrap.minItems`, once no note work is
+   * pending (coldStartGate: the early first tree). `unplaced` is the scope's own count, already
+   * part of the library's.
    */
   private async awaitingBuild(cache: TopicTreeCache, unplaced: number): Promise<boolean> {
     const { state, config } = cache;
@@ -417,20 +419,29 @@ export class TopicTreeService {
     );
     if (hasTopics) return false;
     const minimum = config.bootstrap.minItems;
-    if (state.items.size + unplaced >= minimum) return true;
-    const loader = createTopicTreeLoadRepository(this.requirePool());
-    let total = state.items.size;
-    let after: ItemKey | null = null;
-    do {
-      const page = await loader.pendingItems(cache.tree.id, cache.space, {
-        reasons: ["unplaced"],
-        limit: topicServiceLimits.pendingPage,
-        after
-      });
-      total += page.items.length;
-      after = page.next;
-    } while (after !== null && total < minimum);
-    return total >= minimum;
+    let total = state.items.size + unplaced;
+    if (total < minimum) {
+      const loader = createTopicTreeLoadRepository(this.requirePool());
+      total = state.items.size;
+      let after: ItemKey | null = null;
+      do {
+        const page = await loader.pendingItems(cache.tree.id, cache.space, {
+          reasons: ["unplaced"],
+          limit: topicServiceLimits.pendingPage,
+          after
+        });
+        total += page.items.length;
+        after = page.next;
+      } while (after !== null && total < minimum);
+    }
+    return this.coldStartDue(total, config);
+  }
+
+  /** Whether a library without topics and `items` waiting asks for its first build now. */
+  private async coldStartDue(items: number, config: TopicTreeConfig): Promise<boolean> {
+    const gate = coldStartGate(items, config);
+    if (gate !== "when_settled") return gate === "build";
+    return !(await noteWorkPending(this.requirePool()));
   }
 
   // -------------------------------------------------------------------------
@@ -639,12 +650,13 @@ export class TopicTreeService {
     }
     this.pendingCount = pending;
 
-    // 3. A tree without topics and enough items waits for one build (D39) instead of PLACE.
+    // 3. A tree without topics and enough items waits for one build (D39) instead of PLACE; below
+    // bootstrap.minItems once no note work is pending (the early first tree).
     const hasTopics = [...cache.state.topics.values()].some(
       (node) => node.id !== cache.state.rootId && isLive(node)
     );
     const awaitingBuild =
-      !hasTopics && cache.state.items.size + unplaced >= cache.config.bootstrap.minItems;
+      !hasTopics && (await this.coldStartDue(cache.state.items.size + unplaced, cache.config));
     let placeJobs = 0;
     let more = false;
     if (awaitingBuild) {

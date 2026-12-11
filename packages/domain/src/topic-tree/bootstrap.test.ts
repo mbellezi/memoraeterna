@@ -4,6 +4,7 @@ import {
   areasActive,
   areasGroupingDue,
   chapterSeedGroups,
+  coldStartGate,
   coldStartKind,
   dominantRootSource,
   frozenSubtrees,
@@ -91,6 +92,69 @@ describe("the cold start (D39)", () => {
     const larger = topicTreeConfigWith({ bootstrap: { minItems: 20, singleTopicMaxItems: 40 } });
     expect(coldStartKind(19, larger)).toBe("wait");
     expect(coldStartKind(40, larger)).toBe("small");
+  });
+
+  describe("the early first tree (owner ruling Saída A)", () => {
+    const settled = { noteWorkPending: false };
+    const pending = { noteWorkPending: true };
+
+    it("gates a library without topics by its waiting items", () => {
+      expect([0, 1, 2].map((items) => coldStartGate(items, config))).toEqual([
+        "wait",
+        "wait",
+        "wait"
+      ]);
+      expect([3, 5, 11].map((items) => coldStartGate(items, config))).toEqual([
+        "when_settled",
+        "when_settled",
+        "when_settled"
+      ]);
+      expect([12, 30, 500].map((items) => coldStartGate(items, config))).toEqual([
+        "build",
+        "build",
+        "build"
+      ]);
+    });
+
+    it("builds a first source of 3 to 11 notes once no note work is pending", () => {
+      // One note-writing call answers 8-13 notes; a short clip or a small text, 3-5.
+      for (const clusterable of [3, 5, 8, 11]) {
+        expect(coldStartKind(clusterable, config, settled), `${clusterable}`).toBe("small");
+      }
+    });
+
+    it("never makes a topic of no note, a lone note or a pair (a typed note, a 2-note clip)", () => {
+      for (const clusterable of [0, 1, 2]) {
+        expect(coldStartKind(clusterable, config, settled), `${clusterable}`).toBe("wait");
+      }
+    });
+
+    it("waits while an import still writes notes (a book's later chapters, a second file)", () => {
+      for (const clusterable of [3, 5, 11]) {
+        expect(coldStartKind(clusterable, config, pending), `${clusterable}`).toBe("wait");
+      }
+      // Without a context the work is taken as pending: the replays' and scripts' cold start.
+      expect(coldStartKind(11, config)).toBe("wait");
+    });
+
+    it("leaves bootstrap.minItems and up exactly as before, pending work or not", () => {
+      for (const context of [settled, pending]) {
+        expect(coldStartKind(12, config, context)).toBe("small");
+        expect(coldStartKind(30, config, context)).toBe("small");
+        expect(coldStartKind(31, config, context)).toBe("build");
+      }
+    });
+
+    it("is off when its floor reaches bootstrap.minItems, and keeps the builder bounds", () => {
+      const off = topicTreeConfigWith({ earlyBootstrap: { minItems: 12 } });
+      expect(coldStartGate(11, off)).toBe("wait");
+      expect(coldStartKind(11, off, settled)).toBe("wait");
+      expect(coldStartKind(12, off, settled)).toBe("small");
+      // A library past singleTopicMaxItems goes to the Louvain-kNN builder, early or not.
+      const narrow = topicTreeConfigWith({ bootstrap: { singleTopicMaxItems: 8 } });
+      expect(coldStartKind(10, narrow, settled)).toBe("build");
+      expect(coldStartKind(8, narrow, settled)).toBe("small");
+    });
   });
 
   it("scores modularity: 0 for one community, 1/2 for two disconnected triangles", () => {

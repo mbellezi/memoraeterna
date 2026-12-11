@@ -83,7 +83,8 @@ export interface PlaceRunInput {
   now: string;
   /**
    * True when the tree has no topics and at least `bootstrap.minItems` items are placed or wait
-   * unplaced (`unplaced`: this scope's): item-by-item PLACE then waits for the build (D39).
+   * unplaced (`unplaced`: this scope's), or `earlyBootstrap.minItems` once no note work is
+   * pending (the early first tree): item-by-item PLACE then waits for the build (D39).
    */
   awaitingBuild: (unplaced: number) => Promise<boolean>;
   /**

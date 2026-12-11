@@ -13,6 +13,8 @@ const db = vi.hoisted(() => ({
   activeTree: null as string | null,
   /** Whether a cascade left inexact statistics, as `topic_stats.dirty` reports it. */
   dirtyStats: false,
+  /** Whether the active tree has a live topic below its root (it is past its cold start). */
+  liveTopics: false,
   dirtyChecks: [] as Array<{ text: string; values: unknown[] | undefined; db: unknown }>,
   owners: new Map<string, { kind: "note" | "source"; rootSourceId: string | null }>(),
   enqueued: [] as Array<{ input: EnqueueDedupedInput; db: unknown }>,
@@ -61,6 +63,7 @@ vi.mock("@app/db", async (original) => ({
 function fakeDatabase(): Queryable {
   const self: { query: ReturnType<typeof vi.fn> } = {
     query: vi.fn(async (text: string, values?: unknown[]) => {
+      if (text.includes("from topics")) return { rows: [{ topics: db.liveTopics }] };
       db.dirtyChecks.push({ text, values, db: self });
       return { rows: [{ dirty: db.dirtyStats }] };
     })
@@ -98,6 +101,7 @@ beforeEach(() => {
   db.enqueued = [];
   db.queued = new Map();
   db.dirtyStats = false;
+  db.liveTopics = false;
   db.dirtyChecks = [];
 });
 
@@ -203,6 +207,25 @@ describe("topic triggers", () => {
     expect([...db.queued.keys()]).toEqual([`topic-build:${tree}`]);
     db.activeTree = null;
     await expect(api.reembeddingEnded()).resolves.toEqual([]);
+  });
+
+  it("ask the build of a tree without topics for its early first tree when an import ended", async () => {
+    const { triggers: api } = triggers(["topic-place", "topic-sweep", "topic-build"]);
+    const [build] = await api.noteWorkEnded();
+    expect(build?.job).toMatchObject({ type: "topic-build", dedupeKey: `topic-build:${tree}` });
+    // Debounced: imports ending one after another make one build.
+    expect(db.enqueued[0]?.input.debounce).toEqual(debounce);
+    await api.noteWorkEnded();
+    expect([...db.queued.keys()]).toEqual([`topic-build:${tree}`]);
+    // A tree past its cold start, no tree, or no build executor: nothing.
+    db.liveTopics = true;
+    await expect(api.noteWorkEnded()).resolves.toEqual([]);
+    db.liveTopics = false;
+    db.activeTree = null;
+    await expect(api.noteWorkEnded()).resolves.toEqual([]);
+    db.activeTree = tree;
+    await expect(triggers().triggers.noteWorkEnded()).resolves.toEqual([]);
+    expect(db.enqueued).toHaveLength(2);
   });
 
   describe("repair after a cascade (D32)", () => {

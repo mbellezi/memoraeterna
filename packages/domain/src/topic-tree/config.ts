@@ -300,6 +300,29 @@ const BootstrapSchema = z
   .strict();
 
 /**
+ * The early first tree (owner ruling "Saída A", 2026-12-11): a library without topics is also
+ * built below bootstrap.minItems, from minItems clusterable notes, once no work that will still
+ * add notes is pending (an import or a note's embedding queued or running; one a blocker set
+ * aside holds nothing). A first source is turned into notes by one note-writing call that answers
+ * 8-13 notes whatever its size (the journeys' cassettes: 13, 11, 12, 13, 12, 11, 9, 10, 8, 10 and
+ * one of 5), so at bootstrap.minItems alone a first import got its tree or not by one note. The
+ * 12 was never measured: T29b rule B scored every subset below it as waiting by definition and
+ * kept it as a bound of the leaf band; at 12 notes the small-library rule made one topic in all
+ * ten DS-G subsets (`.cache/topics/reports/t29b/bootstrap.json`), so a smaller first tree is the
+ * one topic a 12-note one is. 3 is I4's leaf minimum: a lone note or a pair never makes a topic.
+ * The early tree is provisional through the doubling trigger (rule DB): it is rebuilt as the
+ * regular bootstrap would build it when the library reaches max(2 x its notes,
+ * bootstrap.minItems). At or above bootstrap.minItems this turns the early tree off. Operational,
+ * not structural: it decides when an empty tree is first built, never what a build makes, so it
+ * never changes the configuration hash.
+ */
+const EarlyBootstrapSchema = z
+  .object({
+    minItems: int(2, 10_000).default(3)
+  })
+  .strict();
+
+/**
  * Rebuild triggers (T19): doubling while small, a quality drop or an unadmitted burst; the service
  * checks them after every PLACE. T29b: doubling up to 1,000 notes keeps a library grown article by
  * article within 2 points of a fresh build's leaf purity (rule DB: 96.3% against 97.4% at the
@@ -485,6 +508,7 @@ export const TopicTreeConfigSchema = z
     bottomUp: BottomUpSchema.prefault({}),
     build: BuildSchema.prefault({}),
     bootstrap: BootstrapSchema.prefault({}),
+    earlyBootstrap: EarlyBootstrapSchema.prefault({}),
     rebuild: RebuildSchema.prefault({}),
     naming: NamingSchema.prefault({}),
     areas: AreasSchema.prefault({}),

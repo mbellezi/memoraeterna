@@ -19,7 +19,8 @@ function fakeTriggers(failure?: Error) {
     notesChanged: record("notesChanged"),
     sourcesChanged: record("sourcesChanged"),
     repair: record("repair"),
-    reembeddingEnded: record("reembeddingEnded")
+    reembeddingEnded: record("reembeddingEnded"),
+    noteWorkEnded: record("noteWorkEnded")
   };
   return { triggers, calls, api: triggers as unknown as TopicTriggers };
 }
@@ -45,10 +46,12 @@ describe("topic change hooks", () => {
     await hooks.sourcesChanged([sourceId]);
     await hooks.itemsRemoved();
     await hooks.reembeddingEnded?.();
+    await hooks.noteWorkEnded?.();
     expect(triggers.notesChanged).toHaveBeenCalledWith([noteId], {});
     expect(triggers.sourcesChanged).toHaveBeenCalledWith([sourceId], {});
     expect(triggers.repair).toHaveBeenCalledWith({});
     expect(triggers.reembeddingEnded).toHaveBeenCalledWith({});
+    expect(triggers.noteWorkEnded).toHaveBeenCalledWith({});
   });
 
   it("never fail their caller: a failing trigger is logged and the sweep repairs it", async () => {
@@ -59,11 +62,13 @@ describe("topic change hooks", () => {
     await expect(hooks.sourcesChanged([sourceId])).resolves.toBeUndefined();
     await expect(hooks.itemsRemoved()).resolves.toBeUndefined();
     await expect(hooks.reembeddingEnded?.()).resolves.toBeUndefined();
+    await expect(hooks.noteWorkEnded?.()).resolves.toBeUndefined();
     expect(logger.warn.mock.calls.map(([message]) => message)).toEqual([
       "Topic hook notesChanged failed; the topic sweep repairs it",
       "Topic hook sourcesChanged failed; the topic sweep repairs it",
       "Topic hook itemsRemoved failed; the topic sweep repairs it",
-      "Topic hook reembeddingEnded failed; the topic sweep repairs it"
+      "Topic hook reembeddingEnded failed; the topic sweep repairs it",
+      "Topic hook noteWorkEnded failed; the topic sweep repairs it"
     ]);
     // Without a logger a failure is just as quiet.
     await expect(createTopicChangeHooks(api).itemsRemoved()).resolves.toBeUndefined();

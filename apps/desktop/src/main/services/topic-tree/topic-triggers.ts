@@ -1,7 +1,8 @@
 // The trigger API of the topic engine: the calls the rest of the main process makes when notes or
 // sources change (the call sites reach it through `topic-hooks.ts`, T15b). Each call enqueues
 // deduped, debounced light-lane jobs (spec 3.5): `topic-place` per root source (or per note without
-// one), `topic-sweep` for the whole tree and, after a deletion, `topic-rebalance`. A trigger may run
+// one), `topic-sweep` for the whole tree, after a deletion `topic-rebalance`, and when an import
+// ends in a library without topics `topic-build` (the early first tree). A trigger may run
 // inside the caller's transaction (pass its client); the job then exists exactly when the change
 // commits. Nothing here decides a placement.
 import {
@@ -48,6 +49,45 @@ async function hasDirtyStats(db: Queryable, treeId: string): Promise<boolean> {
     [treeId]
   );
   return result.rows[0]?.dirty === true;
+}
+
+/** True when the tree has a live topic below its root (it is past its cold start). */
+async function hasLiveTopics(db: Queryable, treeId: string): Promise<boolean> {
+  const result = await db.query<{ topics: boolean }>(
+    `select exists (
+       select 1 from topics
+        where tree_id = $1 and parent_id is not null and retired_at is null
+     ) as topics`,
+    [treeId]
+  );
+  return result.rows[0]?.topics === true;
+}
+
+/**
+ * The heavy jobs that write notes or give them a vector: an import (its inline stage jobs run
+ * inside it), a note generation and a note's embedding.
+ */
+export const noteWorkJobTypes: readonly string[] = [
+  "ingestion",
+  "atomic-note-generation",
+  "note-embedding"
+];
+
+/**
+ * Whether work that will still add clusterable notes is pending: a note-work job runs or waits
+ * for a worker. A job a blocker set aside waits for its blocker, not for a worker, and holds
+ * nothing (as the naming drain reads it), so an outage never keeps a library without a tree.
+ */
+export async function noteWorkPending(db: Queryable): Promise<boolean> {
+  const result = await db.query<{ pending: boolean }>(
+    `select exists (
+       select 1 from jobs
+        where type = any($1::text[])
+          and (status = 'running' or (status = 'queued' and blocked_class is null))
+     ) as pending`,
+    [[...noteWorkJobTypes]]
+  );
+  return result.rows[0]?.pending === true;
 }
 
 /**
@@ -130,6 +170,20 @@ export class TopicTriggers {
     if (!db) return [];
     const treeId = await this.activeTreeId(db);
     return treeId ? this.enqueue(db, topicJobTypes.build, treeId, null, options) : [];
+  }
+
+  /**
+   * A note-work job (an import) ended, for good or set aside: a tree without topics asks its build
+   * (debounced), which builds the early first tree once no note work is pending (coldStartGate).
+   * PLACE of an import's notes runs while the import still runs, so this end is the event that
+   * lets the early tree start; a tree with topics needs nothing here.
+   */
+  public async noteWorkEnded(options: TopicTriggerOptions = {}): Promise<EnqueuedTopicJob[]> {
+    const db = this.database(options);
+    if (!db) return [];
+    const treeId = await this.activeTreeId(db);
+    if (!treeId || (await hasLiveTopics(db, treeId))) return [];
+    return this.enqueue(db, topicJobTypes.build, treeId, null, options);
   }
 
   /** PLACE of known scopes of a tree (the sweep's fan-out). */

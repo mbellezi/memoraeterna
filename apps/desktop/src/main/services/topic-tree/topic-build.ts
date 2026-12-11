@@ -42,6 +42,7 @@ import {
   auditTopicTree,
   changeSetRisk,
   chapterSeedGroups,
+  coldStartGate,
   coldStartKind,
   compareContentKeys,
   compressRedirects,
@@ -139,7 +140,7 @@ import { TopicSpaceChange, compareTreeSpace, coverageShare } from "./topic-space
 import type { RouteSpace, SpaceResolution, SpaceResolver } from "./topic-space.js";
 import { structuralConfigHash } from "./topic-tree-service.js";
 import type { TopicTreeService } from "./topic-tree-service.js";
-import { immediateDebounce } from "./topic-triggers.js";
+import { immediateDebounce, noteWorkPending } from "./topic-triggers.js";
 import type { TopicTriggers } from "./topic-triggers.js";
 
 /** Bounds of the structure jobs' own work (engine parameters live in the tree's configuration). */
@@ -419,11 +420,14 @@ export class TopicStructureJobs {
     if (!latest || latest.status === "pending_review") return;
     const baseline = await this.triggerBaseline(treeId, latest);
     if (!baseline) return;
-    const trigger = await this.options.service.runOnTree(treeId, async (cache) =>
-      hasTopics(cache.state)
-        ? rebuildTrigger(structureSignals(cache.state), baseline, cache.config)
-        : null
-    );
+    const trigger = await this.options.service.runOnTree(treeId, async (cache) => {
+      if (!hasTopics(cache.state)) return null;
+      const signals = structureSignals(cache.state);
+      // An early first tree that doubled below a first topic's size is not rebuilt yet (planBuild:
+      // too_few_items); it is at bootstrap.minItems placed notes, as the bootstrap would build it.
+      if (signals.notes < cache.config.bootstrap.minItems) return null;
+      return rebuildTrigger(signals, baseline, cache.config);
+    });
     if (trigger) await this.request(topicJobTypes.build, treeId);
   }
 
@@ -725,12 +729,21 @@ export class TopicStructureJobs {
       contentHash: vectors.contentHashes[row] as string,
       row
     }));
-    const kind = coldStartKind(clusterable.length, config);
+    // Below bootstrap.minItems the early first tree waits while note work is pending (an import
+    // still writing or embedding notes, a book's later chapters): read only when it decides.
+    const noteWork =
+      coldStartGate(clusterable.length, config) === "when_settled"
+        ? await noteWorkPending(pool)
+        : null;
+    const kind = coldStartKind(clusterable.length, config, { noteWorkPending: noteWork ?? true });
     if (kind === "wait") {
       // Fewer notes than a first topic needs: the items wait in Unsorted, placed as PLACE would.
       return {
         kind: "done",
-        result: await this.placeInUnsorted(cache, notes, vectors, sources, clusterable.length)
+        result: {
+          ...(await this.placeInUnsorted(cache, notes, vectors, sources, clusterable.length)),
+          ...(noteWork ? { noteWorkPending: true } : {})
+        }
       };
     }
     const order = topicClusteringRowOrder(clusterable);
@@ -1658,6 +1671,10 @@ export class TopicStructureJobs {
     const signals = structureSignals(state);
     return {
       reason: plan.reason,
+      // The early first tree (below bootstrap.minItems): the doubling trigger rebuilds it.
+      ...(plan.kind === "cold" && plan.keys.length < plan.config.bootstrap.minItems
+        ? { early: true }
+        : {}),
       method: partition.method,
       rows: plan.keys.length,
       notes: signals.notes,

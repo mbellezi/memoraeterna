@@ -7,7 +7,7 @@ import { structuralConfigGroups, structuralConfigHash } from "./topic-tree-servi
 describe("the structural configuration hash (D39)", () => {
   const base = structuralConfigHash(defaultTopicTreeConfig);
 
-  it("ignores operational settings: the daily cap, the debounce, audits, naming, overviews", () => {
+  it("ignores operational settings: the daily cap, the debounce, audits, naming, overviews, the early tree", () => {
     for (const overrides of [
       { ai: { maxBackgroundCallsPerDay: 5 } },
       { ai: { areasRepairMaxMissingShare: 0.3 } },
@@ -18,7 +18,9 @@ describe("the structural configuration hash (D39)", () => {
       { rebuild: { acceptCoherenceTolerance: 0.02 } },
       { overview: { maxEvidenceItems: 3 } },
       { build: { workerThreshold: 100 } },
-      { stability: { dailyOperations: 3 } }
+      { stability: { dailyOperations: 3 } },
+      // When an empty tree is first built, never what a build makes.
+      { earlyBootstrap: { minItems: 5 } }
     ]) {
       expect(structuralConfigHash(topicTreeConfigWith(overrides)), JSON.stringify(overrides)).toBe(
         base

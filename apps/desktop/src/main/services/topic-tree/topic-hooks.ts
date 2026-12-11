@@ -39,6 +39,11 @@ export interface TopicChangeHooks {
   /** A re-embedding job of a space change ended (D26): the build looks at the new space again. */
   reembeddingEnded?(options?: TopicHookOptions): Promise<void>;
   /**
+   * An import ended (succeeded, failed for good, canceled) or was set aside: a library without
+   * topics asks its build, which makes the early first tree once no note work is pending.
+   */
+  noteWorkEnded?(options?: TopicHookOptions): Promise<void>;
+  /**
    * A person edited these notes and their vectors are current again, or accepted them (F4 D16):
    * MATCH decides them once more, unless their text and embedding space are unchanged. A no-op
    * without a MATCH task. Like every hook it never fails its caller.
@@ -92,6 +97,8 @@ export function createTopicChangeHooks(
       guarded("itemsRemoved", options, () => triggers.repair(options)),
     reembeddingEnded: (options = {}) =>
       guarded("reembeddingEnded", options, () => triggers.reembeddingEnded(options)),
+    noteWorkEnded: (options = {}) =>
+      guarded("noteWorkEnded", options, () => triggers.noteWorkEnded(options)),
     notesToMatch: (noteIds, options = {}) =>
       matching && noteIds.length > 0
         ? guarded("notesToMatch", options, () => matching.request(noteIds, options))

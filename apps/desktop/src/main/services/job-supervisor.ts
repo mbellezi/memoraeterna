@@ -683,6 +683,7 @@ export class JobSupervisor {
       if (batchId)
         await createHierarchicalIngestionRepository(this.requirePool()).refreshBatch(batchId);
       await this.reembeddingEnded(job);
+      await this.noteWorkEnded(job);
       this.notify();
       return updated;
     } catch (error) {
@@ -701,7 +702,10 @@ export class JobSupervisor {
             outage);
       if (blocker) {
         if (job.type === "ingestion") await this.setIngestionAside(job);
-        return await this.setAside(job, blocker);
+        const aside = await this.setAside(job, blocker);
+        // A set-aside import holds no worker: the library may get its early first tree meanwhile.
+        await this.noteWorkEnded(job);
+        return aside;
       }
       const shouldRetry =
         !wasCanceled && job.attempts < job.maxAttempts && isTransientJobFailure(error);
@@ -727,7 +731,10 @@ export class JobSupervisor {
       const batchId = optionalString(job.payload.batchId);
       if (batchId)
         await createHierarchicalIngestionRepository(this.requirePool()).refreshBatch(batchId);
-      if (!shouldRetry) await this.reembeddingEnded(job);
+      if (!shouldRetry) {
+        await this.reembeddingEnded(job);
+        await this.noteWorkEnded(job);
+      }
       this.notify();
       return updated;
     } finally {
@@ -1052,6 +1059,7 @@ export class JobSupervisor {
       const canceled = await createIngestionRunRepository(pool).cancelPendingForJob(job.id);
       if (canceled?.sourceItemId)
         publishObjectKindChanged("source", [canceled.sourceItemId], "updated");
+      await this.noteWorkEnded(job);
     }
     this.notify();
     return job;
@@ -1313,6 +1321,16 @@ export class JobSupervisor {
   private async reembeddingEnded(job: JobRecord): Promise<void> {
     if (job.type !== "note-embedding" || !optionalString(job.payload.spaceKey)) return;
     await this.options.topicHooks?.reembeddingEnded?.();
+  }
+
+  /**
+   * An import ended for good (succeeded, failed, canceled) or was set aside: a library without
+   * topics asks its build, which makes the early first tree once no note work is pending (its
+   * notes were placed while the import still ran). Called once the job's row says so.
+   */
+  private async noteWorkEnded(job: JobRecord): Promise<void> {
+    if (job.type !== "ingestion") return;
+    await this.options.topicHooks?.noteWorkEnded?.();
   }
 
   /** Chunk replacement hands the topic tree its repair in the replacing transaction (T15b). */

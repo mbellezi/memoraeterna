@@ -48,6 +48,7 @@ function hooks() {
     sourcesChanged: vi.fn(async () => undefined),
     itemsRemoved: vi.fn(async () => undefined),
     reembeddingEnded: vi.fn(async () => undefined),
+    noteWorkEnded: vi.fn(async () => undefined),
     notesToMatch: vi.fn(async () => undefined)
   } satisfies TopicChangeHooks;
 }
@@ -224,5 +225,35 @@ describe("the note-embedding job", () => {
     const edit = hooks();
     await runEmbeddingJob({ embedded: false, reason: "no_embedding" }, edit);
     expect(edit.reembeddingEnded).not.toHaveBeenCalled();
+  });
+
+  it("leaves the early first tree to the note's own PLACE, which runs after the job", async () => {
+    const sink = hooks();
+    await runEmbeddingJob({ embedded: true }, sink);
+    expect(sink.noteWorkEnded).not.toHaveBeenCalled();
+  });
+});
+
+describe("the end of an import", () => {
+  it("asks the topic tree for its early first tree once the job's row says it ended", async () => {
+    const sink = hooks();
+    const supervisor = new JobSupervisor({ getPool: () => ({}) as PgPool, topicHooks: sink });
+    // An import whose payload names no run fails for good (no retry, no blocker).
+    mocks.jobs.claimNext.mockResolvedValue({
+      id: "import",
+      type: "ingestion",
+      attempts: 3,
+      maxAttempts: 3,
+      progress: 0,
+      payload: {}
+    } satisfies Partial<JobRecord>);
+    mocks.jobs.update.mockResolvedValue({ id: "import" });
+    await supervisor.runOnce();
+    expect(sink.noteWorkEnded).toHaveBeenCalledOnce();
+    const updated = mocks.jobs.update.mock.invocationCallOrder.at(-1)!;
+    expect(sink.noteWorkEnded.mock.invocationCallOrder[0]).toBeGreaterThan(updated);
+    // The other topic hooks are not this event's.
+    expect(sink.reembeddingEnded).not.toHaveBeenCalled();
+    await supervisor.stop();
   });
 });

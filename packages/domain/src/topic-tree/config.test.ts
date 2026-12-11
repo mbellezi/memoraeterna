@@ -72,6 +72,8 @@ describe("topic tree configuration", () => {
     expect(config.louvain).toMatchObject({ knn: 10, resolutionTries: 8, resolutionStep: 1.6 });
     expect(config.knn).toEqual({ exactLimit: 3000, nprobe: 8 });
     expect(config.bootstrap).toMatchObject({ minItems: 12, singleTopicMaxItems: 30 });
+    // The early first tree (owner ruling Saída A): I4's leaf minimum, below bootstrap.minItems.
+    expect(config.earlyBootstrap).toEqual({ minItems: 3 });
     expect(config.rebuild).toMatchObject({ hungarianExactMaxTopics: 300 });
     expect(config.naming).toMatchObject({
       maxTopicsPerCall: 24,
@@ -198,7 +200,9 @@ describe("topic tree configuration", () => {
       { secondary: { max: 3 } },
       { splitSignal: { signal: "coherence" } },
       { jobs: { debounceMs: 70_000 } },
-      { repair: { mergeMaxSize: 50 } }
+      { repair: { mergeMaxSize: 50 } },
+      // A lone note never makes a topic.
+      { earlyBootstrap: { minItems: 1 } }
     ]) {
       expect(TopicTreeConfigSchema.safeParse(input).success).toBe(false);
     }

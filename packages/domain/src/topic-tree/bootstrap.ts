@@ -2,8 +2,9 @@
 // (F2 T19, D12, D39; plan 4.1 "Bootstrap and cold start" and "Shadow rebuild").
 //
 // Cold start. Items wait in Unsorted (the root's direct items) while fewer than
-// `bootstrap.minItems` of them can be clustered (notes with a vector in the tree's space). Then one
-// build makes the first tree: up to `bootstrap.singleTopicMaxItems` notes stay one topic unless a
+// `bootstrap.minItems` of them can be clustered (notes with a vector in the tree's space), or, from
+// `earlyBootstrap.minItems`, while work that will still add notes is pending. Then one build makes
+// the first tree: up to `bootstrap.singleTopicMaxItems` notes stay one topic unless a
 // 2..`bootstrap.maxInitialSplit`-way split reaches `bootstrap.modularityMin` on the cosine kNN
 // graph (a single topic has modularity 0); larger libraries go to the Louvain-kNN builder in the
 // clustering worker (Spike B's winner). Root sources and notes without a vector are then placed by
@@ -53,13 +54,38 @@ import type { EmbeddingMatrix, ItemVectorSource } from "./vectors.js";
 // Cold start
 
 /**
+ * When a library without topics gets its first build, by the items waiting: `build` from
+ * `bootstrap.minItems`; `when_settled` from `earlyBootstrap.minItems` below it, once no work that
+ * will still add notes is pending (an import or a note's embedding; the early first tree, see
+ * config.ts); `wait` below both.
+ */
+export type ColdStartGate = "wait" | "when_settled" | "build";
+
+export function coldStartGate(items: number, config: TopicTreeConfig): ColdStartGate {
+  if (items >= config.bootstrap.minItems) return "build";
+  return items >= config.earlyBootstrap.minItems ? "when_settled" : "wait";
+}
+
+/** Whether work that will still add notes to the library is pending (default: assumed so). */
+export interface ColdStartContext {
+  noteWorkPending: boolean;
+}
+
+/**
  * What a build does with `clusterable` notes: `wait` leaves every item in Unsorted, `small` makes
- * one topic or a small split in process, `build` runs the Louvain-kNN builder.
+ * one topic or a small split in process, `build` runs the Louvain-kNN builder. Below
+ * `bootstrap.minItems` it waits unless the early first tree is due (coldStartGate); without a
+ * context, note work is taken as pending, so the early tree never starts.
  */
 export type ColdStartKind = "wait" | "small" | "build";
 
-export function coldStartKind(clusterable: number, config: TopicTreeConfig): ColdStartKind {
-  if (clusterable < config.bootstrap.minItems) return "wait";
+export function coldStartKind(
+  clusterable: number,
+  config: TopicTreeConfig,
+  context: ColdStartContext = { noteWorkPending: true }
+): ColdStartKind {
+  const gate = coldStartGate(clusterable, config);
+  if (gate === "wait" || (gate === "when_settled" && context.noteWorkPending)) return "wait";
   if (clusterable <= config.bootstrap.singleTopicMaxItems) return "small";
   return "build";
 }

@@ -292,8 +292,12 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
     expect(await count("select count(*) from topics")).toBe(1);
   });
 
-  it("places items at the root while fewer than bootstrap.minItems exist; PLACE is idempotent", async () => {
+  /** An import still on its way (queued for the heavy lane, which these tests never run). */
+  let importing = "";
+
+  it("places items at the root while fewer than bootstrap.minItems exist and an import still writes notes; PLACE is idempotent", async () => {
     const [first] = sources;
+    importing = (await createJobRepository(pool).create({ type: "ingestion", payload: {} })).id;
     const [job] = await place([first!]);
     expect(job?.status).toBe("succeeded");
     // Five notes and their root source wait in Unsorted (the root) until the build.
@@ -332,6 +336,8 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
       4 * pointsPerGroup + 4
     );
     await expectCacheExact();
+    // From bootstrap.minItems the import on its way changed nothing.
+    await pool.query("update jobs set status = 'succeeded' where id = $1", [importing]);
   });
 
   it("places new notes and roots into a built tree in one change-set per root", async () => {
