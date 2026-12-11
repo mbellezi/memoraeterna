@@ -8,15 +8,41 @@ import { openClone, setContentSize, waitForDatabase } from "./support/app.js";
 import { journeysRun } from "./support/profile.js";
 import { pressShortcut } from "./support/shortcuts.js";
 
-async function drag(page: Page, from: number, to: number, y: number) {
+const handleSelector = '[data-side-resize="navigator"]';
+
+/**
+ * Drags the navigator's border by `delta` pixels, starting on the border where it is NOW: the panel
+ * stops at its narrowest and widest widths, so the border is not where the previous drag aimed, and
+ * a press beside it lands on the page's text and selects it instead of dragging. Returns where the
+ * border ended.
+ */
+async function dragBorder(page: Page, delta: number): Promise<number> {
+  const handle = page.locator(handleSelector);
+  const box = (await handle.boundingBox())!;
+  const from = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
   await page.mouse.move(from, y);
+  expect(
+    await page.evaluate(
+      ([x, at, selector]) =>
+        Boolean(document.elementFromPoint(x as number, at as number)?.closest(selector as string)),
+      [from, y, handleSelector] as const
+    ),
+    "the pointer is not on the navigator's border before the press"
+  ).toBe(true);
   await page.mouse.down();
   const steps = 24;
   for (let at = 1; at <= steps; at += 1) {
-    await page.mouse.move(from + ((to - from) * at) / steps, y);
+    await page.mouse.move(from + (delta * at) / steps, y);
     await page.waitForTimeout(16);
   }
   await page.mouse.up();
+  expect(
+    await page.evaluate(() => window.getSelection()?.toString() ?? ""),
+    "the drag selected text instead of moving the border"
+  ).toBe("");
+  const after = (await handle.boundingBox())!;
+  return after.x + after.width / 2;
 }
 
 test("F7 finding 12: dragging the navigator's border while topics open never blanks the window", async () => {
@@ -50,7 +76,7 @@ test("F7 finding 12: dragging the navigator's border while topics open never bla
         await page.waitForTimeout(50);
       }
     }
-    const handle = page.locator('[data-side-resize="navigator"]');
+    const handle = page.locator(handleSelector);
     await expect(handle).toBeVisible();
 
     const topics = navigator.locator('[role="treeitem"][aria-expanded]');
@@ -61,12 +87,20 @@ test("F7 finding 12: dragging the navigator's border while topics open never bla
       if (!(await row.isVisible().catch(() => false))) continue;
       await row.click();
       await page.waitForTimeout(150);
-      const box = (await handle.boundingBox())!;
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      await drag(page, x, x + 420, y);
-      await drag(page, x + 420, x - 40, y);
-      await drag(page, x - 40, x + 180, y);
+      // To its widest, to its narrowest, then back to the middle: each drag starts on the border
+      // where the last one left it, and each must move it.
+      const before = (await handle.boundingBox())!;
+      const start = before.x + before.width / 2;
+      const widest = await dragBorder(page, 420);
+      expect(widest, `topic ${at}: the border did not move right`).toBeGreaterThan(start);
+      const narrowest = await dragBorder(page, -640);
+      expect(narrowest, `topic ${at}: the border did not move left`).toBeLessThan(widest);
+      const middle = await dragBorder(page, 180);
+      expect(middle, `topic ${at}: the border did not come back`).toBeGreaterThan(narrowest);
+      test.info().annotations.push({
+        type: `topic ${at} border x`,
+        description: [start, widest, narrowest, middle].map(Math.round).join(" → ")
+      });
       expect(errors, `page errors after topic ${at}`).toEqual([]);
       await expect(page.locator('[data-surface="shell"]').first()).toBeVisible();
     }
