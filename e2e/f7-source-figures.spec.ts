@@ -8,8 +8,9 @@
 //     "Ver original" where the OCR route read it, else its crop where its text would be;
 //   - "Modo leitura" off shows the stored Markdown with its `memora-asset:` links, on again the
 //     reading; the crops are rows of role `crop` owned by the source;
-//   - "Reconverter do original" converts the stored PDF again: the same file gives the same text
-//     (its crops named afresh), so nothing is saved and the page says so.
+//   - "Reconverter do original" converts the stored PDF again (its crops named afresh): when the
+//     text comes out the same nothing is saved and the page says so; when the AI words a picture's
+//     description or a formula differently the second time, the new text is saved as a revision.
 //   - each picture is followed by its note (figure notes): an AI description where the writer reads
 //     images, else the text read inside it.
 // Even in "Só guardar" the conversion makes AI calls, the person having started the import: one
@@ -202,13 +203,24 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
       )[0]?.count;
     const before = await revisions();
     await panel.locator("[data-source-reconvert]").click();
-    // The reconversion reads the formula again (a second `document-ocr` call, live in a record): the
-    // text is unchanged only when both readings agree.
-    await expect(panel.locator('[data-source-reconvert-status="done"]')).toHaveText(
-      t("sourcePage.reconvert.unchanged"),
-      { timeout: recordTimeout(180_000, recording) }
-    );
-    expect(await revisions()).toBe(before);
+    // The reconversion asks the AI again (the formula's read, a picture's description), and a live
+    // writer does not answer twice in the same words: the page then says the text was converted and
+    // saved, and one more revision exists. When both answers agree it says the text is the same and
+    // saves nothing. Both are the product's truth; the record's take decides which a replay shows.
+    const status = panel.locator('[data-source-reconvert-status="done"]');
+    await expect(status).toBeVisible({ timeout: recordTimeout(180_000, recording) });
+    const said = (await status.textContent())?.trim();
+    const unchanged = said === t("sourcePage.reconvert.unchanged");
+    expect(
+      unchanged || said === t("sourcePage.reconvert.done"),
+      `the reconversion ended with an unexpected message: "${said}"`
+    ).toBe(true);
+    test.info().annotations.push({
+      type: "reconversion",
+      description: unchanged ? "same text, nothing saved" : "another text, saved as a new revision"
+    });
+    if (unchanged) expect(await revisions()).toBe(before);
+    else expect(Number(await revisions())).toBeGreaterThan(Number(before));
     await captureStep(session, "f7-figures", 4, "reconvert");
 
     const remote = await page.evaluate(
