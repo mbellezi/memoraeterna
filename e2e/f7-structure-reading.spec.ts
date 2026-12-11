@@ -21,6 +21,9 @@
 //     read the same units with the same titles, the identical line shows instead, and the run says
 //     which happened (annotation `outcome`);
 //   - each reading keeps its own edits across tab changes and ⌘Z undoes only the open one's;
+//   - one difference is decided on its own: in the first tab ⌘J takes the AI's version of the point
+//     ⌘G went to, the point stops being a difference and the reading says it is mixed, and ⌘Z
+//     gives the tab back as it was;
 //   - the footer names the AI's reading and says what "Continuar depois" keeps; the AI's reading is
 //     imported: its units become the stored divisions, each placed by the AI (`ai-proposal`
 //     provenance, read through `ingestion.getStructure`), and its child sources are queued like any
@@ -570,6 +573,68 @@ test("F7 structure reading: a paper's review asks the AI for its reading, compar
       await page.keyboard.press("ArrowRight");
       await expect(aiTab).toHaveAttribute("aria-selected", "true");
       expect(await tabCount(aiTab)).toBe(aiCount);
+
+      // 5b. One difference decided on its own, in the first tab: ⌘G goes to a point where the AI's
+      // version is offered (`data-reading-take`, from the AI), ⌘J takes it as an edit of that tab,
+      // so the point stops being a difference (or the take is refused and says why, nothing
+      // changed), and ⌘Z gives the tab back as it was. The AI's tab, the one imported, is untouched.
+      await page.keyboard.press("ArrowLeft");
+      await expect(autoTab).toHaveAttribute("aria-selected", "true");
+      const pointsNow = Number(await compare.getAttribute("data-points"));
+      const take = compare.locator("[data-reading-take]");
+      const offered = async () =>
+        expect(take)
+          .toHaveCount(1, { timeout: 1_500 })
+          .then(
+            () => true,
+            () => false
+          );
+      let takeOffered = await offered();
+      for (let step = 0; !takeOffered && step < pointsNow; step += 1) {
+        await page.keyboard.press("Meta+g");
+        takeOffered = await offered();
+      }
+      let taken = "no point offers the other reading's version";
+      if (takeOffered) {
+        await expect(take).toHaveAttribute("data-from", "ai");
+        const takeKind = await take.getAttribute("data-kind");
+        const label = ((await take.textContent()) ?? "").trim();
+        const rowsBefore = await tree.getByRole("treeitem").allTextContents();
+        const refusal = structure.locator("[data-reading-take-refused]");
+        await page.keyboard.press("Meta+j");
+        await expect
+          .poll(
+            async () =>
+              (await refusal.count()) > 0 ||
+              Number(await compare.getAttribute("data-points")) === pointsNow - 1,
+            { message: "⌘J neither took the AI's version nor said why not" }
+          )
+          .toBe(true);
+        if ((await refusal.count()) > 0) {
+          taken = `"${label}" (${takeKind}) refused: ${((await refusal.textContent()) ?? "").trim()}`;
+          expect(await tree.getByRole("treeitem").allTextContents()).toEqual(rowsBefore);
+        } else {
+          taken = `"${label}" (${takeKind}): ${pointsNow} → ${pointsNow - 1} points`;
+          // The reading says it is mixed, in its place line and in the footer.
+          const mixed = t(readingKey("mixedAiOne"));
+          await expect(structure.locator("[data-structure-place]")).toContainText(mixed);
+          await expect(structure.locator("footer")).toContainText(mixed);
+          await expect(tree.locator('[role="treeitem"][aria-selected="true"]')).toBeFocused();
+          await captureAndCheck(session, 4, "point-taken");
+          await page.keyboard.press("Meta+z");
+          await expect
+            .poll(() => compare.getAttribute("data-points"), { message: "⌘Z kept the take" })
+            .toBe(String(pointsNow));
+          expect(await tree.getByRole("treeitem").allTextContents()).toEqual(rowsBefore);
+          await expect(structure.locator("footer")).not.toContainText(mixed);
+        }
+      }
+      report.take = taken;
+      test.info().annotations.push({ type: "take", description: taken });
+      await tabTo(page, '[role="tab"][aria-selected="true"]', true);
+      await page.keyboard.press("ArrowRight");
+      await expect(aiTab).toHaveAttribute("aria-selected", "true");
+      expect(await tabCount(aiTab)).toBe(aiCount);
       importedKind = "ai";
       expectedUnits = aiCount;
     }
@@ -639,7 +704,7 @@ test("F7 structure reading: a paper's review asks the AI for its reading, compar
       units: units.length,
       children: children.length
     };
-    await captureAndCheck(session, 4, "imported");
+    await captureAndCheck(session, 5, "imported");
 
     // The import's own work settles before the app quits (its calls are the cassette's).
     settledTake = true;
