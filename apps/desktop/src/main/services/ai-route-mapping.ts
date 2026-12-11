@@ -130,7 +130,9 @@ export const f3Operations: readonly string[] = [
   // F7's "Ajustar transcrição": a video transcript's passages on the writing class.
   "transcript_tidy",
   // F7's figure notes: a kept picture described on the writing class, by a writer that reads images.
-  "figure_description"
+  "figure_description",
+  // F7's import lab: a document's divisions proposed from an evidence sheet on the writing class.
+  "structure_proposal"
 ];
 
 /**

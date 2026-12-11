@@ -1876,6 +1876,117 @@ describe("golden schema probe: MEMORA_GOLDEN_SCHEMA_PROBE (F3 T55)", () => {
   });
 });
 
+describe("golden structure proposals: MEMORA_GOLDEN_STRUCTURE_PROPOSALS (F7 import lab)", () => {
+  const structureEnv = (manifestPath: string, extra: Record<string, string> = {}) => ({
+    MEMORA_GOLDEN_RUN: manifestPath,
+    MEMORA_GOLDEN_MAX_TOKENS: "50000",
+    MEMORA_GOLDEN_EXIT: "1",
+    MEMORA_GOLDEN_STRUCTURE_PROPOSALS: join(workspace, ".cache", "lab", "out"),
+    MEMORA_GOLDEN_STRUCTURE_ANSWERS: join(workspace, ".cache", "lab", "answers"),
+    ...extra
+  });
+
+  it("is read only inside a golden run and runs alone beside the other probes", () => {
+    const options = { isPackaged: false, workspaceRoot: "/repo" };
+    const knobs = {
+      MEMORA_GOLDEN_RUN: "m.json",
+      MEMORA_GOLDEN_STRUCTURE_PROPOSALS: "/repo/.cache/lab/out",
+      MEMORA_GOLDEN_STRUCTURE_ANSWERS: "/repo/.cache/lab/answers"
+    };
+    expect(readGoldenRunEnvironment(knobs, options)?.structureProposals).toMatchObject({
+      proposals: "/repo/.cache/lab/out",
+      answers: "/repo/.cache/lab/answers",
+      workloadClass: "write-fast"
+    });
+    expect(
+      readGoldenRunEnvironment({ MEMORA_GOLDEN_RUN: "m.json" }, options)?.structureProposals
+    ).toBeUndefined();
+    for (const other of [{ MEMORA_GOLDEN_SCHEMA_PROBE: "3" }, { MEMORA_GOLDEN_STRICT_PROBE: "1" }])
+      expect(() => readGoldenRunEnvironment({ ...knobs, ...other }, options)).toThrow(
+        "each run alone"
+      );
+  });
+
+  it("answers the prompt files instead of the manifest, as a verdict-only run, and writes its summary", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const { structureProposalWireSchema } = await import("./structure-proposal-contract.js");
+    const sheet = 'Document: book.\n\nNavigation:\n1 navigation L1 @0 "Synthetic chapter"\n';
+    const folder = join(workspace, ".cache", "lab", "out", "doc-one");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      join(folder, "proposal-prompt.json"),
+      JSON.stringify({
+        id: "doc-one",
+        instructions: "Choose the divisions.",
+        sheet,
+        schema: structureProposalWireSchema,
+        meta: { kind: "book", format: "epub" },
+        evidenceLines: 1,
+        sheetCharacters: sheet.length,
+        trigger: { weak: true, reasons: [] }
+      })
+    );
+    const services = fakeServices();
+    const runDefaultTask = vi.fn(
+      async () =>
+        ({
+          output: JSON.stringify({
+            divisions: [{ line: 1, level: 1, kind: "chapter", unit: true }],
+            confidence: "high",
+            note: "A synthetic note."
+          }),
+          providerId: "openai-codex",
+          modelId: "gpt-test",
+          schemaMode: "strict",
+          inputTokens: 90,
+          outputTokens: 9
+        }) as never
+    );
+    const quit = vi.fn();
+    const run = await prepareGoldenRun(
+      prepareInput(manifestPath, services, {
+        env: structureEnv(manifestPath),
+        ai: { runDefaultTask },
+        quit
+      })
+    );
+    expect(run.sourcePairs).toEqual({ mode: "verdict_only", pairs: 0 });
+    expect(services.calls).toEqual([["limitLiveTokens", 50_000]]);
+    const summary = await run.start();
+    expect(summary).toMatchObject({
+      mode: "structure_proposals",
+      status: "completed",
+      probe: { counts: { called: 1, ok: 1 }, tokens: { input: 90, output: 9 } }
+    });
+    expect(quit).toHaveBeenCalledTimes(1);
+    const answers = join(workspace, ".cache", "lab", "answers");
+    expect((await readdir(answers)).sort()).toEqual([
+      "doc-one.json",
+      "doc-one.meta.json",
+      "run-report.json"
+    ]);
+    const runs = join(workspace, ".cache", "golden", "runs");
+    const [name] = await readdir(runs);
+    const written = await readFile(join(runs, name!, "summary.json"), "utf8");
+    expect(written).not.toContain("A synthetic note.");
+    expect(written).not.toContain("Synthetic chapter");
+  });
+
+  it("runs alone: a reset beside it is refused before anything changes", async () => {
+    const manifestPath = await writeSources(testManifest());
+    const services = fakeServices();
+    await expect(
+      prepareGoldenRun(
+        prepareInput(manifestPath, services, {
+          env: structureEnv(manifestPath, { MEMORA_GOLDEN_RESET: "1" }),
+          ai: { runDefaultTask: vi.fn() }
+        })
+      )
+    ).rejects.toThrow("MEMORA_GOLDEN_STRUCTURE_PROPOSALS runs alone");
+    expect(services.calls).toEqual([]);
+  });
+});
+
 describe("golden topics: G1 and the topic barrier (D23)", () => {
   const options = { isPackaged: false, workspaceRoot: "/repo" };
 

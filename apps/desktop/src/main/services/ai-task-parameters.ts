@@ -53,6 +53,14 @@ export const relationTypingOperation = "relation_typing";
 export const relationTypingRepairOperation = "relation_typing_repair";
 
 /**
+ * The call that proposes a document's divisions when the heuristics fall short (F7 import lab): line
+ * numbers of an evidence sheet chosen by a writer, a short structured classification on the
+ * `write-fast` class. It judges headings more than it copies text, so reasoning is low by default
+ * (not off), and a local writer decodes greedily.
+ */
+export const structureProposalOperation = "structure_proposal";
+
+/**
  * What a task adds beneath the profile's parameters, beyond sizing (`maxTokens`, `contextWindow`).
  * Any default here changes the effective parameters, so a run fingerprint must include it.
  */
@@ -75,12 +83,17 @@ export function aiTaskBehaviorDefaults(
       operation === topicOverviewOperation ||
       operation === relationTypingOperation ||
       operation === relationTypingRepairOperation);
+  const structure = taskType === "structured-output" && operation === structureProposalOperation;
   return {
-    ...(localModel && taskType === "atomic-note-generation" ? { temperature: 0 } : {}),
+    ...(localModel && (taskType === "atomic-note-generation" || structure)
+      ? { temperature: 0 }
+      : {}),
     // Adapters map "off" to the lowest reasoning level a model supports.
     ...((taskType === "reranking" && decision) || explanation || naming
       ? { reasoningLevel: "off" }
-      : {})
+      : {}),
+    // Adapters map "low" to the closest level a model supports (off where only off/on exist).
+    ...(structure ? { reasoningLevel: "low" } : {})
   };
 }
 

@@ -50,6 +50,11 @@ import {
 } from "./relations/link-runtime.js";
 import { readSchemaProbeCalls, runSchemaProbe } from "./schema-probe.js";
 import {
+  readStructureProbePlan,
+  structureProbeKnobs,
+  type StructureProbePlan
+} from "./structure-proposal-probe.js";
+import {
   createLiveTokenCap,
   liveTokenCapFileKnob,
   readLiveTokenCapFile,
@@ -378,6 +383,11 @@ export interface GoldenRunEnvironment {
    * the pair list of MEMORA_GOLDEN_STRICT_PROBE_PAIRS when set. Absent when not requested.
    */
   strictProbe?: { plan: StrictProbePlan; pairsPath: string | null };
+  /**
+   * MEMORA_GOLDEN_STRUCTURE_PROPOSALS (F7 import lab): instead of the manifest, the division writer
+   * over the lab's prompt files (`structure-proposal-probe.ts`). Absent when not requested.
+   */
+  structureProposals?: StructureProbePlan;
 }
 
 /** Reads MEMORA_GOLDEN_*; null when no golden run is requested. Packaged builds refuse it. */
@@ -440,8 +450,22 @@ export function readGoldenRunEnvironment(
     pin: readGoldenPinConfig(env, { isPackaged: false }),
     relations: readGoldenRelationsMode(env, { isPackaged: false }) ?? "live",
     schemaProbeCalls: readSchemaProbeCalls(env),
-    ...strictProbeEnvironment(env, options.workspaceRoot)
+    ...strictProbeEnvironment(env, options.workspaceRoot),
+    ...structureProbeEnvironment(env, options.workspaceRoot)
   };
+}
+
+function structureProbeEnvironment(
+  env: Readonly<Record<string, string | undefined>>,
+  workspaceRoot: string
+): Pick<GoldenRunEnvironment, "structureProposals"> {
+  const plan = readStructureProbePlan(env, workspaceRoot);
+  if (!plan) return {};
+  if (env.MEMORA_GOLDEN_SCHEMA_PROBE?.trim() || env[strictProbeKnob]?.trim())
+    throw new Error(
+      `${structureProbeKnobs.proposals}, MEMORA_GOLDEN_SCHEMA_PROBE and ${strictProbeKnob} each run alone`
+    );
+  return { structureProposals: plan };
 }
 
 function strictProbeEnvironment(
@@ -600,6 +624,8 @@ export async function prepareGoldenRun(
   if (environment.schemaProbeCalls !== null)
     return prepareSchemaProbeRun(options, environment.schemaProbeCalls);
   if (environment.strictProbe) return prepareStrictProbeRun(options, environment.strictProbe);
+  if (environment.structureProposals)
+    return prepareStructureProposalRun(options, environment.structureProposals);
   const fullManifest = goldenManifestSchema.parse(
     JSON.parse(await readFile(options.environment.manifestPath, "utf8"))
   );
@@ -826,6 +852,89 @@ async function prepareSchemaProbeRun(options: GoldenRunOptions, calls: number): 
           cassette: cassette.stats()
         };
       }
+      recordTokenCap(options, summary);
+      try {
+        const directory = join(
+          options.workspaceRoot,
+          ".cache",
+          "golden",
+          "runs",
+          startedAt.toISOString().replace(/[:.]/g, "-")
+        );
+        await mkdir(directory, { recursive: true });
+        await writeFile(join(directory, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
+        log(options, "summary", { status: summary.status, path: join(directory, "summary.json") });
+      } catch (error) {
+        log(options, "summary_failed", {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+      if (environment.exitWhenDone) options.quit();
+      return summary;
+    }
+  };
+}
+
+/**
+ * The structure-proposal probe (MEMORA_GOLDEN_STRUCTURE_PROPOSALS, F7 import lab): no source is
+ * imported, no job runs and the library is not read. Like the schema probe it reports itself as a
+ * verdict-only run, so the app starts neither the job supervisor nor the topic engine; the calls
+ * only add AI audit rows and the answer files. Recording needs the token cap like any recording.
+ */
+async function prepareStructureProposalRun(
+  options: GoldenRunOptions,
+  plan: StructureProbePlan
+): Promise<GoldenRun> {
+  const { environment } = options;
+  if (environment.resetLibrary || environment.sourcePairsPath)
+    throw new Error(
+      `${structureProbeKnobs.proposals} runs alone: drop MEMORA_GOLDEN_RESET and ` +
+        "MEMORA_GOLDEN_SOURCE_PAIRS; nothing was changed"
+    );
+  if (!options.ai)
+    throw new Error(`${structureProbeKnobs.proposals} needs the AI service; nothing was changed`);
+  const manifest = goldenManifestSchema.parse(
+    JSON.parse(await readFile(environment.manifestPath, "utf8"))
+  );
+  const cassette = options.cassette!;
+  if (cassette.stats().mode === "record") cassette.limitLiveTokens(capLimit(options));
+  const now = options.now ?? (() => new Date());
+  log(options, "structure_proposals", {
+    weakOnly: plan.weakOnly,
+    force: plan.force,
+    only: plan.only?.length ?? null,
+    workloadClass: plan.workloadClass
+  });
+  return {
+    manifest,
+    backup: { path: "", createdAt: now().toISOString(), bytes: 0 },
+    sourcePairs: { mode: "verdict_only", pairs: 0 },
+    start: async () => {
+      const startedAt = now();
+      const { runStructureProposalProbe } = await import("./structure-proposal-probe.js");
+      const report = await runStructureProposalProbe(plan, {
+        ai: options.ai!,
+        workspaceRoot: options.workspaceRoot,
+        cassette,
+        log: (event, data) => log(options, event, data),
+        now
+      });
+      // The summary keeps the counts: the per-document list stays in the answers folder.
+      const counts: Partial<typeof report> = { ...report };
+      delete counts.documents;
+      delete counts.invalidFiles;
+      const summary: GoldenRunSummary = {
+        format: "memora-golden-run",
+        version: 1,
+        mode: "structure_proposals",
+        status: report.status === "cancelled" ? "failed" : report.status,
+        ...(report.error ? { error: report.error } : {}),
+        startedAt: startedAt.toISOString(),
+        finishedAt: now().toISOString(),
+        manifest: { name: manifest.name, path: environment.manifestPath },
+        cassette: cassette.stats(),
+        probe: counts
+      };
       recordTokenCap(options, summary);
       try {
         const directory = join(
