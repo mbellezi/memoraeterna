@@ -6,8 +6,9 @@
 //   played in the built app through `window.app` (the onboarding's own calls, in the order of
 //   `S/first-run-sequence.ts`), the writer signed in with the DEV Codex credential stub (the one
 //   step a harness cannot play: a browser sign-in), the two first-run models installed from the DEV
-//   seed folder (checked complete before the first launch: no model is ever downloaded), then the
-//   E6 PLOS paper imported with the default plan, every AI call served by the cassette
+//   seed folder (checked complete before the first launch: no model is ever downloaded; the local
+//   formula reader is not installed, so the Hybrid preset's OCR route falls back to the remote
+//   writer), then the E6 PLOS paper imported with the default plan, every AI call served by the cassette
 //   `journeys-f6`. When the work settles (no job running or queued, debounced ones
 //   included, `waitForSettled`) the Knowledge controls are paused with autonomy Off, so every
 //   clone starts quiet, and the app quits.
@@ -29,12 +30,18 @@
 // record knobs below.
 //
 // Recording `journeys-f6` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
-// mode and then runs, on the same take and on clones of that base, J1, J2, J3's walk, J4, J8 and J0's
-// second test (the journeys whose AI calls the gate replays: the first run, the imports, the Topic panels'
-// overviews, J4's edited note and relation explanation, FR2's second source), through the real built app and the real ChatGPT /
-// Codex writer (from the proof worktree, under the slot rules; detach it with os.setsid):
+// mode and then runs, on the same take and on clones of that base, the source figures journey, J1, J2,
+// J3's walk, J4, J8 and J0's second test (the journeys whose AI calls the gate replays: the first run,
+// the imports, the Topic panels' overviews, J4's edited note and relation explanation, FR2's second
+// source; and the figure descriptions and formula readings the figures journey replays), through the
+// real built app and the real ChatGPT / Codex writer (from the proof worktree, under the slot rules;
+// detach it with os.setsid):
 //
-//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f6 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "J1|J2|J3 read|J4|J8|J0 second source"
+//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f6 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "F7 source figures|J1|J2|J3 read|J4|J8|J0 second source"
+//
+// Every journey of that grep must leave its launch, or the take is void (`expectedLaunches`): a narrower
+// grep records a seed for the next pass, never a take to promote. On a cassette that already holds the
+// other journeys' calls the full grep costs only the new calls: the held ones are served.
 //
 // The credential file is what `export-codex-cred.cjs` writes (mode 600, outside the repository and its
 // worktrees, access token valid for 24 h more); MEMORA_JOURNEYS_CASSETTE may name the source cassette
@@ -53,7 +60,8 @@
 // (without `misses/`), then prove it with the gate's replays on the stub base, never a replay-built
 // one (a base built in a replay differs from a recorded one, which changes later requests):
 // `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f6 npm run journeys -- --grep "J1|J2|J3|J-idle"`
-// and `... --grep "J4|J5|J6|J7|J8|J0 second source"` (J0's second test is the replay of the record's own last launch).
+// and `... --grep "J4|J5|J6|J7|J8|J0 second source"` (J0's second test is the replay of the record's own last launch),
+// and the figures journey with its own `... --grep "F7 source figures"` (not gating; it needs `.cache/ocr-bench/corpus`).
 //
 // A record run may be capped (F6 D54, TCAP2; `support/record-cap.ts`): MEMORA_JOURNEYS_MAX_TOKENS=<n> is the start cap
 // on the record's live remote tokens, and MEMORA_JOURNEYS_MAX_TOKENS_FILE=<absolute path> a file holding one whole

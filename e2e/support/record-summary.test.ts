@@ -521,6 +521,16 @@ describe("the record summary", () => {
         launch({ profile: "base" }),
         launch({ profile: "j1" }),
         launch({
+          profile: "f7-figures",
+          recordedByTask: { "text-generation": 2, "document-ocr": 2 },
+          audit: {
+            "text-generation": { served: 0, live: 2, failed: 0, retried: 0, liveTokens: 2600 },
+            "document-ocr": { served: 0, live: 2, failed: 0, retried: 0, liveTokens: 900 }
+          },
+          queueHeld: true,
+          heldJobs: {}
+        }),
+        launch({
           profile: "base",
           recordedByTask: { summarization: 3 },
           audit: { summarization: { served: 10, live: 3, failed: 0, retried: 1, liveTokens: 1200 } }
@@ -562,13 +572,21 @@ describe("the record summary", () => {
         summarization: 5,
         embedding: 9,
         "structured-output": 3,
-        "text-generation": 1
+        "text-generation": 3,
+        "document-ocr": 2
       },
       servedByTask: { summarization: 23, "structured-output": 5 },
-      liveByTask: { summarization: 5, embedding: 8, "structured-output": 1 },
+      liveByTask: {
+        summarization: 5,
+        embedding: 8,
+        "structured-output": 1,
+        "text-generation": 2,
+        "document-ocr": 2
+      },
       failedAiCallsByTask: {},
       retriedAiCallsByTask: { summarization: 1 },
-      liveTokens: 2300,
+      // The figures journey's live tokens count with every other launch's (the cap reads the same sum).
+      liveTokens: 5800,
       failedJobs: {},
       repeatedJobs: {},
       pendingJobs: {},
@@ -576,7 +594,11 @@ describe("the record summary", () => {
       retryingJobs: {},
       // What the held queues set aside is visible without opening the fragments.
       heldJobs: { "topic-audit": 1, "topic-name": 3 },
-      heldQueues: ["j4 (2026-11-17T20:00:00.000Z)", "j8 (2026-11-17T20:00:00.000Z)"]
+      heldQueues: [
+        "f7-figures (2026-11-17T20:00:00.000Z)",
+        "j4 (2026-11-17T20:00:00.000Z)",
+        "j8 (2026-11-17T20:00:00.000Z)"
+      ]
     });
     expect(summary.void).toEqual([]);
     expect(summary.writtenAt).toBe("2026-11-17T23:00:00.000Z");
@@ -606,6 +628,7 @@ describe("the record summary", () => {
     const at = "j1 (2026-11-17T20:00:00.000Z)";
     expect(summary.void).toEqual([
       "base: 0 launches left a record, at least 2 expected",
+      "f7-figures: 0 launches left a record, at least 1 expected",
       "j2: 0 launches left a record, at least 1 expected",
       "j3: 0 launches left a record, at least 1 expected",
       "j4: 0 launches left a record, at least 1 expected",
@@ -632,6 +655,33 @@ describe("the record summary", () => {
       "no launch left a record"
     ]);
   });
+
+  it("voids a record of some journeys only, whatever they recorded: it seeds the next pass", () => {
+    // Last night's second pass (J2, J3's walk, J4, J8, J0's second source) and a pass of J1 and the
+    // source figures alone: every profile the grep left out is a reason, the base's included.
+    const partial = (profiles: readonly string[]) =>
+      summarizeRecord({
+        run: "r",
+        cassette: "c",
+        take: "/t",
+        launches: profiles.map((profile) => launch({ profile }))
+      }).void;
+    expect(partial(["base", "base", "j2", "j3", "j4", "j8", "j0-second-source"])).toEqual([
+      "f7-figures: 0 launches left a record, at least 1 expected",
+      "j1: 0 launches left a record, at least 1 expected"
+    ]);
+    expect(partial(["base", "base", "f7-figures", "j1"])).toEqual([
+      "j2: 0 launches left a record, at least 1 expected",
+      "j3: 0 launches left a record, at least 1 expected",
+      "j4: 0 launches left a record, at least 1 expected",
+      "j8: 0 launches left a record, at least 1 expected",
+      "j0-second-source: 0 launches left a record, at least 1 expected"
+    ]);
+    // Every profile once (the base twice): nothing to void.
+    expect(
+      partial(["base", "base", "f7-figures", "j1", "j2", "j3", "j4", "j8", "j0-second-source"])
+    ).toEqual([]);
+  });
 });
 
 describe("a no_model block a later launch of the profile cleared", () => {
@@ -655,6 +705,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
   const runOf = (first: Partial<LaunchRecord>, second: Partial<LaunchRecord>) => [
     launchAt("base", 0, first),
     launchAt("base", 1, second),
+    launchAt("f7-figures", 5),
     launchAt("j1", 10),
     launchAt("j2", 20),
     launchAt("j3", 30),
@@ -713,7 +764,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
     ]);
     // J1 launches once: a `no_model` block in it stays a reason, though J2's later launch is clean.
     const launches = runOf({}, {});
-    launches[2] = launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } });
+    launches[3] = launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } });
     const summary = summarize(launches);
     expect(summary.void).toEqual([blockedReason("j1", 10, sweep)]);
     expect(summary.setAside).toEqual([]);
@@ -724,6 +775,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
     const launches = [
       launchAt("base", 0),
       launchAt("base", 1, { blockedJobs: { [sweep]: 1 } }),
+      launchAt("f7-figures", 5),
       launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } }),
       launchAt("j2", 20),
       launchAt("j3", 30),

@@ -185,6 +185,17 @@ export interface SettleOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** The profile's queued and running jobs, as the settle wait judges them (`isPendingWork`). */
+export async function readUnfinishedJobs(db: ProfileDb): Promise<UnfinishedJob[]> {
+  return db.query<UnfinishedJob>(
+    `select type::text as type, status::text as status, dedupe_key as "dedupeKey",
+            blocked_class as "blockedClass",
+            run_after <= now() + make_interval(secs => $1::float8) as "dueSoon"
+       from jobs where status::text in ('queued', 'running')`,
+    [dueSoonSeconds]
+  );
+}
+
 /**
  * Waits until no job is pending work (`isPendingWork`) for `quietPolls` polls in a row; throws on
  * timeout naming the job types still pending. Returns the jobs it left aside (blocked, periodic) by
@@ -200,13 +211,7 @@ export async function waitForSettled(
   const deadline = Date.now() + options.timeoutMs;
   let quiet = 0;
   for (;;) {
-    const rows = await db.query<UnfinishedJob>(
-      `select type::text as type, status::text as status, dedupe_key as "dedupeKey",
-              blocked_class as "blockedClass",
-              run_after <= now() + make_interval(secs => $1::float8) as "dueSoon"
-         from jobs where status::text in ('queued', 'running')`,
-      [dueSoonSeconds]
-    );
+    const rows = await readUnfinishedJobs(db);
     const pending = rows.filter(isPendingWork);
     quiet = pending.length === 0 ? quiet + 1 : 0;
     if (quiet >= quietPolls)

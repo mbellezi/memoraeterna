@@ -13,7 +13,18 @@
 // first-run view's own button signs in and the setup saves the stub in this scratch profile. No model
 // is downloaded (the seed folder is checked first; the ranker comes from it through the DEV install
 // knob) and every AI call is served by the run's cassette (`journeys-f6` unless
-// MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey.
+// MEMORA_JOURNEYS_CASSETTE names another); a miss fails the journey. The formula reader's card
+// (where MLX runs, ticked by default since 12-10) is unticked: its OCR model has no seed folder
+// (`localModelSeedDirectories` in `@app/ai`), so the setup would download it from the model host. The
+// OCR route then stays on the remote writer (Hybrid's `remoteFallback`), as on BASE-J, which installs
+// no OCR model either: the first source's display formulas are read by the writer.
+//
+// The topic tree is born only from 12 notes (`bootstrap.minItems`), and the first-run import is one
+// generic source written by ONE note-writing call (`descriptorFromFile` gives `GenericDocument`, so no
+// structure is detected or divided; `generateAtomicNotes` sends every chunk in one call), which
+// answers 8 to 13 notes whatever the text's size: the PLOS paper gave 13 on 12-03 and 11 on 12-11.
+// Below the minimum the journey stops as soon as the import's work has settled, naming the count,
+// instead of waiting out its timeout. Which source, or which product rule, lifts it is the owner's call.
 // The app is made to follow the window's colour scheme before the first scan (dark is the default).
 //
 // In a record run (`support/record.ts`) the sign-in answers with the real credential, the waits on
@@ -23,6 +34,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { machineRunsMlx, presetCatalogIds } from "@app/domain";
+import { defaultTopicTreeConfig } from "@app/domain/topic-tree";
 import { createTranslator, normalizeLanguageCode, type MessageKey } from "@app/i18n";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -48,8 +61,10 @@ import {
 import { stubCodexSignIn } from "./support/codex-sign-in.js";
 import { stubOpenDialog } from "./support/dialog.js";
 import {
+  isPendingWork,
   newestSourceSummary,
   openProfileDb,
+  readUnfinishedJobs,
   waitForSettled,
   type ProfileDb
 } from "./support/db.js";
@@ -76,6 +91,10 @@ const contentLanguage = "pt-BR";
  */
 const x1Bar = 2;
 const minutes = (count: number) => count * 60_000;
+/** Polls in a row (5 s apart) with no pending work before a settled import without a placed note fails. */
+const settledPolls = 6;
+/** Whether this machine runs MLX, where the first run offers the formula reader (`offeredOcr`). */
+const runsMlx = machineRunsMlx({ platform: process.platform, arch: process.arch });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 async function until<T>(
@@ -114,7 +133,9 @@ async function pillGlyph(page: Page): Promise<string | null> {
 /**
  * Waits for the first note row with its path chip. It stops early, with the reason, when the work
  * behind the import failed (a job went to `failed`): a cassette that does not serve the import
- * (misses) ends the import here, and waiting out the timeout would only say less.
+ * (misses) ends the import here, and waiting out the timeout would only say less. It also stops when
+ * the work has settled (no pending job for `settledPolls` polls) with no note placed in a topic: no
+ * later job can place one, and the message gives the note count against the tree's minimum.
  */
 async function waitForPlacedRow(
   page: Page,
@@ -125,6 +146,7 @@ async function waitForPlacedRow(
 ): Promise<Locator> {
   const first = placedRows(page).first();
   const deadline = Date.now() + timeoutMs;
+  let quiet = 0;
   for (;;) {
     if (await first.isVisible()) return first;
     const [row] = await db.query<{ failed: number }>(
@@ -137,6 +159,31 @@ async function waitForPlacedRow(
           `${journeysCassette()} missed ${misses.total - before.misses} calls ` +
           `${JSON.stringify(misses.byTask)} (the newest source as the app stored it: ` +
           `${await newestSourceSummary(db)}): if they are misses, record journeys-f6 (R4)`
+      );
+    }
+    const unfinished = await readUnfinishedJobs(db);
+    quiet = unfinished.some(isPendingWork) ? 0 : quiet + 1;
+    const [counts] =
+      quiet >= settledPolls
+        ? await db.query<{ notes: number; placed: number }>(
+            // Below the minimum the notes wait at the root (T19): only a topic under it is a place.
+            `select (select count(*)::int from atomic_notes) as notes,
+                    (select count(*)::int from topic_placements placement
+                       join topics topic on topic.id = placement.topic_id
+                      where placement.item_kind = 'note' and placement.role = 'primary'
+                        and topic.role <> 'root' and topic.retired_at is null) as placed`
+          )
+        : [];
+    // A note placed while the row has not drawn its chip yet is the page's to catch up: wait on.
+    if (counts && counts.placed === 0) {
+      throw new Error(
+        `the import's work settled with ${counts.notes} notes and none placed in a topic, so no ` +
+          `note row can show a path chip: the topic tree is born from ` +
+          `${defaultTopicTreeConfig.bootstrap.minItems} notes (\`waiting_for_items\` below it); the first ` +
+          `source as the app stored it: ${await newestSourceSummary(db)}; left aside: ` +
+          JSON.stringify(
+            unfinished.map((job) => `${job.type} ${job.status} ${job.blockedClass ?? ""}`)
+          )
       );
     }
     if (Date.now() >= deadline) throw new Error("no note row with a path chip appeared in time");
@@ -233,6 +280,16 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
       .nth(1);
     await expect(hybrid).toContainText(t("settings.ai.classes.setup.hybrid"));
     await hybrid.locator("input").check();
+    // The formula reader's card, where MLX runs: unticked, so the setup asks for no model the seed
+    // folder cannot supply (a journey never downloads a model); the writer reads the formulas.
+    const ocrOffer = page.locator("main [data-onboarding-ocr-offer] [role=checkbox]");
+    if (runsMlx) {
+      await expect(ocrOffer, "the formula reader's card is not offered").toBeVisible({
+        timeout: 60_000
+      });
+      if ((await ocrOffer.getAttribute("aria-checked")) !== "false") await ocrOffer.click();
+      await expect(ocrOffer).toHaveAttribute("aria-checked", "false");
+    } else await expect(ocrOffer).toHaveCount(0);
     await page.locator('main input[name="onboarding-writer-method"]').first().check();
     await stubCodexSignIn(
       session.electronApp,
@@ -279,6 +336,13 @@ test("J1 first run: the three onboarding steps in the first-run view, the first 
     // seed folder at start, and the import must not begin before it is validated for reranking.
     await until("the first-run ranker", minutes(30), 3_000, async () =>
       firstRunRankerState(await invokeApp<ListedLocalModel[]>(page, "localModels.list"))
+    );
+    // The unticked formula reader was never asked for: nothing was fetched from the model host.
+    const reader = (await invokeApp<ListedLocalModel[]>(page, "localModels.list")).find(
+      (model) => model.catalogId === presetCatalogIds.ocrMlx
+    );
+    expect(reader?.status ?? "not_downloaded", "the formula reader's model was asked for").toBe(
+      "not_downloaded"
     );
     await invokeApp(page, "knowledgeControls.update", { paused: false, autonomy: "auto" });
     await (setupHadProblems ? doneWithProblems : done).click();

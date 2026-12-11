@@ -1,20 +1,25 @@
 // Source figures (F7, the owner's request of 12-10): a PDF import keeps crops of its pictures,
 // tables and display formulas, and the Source page's "Conteúdo" shows them where the text links
 // them. Two pages of the OCR bench corpus (git-ignored `.cache/ocr-bench/corpus`), a flowchart and a
-// drawing, then a table and a formula, are imported on a BASE-J clone in "Só guardar" (no AI request:
-// the formula stays unread and shows its crop). Checked in the built app:
+// drawing, then a table and a formula, are imported on a BASE-J clone in "Só guardar" (no summary,
+// note or embedding). Checked in the built app:
 //   - the pictures are drawn from stored files (`data:image/png`), never from a path or the network;
-//   - the table carries "Ver original", which opens its crop; the unread formula shows its crop;
+//   - the table carries "Ver original", which opens its crop; the formula shows as math with its own
+//     "Ver original" where the OCR route read it, else its crop where its text would be;
 //   - "Modo leitura" off shows the stored Markdown with its `memora-asset:` links, on again the
 //     reading; the crops are rows of role `crop` owned by the source;
 //   - "Reconverter do original" converts the stored PDF again: the same file gives the same text
 //     (its crops named afresh), so nothing is saved and the page says so.
 //   - each picture is followed by its note (figure notes): an AI description where the writer reads
-//     images, else the text read inside it. The cassette does not hold the descriptions: the launch
-//     misses one `text-generation` call per picture and shows the read text (on a BASE-J built since
-//     the formula OCR, also one `document-ocr` call). A record run cannot add them, since it launches
-//     only the profiles of `recordProfiles` (`support/record.ts`), and this one is not among them.
-// Not a gating journey: run it with its own `--grep`.
+//     images, else the text read inside it.
+// Even in "Só guardar" the conversion makes AI calls, the person having started the import: one
+// `text-generation` call (with the image) per picture for its description, and one `document-ocr`
+// call per formula, in the import and again in the reconversion. BASE-J installs no local OCR model,
+// so under its Hybrid preset the formula goes to the remote writer (`remoteFallback`). A record run
+// launches this profile (`f7-figures`, `recordProfiles` in `support/record.ts`) with the real
+// writer, records those calls, requires a description for both pictures and lets the clone's work
+// settle before the app quits; a replay serves them from the cassette, and a miss fails the launch.
+// Not a gating journey: replay it with its own `--grep "F7 source figures"`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,9 +34,10 @@ import {
   setContentSize,
   waitForDatabase
 } from "./support/app.js";
-import { openProfileDb, type ProfileDb } from "./support/db.js";
+import { openProfileDb, waitForSettled, type ProfileDb } from "./support/db.js";
 import { stubOpenDialog } from "./support/dialog.js";
 import { journeysRun } from "./support/profile.js";
+import { recordMode, recordTestTimeoutMs, recordTimeout } from "./support/record.js";
 
 const importPage = (page: Page, name: string): Locator =>
   page.locator(`[data-import-page="${name}"]`);
@@ -39,14 +45,22 @@ const pagePrimary = (page: Page, name: string): Locator =>
   importPage(page, name).locator("button").filter({ hasText: "⌘↵" });
 
 test("F7 source figures: a PDF's pictures, table and formula crops are kept and shown", async () => {
-  test.setTimeout(20 * 60_000);
+  // A record run (global setup checked its credential): longer waits, the clone's work settled at the end.
+  const recording = recordMode();
+  test.setTimeout(recording ? recordTestTimeoutMs : 20 * 60_000);
   const run = journeysRun();
   const corpus = join(run.repoRoot, ".cache/ocr-bench/corpus");
   const pdfs = ["en-diagram.pdf", "en-tables.pdf"].map((name) => join(corpus, name));
-  test.skip(!pdfs.every((path) => existsSync(path)), "the OCR bench corpus is not on this machine");
+  const corpusHere = pdfs.every((path) => existsSync(path));
+  // A record run must make this launch (its take is void without it): it says why here, where a
+  // skip would leave only record.json's missing launch to say it.
+  if (recording && !corpusHere)
+    throw new Error(`A record run needs the OCR bench corpus: ${pdfs.join(", ")} not found`);
+  test.skip(!corpusHere, "the OCR bench corpus is not on this machine");
   const session = await openClone(run, "f7-figures");
   const { page } = session;
   let db: ProfileDb | null = null;
+  let importStarted = false;
   try {
     await waitForDatabase(page, 180_000);
     await setContentSize(session, 1440, 900);
@@ -75,19 +89,23 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
       }
       const before = await db.query<{ id: string }>("select id::text as id from source_items");
       await stubOpenDialog(session.electronApp, [pdf]);
+      importStarted = true;
       await importPage(page, "import-start").locator("[data-drop-zone] button").click();
-      // A details page or a structure page may stand between the file and the source: go on.
+      // A details page or a structure page may stand between the file and the source: go on. The
+      // conversion describes the pictures and reads the formula before either shows (live in a record).
       const top = page.locator('[data-surface="source"][data-panel-top]');
       for (let step = 0; step < 3; step += 1) {
         const compose = importPage(page, "import-compose");
         const structure = importPage(page, "import-structure");
-        await expect(top.or(compose).or(structure).first()).toBeVisible({ timeout: 180_000 });
+        await expect(top.or(compose).or(structure).first()).toBeVisible({
+          timeout: recordTimeout(180_000, recording)
+        });
         if (await compose.isVisible()) await pagePrimary(page, "import-compose").click();
         else if (await structure.isVisible()) await pagePrimary(page, "import-structure").click();
         else break;
       }
       await expect(top.getByRole("heading", { level: 1 }).first()).toBeVisible({
-        timeout: 120_000
+        timeout: recordTimeout(120_000, recording)
       });
       const after = await db.query<{ id: string }>("select id::text as id from source_items");
       const added = after.map((row) => row.id).filter((id) => !before.some((r) => r.id === id));
@@ -107,10 +125,19 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
         await top.locator("figure").first().scrollIntoViewIfNeeded();
         await captureStep(session, "f7-figures", 0, "pictures");
         // Each picture's note under it: the AI description where the writer reads images, else
-        // the text read inside the picture (the drawing's labels).
+        // the text read inside the picture (the drawing's labels). A record run's writer reads
+        // images, so both are descriptions there, and in a replay of its take.
         const notes = top.locator("[data-figure-note]");
         await expect(notes).toHaveCount(2);
-        await expect(notes.last()).toContainText("Medium 1");
+        const kinds = await notes.evaluateAll((asides) =>
+          asides.map((aside) => aside.getAttribute("data-figure-note"))
+        );
+        if (recording)
+          expect(kinds, "the record's writer did not describe both pictures").toEqual([
+            "description",
+            "description"
+          ]);
+        if (kinds.at(-1) === "text") await expect(notes.last()).toContainText("Medium 1");
         await notes.last().scrollIntoViewIfNeeded();
         await captureStep(session, "f7-figures", 5, "figure-note");
       }
@@ -130,17 +157,29 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
     await expect(reading).toBeVisible({ timeout: 30_000 });
     const show = panel.getByRole("button", { name: t("markdown.asset.showOriginal") }).first();
     await expect(show).toBeVisible({ timeout: 30_000 });
-    // The unread formula shows its crop inline, drawn from the stored file.
-    await expect(panel.locator('img[src^="data:image/png"]').first()).toBeVisible({
-      timeout: 30_000
-    });
+    // The formula as the OCR route left it: read, it is math with its own "Ver original" (a record,
+    // and a replay of its take); unread (no route, or a miss), its crop shows inline, drawn from the
+    // stored file.
+    const formulaRead = (await panel.locator("[data-markdown-math]").count()) > 0;
+    test.info().annotations.push({ type: "formula", description: formulaRead ? "read" : "unread" });
+    if (!formulaRead)
+      await expect(panel.locator('img[src^="data:image/png"]').first()).toBeVisible({
+        timeout: 30_000
+      });
     await show.click();
     await expect(
       panel.getByRole("button", { name: t("markdown.asset.hideOriginal") }).first()
     ).toBeVisible();
+    await expect(panel.locator('img[src^="data:image/png"]').first()).toBeVisible({
+      timeout: 30_000
+    });
     await captureStep(session, "f7-figures", 1, "table-original");
-    // The unread formula: its crop where its text would be.
-    await panel.locator('figure img[src^="data:image/png"]').last().scrollIntoViewIfNeeded();
+    // The formula: its math, or its crop where its text would be (the step keeps its name).
+    await (
+      formulaRead
+        ? panel.locator("[data-markdown-math]").last()
+        : panel.locator('figure img[src^="data:image/png"]').last()
+    ).scrollIntoViewIfNeeded();
     await captureStep(session, "f7-figures", 3, "formula-crop");
 
     // Raw Markdown: the links as stored; then the reading again.
@@ -163,9 +202,11 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
       )[0]?.count;
     const before = await revisions();
     await panel.locator("[data-source-reconvert]").click();
+    // The reconversion reads the formula again (a second `document-ocr` call, live in a record): the
+    // text is unchanged only when both readings agree.
     await expect(panel.locator('[data-source-reconvert-status="done"]')).toHaveText(
       t("sourcePage.reconvert.unchanged"),
-      { timeout: 180_000 }
+      { timeout: recordTimeout(180_000, recording) }
     );
     expect(await revisions()).toBe(before);
     await captureStep(session, "f7-figures", 4, "reconvert");
@@ -178,6 +219,17 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
     );
     expect(remote, "no image is loaded from anywhere but a stored file").toBe(0);
   } finally {
+    // A record run lets the clone's work settle before the app quits, whatever the journey's bars
+    // said: work left queued or running at quit is a reason to void the take (`record-summary.ts`).
+    // The clone's queue stays paused, as BASE-J left it: what the pause holds is set aside, not awaited.
+    if (recording && importStarted && db)
+      await waitForSettled(db, { timeoutMs: recordTimeout(15 * 60_000, recording) }).catch(
+        (error: unknown) => {
+          console.error(
+            `F7 source figures record: the work did not settle (${error instanceof Error ? error.message : String(error)})`
+          );
+        }
+      );
     await db?.close();
     await session.close();
   }
