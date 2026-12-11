@@ -28,8 +28,11 @@ regression runner's snapshot plus, per division, every id-independent field, its
 confidence, evidence and the first 120 characters of its text), `<id>/meta.json`,
 `<id>/native-nav.json` (the navigation as authored in the file), `<id>/blocks.json` (the
 conversion's block types and pages by Markdown offset), `<id>/digest.md` (the evidence sheet for
-writing gold) and `<id>/comparison.md` (the detected tree marked against the gold); then
-`run-report.json`, `score-report.json`, `score-report.md` and `fetch-report.json`.
+writing gold), `<id>/comparison.md` (the detected tree marked against the gold) and, after
+`propose`, `<id>/proposal-prompt.json` and `<id>/proposal-evidence.json`; then `run-report.json`,
+`score-report.json`, `score-report.md`, `fetch-report.json`, `propose-report.json`,
+`ceiling-report.json` and `hybrid-report.{json,md}`. `apply` writes into a folder of its own
+(`.cache/import-lab/out-<name>/`).
 
 ## Commands
 
@@ -42,7 +45,11 @@ node scripts/import-lab/lab.mjs fetch [--only id,id] [--max-mib 40] [--timeout-s
 node scripts/import-lab/lab.mjs pin           # copy sha256/bytes from fetch-report.json into the manifest
 node scripts/import-lab/lab.mjs run [--only id,id | --filter text] [--max-pages 150] [--timeout-min 15]
 node scripts/import-lab/lab.mjs digest [--only id,id | --filter text]   # evidence sheets for gold
-node scripts/import-lab/lab.mjs score [--min-f1 0.9]
+node scripts/import-lab/lab.mjs score [--min-f1 0.9] [--structures out-<name>]
+node scripts/import-lab/lab.mjs propose [--only id,id | --filter text]   # model prompts + trigger
+node scripts/import-lab/lab.mjs apply --answers answers-<name> [--output out-<name>] [--model label]
+node scripts/import-lab/lab.mjs score --compare out out-<name> [--min-f1 0.9]   # hybrid report
+node scripts/import-lab/lab.mjs ceiling       # gold-mapped answers: apply + score (sheet quality)
 node scripts/import-lab/lab.mjs shell [-- command args...]   # same lockdown as run
 node scripts/import-lab/lab.mjs selftest      # generated fixtures: bundle, run twice, digest, score
 node scripts/import-lab/lab.mjs parity        # self-test PDF via the darwin sidecar vs the container
@@ -201,6 +208,86 @@ Reading the reports:
   detection lacks, the gold units it did not make processable, and the kind mismatches. Titles in
   it are untrusted document text.
 
+### Model-assisted proposals: propose, apply, compare, ceiling
+
+When the heuristics cannot read a document's structure, the app may ask a ready-made model to
+choose its divisions among numbered candidate lines (`packages/conversion/src/structure/proposal*.ts`:
+`buildStructureEvidence`, `renderStructurePrompt`, `structureProposalSchema`,
+`applyStructureProposal`, `assessStructure`). The model never sees the document and never writes a
+title or an offset; code places, levels, ranges and validates what it chose. These steps measure
+that approach on the corpus; none of them calls a model.
+
+`propose` writes, for every document that has run, `<id>/proposal-prompt.json`:
+`{ id, instructions, sheet, schema, meta, evidenceLines, sheetCharacters, candidates, cuts,
+navigation, trigger }`. `instructions` is the fixed English task text (no document text);
+`sheet` is the evidence sheet: a header (kind, format, language, length, title, candidate counts,
+cuts, line format), then the numbered lines under Navigation, Printed contents and Document lines,
+each on one line as `<n> <source> [#depth | L<level>] [p<page>] @<offset or ?> "<text>" [->
+"<what follows>"] [x<repeats>] [(in contents)] [(run in)] [+<other source>]`, its text quoted
+with control characters and double quotes removed; `schema` is the strict JSON schema of the
+answer; `trigger` is `{ weak, reasons }` from the detector's `structure.json`. The native entries
+come from `native-nav.json` (the EPUB nav, else the NCX; the PDF outline); each takes the offset
+of the detector's division that came from the same entry (evidence kind `native-navigation` or
+`native-outline`, same title, in order), and `buildStructureEvidence` places the rest at a heading
+or heading-like line of the same title on the entry's page, else after the previous placed entry.
+`<id>/proposal-evidence.json` holds the numbered lines and the anchors `apply` reads. The command
+prints each sheet's size and the min / median / max characters and lines, how many sheets the caps
+thinned and how many documents the trigger calls weak (also in `propose-report.json`).
+
+`apply --answers answers-<name>` reads `.cache/import-lab/answers-<name>/<id>.json`, one file per
+document: the model's raw answer text, a fenced JSON block, or the JSON object itself, of the
+shape `{ "divisions": [{ "line": 12, "level": 1, "kind": "chapter", "unit": true }],
+"confidence": "medium", "note": "..." }` (kinds: part, chapter, section, subsection,
+frontmatter, backmatter, appendix; at most 200 characters of note). A parse or schema failure is
+recorded and gives an empty structure; it never stops the step. It writes
+`.cache/import-lab/out-<name>/<id>/structure.json` (default `out-proposals`) in the snapshot shape
+`score` reads and `apply-report.json` (per document: valid, error, repairs, confidence, note, the
+lines rejected and the units demoted with their reasons, warnings, divisions, units, invariant
+issues). `--model` sets the label recorded as the divisions' evidence source.
+
+`score --structures out-<name>` scores that folder against the same gold (the run's `meta.json`
+gives status and length) and writes `score-report.{json,md}` and `<id>/comparison.md` there.
+`score --compare out out-<name>` writes `out/hybrid-report.{json,md}`: per gold document the
+heuristics' result, the proposal's, and the hybrid's (the proposal where `proposal-prompt.json`'s
+trigger says weak and the proposal holds at least one unit, the heuristics elsewhere), each as
+pass/fail with navigation F1 and units F1; then groups (all, kind/format, language, born-digital
+versus scan by the traits `scan-with-text-layer` and `internet-archive-autogenerated`, weak versus
+not weak) with the pass counts and mean F1 of the three. Rows are weak documents first.
+
+`ceiling` is the test of the evidence sheet: it maps every gold division to the sheet line of the
+same title (the lab's title matcher; a placed line after the previous one, not one printed inside
+the contents, not a label run into a paragraph when a line of its own matches), marks units as the
+gold flags them ("either way" ones by kind: chapters, sections and appendices are units), writes
+those answers to `answers-ceiling/`, applies them into `out-ceiling/` and scores that folder. It is
+what a perfect chooser would score with this sheet and this deterministic mapping.
+`out/ceiling-report.json` says why each gold division without a line has none: `thinned` (a
+candidate the caps left out), `not-a-candidate` (printed in the text, but not as a candidate line)
+or `not-in-text` (garbled by OCR, lost by the converter, or never printed). `score --compare out
+out-ceiling` gives the hybrid's ceiling.
+
+#### Review mode
+
+`propose --mode review` makes the model the reviewer of the heuristics: the sheet marks the lines
+the detector's divisions start at (`... [auto: unit L1 chapter]`, `[auto: nav L2 subsection]`), and
+its header says how many lines the automatic reading chose and the detector's warning codes (codes
+only). A division is marked on the line of its own title (the same once canonical) at its offset,
+else the nearest such line within `detectedMatchWindowChars`; else it becomes a line of source
+`detected` with the detector's title (cut on the sheet at a word, whole in the evidence for
+`apply`); body text under no heading is a `detected` line marked `(no heading)`, applied back as
+an untitled lead. Divisions deeper than level 3 that are not units, and unplaced ones, are left
+unmarked (counted in the header). Marked lines are kept first under the caps. The instructions
+(`STRUCTURE_REVIEW_INSTRUCTIONS`) keep the propose conventions and answer format (the complete
+list, not a diff) and add how to treat the automatic reading and its usual errors.
+
+Every `propose` writes both modes, `<id>/proposal-{prompt,evidence}.{propose,review}.json`, and
+copies the chosen mode's pair to `proposal-{prompt,evidence}.json` (what a model call and a plain
+`apply` read). Apply answers to the sheet they were written from: `apply --mode propose|review`
+reads that mode's evidence. `ceiling --mode review` maps the gold onto the review sheets
+(`answers-ceiling-review`, `out-ceiling-review`, `out/ceiling-report.review.json`);
+`ceiling --from auto` writes the no-model baseline, the automatic reading returned unchanged
+(`answers-auto`, `out-auto`, `out/auto-report.json`), which proves the review round trip loses
+nothing.
+
 ## Corpus
 
 114 public documents chosen for variety of structure, in Portuguese and in English (plus a few in
@@ -230,6 +317,23 @@ books 9 of 31, PDF books 2 of 30, papers 3 of 53) and 12 had overlapping units. 
 2026 rewrite of the detector (`packages/conversion/src/structure/`): 89 of 114 (EPUB books 24, PDF
 books 20: 18 of the 23 born-digital and 2 of the 7 scans, papers 45), none with an invariant issue.
 
+The model-assisted proposal, measured without a model (December 2026): the trigger calls 10
+documents weak (9 of the 25 failing, 1 passing: a letter with no sections). The evidence sheets
+hold 6 to 201 lines (median 68) and 1,138 to 13,347 characters (median about 8,000); the caps
+thinned 38. Their ceiling (`lab.mjs ceiling`) is 100 of 114 (EPUB books 27, PDF books 20, papers
+53): the sheet names almost every division where the text prints it; what it cannot name is
+garbled by OCR, run into a paragraph, or a book of more poems than the caps hold. The hybrid's
+ceiling (`score --compare out out-ceiling`) is 90 of 114: most failing documents are not called
+weak.
+
+Review mode, measured without a model (December 2026): the review sheets hold 1,460 to 22,790
+characters (median about 9,500); the marks add a median of about 540 characters (at most about
+3,100; two sheets near the cap shorten their following text instead). The automatic reading
+returned unchanged scores what the heuristics score (89 of 114, the same documents); the six
+documents whose F1 moves do so by the mapping's own rules (a unit holding only its heading
+becomes navigation; a part and a chapter of the same title at one offset become one; a division
+with no position cannot be applied). The review ceiling (`ceiling --mode review`) is 104 of 114.
+
 What still fails, and why (these are the cases a model-assisted proposal is meant for):
 
 - The source text is unreadable or carries no structure a rule can read: scans with a poor OCR
@@ -248,6 +352,26 @@ of 500 or more letters of plain contents lines, or a long copyright page before 
 can become a unit; in a PDF, a chapter whose heading the converter lost, right after a page holding
 only a part title, comes out with the right text under the part's name; the last chapter with a
 lost heading is placed at the next heading the outline does not list (as before the rewrite).
+
+Measured with a model (December 2026; the owner's writer, `gpt-5.6-luna` through the Codex sign-in,
+low reasoning, strict schema; every one of the 114 answers valid at the first attempt; a median of
+about 4,000 input and 900 output tokens and 15 seconds per document). Documents meeting the gold:
+
+| Reading | All 114 | Papers | EPUB books | PDF books |
+| --- | --- | --- | --- | --- |
+| Heuristics | 89 | 45 | 24 | 20 |
+| Model alone, first instructions | 62 | 29 | 19 | 14 |
+| Model alone, instructions listing front and back matter, larger sheet | 85 | 43 | 27 | 15 |
+| Model reviewing the heuristics' reading | 89 | 46 | 26 | 17 |
+| Model only where the heuristics are weak | 89 | 45 | 24 | 20 |
+
+The two readers are complementary rather than ranked: the model alone and the heuristics both pass
+75 documents, the heuristics alone 14, the model alone 10. As a reviewer the model gains 7 documents
+(subsections of a paper made units; references and contents a navigation does not list; an annex
+printed as an ordinary line) and loses 7 (five of them by listing navigation lines the gold does not,
+with the units still right). No reading measured so far beats the heuristics on this criterion, so
+the proposal is not wired into the import flow; `apps/desktop/src/main/services/structure-proposal-*`
+holds the call and its DEV probe.
 
 ## Manifest
 

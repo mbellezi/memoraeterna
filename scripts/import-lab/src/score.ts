@@ -5,14 +5,18 @@
  * `score-report.json` and `score-report.md` to the output folder, and `<id>/comparison.md` (the
  * detected tree marked against the gold) for every document that ran.
  *
- *   node score.mjs [--min-f1 0.9]
+ *   node score.mjs [--min-f1 0.9] [--structures <dir>]
+ *
+ * `--structures <dir>` scores the `<id>/structure.json` files of another folder (a proposals
+ * folder written by `apply`) against the same gold, with the run's `meta.json`, and writes the
+ * reports and `<id>/comparison.md` into that folder instead.
  *
  * Exit code 0 when every gold document reached the F1 threshold (navigation, and units when its
  * gold flags them) with no invariant issue, 1
  * otherwise, 2 on a usage or input error.
  */
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { renderComparisonMarkdown } from "./comparison-report.ts";
@@ -38,6 +42,13 @@ if (!Number.isFinite(minF1) || minF1 < 0 || minF1 > 1) {
   process.exit(2);
 }
 
+const structuresIndex = args.indexOf("--structures");
+const structuresDir = structuresIndex >= 0 ? args[structuresIndex + 1] : lab.out;
+if (!structuresDir) {
+  console.error("--structures takes a folder.");
+  process.exit(2);
+}
+
 const manifest = parseLabManifest(JSON.parse(await readFile(lab.manifest, "utf8")));
 const runReport = (await readJson(join(lab.out, "run-report.json"))) as {
   rows?: Array<{ id: string; status: string }>;
@@ -59,7 +70,7 @@ for (const entry of manifest.entries) {
     }
     gold = parsed.data;
   }
-  const structure = (await readJson(join(lab.out, entry.id, "structure.json"))) as {
+  const structure = (await readJson(join(structuresDir, entry.id, "structure.json"))) as {
     divisions: DetectedDivision[];
     issues: string[];
   } | null;
@@ -82,9 +93,10 @@ for (const entry of manifest.entries) {
     { minF1 }
   );
   scores.push(score);
-  if (meta)
+  if (meta) {
+    await mkdir(join(structuresDir, entry.id), { recursive: true });
     await writeFile(
-      join(lab.out, entry.id, "comparison.md"),
+      join(structuresDir, entry.id, "comparison.md"),
       renderComparisonMarkdown({
         id: entry.id,
         status,
@@ -93,6 +105,7 @@ for (const entry of manifest.entries) {
         comparison: score.gold
       })
     );
+  }
 }
 
 const ordered = worstFirst(scores);
@@ -123,12 +136,12 @@ const report = {
   }),
   aggregates
 };
-await writeFile(join(lab.out, "score-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-await writeFile(join(lab.out, "score-report.md"), renderScoreMarkdown(report));
+await writeFile(join(structuresDir, "score-report.json"), `${JSON.stringify(report, null, 2)}\n`);
+await writeFile(join(structuresDir, "score-report.md"), renderScoreMarkdown(report));
 console.log(
   `${ordered.length} document(s) scored, ${golden.length} with gold: ${report.totals.passed} passed, ` +
     `${failed.length} below F1 ${minF1} (navigation or units) or with invariant issues. ` +
-    "Reports: out/score-report.{json,md}, out/<id>/comparison.md"
+    `Reports: ${structuresDir === lab.out ? "out" : structuresDir}/score-report.{json,md}, <id>/comparison.md`
 );
 process.exitCode = failed.length ? 1 : 0;
 

@@ -8,7 +8,12 @@
 //   node scripts/import-lab/lab.mjs pin
 //   node scripts/import-lab/lab.mjs run [--only id,id | --filter text] [--max-pages n] [--timeout-min n]
 //   node scripts/import-lab/lab.mjs digest [--only id,id | --filter text]
-//   node scripts/import-lab/lab.mjs score [--min-f1 0.9]
+//   node scripts/import-lab/lab.mjs score [--min-f1 0.9] [--structures out-<name>]
+//   node scripts/import-lab/lab.mjs score --compare out out-<name>   hybrid report
+//   node scripts/import-lab/lab.mjs propose [--mode propose|review] [--only id,id | --filter text]
+//   node scripts/import-lab/lab.mjs apply --answers answers-<name> [--output out-<name>] [--model label]
+//                                         [--mode propose|review]
+//   node scripts/import-lab/lab.mjs ceiling [--mode propose|review] [--from gold|auto]   apply + score
 //   node scripts/import-lab/lab.mjs shell [-- command args...]
 //   node scripts/import-lab/lab.mjs selftest      trusted fixtures: bundle, run (twice), digest, score
 //   node scripts/import-lab/lab.mjs parity        the self-test PDF through the host's darwin sidecar
@@ -56,6 +61,9 @@ const commands = {
   run: runConversions,
   digest,
   score,
+  propose,
+  apply: applyAnswers,
+  ceiling,
   shell,
   selftest,
   parity
@@ -246,8 +254,8 @@ async function bundle() {
     `${name}/*`
   ]);
   await build({
-    entryPoints: ["run", "digest", "score", "fetch"].map((name) =>
-      join(labSource, "src", `${name}.ts`)
+    entryPoints: ["run", "digest", "score", "fetch", "propose", "apply", "compare", "ceiling"].map(
+      (name) => join(labSource, "src", `${name}.ts`)
     ),
     outdir: bundleDir,
     outExtension: { ".js": ".mjs" },
@@ -384,14 +392,174 @@ async function score(rawArgs) {
   const { paths, args } = pathsFor(rawArgs);
   await readManifest(paths.manifest);
   await prepare(paths);
+  const compareAt = args.indexOf("--compare");
+  if (compareAt >= 0) {
+    // Hybrid report: the heuristics' folder (`out` or out-<name>) against a proposals folder.
+    const [heuristics, proposals] = [args[compareAt + 1], args[compareAt + 2]];
+    const rest = args.filter((_, index) => index < compareAt || index > compareAt + 2);
+    const a = structuresMount(paths, heuristics, "heuristics", { allowOut: true, readOnly: true });
+    const b = structuresMount(paths, proposals, "proposals", { allowOut: false, readOnly: true });
+    return docker([
+      ...lockdown({ network: false }),
+      ...analysisMounts(paths),
+      ...a.mount,
+      ...b.mount,
+      image,
+      "node",
+      "/lab/bundle/compare.mjs",
+      "--heuristics",
+      a.target,
+      "--proposals",
+      b.target,
+      "--names",
+      `${heuristics},${proposals}`,
+      ...rest
+    ]);
+  }
+  const structuresAt = args.indexOf("--structures");
+  const extra = [];
+  let scoreArgs = args;
+  if (structuresAt >= 0) {
+    const folder = structuresMount(paths, args[structuresAt + 1], "structures", {
+      allowOut: false,
+      readOnly: false
+    });
+    extra.push(...folder.mount);
+    scoreArgs = [
+      ...args.filter((_, index) => index !== structuresAt && index !== structuresAt + 1),
+      "--structures",
+      folder.target
+    ];
+  }
+  return docker([
+    ...lockdown({ network: false }),
+    ...analysisMounts(paths),
+    ...extra,
+    image,
+    "node",
+    "/lab/bundle/score.mjs",
+    ...scoreArgs
+  ]);
+}
+
+/**
+ * A folder under .cache/import-lab named on the command line: `answers-<name>` or `out-<name>`
+ * (or the run's own `out` where allowed), mounted at /lab/<role>.
+ */
+function labFolder(paths, name, prefix, { allowOut = false } = {}) {
+  if (allowOut && name === "out") return paths.out;
+  if (!name || !new RegExp(`^${prefix}-[a-z0-9][a-z0-9-]{0,40}$`).test(name))
+    throw new Error(
+      `Expected a folder name like ${prefix}-<name> (lower-case letters, digits, dashes).`
+    );
+  return join(paths === selftestPaths ? selftestRoot : labState, name);
+}
+
+function structuresMount(paths, name, role, { allowOut, readOnly }) {
+  const source = labFolder(paths, name, "out", { allowOut });
+  if (source === paths.out) return { mount: [], target: "/lab/out" };
+  if (readOnly && !existsSync(source)) throw new Error(`No folder ${relative(root, source)}.`);
+  return { mount: mount(source, `/lab/${role}`, readOnly), target: `/lab/${role}` };
+}
+
+/** Model prompts, evidence and the trigger for every document that has run. */
+async function propose(rawArgs) {
+  const { paths, args } = pathsFor(rawArgs);
+  await readManifest(paths.manifest);
+  await prepare(paths);
   return docker([
     ...lockdown({ network: false }),
     ...analysisMounts(paths),
     image,
     "node",
-    "/lab/bundle/score.mjs",
+    "/lab/bundle/propose.mjs",
     ...args
   ]);
+}
+
+/** Applies a folder of model answers (answers-<name>/<id>.json) into out-<name>/<id>/structure.json. */
+async function applyAnswers(rawArgs) {
+  const { paths, args } = pathsFor(rawArgs);
+  await readManifest(paths.manifest);
+  await prepare(paths);
+  const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  const answers = labFolder(paths, valueOf("--answers"), "answers");
+  if (!existsSync(answers)) throw new Error(`No folder ${relative(root, answers)}.`);
+  const output = labFolder(paths, valueOf("--output") ?? "out-proposals", "out");
+  await mkdir(output, { recursive: true });
+  const rest = args.filter(
+    (arg, index) =>
+      !["--answers", "--output"].includes(arg) &&
+      !["--answers", "--output"].includes(args[index - 1])
+  );
+  return docker([
+    ...lockdown({ network: false }),
+    ...analysisMounts(paths),
+    ...mount(answers, "/lab/answers", true),
+    ...mount(output, "/lab/proposals", false),
+    image,
+    "node",
+    "/lab/bundle/apply.mjs",
+    "--answers",
+    "/lab/answers",
+    "--output",
+    "/lab/proposals",
+    ...rest
+  ]);
+}
+
+/**
+ * The ceiling of the proposal approach: answers mapped from the gold onto each evidence sheet
+ * (answers-ceiling), applied into out-ceiling and scored there. `--mode review` uses the review
+ * sheets (answers-ceiling-review, out-ceiling-review); `--from auto` the review baseline with no
+ * model, the automatic reading returned unchanged (answers-auto, out-auto).
+ */
+async function ceiling(rawArgs) {
+  const { paths, args } = pathsFor(rawArgs);
+  await readManifest(paths.manifest);
+  await prepare(paths);
+  const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  const from = valueOf("--from") ?? "gold";
+  const mode = valueOf("--mode") ?? (from === "auto" ? "review" : "propose");
+  if (!["propose", "review"].includes(mode) || !["gold", "auto"].includes(from))
+    throw new Error("ceiling takes --mode propose|review and --from gold|auto.");
+  const name = from === "auto" ? "auto" : mode === "review" ? "ceiling-review" : "ceiling";
+  const answers = labFolder(paths, `answers-${name}`, "answers");
+  await rm(answers, { recursive: true, force: true });
+  await mkdir(answers, { recursive: true });
+  const built = await docker([
+    ...lockdown({ network: false }),
+    ...analysisMounts(paths),
+    ...mount(answers, "/lab/answers", false),
+    image,
+    "node",
+    "/lab/bundle/ceiling.mjs",
+    "--answers",
+    "/lab/answers",
+    "--mode",
+    mode,
+    "--from",
+    from
+  ]);
+  if (built !== 0) return built;
+  await rm(labFolder(paths, `out-${name}`, "out"), { recursive: true, force: true });
+  const applied = await applyAnswers([
+    ...rawArgs.filter((arg) => arg === "--selftest"),
+    "--answers",
+    `answers-${name}`,
+    "--output",
+    `out-${name}`,
+    "--model",
+    from === "auto" ? "automatic-reading" : "gold-ceiling",
+    "--mode",
+    mode
+  ]);
+  if (applied !== 0) return applied;
+  const rest = rawArgs.filter(
+    (arg, index) =>
+      !["--mode", "--from"].includes(arg) && !["--mode", "--from"].includes(rawArgs[index - 1])
+  );
+  return score([...rest, "--structures", `out-${name}`]);
 }
 
 async function shell(rawArgs) {
