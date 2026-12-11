@@ -14,9 +14,10 @@ const mainFile = process.argv[2]
   ? resolve(process.argv[2])
   : new URL("../apps/desktop/out/main/index.js", import.meta.url);
 const source = await readFile(mainFile, "utf8");
-const marker = "// -- CommonJS Shims --";
-const at = source.indexOf(marker);
-if (at === -1) {
+// The shims' own lines, as electron-vite writes them for either Node generation (the bundler drops
+// the comment that announces them).
+const declaration = /^const __dirname = .+;$/m.exec(source);
+if (!declaration) {
   // No shim is needed only by a bundle that names none of the CommonJS globals.
   assert.doesNotMatch(
     source,
@@ -24,13 +25,18 @@ if (at === -1) {
     "The main bundle uses __dirname or __filename and holds no CommonJS shims"
   );
 } else {
-  assert.equal(source.indexOf(marker, at + marker.length), -1, "The shims appear twice");
-  const before = source.slice(0, at).trimEnd();
-  const lastLine = before.slice(before.lastIndexOf("\n") + 1);
-  assert.match(
-    lastLine,
-    /^(import\s.*|.*\bfrom\s*["'][^"']+["'];?)$/,
+  // Everything above the shims is the bundle's static imports, one statement per line, and the
+  // shims' own first lines: anything else means they were put inside a comment or after code.
+  const above = source
+    .slice(0, declaration.index)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && line !== "// -- CommonJS Shims --");
+  const stray = above.find((line) => !/^(import\s.+;?|const __filename = .+;)$/.test(line));
+  assert.equal(
+    stray,
+    undefined,
     "electron-vite put the CommonJS shims after text that is not an import: a comment in the main " +
-      `process reads like one. The line before the shims: ${JSON.stringify(lastLine.slice(0, 160))}`
+      `process reads like one. A line above the shims: ${JSON.stringify((stray ?? "").slice(0, 160))}`
   );
 }

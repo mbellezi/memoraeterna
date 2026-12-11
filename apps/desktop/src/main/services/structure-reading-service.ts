@@ -246,7 +246,7 @@ export class StructureReadingService {
     try {
       outcome = await proposeStructureReading(this.options.ai, sheet, {
         workloadClass: "write-fast",
-        // Work the person started in an import and waits on, as the import's own calls.
+        // Work the person started in an import and waits on, as the calls of the import itself.
         priority: "P1",
         budgetClass: "user",
         origin: "import",

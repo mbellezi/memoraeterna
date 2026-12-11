@@ -178,7 +178,7 @@ export class TopicTriggers {
   /**
    * A note-work job (noteWorkJobTypes) ended, for good or set aside: a tree without topics asks
    * its build (debounced), which builds the early first tree once no note work is pending
-   * (coldStartGate). PLACE of an import's notes runs while the import still runs, so this end is
+   * (coldStartGate). PLACE of the notes of an import runs while the import still runs, so this end is
    * the event that lets the early tree start; a tree with topics needs nothing here.
    */
   public async noteWorkEnded(options: TopicTriggerOptions = {}): Promise<EnqueuedTopicJob[]> {

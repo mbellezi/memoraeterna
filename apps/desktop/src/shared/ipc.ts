@@ -833,7 +833,7 @@ export const structureReadingOriginSchema = z.discriminatedUnion("kind", [
 export const structureReadingDescribeInputSchema = z
   .object({
     origin: structureReadingOriginSchema,
-    /** The import's plan: a reading is offered only when it lets the import use a writer. */
+    /** The plan of the import: a reading is offered only when it lets the import use a writer. */
     plan: ProcessingPlanRequestSchema
   })
   .strict();
@@ -848,7 +848,7 @@ export const structureReadingCancelInputSchema = z
 export const structureReadingUnavailableReasons = [
   /** No writer serves the reading's route (`op:structure_proposal`, else Quick writing). */
   "no_writer",
-  /** The import's plan uses no writer (searchable processing, import only). */
+  /** The plan of the import uses no writer (searchable processing, import only). */
   "plan_without_ai",
   /** Only books and papers are read (the kinds the reading was measured on). */
   "unsupported_kind",
@@ -881,7 +881,7 @@ export const structureReadingFailureReasonSchema = z.enum(structureReadingFailur
 /** Who would read: the model's name, and whether it runs on this computer or at a provider. */
 export const structureReaderSchema = z
   .object({
-    /** The model's identifier, as the import's cost line names it. */
+    /** The model's identifier, as the cost line of the import names it. */
     model: z.string().min(1),
     /** The profile Settings names it by (the row "Structure reading"), when it has one. */
     profileName: z.string().nullable(),

@@ -336,7 +336,7 @@ export const writerProcessingStages: ReadonlySet<ProcessingStage> = new Set<Proc
 
 /**
  * Whether a plan lets its import use a writing model: one of its effective stages calls one.
- * Searchable processing and import-only do not; the import's cost line and the structure reading
+ * Searchable processing and import-only do not; the cost line of the import and the structure reading
  * (offered "whenever the import allows AI") read the same answer.
  */
 export function processingPlanUsesWriter(plan: ProcessingPlanRequest): boolean {

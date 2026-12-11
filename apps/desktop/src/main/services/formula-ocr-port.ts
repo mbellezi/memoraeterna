@@ -10,7 +10,7 @@ const routeGoneKeys = [
 ];
 
 /**
- * The import's view of the OCR route (`class:ocr`, operation `formula_ocr`): ready when the route
+ * The view an import has of the OCR route (`class:ocr`, operation `formula_ocr`): ready when the route
  * has a model, and each formula crop sent through `runImageTask`, audited like every AI call. The
  * person started the import and waits on it: P1, spent for the user.
  */

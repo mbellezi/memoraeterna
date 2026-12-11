@@ -692,7 +692,7 @@ export function promptSampleCases(ids: string[]): SampleCase[] {
       // A dedicated ranker's instruction runs only in its decide validation or its gate: the
       // sample routes send text to generative models, which can neither score nor validate it.
       // An OCR instruction or a figure description reads an image a text sample cannot send; the
-      // `ocr` class test runs the first, an import's figures the second.
+      // `ocr` class test runs the first, the figures of an import the second.
       add({ id, root: id });
   }
   if (!cases.size) throw new Error("prompts.errors.sample");

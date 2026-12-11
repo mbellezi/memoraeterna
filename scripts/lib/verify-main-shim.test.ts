@@ -10,9 +10,10 @@ const folder = mkdtempSync(join(tmpdir(), "main-shim-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const shims = [
-  "// -- CommonJS Shims --",
-  "import __cjs_mod__ from 'node:module';",
+  'import __cjs_mod__ from "node:module";',
+  "const __filename = import.meta.filename;",
   "const __dirname = import.meta.dirname;",
+  "const require = __cjs_mod__.createRequire(import.meta.url);",
   ""
 ].join("\n");
 
@@ -29,7 +30,7 @@ function check(name: string, bundle: string): string | null {
 
 describe("the built main bundle's CommonJS shims", () => {
   it("accepts shims that follow the last import", () => {
-    const bundle = `import { app } from "electron";\nimport {\n  join\n} from "node:path";\n${shims}app.on("ready", () => join(__dirname));\n`;
+    const bundle = `import { app } from "electron";\nimport { join } from "node:path";\n${shims}app.on("ready", () => join(__dirname));\n`;
     expect(check("good.js", bundle)).toBeNull();
   });
 
