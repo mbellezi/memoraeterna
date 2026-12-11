@@ -12,6 +12,7 @@ import { runMigrations } from "../migrations.js";
 import { PostgresSidecarManager, resolvePostgresSidecarPaths } from "../sidecar/index.js";
 import {
   createJobRepository,
+  debounceFromField,
   defaultJobDebounce,
   immediateJobDebounce,
   jobDedupeKeyMaxLength,
@@ -127,7 +128,9 @@ describe("job lanes and dedupe keys", () => {
       // No tree in the payload: no scope or subject key, and no root to look up.
       null,
       null,
-      null
+      null,
+      // A release keeps the cap from created_at unless the request asks for a restart.
+      false
     ]);
   });
 
@@ -360,6 +363,71 @@ describe.skipIf(!sidecarInstalled)("job lanes on a real PostgreSQL database", ()
     ]);
     await jobs.enqueueDeduped(deduped(debounced));
     expect(await seconds(job.id, "run_after - clock_timestamp()")).toBeGreaterThan(20);
+  });
+
+  it("counts a released job's cap from the release when its request asks, else from created_at", async () => {
+    const jobs = createJobRepository(db());
+    const short = { debounce: { delayMs: 10_000, maxDelayMs: 60_000 } };
+    const anchor = `(payload ->> '${debounceFromField}')::timestamptz`;
+    for (const restart of [true, false]) {
+      await db().query("delete from jobs");
+      // A first launch's job ran, met a blocker and was set aside; five minutes pass.
+      const { job } = await jobs.enqueueDeduped(deduped(immediate));
+      const claimed = await jobs.claimNext("light-compute", ["topic-place"], "light");
+      await jobs.setAside(job.id, {
+        blocker: { class: "waiting", reason: "waiting_for_embeddings" },
+        clearAt: new Date(Date.now() + 600_000),
+        dedupeKey: claimed!.claimedDedupeKey!
+      });
+      await db().query(
+        `update jobs set created_at = now() - interval '5 minutes',
+                blocked_at = now() - interval '5 minutes' where id = $1`,
+        [job.id]
+      );
+      // A debounced request releases it: it starts by the request's delay either way.
+      const released = await jobs.enqueueDeduped(
+        deduped({ ...short, restartDebounceOnRelease: restart })
+      );
+      expect(released).toMatchObject({ created: false, job: { id: job.id, blockedClass: null } });
+      expect(await seconds(job.id, "run_after - clock_timestamp()")).toBeGreaterThan(9);
+      expect(await seconds(job.id, "run_after - clock_timestamp()")).toBeLessThanOrEqual(10);
+      expect(Object.hasOwn(released.job.payload, debounceFromField)).toBe(restart);
+      // A burst right after the release: the restarted cap lets it move, the old one does not.
+      await jobs.enqueueDeduped(deduped({ debounce: { delayMs: 30_000, maxDelayMs: 60_000 } }));
+      if (restart) {
+        expect(await seconds(job.id, "run_after - clock_timestamp()")).toBeGreaterThan(29);
+        expect(await seconds(job.id, `run_after - ${anchor}`)).toBeLessThanOrEqual(30.5);
+      } else {
+        expect(await seconds(job.id, "run_after - clock_timestamp()")).toBeLessThanOrEqual(10);
+      }
+      if (restart) {
+        // 55 s after the release a request moves it only to the cap: 60 s after the release.
+        await db().query(
+          `update jobs set run_after = now() + interval '1 second',
+                  payload = jsonb_set(payload, '{${debounceFromField}}',
+                                      to_jsonb(now() - interval '55 seconds'))
+            where id = $1`,
+          [job.id]
+        );
+        await jobs.enqueueDeduped(deduped(short));
+        expect(await seconds(job.id, `run_after - ${anchor}`)).toBe(60);
+      }
+      // A claim drops the release time: it never outlives the queued job.
+      await db().query("update jobs set run_after = now() - interval '1 second' where id = $1", [
+        job.id
+      ]);
+      const ran = await jobs.claimNext("light-compute", ["topic-place"], "light");
+      expect(ran?.id).toBe(job.id);
+      expect(Object.hasOwn(ran!.payload, debounceFromField)).toBe(false);
+    }
+    // A request that releases nothing records nothing, whatever it asks.
+    await db().query("delete from jobs");
+    const { job: fresh } = await jobs.enqueueDeduped(
+      deduped({ ...short, restartDebounceOnRelease: true })
+    );
+    const merged = await jobs.enqueueDeduped(deduped({ ...short, restartDebounceOnRelease: true }));
+    expect(merged.job.id).toBe(fresh.id);
+    expect(Object.hasOwn(merged.job.payload, debounceFromField)).toBe(false);
   });
 
   it("merges a mix of 100 concurrent immediate and debounced requests into one due job", async () => {

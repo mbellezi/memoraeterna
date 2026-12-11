@@ -268,7 +268,12 @@ export class TopicTriggers {
       lane: "light",
       dedupeKey: topicDedupeKey(type, treeId, scope ?? undefined),
       payload,
-      debounce: options.debounce ?? this.options.debounce()
+      debounce: options.debounce ?? this.options.debounce(),
+      // A sweep set aside (the startup sweep before any note had a vector) that a new library's
+      // first notes release counts its cap from that release, not from the app's start: a short
+      // first library gets one cold build once its notes stop coming, a long one still its build
+      // at most one cap after the first note (owner 2026-12-11, BASE-J's 11 against 9 topics).
+      restartDebounceOnRelease: type === topicJobTypes.sweep
     });
     const enqueued: EnqueuedTopicJob = { job, type, scope };
     this.options.onEnqueued?.(enqueued);

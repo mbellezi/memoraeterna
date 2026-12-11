@@ -13,6 +13,7 @@ import {
   createTopicNamingRepository,
   createTopicTreeLoadRepository,
   createTopicTreeRepository,
+  debounceFromField,
   noteVectorStrategyPrefix,
   PostgresSidecarManager,
   resolvePostgresSidecarPaths,
@@ -742,6 +743,126 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     expect(resultOf(jobs, topicJobTypes.build)).toEqual([
       expect.objectContaining({ status: "applied", early: true, rows: 5 })
     ]);
+  });
+
+  /** The app's own debounce of topic jobs (10 s, capped at 60 s), with the default minItems 12. */
+  const pacedConfig: TopicTreeConfig = topicTreeConfigWith(
+    { jobs: { debounceMs: 10_000, debounceCapMs: 60_000 } },
+    baseConfig
+  );
+  /**
+   * `seconds` pass for the queued jobs: every stored time a debounce reads moves back by them
+   * (`created_at`, `run_after`, `blocked_at` and the release time a merge recorded).
+   */
+  async function elapse(seconds: number): Promise<void> {
+    await pool.query(
+      `update jobs
+          set created_at = created_at - make_interval(secs => $1::double precision),
+              run_after = run_after - make_interval(secs => $1::double precision),
+              blocked_at = blocked_at - make_interval(secs => $1::double precision),
+              payload = case when payload ? $2::text
+                then jsonb_set(payload, array[$2::text], to_jsonb(
+                  (payload ->> $2::text)::timestamptz - make_interval(secs => $1::double precision)))
+                else payload end
+        where status = 'queued'`,
+      [seconds, debounceFromField]
+    );
+  }
+  /** Two app launches before the first note, 40 s apart: the sweep waits set aside for vectors. */
+  async function launchTwiceWithoutNotes(): Promise<void> {
+    for (const launch of [1, 2]) {
+      await services.start();
+      expect(resultOf(await drain(), topicJobTypes.sweep), `launch ${launch}`).toEqual([
+        expect.objectContaining({ status: "blocked", reason: "waiting_for_embeddings" })
+      ]);
+      expect(
+        await count(
+          "select count(*) from jobs where type = $1 and status = 'queued' and blocked_class is not null",
+          [topicJobTypes.sweep]
+        )
+      ).toBe(1);
+      if (launch === 1) await elapse(40);
+    }
+  }
+  const coldBuilds = (jobs: JobRecord[]) =>
+    resultOf(jobs, topicJobTypes.build).filter((result) => result.status === "applied");
+
+  it("builds a short first library once with every note, however long before it the app started (BASE-J)", async () => {
+    await reset(pacedConfig);
+    await launchTwiceWithoutNotes();
+    // A paper imported with its sections as child sources: every section's job and the paper's
+    // are queued up front; the sections end one by one, about 4.4 s apart (BASE-J: 26 s).
+    const paper = await insertSource("A paper of sections");
+    const sections: string[] = [];
+    for (let section = 0; section < 6; section += 1)
+      sections.push(await insertSource(`Section ${section}`, { parent: paper }));
+    for (let job = 0; job <= sections.length; job += 1) await queueImport();
+    let notes = 0;
+    for (const [index, section] of sections.entries()) {
+      // While notes keep coming nothing runs. Before 2026-12-11 the sweep's cap, counted from the
+      // first launch 60 s earlier, fell due before the last section: a build of 25 notes of 30.
+      expect(await drain(), `before section ${index}`).toEqual([]);
+      const ids = await insertNotes(section, fixtureNotes(groupRows(index, 0, 5)));
+      notes += ids.length;
+      await services.triggers.notesChanged(ids);
+      await endImport();
+      await elapse(4.4);
+    }
+    await endImport();
+    expect(await drain()).toEqual([]);
+    expect(await count("select count(*) from topics where role = 'topic'")).toBe(0);
+    // 10 s after the last note the sweep runs: one cold build that holds every note.
+    await elapse(10);
+    const jobs = await drain();
+    expect(resultOf(jobs, topicJobTypes.sweep)[0]).toMatchObject({ status: "awaiting_build" });
+    expect(coldBuilds(jobs)).toEqual([
+      expect.objectContaining({ kind: "cold", reason: "cold-start", rows: notes, notes })
+    ]);
+    expect(coldBuilds(jobs)[0]).not.toHaveProperty("early");
+    expect(await count("select count(*) from jobs where type = $1", [topicJobTypes.build])).toBe(1);
+    await expectReachable();
+    await expectExact();
+  });
+
+  it("still builds a long first library mid-import, at most one cap after its first note", async () => {
+    await reset(pacedConfig);
+    await launchTwiceWithoutNotes();
+    // A book of 18 chapters whose notes arrive every 5 s for 90 s: a steady stream.
+    const book = await insertSource("A long book of chapters");
+    const chapters: string[] = [];
+    for (let chapter = 0; chapter < 18; chapter += 1)
+      chapters.push(await insertSource(`Book chapter ${chapter}`, { parent: book }));
+    for (let job = 0; job <= chapters.length; job += 1) await queueImport();
+    let notes = 0;
+    let builtAt: { second: number; notes: number; result: JsonObject } | null = null;
+    for (const [index, chapter] of chapters.entries()) {
+      const [build] = coldBuilds(await drain());
+      if (build) {
+        expect(builtAt).toBeNull();
+        builtAt = { second: index * 5, notes, result: build };
+      }
+      const group = index % 6;
+      const from = Math.floor(index / 6) * 5;
+      const ids = await insertNotes(chapter, fixtureNotes(groupRows(group, from, from + 5)));
+      notes += ids.length;
+      await services.triggers.notesChanged(ids);
+      await endImport();
+      await elapse(5);
+    }
+    // The stream never postponed it past the cap: built 60 s after the first note, from the
+    // 60 notes there were, with six chapters still to come (PLACE takes them).
+    expect(builtAt).toMatchObject({
+      second: 60,
+      notes: 60,
+      result: { kind: "cold", reason: "cold-start", rows: 60 }
+    });
+    expect(await count("select count(*) from jobs where type = $1", [topicJobTypes.build])).toBe(1);
+    expect(
+      await count("select count(*) from jobs where type = $1 and status = 'queued'", [
+        topicJobTypes.place
+      ])
+    ).toBeGreaterThan(0);
+    await endImport();
   });
 
   it("builds a large library with the Louvain-kNN builder, equal to the in-process build", async () => {

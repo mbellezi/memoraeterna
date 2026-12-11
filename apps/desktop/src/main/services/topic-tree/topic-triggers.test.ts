@@ -161,6 +161,17 @@ describe("topic triggers", () => {
     ]);
   });
 
+  it("restart a released sweep's debounce cap, and no other topic job's", async () => {
+    const { triggers: api } = triggers();
+    await api.notesChanged([uuid(100), uuid(999)]);
+    expect(
+      db.enqueued.map((entry) => [entry.input.type, entry.input.restartDebounceOnRelease])
+    ).toEqual([
+      ["topic-place", false],
+      ["topic-sweep", true]
+    ]);
+  });
+
   it("skip job types nobody executes and report every enqueued job", async () => {
     const { triggers: api, onEnqueued } = triggers();
     await expect(api.request("topic-gate", tree, { rootSourceId: rootA })).resolves.toEqual([]);

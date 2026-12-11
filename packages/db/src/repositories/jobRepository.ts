@@ -89,6 +89,12 @@ export interface EnqueueDedupedInput {
   priority?: number;
   maxAttempts?: number;
   debounce?: JobDebounce;
+  /**
+   * When this request releases a queued job set aside by a blocker, the job's debounce cap counts
+   * from the release instead of from the job's `created_at` (`debounceFromField`), as for a job
+   * queued now. Off by default: a released job keeps its cap from `created_at`.
+   */
+  restartDebounceOnRelease?: boolean;
 }
 
 /**
@@ -281,6 +287,15 @@ const scopeClaimAttempts = 4;
  * from a running job, and every claim rewrites it; `jobTaskPayload` keeps it from the task.
  */
 export const claimedDedupeKeyField = "claimedDedupeKey";
+
+/**
+ * The payload envelope field of a queued job that holds when its debounce started, when that is
+ * not its `created_at`: the release of a job set aside, by a request that asked for it
+ * (`restartDebounceOnRelease`). A merge caps the job's start at this time plus the request's
+ * `maxDelayMs`. Only a queued job carries it: every claim removes it. A timestamp column would
+ * need a migration, and rewriting `created_at` would change task ages, histories and windows.
+ */
+export const debounceFromField = "debounceFrom";
 
 function mapJob(row: JobRow): JobRecord {
   return {
@@ -561,14 +576,17 @@ export function createJobRepository(db: Queryable) {
      * - an immediate request (`delayMs` 0) sets `run_after = least(run_after, now)`, so the job is
      *   due now;
      * - a debounced request leaves a due job as it is, so nothing postpones a job that is due,
-     *   and otherwise moves `run_after` forward by the debounce, up to the cap after `created_at`.
+     *   and otherwise moves `run_after` forward by the debounce, up to the cap after `created_at`
+     *   (or after the release that `debounceFromField` records).
      * "Due" is derived from `run_after`, not stored: a second marker could disagree with it.
      * A running job never absorbs a request: it may have read its inputs already, so a new queued
      * job is created next to it. Safe under any number of concurrent callers (one insert-or-update
      * on the partial unique index; the merge reads the clock after it holds the row).
      * A merge raises the queued job's priority to the request's when that is higher (D6). A job
      * set aside by a blocker is looked at again: the new request releases the blocker and starts
-     * it by its own debounce, as a new job would (a blocker it still meets sets it aside again).
+     * it by its own debounce (a blocker it still meets sets it aside again). With
+     * `restartDebounceOnRelease` its cap also counts from the release, as for a new job; without
+     * it the cap still counts from `created_at`.
      */
     async enqueueDeduped(
       input: EnqueueDedupedInput
@@ -589,8 +607,17 @@ export function createJobRepository(db: Queryable) {
              when j.run_after <= clock_timestamp() then j.run_after
              else greatest(
                j.run_after,
-               least(excluded.run_after, j.created_at + make_interval(secs => $8::double precision))
+               least(
+                 excluded.run_after,
+                 coalesce((j.payload ->> '${debounceFromField}')::timestamptz, j.created_at)
+                   + make_interval(secs => $8::double precision)
+               )
              )
+           end,
+           payload = case
+             when j.blocked_class is not null and $12::boolean
+               then j.payload || jsonb_build_object('${debounceFromField}', now())
+             else j.payload
            end,
            priority = greatest(j.priority, excluded.priority),
            blocked_class = null, blocked_reason = null, blocked_at = null,
@@ -608,7 +635,8 @@ export function createJobRepository(db: Queryable) {
           debounce.maxDelayMs / 1000,
           keys.scopeKey,
           keys.subjectKey,
-          keys.rootOf
+          keys.rootOf,
+          input.restartDebounceOnRelease === true
         ]
       );
       const row = result.rows[0];
@@ -823,10 +851,10 @@ export function createJobRepository(db: Queryable) {
              update jobs
              set status = 'running', locked_at = now(), locked_by = $1,
                  attempts = attempts + 1, dedupe_key = null,
-                 payload = case
+                 payload = (case
                    when dedupe_key is not null then payload || jsonb_build_object('${claimedDedupeKeyField}', dedupe_key)
                    when jsonb_exists(payload, '${claimedDedupeKeyField}') then payload - '${claimedDedupeKeyField}'
-                   else payload end,
+                   else payload end) - '${debounceFromField}',
                  updated_at = now()
              where id = (select id from candidate)
              returning ${returning}, (select dedupe_key from candidate) as "claimedDedupeKey"`,
