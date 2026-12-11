@@ -144,8 +144,20 @@ const variableExamples: Record<string, z.infer<ReturnType<typeof z.json>>> = {
   figure_text: "Retrieval · Feedback · Delayed recall",
   document_header:
     'Document: book, pdf, language "en", 48210 characters, navigation pdf-outline.\nTitle: "A fictional study of recall"',
-  evidence_sheet:
-    'Candidates: navigation 2, heading 2, contents 0, line 0. Shown: 2 lines.\nLine format: <n> <source> [#depth | L<level>] [p<page>] @<offset or ?> "<text>" [-> "<what follows>"] [x<repeats>] [(in contents)] [(run in)] [+<other source>]\n\nNavigation:\n1 navigation L1 p1 @0 "Introduction" -> "Retrieval with feedback improved" +heading\n2 navigation L1 p9 @20110 "Method" -> "Forty fictional readers" +heading\n\nPrinted contents:\n(none)\n\nDocument lines:\n(none)',
+  evidence_sheet: [
+    "Candidates: navigation 2, heading 2, contents 0, line 0. Shown: 2 lines.",
+    'Line format: <n> <source> [#depth | L<level>] [p<page>] @<offset or ?> "<text>" [-> "<what follows>"] [x<repeats>] [(in contents)] [(run in)] [+<other source>]',
+    "",
+    "Navigation:",
+    '1 navigation L1 p1 @0 "Introduction" -> "Retrieval with feedback improved" +heading',
+    '2 navigation L1 p9 @20110 "Method" -> "Forty fictional readers" +heading',
+    "",
+    "Printed contents:",
+    "(none)",
+    "",
+    "Document lines:",
+    "(none)"
+  ].join("\n"),
   note_title: "Feedback and recall",
   note_idea: "Feedback qualified the observed recall benefit.",
   note_body: "The fictional trial found improved recall when feedback followed retrieval.",

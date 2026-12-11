@@ -19,12 +19,13 @@
 // OCR route then stays on the remote writer (Hybrid's `remoteFallback`), as on BASE-J, which installs
 // no OCR model either: the first source's display formulas are read by the writer.
 //
-// The topic tree is born only from 12 notes (`bootstrap.minItems`), and the first-run import is one
-// generic source written by ONE note-writing call (`descriptorFromFile` gives `GenericDocument`, so no
-// structure is detected or divided; `generateAtomicNotes` sends every chunk in one call), which
-// answers 8 to 13 notes whatever the text's size: the PLOS paper gave 13 on 12-03 and 11 on 12-11.
-// Below the minimum the journey stops as soon as the import's work has settled, naming the count,
-// instead of waiting out its timeout. Which source, or which product rule, lifts it is the owner's call.
+// The first-run import is one generic source written by ONE note-writing call (`descriptorFromFile`
+// gives `GenericDocument`, so no structure is detected or divided; `generateAtomicNotes` sends every
+// chunk in one call), which answers 8 to 13 notes whatever the text's size: the PLOS paper gave 13 on
+// 12-03 and 11 on 12-11. The tree is born from that anyway (the owner, 2026-12-11): below
+// `bootstrap.minItems` the build runs once `earlyBootstrap.minItems` notes wait and no import is still
+// writing notes. If the import's work settles with no note placed in a topic, the journey stops at
+// once, naming the counts, instead of waiting out its timeout.
 // The app is made to follow the window's colour scheme before the first scan (dark is the default).
 //
 // In a record run (`support/record.ts`) the sign-in answers with the real credential, the waits on
@@ -166,7 +167,7 @@ async function waitForPlacedRow(
     const [counts] =
       quiet >= settledPolls
         ? await db.query<{ notes: number; placed: number }>(
-            // Below the minimum the notes wait at the root (T19): only a topic under it is a place.
+            // Until the tree is built the notes wait at the root (T19): only a topic under it is a place.
             `select (select count(*)::int from atomic_notes) as notes,
                     (select count(*)::int from topic_placements placement
                        join topics topic on topic.id = placement.topic_id
@@ -178,9 +179,9 @@ async function waitForPlacedRow(
     if (counts && counts.placed === 0) {
       throw new Error(
         `the import's work settled with ${counts.notes} notes and none placed in a topic, so no ` +
-          `note row can show a path chip: the topic tree is born from ` +
-          `${defaultTopicTreeConfig.bootstrap.minItems} notes (\`waiting_for_items\` below it); the first ` +
-          `source as the app stored it: ${await newestSourceSummary(db)}; left aside: ` +
+          `note row can show a path chip: a library without topics gets its tree from ` +
+          `${defaultTopicTreeConfig.earlyBootstrap.minItems} notes once no import is writing notes; the ` +
+          `first source as the app stored it: ${await newestSourceSummary(db)}; left aside: ` +
           JSON.stringify(
             unfinished.map((job) => `${job.type} ${job.status} ${job.blockedClass ?? ""}`)
           )
