@@ -66,12 +66,16 @@ import {
 } from "./structure-model";
 import {
   differenceLine,
+  differencesInside,
+  differenceStops,
   identicalSentence,
+  pointSentence,
   readByAi,
   readingDifferences,
+  unitFamilyOf,
   unitKindOf,
   useStructureReading,
-  type DifferencePoint,
+  type DifferenceStop,
   type ReadingKey,
   type StructureReadingSource
 } from "./structure-reading";
@@ -304,6 +308,10 @@ export function StructureEditor({
   const [confirmReplace, setConfirmReplace] = useState(false);
   /** What the bar says of the AI's last reading until the AI tab is opened (null: nothing). */
   const [arrival, setArrival] = useState<string | null>(null);
+  /** A new reading the AI tab did not take, in words (it was the same as the first one). */
+  const [readingNotice, setReadingNotice] = useState<string | null>(null);
+  /** The point the last step went to, by where it starts, in the tab it was taken in. */
+  const [stepAt, setStepAt] = useState<{ key: ReadingKey; at: number } | null>(null);
   /** The AI tab holds a reading the person has not opened yet ("nova"). */
   const [aiFresh, setAiFresh] = useState(false);
   /** The rows of the point "Próxima diferença" went to, marked while the chosen row is one of them. */
@@ -312,8 +320,8 @@ export function StructureEditor({
     ids: ReadonlySet<string>;
   } | null>(null);
   /**
-   * A new reading that came back while the AI tab was being edited: it replaces the tab only once
-   * the person says so ("Substituir"); "Manter a que está" drops it.
+   * A new reading that came back while the AI tab was being edited: it waits beside the tab, and
+   * replaces it only once the person says so ("Substituir a aba IA"); "Descartar" drops it.
    */
   const [pending, setPending] = useState<Extract<StructureReadingResult, { ok: true }> | null>(
     null
@@ -331,13 +339,23 @@ export function StructureEditor({
     offer.status === "available" ? (offer.description?.reader.model ?? null) : null;
 
   /**
-   * An answer the editor takes: one identical to the first reading drops the AI tab ("same"),
-   * another becomes the AI tab, chosen at its first difference with that point's parts unfolded.
-   * The tab that is open stays open and keeps its folds; its chosen row keeps its place on screen.
+   * An answer the editor takes: one identical to the first reading makes no AI tab ("same"), and
+   * leaves an AI tab that is already there as it is (a line says so); another becomes the AI tab,
+   * chosen at its first difference. The tab that is open stays open and keeps its folds; its
+   * chosen row keeps its place on screen.
    */
   function applyArrival(result: Extract<StructureReadingResult, { ok: true }>): "same" | "arrived" {
     const arrived = result.divisions.map(toCandidate);
     const found = readingDifferences(autoNow, arrived);
+    if (found.points.length === 0 && aiReading && states.ai) {
+      const said = t("import.structureEditor.aiReading.sameKept", {
+        values: { name: firstInlineName }
+      });
+      setReadingNotice(said);
+      setArrival(null);
+      announce(said);
+      return "arrived";
+    }
     if (found.points.length === 0) {
       const sentence = identicalSentence(t, autoNow, {
         inline: firstInlineName,
@@ -379,6 +397,8 @@ export function StructureEditor({
       ? t("import.structureEditor.aiReading.arrivedHere", { values: words })
       : t("import.structureEditor.aiReading.arrived", { values: words });
     setArrival(said);
+    setReadingNotice(null);
+    setStepAt(null);
     setAiFresh(!onAiTab);
     announce(said);
     return "arrived";
@@ -392,11 +412,15 @@ export function StructureEditor({
       const sent = sentAt.current;
       sentAt.current = null;
       const tab = states.ai;
-      // The AI tab was edited while this reading ran: it stays until the person chooses.
-      if (tab && sent && (tab.history !== sent.history || tab.index !== sent.index)) {
+      // A title being typed in the AI tab is an edit: it is kept, and counts as one.
+      const typing = key === "ai" && tab !== null && tab.renaming !== null;
+      if (typing) commitOpenRename();
+      // The AI tab was edited while this reading ran: the new one waits beside it, and nothing is
+      // dropped until the person chooses.
+      if (tab && (typing || (sent && (tab.history !== sent.history || tab.index !== sent.index)))) {
         pendingRef.current = result;
         setPending(result);
-        announce(t("import.structureEditor.aiReading.pendingTitle"));
+        announce(t("import.structureEditor.aiReading.postponed"));
         return true;
       }
       return applyArrival(result) === "arrived";
@@ -437,7 +461,7 @@ export function StructureEditor({
       target = previous === "failed" ? pick("[data-ai-reading-send]") : null;
     else if (runStatus === "arrived" && previous === "reading" && !byCancel)
       target = pendingRef.current
-        ? null
+        ? pick("[data-ai-reading-replace]")
         : (bar?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']") ?? null);
     else target = pick("[data-ai-reading-trigger]");
     if (!target) return;
@@ -466,7 +490,8 @@ export function StructureEditor({
     (line?.querySelector<HTMLElement>("button") ?? line)?.focus();
   }, [offerStatus, runStatus]);
 
-  // The chosen row stays where it was on screen when the arrival grows the block above it.
+  // The chosen row stays where it was on screen when the arrival grows the block above it, as far
+  // as the page's title allows.
   useLayoutEffect(() => {
     const saved = anchor.current;
     anchor.current = null;
@@ -475,7 +500,18 @@ export function StructureEditor({
     const viewport = node?.closest<HTMLElement>("[data-radix-scroll-area-viewport]");
     if (!node || !viewport) return;
     const moved = node.getBoundingClientRect().top - saved.top;
-    if (Math.abs(moved) >= 1) viewport.scrollTop += moved;
+    if (Math.abs(moved) < 1) return;
+    // Never past the page's title, at a short window too: the heading stays on screen.
+    const title = pageRef.current?.querySelector("h1");
+    const titleAt = title
+      ? title.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top +
+        viewport.scrollTop
+      : Infinity;
+    viewport.scrollTop = Math.min(
+      viewport.scrollTop + moved,
+      Math.max(viewport.scrollTop, titleAt)
+    );
   }, [aiReading]);
 
   // Edited: an edit in either reading, or the AI's reading itself (leaving would lose it).
@@ -555,20 +591,36 @@ export function StructureEditor({
     if (next === key) return;
     commitOpenRename();
     setActiveKey(next);
-    // Opening the AI tab is what the arrival line waited for; leaving it ends "na aba aberta".
-    if (next === "ai" || !aiFresh) setArrival(null);
+    // A tab opened is what the arrival line waited for: the tabs and "nova" say the rest.
+    setArrival(null);
+    setReadingNotice(null);
     if (next === "ai") setAiFresh(false);
   }
 
+  /** The places "Próxima diferença" walks in the open tab, in document order. */
+  const walk = useMemo(
+    () => (differences ? differenceStops(differences.points, divisions, key) : null),
+    [differences, divisions, key]
+  );
+  /** The stop the chosen row is at: the one the last step went to, else one it is a row of. */
+  const here = (() => {
+    if (!walk || !selectedId) return -1;
+    if (stepAt && stepAt.key === key) {
+      const at = walk.stops.findIndex(
+        (stop) => stop.point.at === stepAt.at && stop.rows.includes(selectedId)
+      );
+      if (at >= 0) return at;
+    }
+    return walk.stops.findIndex((stop) => stop.rows.includes(selectedId));
+  })();
+
   /**
-   * Goes to one point where the readings differ: its row in the open tab is chosen and focused,
-   * the parts over every row of the point unfold (only now, never on arrival), and every row of
-   * the point is marked while the chosen row is one of them.
+   * Goes to one place where the readings differ: its row in the open tab is chosen and focused,
+   * the parts over every row of it unfold (only now, never on arrival), and every row of it is
+   * marked while the chosen row is one of them.
    */
-  function goToPoint(point: DifferencePoint) {
-    const land = point[key];
-    if (!land) return;
-    const ids = point.rows[key];
+  function goToStop(stop: DifferenceStop) {
+    const { land, rows: ids } = stop;
     patch((current) => {
       const list = current.history[current.index] ?? [];
       const parents = new Set(ids.flatMap((id) => ancestorIds(list, id)));
@@ -581,6 +633,7 @@ export function StructureEditor({
       };
     });
     setHighlight({ key, ids: new Set(ids) });
+    setStepAt({ key, at: stop.point.at });
     window.requestAnimationFrame(() => {
       const node = rowRefs.current.get(land);
       node?.scrollIntoView?.({ block: "nearest" });
@@ -588,27 +641,47 @@ export function StructureEditor({
     });
   }
 
-  /** "Próxima diferença" (⌘G, ⌘⇧G back): the next point with a row in the open tab, cycling. */
+  /**
+   * "Próxima diferença" (⌘G, ⌘⇧G back): the next place in the open tab, cycling; the live region
+   * says which one it is ("Diferença 2 de 4"), and when the walk went round.
+   */
   function stepDifference(step: 1 | -1) {
-    if (!differences) return;
-    const reachable = differences.points.filter((point) => point[key] !== null);
-    if (reachable.length === 0) return;
-    const here = selectedId
-      ? reachable.findIndex((point) => point.rows[key].includes(selectedId))
-      : -1;
+    if (!walk) return;
+    const { stops } = walk;
+    const total = stops.length;
+    if (total === 0) return;
+    let next: number;
+    let wrapped = false;
     if (here >= 0) {
-      goToPoint(reachable[(here + step + reachable.length) % reachable.length]!);
-      return;
+      next = (here + step + total) % total;
+      wrapped = total > 1 && (step === 1 ? next < here : next > here);
+    } else {
+      const order = new Map(divisions.map((division, at) => [division.id, at]));
+      const at = selectedId ? (order.get(selectedId) ?? -1) : -1;
+      const place = (stop: DifferenceStop) => order.get(stop.land) ?? 0;
+      const found =
+        step === 1
+          ? stops.findIndex((stop) => place(stop) > at)
+          : stops.findLastIndex((stop) => place(stop) < at);
+      next = found >= 0 ? found : step === 1 ? 0 : total - 1;
     }
-    const order = new Map(divisions.map((division, at) => [division.id, at]));
-    const at = selectedId ? (order.get(selectedId) ?? -1) : -1;
-    const place = (point: DifferencePoint) => order.get(point[key]!) ?? 0;
-    const target =
-      step === 1
-        ? (reachable.find((point) => place(point) > at) ?? reachable[0]!)
-        : ([...reachable].reverse().find((point) => place(point) < at) ??
-          reachable[reachable.length - 1]!);
-    goToPoint(target);
+    goToStop(stops[next]!);
+    const values = { at: next + 1, count: total };
+    announce(
+      t(
+        walk.tabOnly
+          ? "import.structureEditor.aiReading.stepTab"
+          : "import.structureEditor.aiReading.step",
+        { values }
+      ) +
+        (wrapped
+          ? t(
+              step === 1
+                ? "import.structureEditor.aiReading.wrappedFirst"
+                : "import.structureEditor.aiReading.wrappedLast"
+            )
+          : "")
+    );
   }
 
   /** "Enviar e pedir leitura": a new reading replaces an edited AI tab only once the person agrees. */
@@ -619,16 +692,27 @@ export function StructureEditor({
   function sendReading() {
     sentAt.current = states.ai ? { history: states.ai.history, index: states.ai.index } : null;
     setArrival(null);
+    setReadingNotice(null);
     announce(t("import.structureEditor.aiReading.reading"));
     void ai.send();
   }
 
-  /** The answer held while the AI tab was edited: "Substituir" takes it, "Manter" drops it. */
+  /**
+   * The answer held while the AI tab was edited: "Substituir a aba IA" takes it, "Descartar" drops
+   * it. The focus, on the line's link that goes, moves to the open tab.
+   */
   function settlePending(replace: boolean) {
     const result = pendingRef.current;
     pendingRef.current = null;
     setPending(null);
     if (!result) return;
+    const fromLine = Boolean(
+      document.activeElement?.closest("[data-ai-reading-postponed]") ?? false
+    );
+    if (fromLine)
+      window.requestAnimationFrame(() =>
+        barRef.current?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")?.focus()
+      );
     if (!replace) {
       announce(t("import.structureEditor.aiReading.keptTab"));
       return;
@@ -805,17 +889,25 @@ export function StructureEditor({
             ? "import.structureEditor.aiReading.footerCurrent"
             : "import.structureEditor.aiReading.footerAuto"
         );
-  const position = (() => {
-    if (!differences || !selectedId) return null;
-    const at = differences.points.findIndex((point) => point.rows[key].includes(selectedId));
-    return at >= 0 ? at + 1 : null;
-  })();
+  const differenceWords = {
+    inline: firstInlineName,
+    family: unitFamilyOf(unitKindOf(autoNow))
+  };
+  // The line names the place a step went to (never before a step: the count and the link only).
+  const stepped =
+    walk && here >= 0 && stepAt?.key === key && walk.stops[here]?.point.at === stepAt.at
+      ? walk.stops[here]!
+      : null;
+  const position = stepped && walk ? walk.stops.indexOf(stepped) + 1 : null;
+  /** How many differences each folded part holds in the open tab. */
+  const inside = walk ? differencesInside(walk.stops, divisions) : new Map<string, number>();
   const tabs =
     twoReadings && aiNow ? (
       <ReadingTabs
         t={t}
         id={tabsId}
         active={key}
+        labelledBy={`${tabsId}-label`}
         labels={{
           auto: {
             name: firstTab,
@@ -840,20 +932,21 @@ export function StructureEditor({
           result={aiReading.result}
           points={differences.points.length}
           position={position}
+          walk={{ count: walk?.stops.length ?? 0, tabOnly: walk?.tabOnly ?? false }}
+          current={stepped ? pointSentence(t, stepped.point.said, differenceWords) : null}
           named={differences.single !== null}
           hidden={(() => {
-            const land = differences.points.length === 1 ? differences.points[0]![key] : null;
+            const land = differences.points.length === 1 ? (walk?.stops[0]?.land ?? null) : null;
             return land !== null && !rows.some((row) => row.division.id === land);
           })()}
           kind={differences.single?.kind}
           portal={portal}
-          onNextDifference={() =>
-            differences.points.length === 1 ? goToPoint(differences.points[0]!) : stepDifference(1)
-          }
-          sentence={differenceLine(t, differences, {
-            inline: firstInlineName,
-            unit: (n) => unitOf("auto", n)
-          })}
+          onNextDifference={() => {
+            const only = differences.points.length === 1 ? walk?.stops[0] : undefined;
+            if (only) goToStop(only);
+            else stepDifference(1);
+          }}
+          sentence={differenceLine(t, differences, differenceWords)}
         />
       </div>
     ) : null;
@@ -938,7 +1031,15 @@ export function StructureEditor({
             const later =
               twoReadings && onLater ? (
                 <span id={laterNoteId} className="block">
-                  {t("import.structureEditor.aiReading.laterTwo")}
+                  {t(
+                    key === "ai"
+                      ? reading?.current
+                        ? "import.structureEditor.aiReading.laterTwoCurrent"
+                        : "import.structureEditor.aiReading.laterTwo"
+                      : reading?.current
+                        ? "import.structureEditor.aiReading.laterCurrent"
+                        : "import.structureEditor.aiReading.laterAuto"
+                  )}
                 </span>
               ) : null;
             return estimate || later ? (
@@ -1049,6 +1150,13 @@ export function StructureEditor({
               sameSentence={sameSentence}
               kept={firstByAi && !twoReadings ? { model: keptModel } : null}
               arrival={arrival}
+              notice={readingNotice}
+              postponed={
+                pending
+                  ? { onReplace: () => settlePending(true), onDiscard: () => settlePending(false) }
+                  : null
+              }
+              tabsLabelId={`${tabsId}-label`}
               tabs={tabs}
               busy={busy}
               panelId={readingPanelId}
@@ -1083,24 +1191,6 @@ export function StructureEditor({
             portal={portal}
             onConfirm={() => {
               sendReading();
-              return null;
-            }}
-          />
-        ) : null}
-        {reading && states.ai ? (
-          <ConfirmDialog
-            t={t}
-            open={pending !== null}
-            onOpenChange={(open) => {
-              if (!open) settlePending(false);
-            }}
-            title={t("import.structureEditor.aiReading.pendingTitle")}
-            description={t("import.structureEditor.aiReading.pendingBody")}
-            confirmLabel={t("import.structureEditor.aiReading.pendingReplace")}
-            cancelLabel={t("import.structureEditor.aiReading.pendingKeep")}
-            portal={portal}
-            onConfirm={() => {
-              settlePending(true);
               return null;
             }}
           />
@@ -1196,8 +1286,11 @@ export function StructureEditor({
                     const tag = differences?.tags[key].get(division.id);
                     return tag ? tagWords(t, tag, tagNames) : undefined;
                   })()}
+                  inside={
+                    row.hasChildren && folded.has(division.id) ? (inside.get(division.id) ?? 0) : 0
+                  }
+                  // The chosen row is of the group too (its own tint wins): the journey reads it so.
                   grouped={
-                    !active &&
                     highlight !== null &&
                     highlight.key === key &&
                     highlight.ids.has(division.id) &&

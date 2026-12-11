@@ -173,9 +173,10 @@ export function PageGrid({ main, margin }: { main: ReactNode; margin?: ReactNode
 /** The place line above the `h1`: a glyph and a quiet sentence (the file, the destination). */
 export function PlaceLine({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
-    <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
-      {icon}
-      {children}
+    // The icon stays on the first line when a long name wraps (it never sits alone on a line).
+    <p className="m-0 flex min-w-0 items-start gap-2 text-sm text-secondary-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
+      {icon ? <span className="mt-[3px] inline-flex shrink-0">{icon}</span> : null}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{children}</span>
     </p>
   );
 }

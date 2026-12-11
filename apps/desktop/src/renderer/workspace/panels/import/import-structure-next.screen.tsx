@@ -50,10 +50,13 @@ const noop = () => undefined;
  * - "aiKept": a draft kept from the AI's reading and opened again ("Atual", read by the AI);
  * - "aiMerge", "aiRetitle", "aiOtherStart", "aiSkip", "aiParts": a reading that differs at one point
  *   of that kind (two chapters joined, another title, another start, a unit skipped, only the parts);
- * - "aiNavigate": the four-point reading with "Próxima diferença" pressed once (the join, its two
- *   rows marked);
- * - "aiPending": the AI tab opened and asked again, a row moved while the new reading ran: the
- *   question whether the new reading replaces the tab.
+ *   "aiPartsSplit": the parts moved together with a split (two points);
+ * - "aiNavigate": the four-point reading with "Próxima diferença" pressed once (the line names the
+ *   point it went to, its rows marked);
+ * - "aiPending": the AI tab opened and asked again, a row moved while the new reading ran: the new
+ *   reading kept aside in a line, with "Substituir a aba IA" and "Descartar";
+ * - "aiSameKept": asked again with an AI tab there, and the new reading is the automatic one: the
+ *   AI tab stays, and a line says so.
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
@@ -72,14 +75,17 @@ const sends = [
   "aiSkip",
   "aiParts",
   "aiNavigate",
-  "aiPending"
+  "aiPending",
+  "aiPartsSplit",
+  "aiSameKept"
 ].includes(aiVariant ?? "");
 const oneKind = {
   aiMerge: "merge",
   aiRetitle: "retitle",
   aiOtherStart: "otherStart",
   aiSkip: "skip",
-  aiParts: "parts"
+  aiParts: "parts",
+  aiPartsSplit: "partsSplit"
 } as const;
 let requests = 0;
 /** "aiPending": the second reading answers once a row of the AI tab has moved. */
@@ -121,6 +127,7 @@ const requestAnswer = () => {
     return new Promise((resolve) => {
       answerPending = () => resolve(sertoesAiReadingSeveral());
     });
+  if (aiVariant === "aiSameKept" && requests > 1) return sertoesSameReading();
   return aiVariant === "aiReading"
     ? new Promise<never>(() => undefined)
     : aiVariant === "aiSame"
@@ -226,6 +233,13 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
         if (!tab) return;
         step.current = 3;
         tab.click();
+      } else if (step.current === 2 && aiVariant === "aiSameKept") {
+        const again = element.querySelector<HTMLButtonElement>(
+          '[data-ai-reading="arrived"] [data-ai-reading-trigger][aria-expanded="false"]'
+        );
+        if (!again) return;
+        step.current = 4;
+        again.click();
       } else if (step.current === 2 && aiVariant === "aiNavigate") {
         const next = element.querySelector<HTMLButtonElement>("[data-next-difference]");
         if (!next) return;
@@ -238,7 +252,7 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
         if (!again) return;
         step.current = 4;
         again.click();
-      } else if (step.current === 4 && aiVariant === "aiPending") {
+      } else if (step.current === 4 && (aiVariant === "aiPending" || aiVariant === "aiSameKept")) {
         const send = element.querySelector<HTMLButtonElement>("[data-ai-reading-send]");
         if (!send || send.getAttribute("aria-disabled") === "true") return;
         step.current = 5;

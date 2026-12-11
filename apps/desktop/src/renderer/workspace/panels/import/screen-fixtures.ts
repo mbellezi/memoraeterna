@@ -358,7 +358,7 @@ export function sertoesAiReadingSeveral(): Extract<StructureReadingResult, { ok:
  * preliminar"; "parts" keeps every chapter but puts the two of "O homem" under "A terra".
  */
 export function sertoesAiReadingOf(
-  kind: "merge" | "retitle" | "otherStart" | "skip" | "parts"
+  kind: "merge" | "retitle" | "otherStart" | "skip" | "parts" | "partsSplit"
 ): Extract<StructureReadingResult, { ok: true }> {
   const base = sertoesAiReading();
   // The automatic reading's divisions, each the AI's own: the pair is not split here.
@@ -373,7 +373,8 @@ export function sertoesAiReadingOf(
     evidence: [{ kind: "ai-proposal", source: readerModel, score: 0.8, metadata: {} }],
     metadata: { derivedFrom: "ai-proposal" }
   });
-  let divisions = sertoesStructure.divisions.map(marked);
+  // "partsSplit" starts from the reading that splits "Capítulos IV e V".
+  let divisions = kind === "partsSplit" ? base.divisions : sertoesStructure.divisions.map(marked);
   const named = (title: string) => divisions.find((item) => item.title === title)!;
   if (kind === "merge") {
     const conselheiro = named("Antônio Conselheiro");
@@ -421,7 +422,9 @@ export function sertoesAiReadingOf(
       otherStart: "O capítulo III começa depois da epígrafe, na p. 44.",
       skip: "A nota preliminar é do editor, não do livro: fica de fora.",
       parts:
-        "Os capítulos de O homem continuam a descrição da terra; o sumário não os separa em outra parte."
+        "Os capítulos de O homem continuam a descrição da terra; o sumário não os separa em outra parte.",
+      partsSplit:
+        "O sumário separa os capítulos IV e V, e os capítulos de O homem continuam a descrição da terra."
     }[kind],
     rejectedLines: 0,
     rejectedTitles: []

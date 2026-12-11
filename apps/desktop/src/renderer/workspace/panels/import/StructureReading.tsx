@@ -100,7 +100,7 @@ function BarLine({
       {...(state ? { "data-ai-reading": state } : {})}
       {...props}
     >
-      <span className="mt-[3px] inline-flex shrink-0">{glyph}</span>
+      <span className="mt-[3px] inline-flex w-3.5 shrink-0">{glyph}</span>
       <span className="min-w-0 flex-1 [text-wrap:pretty]">{children}</span>
     </p>
   );
@@ -208,6 +208,9 @@ export function StructureReadingBar({
   sameSentence,
   kept,
   arrival,
+  notice,
+  postponed,
+  tabsLabelId,
   tabs,
   busy,
   panelId,
@@ -229,6 +232,15 @@ export function StructureReadingBar({
   kept?: { model: string | null } | null | undefined;
   /** What the arrival says, until the AI tab is opened. */
   arrival?: string | null | undefined;
+  /** A line that says what happened to a new reading the AI tab did not take (it was the same). */
+  notice?: string | null | undefined;
+  /**
+   * A new reading came back while the AI tab was being edited: it waits beside it, and nothing is
+   * dropped until the person chooses.
+   */
+  postponed?: { onReplace: () => void; onDiscard: () => void } | null | undefined;
+  /** The id of the visible "Importar:" that names the tab list. */
+  tabsLabelId?: string | undefined;
   /** The two readings' tabs: the bar becomes the comparison's first row. */
   tabs?: ReactNode;
   /** The import is under way: nothing new is asked. */
@@ -347,7 +359,7 @@ export function StructureReadingBar({
             : "text-accent hover:bg-surface-hover hover:text-accent-hover"
       )}
     >
-      {run.status === "same" || kept ? null : <AiGlyph />}
+      {run.status === "same" || kept || tabs ? null : <AiGlyph />}
       {t(
         again ? "import.structureEditor.aiReading.askAgain" : "import.structureEditor.aiReading.ask"
       )}
@@ -413,17 +425,50 @@ export function StructureReadingBar({
         onKeyDown={onKeyDown}
       >
         {statusLine ??
-          (arrival ? (
+          (postponed ? (
+            <BarLine glyph={<AiGlyph className="text-accent" />} data-ai-reading-postponed="">
+              <Words
+                parts={[
+                  <span key="what" className="text-foreground">
+                    {t("import.structureEditor.aiReading.postponed")}
+                  </span>,
+                  <LinkRow
+                    key="links"
+                    links={[
+                      <InlineLink
+                        key="replace"
+                        onPress={postponed.onReplace}
+                        data-ai-reading-replace=""
+                      >
+                        {t("import.structureEditor.aiReading.postponedReplace")}
+                      </InlineLink>,
+                      <InlineLink
+                        key="discard"
+                        onPress={postponed.onDiscard}
+                        data-ai-reading-discard=""
+                      >
+                        {t("import.structureEditor.aiReading.postponedDiscard")}
+                      </InlineLink>
+                    ]}
+                  />
+                ]}
+              />
+            </BarLine>
+          ) : notice ? (
+            <BarLine glyph={<AiGlyph />} data-ai-reading-notice="">
+              {notice}
+            </BarLine>
+          ) : arrival ? (
             <BarLine glyph={<AiGlyph className="text-accent" />} data-ai-reading-arrived="">
               <span className="text-foreground">{arrival}</span>
             </BarLine>
           ) : null)}
         <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <span className="text-secondary-foreground" aria-hidden="true">
+          <span className="text-secondary-foreground" id={tabsLabelId}>
             {t("import.structureEditor.aiReading.importLabel")}
           </span>
           {tabs}
-          {run.status === "reading" || offer.status === "unavailable" ? null : (
+          {run.status === "reading" || offer.status === "unavailable" || postponed ? null : (
             <span className="ml-auto">{trigger}</span>
           )}
         </div>
@@ -442,14 +487,7 @@ export function StructureReadingBar({
         </BarLine>
       ) : kept ? (
         <BarLine glyph={<AiGlyph />}>
-          <Words
-            parts={[
-              kept.model
-                ? t("import.structureEditor.aiReading.keptLine", { values: { model: kept.model } })
-                : t("import.structureEditor.aiReading.keptLineNoModel"),
-              trigger
-            ]}
-          />
+          <Words parts={[t("import.structureEditor.aiReading.keptLine"), trigger]} />
         </BarLine>
       ) : (
         <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
@@ -577,11 +615,14 @@ export function ReadingTabs({
   id,
   active,
   labels,
+  labelledBy,
   onChoose
 }: {
   t: Translator;
   id: string;
   active: ReadingKey;
+  /** The visible words before the tabs ("Importar:"): the list's name starts with them. */
+  labelledBy?: string | undefined;
   labels: Record<ReadingKey, { name: string; count: string; ai: boolean; fresh?: boolean }>;
   onChoose: (key: ReadingKey) => void;
 }) {
@@ -594,7 +635,9 @@ export function ReadingTabs({
   return (
     <div
       role="tablist"
-      aria-label={t("import.structureEditor.aiReading.tabs")}
+      {...(labelledBy
+        ? { "aria-labelledby": `${labelledBy} ${id}-name` }
+        : { "aria-label": t("import.structureEditor.aiReading.tabs") })}
       className="inline-flex w-fit gap-0.5 rounded-lg border border-border-strong p-0.5"
       onKeyDown={(event) => {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -614,6 +657,11 @@ export function ReadingTabs({
         choose(next);
       }}
     >
+      {labelledBy ? (
+        <span id={`${id}-name`} className="sr-only">
+          {t("import.structureEditor.aiReading.tabs")}
+        </span>
+      ) : null}
       {order.map((key) => {
         const selected = key === active;
         const label = labels[key];
@@ -717,7 +765,9 @@ function tagLabel(
     case "joins":
       return {
         ai: true,
-        label: t("import.structureEditor.aiReading.tag.joins", { values: { count: tag.count } })
+        label: t("import.structureEditor.aiReading.tag.joins", {
+          values: { count: tag.count, name: names.firstInline }
+        })
       };
     case "retitled":
       return {
@@ -759,14 +809,13 @@ export function DifferenceChip({
   kind,
   label,
   ai,
-  other,
-  portal = true
+  other
 }: {
-  kind: RowTagKind;
+  /** A row's tag kind, or "inside" on a folded part that holds differences. */
+  kind: RowTagKind | "inside";
   label: string;
   ai: boolean;
   other?: string | undefined;
-  portal?: boolean;
 }) {
   return (
     <>
@@ -778,15 +827,13 @@ export function DifferenceChip({
         {label}
       </span>
       {other ? (
-        <Tooltip label={other} portal={portal}>
-          <span
-            tabIndex={-1}
-            className="max-w-[16rem] truncate text-xs text-secondary-foreground"
-            data-difference-other=""
-          >
-            {other}
-          </span>
-        </Tooltip>
+        // Whole and wrapping, so it is read with the row, by a mouse or not.
+        <span
+          className="min-w-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]"
+          data-difference-other=""
+        >
+          {other}
+        </span>
       ) : null}
     </>
   );
@@ -825,6 +872,7 @@ function SetAside({
                       values: { count: Math.min(count, titles.length) }
                     })
             }
+            data-ai-reading-see-lines=""
             onPress={() => setOpen((value) => !value)}
           >
             {t(
@@ -877,7 +925,7 @@ function NoteLine({
     return () => observer.disconnect();
   }, [open, note]);
   return (
-    <p className="m-0 flex min-w-0 items-start gap-1.5 text-secondary-foreground">
+    <p className="m-0 flex min-w-0 items-start gap-2 text-secondary-foreground">
       <AiGlyph className="mt-[3px]" />
       <span
         ref={text}
@@ -921,9 +969,10 @@ function NoteLine({
 }
 
 /**
- * Under the tabs: one line that says where the readings differ (no counts: the tabs show them),
- * with "Próxima diferença · 1 de 4 ⌘G" when they differ at more than one point and "Mostrar
- * diferença" when the one point has no sentence of its own; the AI's note on one line, as quoted
+ * Under the tabs: one line that says where the readings differ (no counts: the tabs show them).
+ * With several points it names the one the chosen row is in ("3 de 4: A IA divide …") once a step
+ * went there, then "Próxima diferença ⌘G"; "Mostrar diferença" when the one point has no sentence
+ * of its own or is folded away; the AI's note on one line, as quoted
  * model text (plain React text, never HTML, in the language it was asked in) with its certainty in
  * words; and, only when it happened, what the code set aside of the lines the AI chose.
  */
@@ -932,6 +981,8 @@ export function ReadingNote({
   sentence,
   points,
   position,
+  walk,
+  current,
   named,
   hidden = false,
   kind,
@@ -943,8 +994,15 @@ export function ReadingNote({
   sentence: string;
   /** How many points the readings differ at. */
   points: number;
-  /** The point the chosen row is in (1-based), when it is in one. */
+  /** The point the chosen row is in (1-based, of `walk`), when it is in one. */
   position: number | null;
+  /**
+   * How many points "Próxima diferença" walks in the open tab and whether that is fewer than all
+   * of them (a point with no row there to land on: it then counts "1 de 3 nesta aba").
+   */
+  walk: { count: number; tabOnly: boolean };
+  /** The sentence of the point at `position`. */
+  current?: string | null | undefined;
   /** The sentence names the one point itself. */
   named: boolean;
   /** The one point's row is inside a folded part: "Mostrar diferença" shows it, named or not. */
@@ -987,13 +1045,28 @@ export function ReadingNote({
   ].filter(Boolean);
   return (
     <div className="grid gap-1 text-sm" data-ai-reading="note">
+      {/* One left edge: the lines without a glyph start where the note's words do (S13). */}
       <p
-        className="m-0 text-foreground [text-wrap:pretty]"
+        className="m-0 pl-[1.375rem] text-foreground [text-wrap:pretty]"
         data-reading-compare=""
         data-points={points}
         {...(named && kind ? { "data-kind": kind } : {})}
       >
         {sentence}
+        {points > 1 && position !== null ? (
+          <>
+            {" "}
+            <span data-difference-position="">
+              {t(
+                walk.tabOnly
+                  ? "import.structureEditor.aiReading.positionTab"
+                  : "import.structureEditor.aiReading.position",
+                { values: { at: position, count: walk.count } }
+              )}
+              {current ? `: ${current}` : null}
+            </span>
+          </>
+        ) : null}
         {points > 1 ? (
           <>
             {" "}
@@ -1002,28 +1075,20 @@ export function ReadingNote({
               data-reading-next-difference=""
               data-position={position ?? 0}
               data-total={points}
+              data-walk={walk.count}
             >
               <Tooltip
-                label={t("import.structureEditor.aiReading.previousDifference")}
-                shortcut="⌘⇧G"
+                label={t("import.structureEditor.aiReading.nextDifferenceTip")}
                 portal={portal}
               >
                 <InlineLink
                   onPress={onNextDifference}
                   data-next-difference=""
-                  aria-keyshortcuts="Meta+G"
+                  aria-keyshortcuts="Meta+G Meta+Shift+G"
                 >
                   {t("import.structureEditor.aiReading.nextDifference")}
                 </InlineLink>
               </Tooltip>
-              {position !== null ? (
-                <span className="text-secondary-foreground" data-difference-position="">
-                  {"· "}
-                  {t("import.structureEditor.aiReading.position", {
-                    values: { at: position, count: points }
-                  })}
-                </span>
-              ) : null}
               <Kbd aria-hidden="true">⌘G</Kbd>
             </span>
           </>
@@ -1038,7 +1103,7 @@ export function ReadingNote({
       </p>
       <NoteLine t={t} result={result} />
       {setAside.length > 0 ? (
-        <div className="text-secondary-foreground [text-wrap:pretty]">
+        <div className="pl-[1.375rem] text-secondary-foreground [text-wrap:pretty]">
           {setAside.map((part, index) => (
             <span key={index}>
               {index > 0 ? " " : null}

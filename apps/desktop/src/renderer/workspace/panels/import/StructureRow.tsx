@@ -86,6 +86,7 @@ export function StructureTreeRow({
   problem,
   difference,
   grouped = false,
+  inside = 0,
   renaming,
   canSplit,
   canMerge,
@@ -111,11 +112,13 @@ export function StructureTreeRow({
   folded: boolean;
   fixed: boolean;
   problem: RowProblem | undefined;
-  /** What the other reading does here, in words ("a IA divide", "parte de …"), with its glyph. */
+  /** What the other reading does here, in words ("a IA divide", "vem de …"), with its glyph. */
   difference?:
     { kind: RowTagKind; label: string; ai: boolean; other?: string | undefined } | undefined;
   /** The row is one of the point "Próxima diferença" went to: every row of it is marked. */
   grouped?: boolean;
+  /** Folded, the part holds this many differences: its own row says so ("2 diferenças dentro"). */
+  inside?: number;
   renaming: boolean;
   canSplit: boolean;
   canMerge: boolean;
@@ -251,6 +254,17 @@ export function StructureTreeRow({
               label={difference.label}
               ai={difference.ai}
               other={difference.other}
+            />
+          ) : null}
+          {inside > 0 ? (
+            <DifferenceChip
+              kind="inside"
+              label={
+                inside === 1
+                  ? t("import.structureEditor.aiReading.insideOne")
+                  : t("import.structureEditor.aiReading.inside", { values: { count: inside } })
+              }
+              ai={false}
             />
           ) : null}
           {skip ? (

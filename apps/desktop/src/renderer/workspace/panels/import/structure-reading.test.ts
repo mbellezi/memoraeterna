@@ -11,16 +11,20 @@ import { setSkipped, type Division } from "./structure-model";
 import {
   compareReadings,
   differenceLine,
+  differencesInside,
+  differenceStops,
   failureKeys,
   fixOf,
   formatTokens,
   identicalSentence,
+  pointSentence,
   promptsAddress,
   readByAi,
   readingDifferences,
   roundUpTokens,
   structureReaderAddress,
   unavailableKeys,
+  unitFamilyOf,
   unitKindOf,
   type DifferenceKind,
   type RowTagKind
@@ -33,7 +37,7 @@ const auto = sertoesStructure.divisions;
 const ai = sertoesAiReading().divisions;
 const words = (t: typeof en) => ({
   inline: t("import.structureEditor.aiReading.nameAuto"),
-  unit: (count: number) => t(unitKey(unitKindOf(auto), count))
+  family: unitFamilyOf(unitKindOf(auto))
 });
 const line = (t: typeof en, other: readonly Division[]) =>
   differenceLine(t, readingDifferences(auto, other), words(t));
@@ -91,7 +95,9 @@ describe("where the two readings differ", () => {
         rows: {
           auto: [idOf(auto, "Capítulos IV e V")],
           ai: [idOf(ai, "Capítulo IV"), idOf(ai, "Capítulo V — A seca")]
-        }
+        },
+        at: expect.any(Number),
+        said: { kind: "split", title: "Capítulos IV e V", page: 79, parts: 2 }
       }
     ]);
     expect(differences.single).toEqual({
@@ -148,7 +154,7 @@ describe("where the two readings differ", () => {
       other: sertoesAiReadingOf("otherStart").divisions,
       auto: ["aiStartsElsewhere"],
       ai: ["startsElsewhere"],
-      pt: "A IA começa “Capítulo III” na p. 44."
+      pt: "A IA começa “Capítulo III” na p. 44, não na 43."
     },
     {
       kind: "aiSkips",
@@ -169,7 +175,7 @@ describe("where the two readings differ", () => {
       other: sertoesAiReadingOf("parts").divisions,
       auto: ["aiMoves"],
       ai: ["moved"],
-      pt: "As partes mudam; a divisão em capítulos é a mesma."
+      pt: "A IA agrupa os capítulos em outras partes; os capítulos são os mesmos."
     }
   ];
   for (const example of cases)
@@ -234,6 +240,77 @@ describe("where the two readings differ", () => {
     ]);
   });
 
+  it("tags units moved to another part even when another difference exists (M1)", () => {
+    const both = sertoesAiReadingOf("partsSplit").divisions;
+    const differences = readingDifferences(auto, both);
+    // The split, and the run of chapters the AI puts under "A terra": two points, in order.
+    expect(differences.points.map((point) => point.kind)).toEqual(["split", "moved"]);
+    expect(differences.hierarchyOnly).toBe(false);
+    expect(differences.single).toBeNull();
+    expect(differences.tags.auto.get(idOf(auto, "O sertanejo"))).toEqual({ kind: "aiMoves" });
+    expect(differences.tags.auto.get(idOf(auto, "Antônio Conselheiro"))).toEqual({
+      kind: "aiMoves"
+    });
+    expect(differences.tags.ai.get(idOf(both, "O sertanejo"))).toEqual({ kind: "moved" });
+    expect(differences.points[1]!.rows.auto).toEqual([
+      idOf(auto, "O sertanejo"),
+      idOf(auto, "Antônio Conselheiro")
+    ]);
+    // Counted in the sentence, and said in words at its step.
+    expect(differenceLine(pt, differences, words(pt))).toBe("As leituras diferem em 2 pontos.");
+    expect(pointSentence(pt, differences.points[1]!.said, words(pt))).toBe(
+      "A IA põe 2 capítulos em outra parte, a partir de “O sertanejo”."
+    );
+    // The split's own units are not also counted as moved.
+    expect(differences.tags.ai.get(idOf(both, "Capítulo IV"))?.kind).toBe("partOf");
+  });
+
+  it("says a parts-only change in the unit's own words, never a broken agreement (S6)", () => {
+    const parts = readingDifferences(auto, sertoesAiReadingOf("parts").divisions);
+    expect(differenceLine(pt, parts, { inline: "automática", family: "section" })).toBe(
+      "A IA agrupa as seções em outras partes; as seções são as mesmas."
+    );
+    expect(differenceLine(en, parts, { inline: "automatic", family: "chapter" })).toBe(
+      "The AI groups the chapters into other parts; the chapters are the same."
+    );
+  });
+
+  it("walks every point in a tab, landing where its text is, and counts per tab when it cannot (S2)", () => {
+    const several = sertoesAiReadingSeveral().divisions;
+    const { points } = readingDifferences(auto, several);
+    // The first tab has a row for each of the four points.
+    const first = differenceStops(points, auto, "auto");
+    expect(first.tabOnly).toBe(false);
+    expect(first.stops).toHaveLength(4);
+    // "Nota preliminar" is only in the first reading, before every unit of the AI's: no AI row
+    // holds its text, so the AI tab walks the other three and says so.
+    const aiWalk = differenceStops(points, several, "ai");
+    expect(aiWalk.tabOnly).toBe(true);
+    expect(aiWalk.stops.map((stop) => stop.point.kind)).toEqual(["retitled", "split", "join"]);
+    // A point with no row in the tab, inside one of its units, lands on that unit.
+    const third = auto.find((item) => item.title === "Capítulo III")!;
+    const lone = {
+      kind: "left" as const,
+      auto: "elsewhere",
+      ai: null,
+      rows: { auto: ["elsewhere"], ai: [] },
+      at: third.markdownStart! + 10,
+      said: { kind: "left" as const, title: "Elsewhere" }
+    };
+    const held = differenceStops([lone], auto, "ai");
+    expect(held.tabOnly).toBe(false);
+    expect(held.stops[0]!.land).toBe(third.id);
+    expect(held.stops[0]!.rows).toEqual([third.id]);
+  });
+
+  it("counts the differences each part holds (S3)", () => {
+    const several = sertoesAiReadingSeveral().divisions;
+    const { points } = readingDifferences(auto, several);
+    const inside = differencesInside(differenceStops(points, auto, "auto").stops, auto);
+    expect(inside.get(idOf(auto, "A terra"))).toBe(2);
+    expect(inside.get(idOf(auto, "O homem"))).toBe(1);
+  });
+
   it("says where they differ without the counts the tabs show", () => {
     expect(line(en, ai)).toBe("The AI splits “Capítulos IV e V” at p. 79.");
     expect(line(pt, sertoesAiReadingSeveral().divisions)).toBe("As leituras diferem em 4 pontos.");
@@ -243,7 +320,12 @@ describe("where the two readings differ", () => {
         : item
     );
     expect(line(pt, renamed)).toBe("As leituras dividem nos mesmos pontos; 2 títulos mudam.");
-    expect(identicalSentence(pt, auto, words(pt))).toBe(
+    expect(
+      identicalSentence(pt, auto, {
+        inline: words(pt).inline,
+        unit: (count) => pt(unitKey(unitKindOf(auto), count))
+      })
+    ).toBe(
       "A IA chegou à mesma divisão: 10 capítulos, nos mesmos pontos e com os mesmos títulos. Fica a leitura automática."
     );
   });

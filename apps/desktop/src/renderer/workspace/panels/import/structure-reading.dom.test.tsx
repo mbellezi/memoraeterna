@@ -215,17 +215,17 @@ describe("asking for the AI's reading", () => {
     expect(panel.querySelector("h3")?.textContent).toBe("AI reading");
     expect(terms).toEqual(["Who reads", "What leaves this Mac", "Cost"]);
     expect(panel.textContent).toContain("ChatGPT / Codex · gpt-5.6-luna");
-    expect(panel.textContent).toContain("the same model as Quick writing");
+    expect(panel.textContent).toContain("Follows the model of Quick writing.");
     // What leaves, as the sheet builds it: the "->" limit comes from the describe answer.
     expect(panel.querySelector("[data-ai-reading-row='evidence'] dd")?.textContent).toBe(
-      "The document’s title, its outline and the 214 lines that look like headings, each with the start of the text that follows it (up to 60 characters). Never the whole text."
+      "The document’s title and 214 lines from the outline and the text that look like headings, each with the start of the text that follows it (up to 60 characters). Never the whole text."
     );
     expect(panel.querySelector("[data-lines]")?.getAttribute("data-lines")).toBe("214");
     expect(panel.querySelector("[data-billing]")?.getAttribute("data-billing")).toBe(
       "subscription"
     );
     expect(panel.textContent).toContain(
-      "No extra cost: covered by your subscription. (a request of up to 13K tokens)"
+      "No extra cost: covered by your subscription (a request of up to 13K tokens)."
     );
     expect(button("Change")?.getAttribute("aria-label")).toBe("Change who reads the structure");
     expect(sendButton().textContent).toBe("Send and ask for the reading");
@@ -254,6 +254,17 @@ describe("asking for the AI's reading", () => {
     );
     expect(tab("ai")?.querySelector("[data-reading-tab-new]")?.textContent).toBe("new");
     expect(tab("ai")?.hasAttribute("title")).toBe(false);
+    // The tab list is named by the visible "Import:" before it (S10).
+    const list = dom.document.querySelector("[role='tablist']")!;
+    const names = (list.getAttribute("aria-labelledby") ?? "")
+      .split(" ")
+      .map((id) => dom.document.getElementById(id)?.textContent ?? "");
+    expect(names[0]).toBe("Import:");
+    expect(
+      dom.document
+        .getElementById(list.getAttribute("aria-labelledby")!.split(" ")[0]!)
+        ?.getAttribute("aria-hidden")
+    ).toBeNull();
     expect(text()).toContain("structure detected by the headings");
     expect(summary()).toBe("10 chapters to create · 1 skipped");
     // The line names the difference without counts (the tabs show them); the tree tags it at once.
@@ -285,7 +296,8 @@ describe("asking for the AI's reading", () => {
     );
     expect(text()).not.toContain("Índice das gravuras");
     const see = button("See which")!;
-    expect(see.getAttribute("aria-label")).toBe("See the 2 titles");
+    // Its name starts with the word it shows.
+    expect(see.getAttribute("aria-label")).toBe("See which: the 2 titles");
     await click(see);
     expect(text()).toContain("Índice das gravuras");
     expect(button("Hide")?.getAttribute("aria-expanded")).toBe("true");
@@ -299,8 +311,8 @@ describe("asking for the AI's reading", () => {
     expect(arrivedLine()).toBeNull();
     expect(tab("ai")?.querySelector("[data-reading-tab-new]")).toBeNull();
     expect(summary()).toBe("11 chapters to create · 1 skipped");
-    expect(rowNamed("Capítulo V — A seca").textContent).toContain("part of “Capítulos IV e V”");
-    expect(rowNamed("Capítulo IV").textContent).toContain("part of “Capítulos IV e V”");
+    expect(rowNamed("Capítulo V — A seca").textContent).toContain("from “Capítulos IV e V”");
+    expect(rowNamed("Capítulo IV").textContent).toContain("from “Capítulos IV e V”");
     expect(differenceOf("Capítulo IV")).toBe("partOf");
     expect(text()).toContain("structure read by the AI (gpt-5.6-luna)");
     const place = dom.document.querySelector("[data-structure-place]")!;
@@ -358,7 +370,7 @@ describe("asking for the AI's reading", () => {
     [
       "per_token_unknown",
       "OpenAI · gpt-4.1",
-      "Unknown price: Memora does not have this model’s price list. The request uses up to 13K tokens.",
+      "Unknown price for this model; the request uses up to 13K tokens.",
       "What leaves this Mac"
     ],
     ["local", "qwen3-8b-mlx · on this Mac", "None: it runs on this Mac.", "What the AI reads"]
@@ -370,7 +382,7 @@ describe("asking for the AI's reading", () => {
     expect(text()).toContain(cost);
     expect(text()).toContain(what);
     // A reader chosen for the reading itself does not say it follows Quick writing.
-    expect(text()).not.toContain("the same model as Quick writing");
+    expect(text()).not.toContain("Follows the model of Quick writing.");
     expect(sendButton().textContent).toBe(
       billing === "local" ? "Ask for the reading" : "Send and ask for the reading"
     );
@@ -405,14 +417,15 @@ describe("where the focus goes", () => {
     expect(dom.document.querySelectorAll("[data-ai-reading] [role='status']")).toHaveLength(0);
   });
 
-  it("fails to “Ask again”, and asking again lands on the disclosure's send", async () => {
+  it("fails to “Try again” (nothing came back), and trying again lands on the disclosure's send", async () => {
     await renderEditor({ request: { ok: false, reason: "call_failed", usage: null } });
     await askAndSend();
-    expect(focused()?.textContent).toBe("Ask for another reading");
+    expect(focused()?.textContent).toBe("Try again");
+    expect(button("Ask for another reading")).toBeUndefined();
     expect(await heard()).toBe(
-      "Could not reach the AI (gpt-5.6-luna). Nothing changed in your structure."
+      "Could not reach the AI (gpt-5.6-luna). Your structure did not change."
     );
-    await click(button("Ask for another reading")!);
+    await click(button("Try again")!);
     await settle();
     expect(focused()).toBe(sendButton());
   });
@@ -512,6 +525,10 @@ describe("two readings, each its own", () => {
     // "Importar" takes the reading shown, and the footer names it.
     expect(footerText()).toContain("9 chapters (automatic reading) in Os sertões");
     expect(footerText()).not.toContain("The open tab");
+    // "Continuar depois" says what it loses, by the tab that is open (S5).
+    expect(footerText()).toContain(
+      "“Finish later” keeps only the automatic reading; the AI one is lost."
+    );
     await click(button("Import 9 chapters")!);
     const automatic = onImport.mock.calls[0]![0] as Array<{
       evidence: Array<{ kind: string }>;
@@ -526,7 +543,9 @@ describe("two readings, each its own", () => {
     // Said in the footer where it can be read, and the button's description points there (never
     // inside the button, so it is not read twice).
     const laterNote = dom.document.getElementById(later.getAttribute("aria-describedby")!)!;
-    expect(laterNote.textContent).toBe("“Finish later” keeps only the open reading.");
+    expect(laterNote.textContent).toBe(
+      "“Finish later” keeps only the AI reading; the automatic one is lost."
+    );
     expect(later.contains(laterNote)).toBe(false);
     expect(laterNote.closest("footer")).toBeTruthy();
     await click(button("Import 11 chapters")!);
@@ -559,7 +578,7 @@ describe("two readings, each its own", () => {
     expect(dom.document.querySelector("[role='treeitem'] input")).toBeNull();
     expect(rows().some((row) => row.textContent?.includes("Preliminares — a terra"))).toBe(true);
     // A title now differs from the AI's: the row says so, with the AI's title beside it.
-    expect(rowNamed("Preliminares — a terra").textContent).toContain("other title in AI");
+    expect(rowNamed("Preliminares — a terra").textContent).toContain("the AI renames it");
     expect(
       rowNamed("Preliminares — a terra").querySelector("[data-difference-other]")?.textContent
     ).toBe("AI: “Preliminares”");
@@ -570,7 +589,7 @@ describe("two readings, each its own", () => {
     await askAndSend();
     dom.key(rowNamed("A terra"), "ArrowRight");
     await settle();
-    expect(rowNamed("Preliminares").textContent).toContain("other title in AI");
+    expect(rowNamed("Preliminares").textContent).toContain("the AI renames it");
     dom.key(rowNamed("Preliminares"), "Enter");
     await settle();
     const field = dom.document.querySelector<HTMLInputElement>("[role='treeitem'] input")!;
@@ -583,7 +602,7 @@ describe("two readings, each its own", () => {
     );
     // The split is still a difference, said on both rows of the AI's side.
     await openAiTab();
-    expect(rowNamed("Capítulo V — A seca").textContent).toContain("part of “Capítulos IV e V”");
+    expect(rowNamed("Capítulo V — A seca").textContent).toContain("from “Capítulos IV e V”");
     expect(rowNamed("Capítulo I — Preliminares").textContent).not.toContain("other title");
   });
 
@@ -593,54 +612,67 @@ describe("two readings, each its own", () => {
     expect(dom.document.querySelector("[data-reading-compare]")?.textContent).toContain(
       "The readings differ at 4 points."
     );
-    expect(rowNamed("Nota preliminar").textContent).toContain("only in automatic");
-    // From the first row, chosen when the review opened: it is the first point ("1 of 4").
+    expect(rowNamed("Nota preliminar").textContent).toContain("the AI leaves it out");
+    // Before any step: the count and the link only, no position.
     expect(selectedTitle()).toContain("Nota preliminar");
     const navigator = () => dom.document.querySelector("[data-reading-next-difference]")!;
-    expect(navigator().getAttribute("data-position")).toBe("1");
+    const compareLine = () => dom.document.querySelector("[data-reading-compare]")!.textContent;
+    expect(navigator().getAttribute("data-position")).toBe("0");
     expect(navigator().getAttribute("data-total")).toBe("4");
-    expect(navigator().textContent).toContain("· 1 of 4");
-    // "Previous" is found from the link (its tooltip) and the keys legend.
+    expect(dom.document.querySelector("[data-difference-position]")).toBeNull();
+    // The link's tooltip names both ways (S4), and the keys legend says them too.
     expect(text()).toContain("next and previous difference");
     await click(button("Next difference")!);
     await settle();
+    // A step names the point it went to, and the live region says which one it is (S1).
     expect(selectedTitle()).toContain("Preliminares");
     expect(navigator().getAttribute("data-position")).toBe("2");
-    // The join's rows sit in a folded part: going there unfolds it and marks both rows.
+    expect(compareLine()).toContain(
+      "The readings differ at 4 points. 2 of 4: The AI calls “Preliminares” “Capítulo I — Preliminares”."
+    );
+    expect(await heard()).toBe("Difference 2 of 4");
+    // The join's rows sit in a folded part: its row says so before going there (S3).
     expect(rows().some((row) => row.textContent?.includes("Antônio Conselheiro"))).toBe(false);
+    expect(
+      rowNamed("O homem").querySelector('[data-reading-difference="inside"]')?.textContent
+    ).toBe("1 difference inside");
     dom.key(rowNamed("Preliminares"), "g", { metaKey: true });
     await settle();
     dom.key(rowNamed("Preliminares"), "g", { metaKey: true });
     await settle();
     expect(selectedTitle()).toContain("O sertanejo");
-    expect(navigator().textContent).toContain("· 4 of 4");
+    expect(navigator().getAttribute("data-position")).toBe("4");
+    expect(compareLine()).toContain(
+      "4 of 4: The AI joins “O sertanejo” and “Antônio Conselheiro”."
+    );
     expect(rowNamed("Antônio Conselheiro").hasAttribute("data-difference-group")).toBe(true);
+    // The chosen row is of the group too (a journey finds it so).
+    expect(rowNamed("O sertanejo").hasAttribute("data-difference-group")).toBe(true);
     expect(rowNamed("Antônio Conselheiro").textContent).toContain("the AI joins");
     expect(rowNamed("O sertanejo").textContent).toContain("the AI joins");
     expect(differenceOf("Antônio Conselheiro")).toBe("aiJoins");
     expect(rowNamed("Capítulos IV e V").hasAttribute("data-difference-group")).toBe(false);
-    dom.key(rowNamed("Preliminares"), "g", { metaKey: true, shiftKey: true });
-    await settle();
-    dom.key(rowNamed("Preliminares"), "g", { metaKey: true, shiftKey: true });
-    await settle();
-    expect(selectedTitle()).toContain("Preliminares");
-    const order = ["Capítulos IV e V", "O sertanejo", "Nota preliminar", "Preliminares"];
-    expect(rowNamed("Capítulos IV e V")).toBeTruthy();
-    for (const title of order) {
-      dom.key(rowNamed("Nota preliminar"), "g", { metaKey: true });
-      await settle();
-      expect(selectedTitle()).toContain(title);
-    }
-    // ⌘⇧G goes back.
-    dom.key(rowNamed("Nota preliminar"), "g", { metaKey: true, shiftKey: true });
+    // Round from the last to the first: said so.
+    dom.key(rowNamed("O sertanejo"), "g", { metaKey: true });
     await settle();
     expect(selectedTitle()).toContain("Nota preliminar");
-    // The AI's tab opens on its first difference; the next is its own next row.
+    expect(await heard()).toBe("Difference 1 of 4, back to the first");
+    // ⌘⇧G goes back, round to the last.
+    dom.key(rowNamed("Nota preliminar"), "g", { metaKey: true, shiftKey: true });
+    await settle();
+    expect(selectedTitle()).toContain("O sertanejo");
+    expect(await heard()).toBe("Difference 4 of 4, back to the last");
+    // The AI's tab has no row for "Nota preliminar" (no unit of it holds that text): it counts
+    // its own three, never skipping a number (S2).
     await openAiTab();
     expect(selectedTitle()).toContain("Capítulo I — Preliminares");
     await click(button("Next difference")!);
     await settle();
     expect(selectedTitle()).toContain("Capítulo IV");
+    expect(navigator().getAttribute("data-position")).toBe("2");
+    expect(navigator().getAttribute("data-walk")).toBe("3");
+    expect(compareLine()).toContain("2 of 3 in this tab: The AI splits");
+    expect(await heard()).toBe("Difference 2 of 3 in this tab");
   });
 
   it("restores each reading's own start: the AI's in its tab, the automatic one by name", async () => {
@@ -669,7 +701,11 @@ describe("two readings, each its own", () => {
       (called("ingestion.requestStructureReading")[0]!.args as { origin: unknown }).origin
     ).toEqual({ kind: "stored", structureId: "00000000-0000-4000-8000-000000000302" });
     expect(tab("auto")?.textContent).toContain("Current·10 chapters");
-    expect(rowNamed("Nota preliminar").textContent).toContain("only in current");
+    expect(rowNamed("Nota preliminar").textContent).toContain("the AI leaves it out");
+    expect(
+      dom.document.getElementById(button("Finish later")!.getAttribute("aria-describedby")!)
+        ?.textContent
+    ).toBe("“Finish later” keeps only the current reading; the AI one is lost.");
     expect(footerText()).toContain("(current reading)");
     expect(button("Restore the current reading")).toBeTruthy();
   });
@@ -683,9 +719,7 @@ describe("two readings, each its own", () => {
       })
     });
     // The bar says where it came from, then the quiet "Ask for another reading".
-    expect(text()).toContain(
-      "This structure came from the AI (gpt-5.6-luna); the automatic reading was not kept."
-    );
+    expect(text()).toContain("The automatic reading of this document was not kept.");
     expect(trigger()?.textContent).toBe("Ask for another reading");
     expect(text()).toContain("saved structure, read by the AI (gpt-5.6-luna)");
     expect(text()).not.toContain("structure detected by the headings");
@@ -785,14 +819,14 @@ describe("when it cannot be asked, or fails", () => {
     await renderEditor({ request: () => answer, reading: fileReading({ onOpenSetting }) });
     await askAndSend();
     expect(text()).toContain(
-      "Could not reach the AI (gpt-5.6-luna). Nothing changed in your structure."
+      "Could not reach the AI (gpt-5.6-luna). Your structure did not change."
     );
     expect(summary()).toBe("10 chapters to create · 1 skipped");
     expect(tab("ai")).toBeNull();
     await click(button("Change model")!);
     expect(onOpenSetting).toHaveBeenCalledWith(structureReaderAddress);
     answer = sertoesAiReading();
-    await click(button("Ask for another reading")!);
+    await click(button("Try again")!);
     await settle();
     // Asking again shows the estimate again before it sends.
     expect(text()).toContain("Who reads");
@@ -804,15 +838,15 @@ describe("when it cannot be asked, or fails", () => {
   it.each([
     [
       "invalid_answer",
-      "The AI answered in a format Memora cannot use. Nothing changed in your structure."
+      "The AI answered in a format Memora cannot use. Your structure did not change."
     ],
-    ["no_units", "The AI brought no usable divisions. Nothing changed in your structure."],
-    ["invalid_tree", "The AI brought no usable divisions. Nothing changed in your structure."]
+    ["no_units", "The AI brought no usable divisions. Your structure did not change."],
+    ["invalid_tree", "The AI brought no usable divisions. Your structure did not change."]
   ] as const)("says %s in the person's words", async (reason, words) => {
     await renderEditor({ request: { ok: false, reason, usage: null } });
     await askAndSend();
     expect(text()).toContain(words);
-    expect(button("Ask for another reading")).toBeTruthy();
+    expect(button("Try again")).toBeTruthy();
   });
 
   it("points a lost outline placeholder at the instructions", async () => {
@@ -925,12 +959,15 @@ describe("differences in words, and where they are", () => {
     expect(tab("ai")).toBeTruthy();
     const compare = dom.document.querySelector("[data-reading-compare]")!;
     expect(compare.textContent).toContain(
-      "The parts change; the division into chapters is the same."
+      "The AI groups the chapters into other parts; the chapters are the same."
     );
     expect(compare.getAttribute("data-points")).toBe("1");
     expect(compare.hasAttribute("data-kind")).toBe(false);
     expect(button("Next difference")).toBeUndefined();
     expect(rows().some((row) => row.textContent?.includes("O sertanejo"))).toBe(false);
+    // The folded part says, on its own row and in the same tag family, that it holds it (S3).
+    const holder = rowNamed("O homem").querySelector('[data-reading-difference="inside"]');
+    expect(holder?.textContent).toBe("1 difference inside");
     await click(dom.document.querySelector("[data-show-difference]")!);
     await settle();
     // It unfolds the part, chooses the first row and marks every row of the point.
@@ -939,21 +976,28 @@ describe("differences in words, and where they are", () => {
     expect(rowNamed("Antônio Conselheiro").hasAttribute("data-difference-group")).toBe(true);
   });
 
-  it("says another title beside its tag, whole in a tooltip's text when it is cut", async () => {
+  it("says another title beside its tag, whole and wrapping, so no mouse is needed to read it", async () => {
     await renderEditor({ request: sertoesAiReadingOf("retitle") });
     await askAndSend();
     dom.key(rowNamed("A terra"), "ArrowRight");
     await settle();
     const other = rowNamed("Preliminares").querySelector("[data-difference-other]")!;
     expect(other.textContent).toBe("AI: “Capítulo I — Preliminares”");
-    expect(other.className).toContain("truncate");
+    expect(other.className).not.toContain("truncate");
+    // Read with its row: no tooltip holds it, and it takes no focus of its own.
+    expect(other.closest("[data-state]")).toBeNull();
+    expect(other.hasAttribute("tabindex")).toBe(false);
+    expect(rowNamed("Preliminares").textContent).toContain("AI: “Capítulo I — Preliminares”");
     await openAiTab();
     expect(
       rowNamed("Capítulo I — Preliminares").querySelector("[data-difference-other]")?.textContent
     ).toBe("Automatic: “Preliminares”");
   });
 
-  it("keeps the chosen row in place on screen when the arrival grows the block above it", async () => {
+  it.each([
+    ["keeps the chosen row in place on screen when the arrival grows the block above it", 120, 64],
+    ["never scrolls the page's title off screen to keep the row in place (S12)", 40, 40]
+  ] as const)("%s", async (_name, titleTop, expected) => {
     const answer = deferred<StructureReadingResult>();
     await renderEditor({ request: () => answer.promise });
     await askAndSend();
@@ -965,6 +1009,9 @@ describe("differences in words, and where they are", () => {
       get: () => scrolled,
       set: (value: number) => void (scrolled = value)
     });
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    const title = dom.document.querySelector("h1")!;
+    title.getBoundingClientRect = () => ({ top: titleTop }) as DOMRect;
     // Before the arrival the row is 200px down; after it, the new lines push it 64px lower.
     let top = 200;
     row.getBoundingClientRect = () => ({ top }) as DOMRect;
@@ -975,7 +1022,7 @@ describe("differences in words, and where they are", () => {
     });
     await settle();
     expect(tab("ai")).toBeTruthy();
-    expect(scrolled).toBe(64);
+    expect(scrolled).toBe(expected);
   });
 
   it("says a reading asked from the AI tab arrived in the open tab, with no “new” mark", async () => {
@@ -986,9 +1033,9 @@ describe("differences in words, and where they are", () => {
     await settle();
     await click(sendButton());
     await settle();
-    expect(await heard()).toBe("New AI reading in the open tab: 11 chapters.");
+    expect(await heard()).toBe("New AI reading in this tab: 11 chapters.");
     expect(dom.document.querySelector("[data-ai-reading-arrived]")?.textContent).toBe(
-      "New AI reading in the open tab: 11 chapters."
+      "New AI reading in this tab: 11 chapters."
     );
     expect(tab("ai")?.querySelector("[data-reading-tab-new]")).toBeNull();
   });
@@ -1006,7 +1053,8 @@ describe("edits never lost silently", () => {
     await click(sendButton());
     await settle();
     expect(called("ingestion.requestStructureReading")).toHaveLength(2);
-    // While it reads, the person edits the AI tab.
+    // While it reads, the person edits the AI tab, from the tree.
+    dom.focus(rowNamed("Capítulo III"));
     dom.key(rowNamed("Capítulo III"), " ");
     await settle();
     expect(summary()).toBe("10 chapters to create · 2 skipped");
@@ -1014,32 +1062,93 @@ describe("edits never lost silently", () => {
     await settle();
   }
 
-  it("asks before a reading that arrives over an edit replaces the AI tab; keeping keeps the edit", async () => {
+  const postponedLine = () =>
+    dom.document.querySelector<HTMLElement>("[data-ai-reading-postponed]");
+  const anyDialog = () => dom.document.querySelector("[role='alertdialog'], [role='dialog']");
+
+  it("keeps a reading that arrives over an edit aside, in a line, and drops nothing unasked (M4)", async () => {
     await editDuringReading(() => sertoesAiReadingSeveral());
-    expect(text()).toContain("New AI reading ready. Replace the AI tab?");
-    // Nothing replaced unasked.
-    expect(summary()).toBe("10 chapters to create · 2 skipped");
-    await click(dialogButton("Keep the current one")!);
+    // No dialog opens by itself: a line in the bar says it, and the live region too.
+    expect(anyDialog()).toBeNull();
+    expect(postponedLine()?.textContent).toContain("New AI reading ready, kept aside.");
+    expect(await heard()).toBe("New AI reading ready, kept aside.");
+    // The focus stays in the tree, where the person was editing.
+    expect(focused()?.getAttribute("role")).toBe("treeitem");
+    // Esc decides nothing: the reading waits until one of the two actions.
+    dom.key(focused()!, "Escape");
     await settle();
+    expect(postponedLine()).toBeTruthy();
     expect(summary()).toBe("10 chapters to create · 2 skipped");
-    expect(await heard()).toBe("The AI tab stayed as it was.");
+    // While it waits, nothing asks over it.
+    expect(trigger()).toBeNull();
+    await click(button("Discard")!);
+    await settle();
+    expect(postponedLine()).toBeNull();
+    expect(summary()).toBe("10 chapters to create · 2 skipped");
+    expect(await heard()).toBe("New reading discarded; the AI tab stayed as it was.");
+    expect(trigger()?.textContent).toBe("Ask for another reading");
   });
 
-  it("replaces the edited AI tab only on “Replace”", async () => {
+  it("replaces the edited AI tab only on “Replace the AI tab”", async () => {
     await editDuringReading(() => sertoesAiReadingSeveral());
-    await click(dialogButton("Replace")!);
+    expect(summary()).toBe("10 chapters to create · 2 skipped");
+    await click(button("Replace the AI tab")!);
     await settle();
+    expect(postponedLine()).toBeNull();
     expect(summary()).toBe("9 chapters to create · 1 skipped");
   });
 
-  it("asks too when the new reading is identical to the first one, and drops the tab only on “Replace”", async () => {
+  it("keeps a title being typed in the AI tab when a reading arrives, and counts it as an edit (M3)", async () => {
+    const later = deferred<unknown>();
+    const answers: Array<() => unknown> = [() => sertoesAiReading(), () => later.promise];
+    await renderEditor({ request: () => answers.shift()!(), structure: sertoesStructure });
+    await askAndSend();
+    await openAiTab();
+    await click(trigger()!);
+    await settle();
+    await click(sendButton());
+    await settle();
+    dom.key(rowNamed("Capítulo II"), "Enter");
+    await settle();
+    const field = dom.document.querySelector<HTMLInputElement>("[role='treeitem'] input")!;
+    field.value = "Capítulo II — o clima";
+    await dom.act(async () => later.resolve(sertoesAiReadingSeveral()));
+    await settle();
+    // The title is kept, and the new reading waits beside the tab instead of taking it.
+    expect(rows().some((row) => row.textContent?.includes("Capítulo II — o clima"))).toBe(true);
+    expect(postponedLine()).toBeTruthy();
+    await click(button("Discard")!);
+    await settle();
+    expect(rows().some((row) => row.textContent?.includes("Capítulo II — o clima"))).toBe(true);
+  });
+
+  it("keeps an earlier, different AI tab when a new reading is the same as the first one (M2)", async () => {
+    const answers: StructureReadingResult[] = [sertoesAiReading(), sertoesSameReading()];
+    await renderEditor({ request: () => answers.shift()!, structure: sertoesStructure });
+    await askAndSend();
+    expect(tab("ai")).toBeTruthy();
+    await click(trigger()!);
+    await settle();
+    await click(sendButton());
+    await settle();
+    const said =
+      "The new AI reading is the same as the automatic one; the AI tab keeps the earlier reading.";
+    expect(tab("ai")).toBeTruthy();
+    expect(tab("ai")?.textContent).toContain("11 chapters");
+    expect(dom.document.querySelector("[data-ai-reading-notice]")?.textContent).toBe(said);
+    expect(await heard()).toBe(said);
+  });
+
+  it("keeps the AI tab too when the postponed reading is the same as the first one", async () => {
     await editDuringReading(() => sertoesSameReading());
     expect(tab("ai")).toBeTruthy();
-    expect(text()).toContain("New AI reading ready. Replace the AI tab?");
-    await click(dialogButton("Replace")!);
+    await click(button("Replace the AI tab")!);
     await settle();
-    expect(tab("ai")).toBeNull();
-    expect(text()).toContain("The AI arrived at the same division");
+    expect(tab("ai")).toBeTruthy();
+    expect(summary()).toBe("10 chapters to create · 2 skipped");
+    expect(dom.document.querySelector("[data-ai-reading-notice]")?.textContent).toContain(
+      "the AI tab keeps the earlier reading"
+    );
   });
 });
 
@@ -1050,7 +1159,7 @@ describe("failures, focus and the live region", () => {
     });
     await askAndSend();
     expect(text()).toContain(
-      "The AI (gpt-5.6-luna) did not answer: this Mac is not connected to the internet. Nothing changed in your structure."
+      "The AI (gpt-5.6-luna) did not answer: this Mac is not connected to the internet. Your structure did not change."
     );
   });
 
@@ -1079,10 +1188,9 @@ describe("failures, focus and the live region", () => {
     ];
     await renderEditor({ request: () => answers.shift()! });
     await askAndSend();
-    const message =
-      "The AI answered in a format Memora cannot use. Nothing changed in your structure.";
+    const message = "The AI answered in a format Memora cannot use. Your structure did not change.";
     expect(await heard()).toBe(message);
-    await click(button("Ask for another reading")!);
+    await click(button("Try again")!);
     await settle();
     await click(sendButton());
     await settle(1);
@@ -1110,7 +1218,8 @@ describe("failures, focus and the live region", () => {
     await askAndSend();
     const more = dom.document.querySelector<HTMLButtonElement>("[data-ai-reading-note-more]")!;
     expect(more.textContent).toBe("more");
-    expect(more.getAttribute("aria-label")).toBe("Show the whole note");
+    // Its name starts with the word it shows.
+    expect(more.getAttribute("aria-label")).toBe("more: show the whole note");
     await click(more);
     await settle();
     const less = dom.document.querySelector<HTMLButtonElement>("[data-ai-reading-note-more]")!;

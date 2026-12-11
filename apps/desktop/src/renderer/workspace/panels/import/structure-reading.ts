@@ -10,7 +10,14 @@ import type {
   StructureReadingResult,
   StructureReadingUnavailableReason
 } from "../../../../shared/ipc";
-import { cutoffLevels, currentCutoff, isImported, roleOf, type Division } from "./structure-model";
+import {
+  ancestorIds,
+  cutoffLevels,
+  currentCutoff,
+  isImported,
+  roleOf,
+  type Division
+} from "./structure-model";
 
 /**
  * The structure reading in the review (F7; the owner's ruling of 2026-12-11, "Pode oferecer como
@@ -111,7 +118,7 @@ export interface ReadingComparison {
 
 /**
  * What a row's tag says, by what happened to its group (never by its start alone). The first tab's
- * tags say what the AI does there ("a IA divide"); the AI tab's say what its row is ("parte de …").
+ * tags say what the AI does there ("a IA divide"); the AI tab's say what its row is ("vem de …").
  */
 export type RowTag =
   | { kind: "aiSplits" }
@@ -145,16 +152,17 @@ export type DifferenceKind =
   | "moved"
   | "mixed";
 
-/** The one difference said in words, when there is exactly one and it reads simply. */
+/** One difference said in words, when it reads simply. */
 export type SingleDifference =
   | { kind: "split"; title: string; page: number | undefined; parts: number }
   | { kind: "join"; first: string; second: string; count: number }
   | { kind: "retitled"; auto: string; ai: string }
-  | { kind: "otherStart"; title: string; page: number | undefined }
+  | { kind: "otherStart"; title: string; page: number | undefined; from: number | undefined }
   | { kind: "aiSkips"; title: string }
   | { kind: "aiIncludes"; title: string }
   | { kind: "added"; title: string; page: number | undefined }
-  | { kind: "left"; title: string };
+  | { kind: "left"; title: string }
+  | { kind: "moved"; title: string; count: number };
 
 /** One point where the readings differ: its rows in each tab and the row a step lands on. */
 export interface DifferencePoint {
@@ -162,6 +170,23 @@ export interface DifferencePoint {
   auto: string | null;
   ai: string | null;
   rows: Record<ReadingKey, string[]>;
+  /** Where it starts in the document (for a landing in a tab that has none of its rows). */
+  at: number;
+  /** The point in words (null for one that mixes several changes). */
+  said: SingleDifference | null;
+}
+
+/** The word a reading's units are counted in, for sentences whose words agree with it. */
+export type UnitFamily = "chapter" | "article" | "section" | "part";
+
+export function unitFamilyOf(kind: DocumentDivisionKind): UnitFamily {
+  return kind === "chapter"
+    ? "chapter"
+    : kind === "article"
+      ? "article"
+      : kind === "section" || kind === "subsection"
+        ? "section"
+        : "part";
 }
 
 export interface ReadingDifferences {
@@ -183,8 +208,9 @@ const normalTitle = (title: string) => title.trim().replace(/\s+/gu, " ").toLoca
  * same title in the same gap (another start), a division the other reading skips at the same start,
  * else the unit of the other reading it falls in (a split or a join). Linked units form one point,
  * and every row of a point is tagged by what happened to the point, so a split reads "a IA divide"
- * on its automatic row and "parte de …" on each of the AI's rows. With the same units, starts and
- * titles, units under other parts are the difference ("As partes mudam").
+ * on its automatic row and "vem de …" on each of the AI's rows. Twin units no other difference
+ * touches that sit under another part are points too ("a IA põe em outra parte"), whatever else
+ * differs: importing the AI's tab would bring its grouping.
  */
 export function readingDifferences(
   auto: readonly Division[],
@@ -377,19 +403,73 @@ export function readingDifferences(
         group.auto.some((d) => tags.auto.has(d.id)) || group.ai.some((d) => tags.ai.has(d.id))
     )
     .sort((a, b) => firstPosition(a) - firstPosition(b));
-  let points = ordered.map((group) => pointOf(group, tags));
-  let hierarchyOnly = false;
-  if (points.length === 0) {
-    points = movedPoints(lists, units, twin, tags);
-    hierarchyOnly = points.length > 0;
-  }
+  // Units under another part are a difference too, wherever they are and whatever else differs:
+  // importing the AI's tab would bring its grouping as well.
+  const moved = movedPoints(lists, units, twin, tags, (unit, pair) => {
+    return !touched.has(node("auto", unit)) && !touched.has(node("ai", pair));
+  });
+  const points = [
+    ...ordered.map((group) => pointOf(group, tags, firstPosition(group))),
+    ...moved
+  ].sort((a, b) => a.at - b.at);
+  const hierarchyOnly = points.length > 0 && points.every((point) => point.kind === "moved");
   return {
     tags,
     points,
-    single:
-      points.length === 1 && !hierarchyOnly ? describeGroup(points[0]!.kind, ordered[0]!) : null,
+    single: points.length === 1 && !hierarchyOnly ? points[0]!.said : null,
     hierarchyOnly
   };
+}
+
+/** One place "Próxima diferença" lands in a tab: its point, and the row of that tab it goes to. */
+export interface DifferenceStop {
+  point: DifferencePoint;
+  /** The point's first row in the tab, else the tab's unit that holds its text. */
+  land: string;
+  /** The rows marked while the landing row is chosen. */
+  rows: string[];
+}
+
+/**
+ * The points "Próxima diferença" walks in one tab, in document order. A point with no row there
+ * (a unit only the other reading has) lands on the tab's unit that holds its text: the last one
+ * that starts at or before it. A point before every unit of the tab has no such row and is not
+ * walked there; the tab then counts its own stops ("1 de 3 nesta aba"), never skipping a number.
+ */
+export function differenceStops(
+  points: readonly DifferencePoint[],
+  divisions: readonly Division[],
+  key: ReadingKey
+): { stops: DifferenceStop[]; tabOnly: boolean } {
+  const units = divisions.filter(isImported).sort((a, b) => positionOf(a) - positionOf(b));
+  const stops: DifferenceStop[] = [];
+  for (const point of points) {
+    const own = point[key];
+    if (own) {
+      stops.push({ point, land: own, rows: point.rows[key] });
+      continue;
+    }
+    let holder: Division | null = null;
+    for (const unit of units) {
+      if (positionOf(unit) > point.at) break;
+      holder = unit;
+    }
+    if (holder) stops.push({ point, land: holder.id, rows: [holder.id] });
+  }
+  return { stops, tabOnly: stops.length < points.length };
+}
+
+/** How many stops of a tab sit inside each of its parts (a folded part says so on its own row). */
+export function differencesInside(
+  stops: readonly DifferenceStop[],
+  divisions: readonly Division[]
+): Map<string, number> {
+  const inside = new Map<string, number>();
+  for (const stop of stops) {
+    const parents = new Set(stop.rows.flatMap((id) => ancestorIds(divisions, id)));
+    for (const parent of parents) inside.set(parent, (inside.get(parent) ?? 0) + 1);
+  }
+  return inside;
 }
 
 /** A part's name for a unit: the title and start of the heading it sits under (none at the top). */
@@ -399,20 +479,24 @@ function partOf(list: readonly Division[], unit: Division): string {
 }
 
 /**
- * With the same units, starts and titles, the units that sit under another part: each run of them
+ * Twin units (another difference touches neither) that sit under another part: each run of them
  * that moves between the same two parts is one point.
  */
 function movedPoints(
   lists: Record<ReadingKey, readonly Division[]>,
   units: Record<ReadingKey, Division[]>,
   twin: (reading: ReadingKey, unit: Division) => Division | undefined,
-  tags: { auto: Map<string, RowTag>; ai: Map<string, RowTag> }
+  tags: { auto: Map<string, RowTag>; ai: Map<string, RowTag> },
+  free: (unit: Division, pair: Division) => boolean
 ): DifferencePoint[] {
   const points: DifferencePoint[] = [];
   let run: { key: string; point: DifferencePoint } | null = null;
   for (const unit of units.auto) {
     const pair = twin("auto", unit);
-    if (!pair) continue;
+    if (!pair || !free(unit, pair)) {
+      run = null;
+      continue;
+    }
     const [mine, theirs] = [partOf(lists.auto, unit), partOf(lists.ai, pair)];
     if (mine === theirs) {
       run = null;
@@ -424,13 +508,17 @@ function movedPoints(
     if (run && run.key === key) {
       run.point.rows.auto.push(unit.id);
       run.point.rows.ai.push(pair.id);
+      const said = run.point.said;
+      if (said?.kind === "moved") said.count += 1;
       continue;
     }
     const point: DifferencePoint = {
       kind: "moved",
       auto: unit.id,
       ai: pair.id,
-      rows: { auto: [unit.id], ai: [pair.id] }
+      rows: { auto: [unit.id], ai: [pair.id] },
+      at: positionOf(unit),
+      said: { kind: "moved", title: unit.title.trim(), count: 1 }
     };
     points.push(point);
     run = { key, point };
@@ -443,7 +531,8 @@ const kindsOf = (group: Division[], tags: ReadonlyMap<string, RowTag>) =>
 
 function pointOf(
   group: Record<ReadingKey, Division[]>,
-  tags: Record<ReadingKey, ReadonlyMap<string, RowTag>>
+  tags: Record<ReadingKey, ReadonlyMap<string, RowTag>>,
+  at: number
 ): DifferencePoint {
   const [a, b] = [kindsOf(group.auto, tags.auto), kindsOf(group.ai, tags.ai)];
   const only = (set: Set<RowTagKind>, kind: RowTagKind) => set.size === 1 && set.has(kind);
@@ -469,7 +558,14 @@ function pointOf(
   const tagged = (list: Division[], map: ReadonlyMap<string, RowTag>) =>
     list.filter((division) => map.has(division.id)).map((division) => division.id);
   const rows = { auto: tagged(group.auto, tags.auto), ai: tagged(group.ai, tags.ai) };
-  return { kind, auto: rows.auto[0] ?? null, ai: rows.ai[0] ?? null, rows };
+  return {
+    kind,
+    auto: rows.auto[0] ?? null,
+    ai: rows.ai[0] ?? null,
+    rows,
+    at,
+    said: describeGroup(kind, group)
+  };
 }
 
 function describeGroup(
@@ -490,7 +586,7 @@ function describeGroup(
     case "retitled":
       return { kind, auto: title(a[0]), ai: title(b[0]) };
     case "otherStart":
-      return { kind, title: title(b[0]), page: b[0]?.startPage };
+      return { kind, title: title(b[0]), page: b[0]?.startPage, from: a[0]?.startPage };
     case "aiSkips":
       return { kind, title: title(a[0]) };
     case "aiIncludes":
@@ -526,79 +622,136 @@ type Translate = (
   options?: { values?: Record<string, string | number> }
 ) => string;
 
-/** The one difference in a sentence ("A IA divide “Capítulos IV e V” na p. 79."). */
-function singleSentence(t: Translate, single: SingleDifference, inline: string): string {
-  switch (single.kind) {
+/** "A IA junta “O sertanejo” e os 2 capítulos seguintes.", in the unit's own word. */
+function joinManySentence(
+  t: Translate,
+  family: UnitFamily,
+  values: { first: string; count: number }
+): string {
+  switch (family) {
+    case "chapter":
+      return t("import.structureEditor.aiReading.compare.joinMany.chapter", { values });
+    case "article":
+      return t("import.structureEditor.aiReading.compare.joinMany.article", { values });
+    case "section":
+      return t("import.structureEditor.aiReading.compare.joinMany.section", { values });
+    case "part":
+      return t("import.structureEditor.aiReading.compare.joinMany.part", { values });
+  }
+}
+
+/** "A IA põe 3 capítulos em outra parte, a partir de “Os Sertões”.", in the unit's own word. */
+function movedManySentence(
+  t: Translate,
+  family: UnitFamily,
+  values: { title: string; count: number }
+): string {
+  switch (family) {
+    case "chapter":
+      return t("import.structureEditor.aiReading.compare.movedMany.chapter", { values });
+    case "article":
+      return t("import.structureEditor.aiReading.compare.movedMany.article", { values });
+    case "section":
+      return t("import.structureEditor.aiReading.compare.movedMany.section", { values });
+    case "part":
+      return t("import.structureEditor.aiReading.compare.movedMany.part", { values });
+  }
+}
+
+/** Only the parts differ: "A IA agrupa os capítulos em outras partes; os capítulos são os mesmos." */
+function partsOnlySentence(t: Translate, family: UnitFamily): string {
+  switch (family) {
+    case "chapter":
+      return t("import.structureEditor.aiReading.compare.partsOnly.chapter");
+    case "article":
+      return t("import.structureEditor.aiReading.compare.partsOnly.article");
+    case "section":
+      return t("import.structureEditor.aiReading.compare.partsOnly.section");
+    case "part":
+      return t("import.structureEditor.aiReading.compare.partsOnly.part");
+  }
+}
+
+/** One difference in a sentence ("A IA divide “Capítulos IV e V” na p. 79."). */
+export function pointSentence(
+  t: Translate,
+  said: SingleDifference | null,
+  { inline, family }: { inline: string; family: UnitFamily }
+): string {
+  if (!said) return t("import.structureEditor.aiReading.compare.mixed");
+  switch (said.kind) {
     case "split":
-      return single.parts > 2
+      return said.parts > 2
         ? t("import.structureEditor.aiReading.compare.splitMany", {
-            values: { title: single.title, count: single.parts }
+            values: { title: said.title, count: said.parts }
           })
-        : single.page !== undefined
+        : said.page !== undefined
           ? t("import.structureEditor.aiReading.compare.split", {
-              values: { title: single.title, page: single.page }
+              values: { title: said.title, page: said.page }
             })
           : t("import.structureEditor.aiReading.compare.splitNoPage", {
-              values: { title: single.title }
+              values: { title: said.title }
             });
     case "join":
-      return single.count > 2
-        ? t("import.structureEditor.aiReading.compare.joinMany", {
-            values: { first: single.first, count: single.count - 1 }
-          })
+      return said.count > 2
+        ? joinManySentence(t, family, { first: said.first, count: said.count - 1 })
         : t("import.structureEditor.aiReading.compare.join", {
-            values: { first: single.first, second: single.second }
+            values: { first: said.first, second: said.second }
           });
     case "retitled":
       return t("import.structureEditor.aiReading.compare.retitled", {
-        values: { auto: single.auto, ai: single.ai }
+        values: { auto: said.auto, ai: said.ai }
       });
     case "otherStart":
-      return single.page !== undefined
+      return said.page !== undefined && said.from !== undefined
         ? t("import.structureEditor.aiReading.compare.otherStart", {
-            values: { title: single.title, page: single.page }
+            values: { title: said.title, page: said.page, other: said.from }
           })
         : t("import.structureEditor.aiReading.compare.otherStartNoPage", {
-            values: { title: single.title }
+            values: { title: said.title }
           });
     case "aiSkips":
       return t("import.structureEditor.aiReading.compare.aiSkips", {
-        values: { title: single.title }
+        values: { title: said.title }
       });
     case "aiIncludes":
       return t("import.structureEditor.aiReading.compare.aiIncludes", {
-        values: { title: single.title, name: inline }
+        values: { title: said.title, name: inline }
       });
     case "added":
-      return single.page !== undefined
+      return said.page !== undefined
         ? t("import.structureEditor.aiReading.compare.added", {
-            values: { title: single.title, page: single.page }
+            values: { title: said.title, page: said.page }
           })
         : t("import.structureEditor.aiReading.compare.addedNoPage", {
-            values: { title: single.title }
+            values: { title: said.title }
           });
     case "left":
       return t("import.structureEditor.aiReading.compare.left", {
-        values: { title: single.title }
+        values: { title: said.title }
       });
+    case "moved":
+      return said.count > 1
+        ? movedManySentence(t, family, { title: said.title, count: said.count })
+        : t("import.structureEditor.aiReading.compare.moved", { values: { title: said.title } });
   }
 }
 
 /**
  * The line under the tabs that says where the readings differ, without the counts the tabs
- * already show: the one difference in words, "As partes mudam; …" when only the parts differ,
- * "…; 3 títulos mudam" when only titles do, else how many points. `inline` is the first reading's
- * name inside a sentence ("automática"); `unit` names a count in a reading's own word.
+ * already show: the one difference in words, "A IA agrupa os capítulos em outras partes; …" when
+ * only the parts differ, "…; 3 títulos mudam" when only titles do, else how many points (the
+ * navigator then names the one it is on). `inline` is the first reading's name inside a sentence
+ * ("automática"); `family` the word its units are counted in.
  */
 export function differenceLine(
   t: Translate,
   differences: ReadingDifferences,
-  { inline, unit }: { inline: string; unit: (count: number) => string }
+  words: { inline: string; family: UnitFamily }
 ): string {
   const { points, single } = differences;
-  if (differences.hierarchyOnly)
-    return t("import.structureEditor.aiReading.compare.partsOnly", { values: { unit: unit(2) } });
-  if (single) return singleSentence(t, single, inline);
+  if (differences.hierarchyOnly) return partsOnlySentence(t, words.family);
+  if (single) return pointSentence(t, single, words);
   if (points.length > 1 && points.every((point) => point.kind === "retitled"))
     return t("import.structureEditor.aiReading.compare.sameStarts", {
       values: { count: points.length }
