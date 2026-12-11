@@ -163,6 +163,11 @@ export interface NativeNavigationEntry {
 
 export interface EvidenceBlock {
   type: string;
+  /**
+   * The block's text: a block with text is found again in the Markdown by it (its offsets are not
+   * trusted, `alignBlocksToMarkdown`); a block without (a page run) is placed already.
+   */
+  text?: string | undefined;
   page?: number | null | undefined;
   markdownStart: number;
   markdownEnd: number;

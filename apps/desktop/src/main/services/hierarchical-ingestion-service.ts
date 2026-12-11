@@ -61,8 +61,8 @@ export class HierarchicalIngestionService {
 
   /**
    * With `transaction` the draft joins the caller's transaction (the import persists atomically).
-   * With the conversion, the draft keeps its pages as runs of Markdown offsets (`pageRuns`, under
-   * the content hash they belong to): the structure reading of a stored draft reads the pages of
+   * With the conversion, the draft keeps its pages as runs of Markdown offsets (`pageRuns`, found
+   * by the blocks' text, under the content hash they belong to): the structure reading of a stored draft reads the pages of
    * its sheet from them, as a preview reads them from the conversion's blocks.
    */
   public async createStructureDraft(
@@ -70,9 +70,9 @@ export class HierarchicalIngestionService {
     rootDocumentId: string,
     detection: StructureDetectionResult,
     transaction?: PgClient,
-    conversion?: { contentHash: string; blocks: readonly EvidenceBlock[] }
+    conversion?: { markdown: string; contentHash: string; blocks: readonly EvidenceBlock[] }
   ) {
-    const pageRuns = conversion ? pageRunsOfBlocks(conversion.blocks) : [];
+    const pageRuns = conversion ? pageRunsOfBlocks(conversion.markdown, conversion.blocks) : [];
     return createHierarchicalIngestionRepository(this.requirePool()).createDraft(
       {
         rootSourceItemId,
@@ -86,6 +86,8 @@ export class HierarchicalIngestionService {
           ...(conversion && pageRuns.length > 0
             ? {
                 pages: {
+                  // 2: placed where the blocks' text is (`storedPageRunsVersion`).
+                  version: 2,
                   contentHash: conversion.contentHash,
                   // [page, markdownStart, markdownEnd], in Markdown order.
                   runs: pageRuns.map((run) => [run.page!, run.markdownStart, run.markdownEnd])

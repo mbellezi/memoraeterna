@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { PdfNativeNav } from "./native-navigation.js";
+import { pageRunsOfBlocks } from "./page-alignment.js";
 import type { EvidenceBlock } from "./proposal.js";
-import {
-  nativeNavigationEntries,
-  pageRunsOfBlocks,
-  structureReadingEvidence
-} from "./proposal-input.js";
+import { nativeNavigationEntries, structureReadingEvidence } from "./proposal-input.js";
 
 /** A synthetic book of three chapters over five pages, with a heading the outline names. */
 const markdown = [
@@ -72,7 +69,7 @@ const meta = { kind: "book" as const, format: "pdf", title: "Fictional stories",
 
 describe("the structure reading's inputs", () => {
   it("reads the same evidence and sheet from a stored draft's page runs as from the blocks", () => {
-    const runs = pageRunsOfBlocks(blocks);
+    const runs = pageRunsOfBlocks(markdown, blocks);
     expect(runs.length).toBeLessThan(blocks.length);
     expect(runs.every((run) => run.type === "page" && typeof run.page === "number")).toBe(true);
     const fromBlocks = structureReadingEvidence({ markdown, blocks, nav, detected: [], meta });

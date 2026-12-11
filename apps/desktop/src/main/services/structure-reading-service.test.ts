@@ -1,5 +1,9 @@
 import { AiProviderError } from "@app/ai";
-import { pageRunsOfBlocks, STRUCTURE_PROPOSAL_LIMITS } from "@app/conversion";
+import {
+  detectDocumentStructure,
+  pageRunsOfBlocks,
+  STRUCTURE_PROPOSAL_LIMITS
+} from "@app/conversion";
 import type { ProcessingPlanRequest, ResolvedPrice } from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
@@ -132,8 +136,13 @@ function draft(more: Partial<StoredStructureDraft> = {}): StoredStructureDraft {
     rawEvidence: {
       warnings: [],
       pages: {
+        version: 2,
         contentHash: "hash-1",
-        runs: pageRunsOfBlocks(blocks).map((run) => [run.page, run.markdownStart, run.markdownEnd])
+        runs: pageRunsOfBlocks(markdown, blocks).map((run) => [
+          run.page,
+          run.markdownStart,
+          run.markdownEnd
+        ])
       }
     },
     ...more
@@ -453,14 +462,139 @@ describe("requesting a structure reading", () => {
 
 describe("the pages a stored draft keeps", () => {
   it("reads back the runs of its content hash, and none from a malformed or stale record", () => {
-    const runs = pageRunsOfBlocks(blocks).map((run) => [
+    const runs = pageRunsOfBlocks(markdown, blocks).map((run) => [
       run.page,
       run.markdownStart,
       run.markdownEnd
     ]);
-    expect(storedPageRuns({ pages: { contentHash: "h", runs } }, "h")).toHaveLength(3);
-    expect(storedPageRuns({ pages: { contentHash: "h", runs } }, "other")).toEqual([]);
-    expect(storedPageRuns({ pages: { contentHash: "h", runs: [[1, -2, 3]] } }, "h")).toEqual([]);
+    expect(storedPageRuns({ pages: { version: 2, contentHash: "h", runs } }, "h")).toHaveLength(3);
+    expect(storedPageRuns({ pages: { version: 2, contentHash: "h", runs } }, "other")).toEqual([]);
+    expect(
+      storedPageRuns({ pages: { version: 2, contentHash: "h", runs: [[1, -2, 3]] } }, "h")
+    ).toEqual([]);
+    // Runs kept before version 2 were read at the converter's drifting offsets.
+    expect(storedPageRuns({ pages: { contentHash: "h", runs } }, "h")).toEqual([]);
     expect(storedPageRuns({}, "h")).toEqual([]);
   });
+});
+
+describe("the pages a reading sends and answers", () => {
+  /** A fictional four-page paper as Docling gives it, with running headers the Markdown omits. */
+  const words = (topic: string, sentences: number) =>
+    Array.from(
+      { length: sentences },
+      (_, index) => `O ${topic} discute o ponto ${index + 1} do argumento com palavras claras.`
+    ).join(" ");
+  const items: Array<{ type: string; text: string; page: number; inMarkdown: string | null }> = [];
+  let page = 1;
+  const push = (type: string, text: string, inMarkdown: string | null = text) =>
+    items.push({ type, text, page, inMarkdown });
+  const header = () => push("page_header", "Revista ficticia, v. 1, e2025", null);
+  header();
+  push("section_header", "Resumo", "## Resumo");
+  push("text", words("resumo", 6));
+  page += 1;
+  header();
+  push("section_header", "Introdução", "## Introdução");
+  push("text", words("introducao", 10));
+  page += 1;
+  header();
+  push("text", words("introducao continuada", 6));
+  push("section_header", "Vandalismo ou resistência?", "## Vandalismo ou resistência?");
+  push("text", words("vandalismo", 10));
+  page += 1;
+  header();
+  push("section_header", "Conclusão", "## Conclusão");
+  push("text", words("conclusao", 8));
+  const paperMarkdown = `${items.flatMap((item) => (item.inMarkdown === null ? [] : [item.inMarkdown])).join("\n\n")}\n`;
+  // The sidecar's placement: searched from a cursor, a miss put at the cursor and moving it.
+  let cursor = 0;
+  const sidecarBlocks = items.map((item, index) => {
+    let start = paperMarkdown.indexOf(item.text, cursor);
+    if (start < 0) start = cursor;
+    cursor = Math.min(paperMarkdown.length, start + item.text.length);
+    return { id: `#/texts/${index}`, ...item, markdownStart: start, markdownEnd: cursor };
+  });
+
+  it.each([
+    ["file", fileOrigin],
+    ["stored", storedOrigin]
+  ] as const)(
+    "a %s reading sends and answers the pages the detector gives the same offsets",
+    async (_kind, origin) => {
+      const detection = await detectDocumentStructure({
+        conversion: {
+          markdown: paperMarkdown,
+          blocks: sidecarBlocks,
+          contentHash: "hash-p",
+          assets: [],
+          engine: "docling",
+          engineVersion: "test",
+          profile: "standard",
+          warnings: []
+        } as never,
+        fileName: "paper.pdf",
+        mimeType: "application/pdf",
+        documentKind: "paper"
+      });
+      const sections = detection.divisions.filter(
+        (division) => division.markdownStart !== undefined && division.startPage !== undefined
+      );
+      expect(sections.map((division) => [division.title, division.startPage])).toEqual(
+        expect.arrayContaining([
+          ["Introdução", 2],
+          ["Vandalismo ou resistência?", 3],
+          ["Conclusão", 4]
+        ])
+      );
+      const { reading, runDefaultTask } = service({
+        preparedFile: async () =>
+          prepared({ markdown: paperMarkdown, blocks: sidecarBlocks, detection }),
+        storedDraft: async () =>
+          draft({
+            markdown: paperMarkdown,
+            contentHash: "hash-p",
+            rawEvidence: {
+              warnings: [],
+              pages: {
+                version: 2,
+                contentHash: "hash-p",
+                // What `createStructureDraft` keeps of the same conversion.
+                runs: pageRunsOfBlocks(paperMarkdown, sidecarBlocks).map((run) => [
+                  run.page,
+                  run.markdownStart,
+                  run.markdownEnd
+                ])
+              }
+            }
+          })
+      });
+      // The model chooses the heading lines the detector chose.
+      runDefaultTask.mockImplementationOnce(async (...args: unknown[]) => {
+        const prompt = args[1] as string;
+        const lines = sections.flatMap((division) => {
+          const match = new RegExp(`^(\\d+) [^\\n]* @${division.markdownStart} `, "mu").exec(
+            prompt
+          );
+          return match ? [{ line: Number(match[1]), level: 1, kind: "section", unit: true }] : [];
+        });
+        return callResult({ divisions: lines, confidence: "high", note: "ok" }) as never;
+      });
+      const result = await reading.request({ origin, plan: fullPlan, requestId });
+      const sent = runDefaultTask.mock.calls[0]![1] as string;
+      for (const division of sections)
+        expect(sent, division.title).toContain(
+          `p${division.startPage} @${division.markdownStart} `
+        );
+      if (!result.ok) throw new Error(result.reason);
+      expect(
+        result.divisions.map((division) => [division.title, division.startPage, division.endPage])
+      ).toEqual([
+        ["Resumo", 1, 1],
+        ["Introdução", 2, 3],
+        ["Vandalismo ou resistência?", 3, 3],
+        ["Conclusão", 4, 4]
+      ]);
+    }
+  );
 });

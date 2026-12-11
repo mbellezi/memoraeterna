@@ -3,7 +3,13 @@ import {
   STRUCTURE_PROMPT_INSTRUCTIONS,
   structureReadingEvidence
 } from "@app/conversion";
-import { promptDefinition, STRUCTURE_PROMPT_INSTRUCTIONS as domainInstructions } from "@app/domain";
+import {
+  promptCandidate,
+  promptDefinition,
+  STRUCTURE_PROMPT_INSTRUCTIONS as domainInstructions,
+  STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS,
+  STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE
+} from "@app/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import { structureProposalOperation } from "./ai-task-parameters.js";
@@ -87,10 +93,38 @@ describe("the catalog prompt structure.propose", () => {
     expect(JSON.stringify(definition.purpose)).not.toMatch(/missing/u);
   });
 
-  it("holds the instructions the lab measured, one text for both", () => {
+  it("holds the lab's instructions, one text for both", () => {
     expect(STRUCTURE_PROMPT_INSTRUCTIONS).toBe(domainInstructions);
     const body = promptDefinition(structureReadingPromptId).fields.find((f) => f.id === "body")!;
     expect(body.template.startsWith(`${STRUCTURE_PROMPT_INSTRUCTIONS}\n\n`)).toBe(true);
+  });
+
+  it("ships revision 2, the note in the language asked for, and keeps the measured revision 1", () => {
+    const definition = promptDefinition(structureReadingPromptId);
+    expect(definition.defaultVersion).toBe("2");
+    const body = definition.fields.find((f) => f.id === "body")!.template;
+    const measured = promptCandidate(structureReadingPromptId, "candidate-shipped-1").fields.body;
+    expect(measured.startsWith(`${STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS}\n\n`)).toBe(true);
+    // One sentence added, and the note's line no longer says English.
+    const measuredLines = new Set(measured.split("\n"));
+    expect(body.split("\n").filter((line) => !measuredLines.has(line))).toEqual([
+      '"note":"<at most 200 characters>"}',
+      STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE
+    ]);
+    const bodyLines = new Set(body.split("\n"));
+    expect(measured.split("\n").filter((line) => !bodyLines.has(line))).toEqual([
+      '"note":"<at most 200 characters, in English>"}'
+    ]);
+    expect(STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE).toMatch(/language this request asks/u);
+    expect(STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE).toMatch(/English when it names none/u);
+    // The composition the call sends asks for the note in the content language it names.
+    const sent = withOutputLanguageInstruction(
+      withPromptPin(defaultPromptPin(), () => renderStructureReadingPrompt(sheet)),
+      "pt-BR"
+    );
+    expect(sent).toMatch(/Brazilian Portuguese/u);
+    expect(sent).toContain(STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE);
+    expect(sent).not.toContain("in English>");
   });
 
   it("renders byte for byte what the lab sent for the same document", () => {

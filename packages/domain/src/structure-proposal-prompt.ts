@@ -54,23 +54,56 @@ export const STRUCTURE_PROMPT_CONVENTION_LINES: readonly string[] = [
   "  fewer divisions, set confidence to low, and say what is missing in the note."
 ];
 
-export const STRUCTURE_PROMPT_ANSWER_LINES: readonly string[] = [
+const ANSWER_SHAPE_LINES = [
   "Answer with one JSON object and nothing else:",
   '{"divisions":[{"line":<a number from the sheet>,"level":1|2|3,"kind":"part"|"chapter"|"section"|',
-  '"subsection"|"frontmatter"|"backmatter"|"appendix","unit":true|false}],"confidence":"high"|"medium"|"low",',
-  '"note":"<at most 200 characters, in English>"}',
-  "Use only line numbers printed on the sheet, each at most once. Write no titles, positions or other fields."
+  '"subsection"|"frontmatter"|"backmatter"|"appendix","unit":true|false}],"confidence":"high"|"medium"|"low",'
 ];
+const ANSWER_RULES_LINE =
+  "Use only line numbers printed on the sheet, each at most once. Write no titles, positions or other fields.";
 
 /**
- * The propose instructions as the import lab measured them (December 2026): the default body of the
- * catalog prompt `structure.propose`, before its evidence block.
+ * The note's language (revision 2 of `structure.propose`): the language the request asks response
+ * text to be written in, English when it asks for none. Added after the lab's measurement, whose
+ * runs asked for English; it does not touch the choice of lines.
  */
-export const STRUCTURE_PROMPT_INSTRUCTIONS = [
-  "You choose the divisions of one document (a book's chapters, a paper's sections) from an evidence sheet.",
-  ...STRUCTURE_PROMPT_SHEET_LINES,
-  "",
-  ...STRUCTURE_PROMPT_CONVENTION_LINES,
-  "",
-  ...STRUCTURE_PROMPT_ANSWER_LINES
-].join("\n");
+export const STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE =
+  "Write the note in the language this request asks responses in, or in English when it names none.";
+
+export const STRUCTURE_PROMPT_ANSWER_LINES: readonly string[] = [
+  ...ANSWER_SHAPE_LINES,
+  '"note":"<at most 200 characters>"}',
+  STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE,
+  ANSWER_RULES_LINE
+];
+
+/** The answer lines the import lab measured (revision 1): the note always in English. */
+const MEASURED_ANSWER_LINES: readonly string[] = [
+  ...ANSWER_SHAPE_LINES,
+  '"note":"<at most 200 characters, in English>"}',
+  ANSWER_RULES_LINE
+];
+
+const proposeInstructions = (answer: readonly string[]) =>
+  [
+    "You choose the divisions of one document (a book's chapters, a paper's sections) from an evidence sheet.",
+    ...STRUCTURE_PROMPT_SHEET_LINES,
+    "",
+    ...STRUCTURE_PROMPT_CONVENTION_LINES,
+    "",
+    ...answer
+  ].join("\n");
+
+/**
+ * The propose instructions: the default body of the catalog prompt `structure.propose` (revision
+ * 2), before its evidence block, and what the import lab sends. They are the instructions the lab
+ * measured (December 2026) with one change, the note's language
+ * (`STRUCTURE_PROMPT_NOTE_LANGUAGE_LINE`).
+ */
+export const STRUCTURE_PROMPT_INSTRUCTIONS = proposeInstructions(STRUCTURE_PROMPT_ANSWER_LINES);
+
+/**
+ * The propose instructions exactly as the import lab measured them: revision 1 of
+ * `structure.propose`, kept as its candidate `candidate-shipped-1` for comparison.
+ */
+export const STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS = proposeInstructions(MEASURED_ANSWER_LINES);

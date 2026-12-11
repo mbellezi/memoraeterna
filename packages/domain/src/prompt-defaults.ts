@@ -1,5 +1,6 @@
 import {
   STRUCTURE_PROMPT_INSTRUCTIONS,
+  STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS,
   STRUCTURE_SHEET_BEGIN,
   STRUCTURE_SHEET_END
 } from "./structure-proposal-prompt.js";
@@ -849,8 +850,10 @@ export const shippedPromptBodies = [
   },
   {
     // F7 structure reading: on request in the structure review, a writer chooses a document's
-    // divisions from its evidence sheet. The instructions are the ones the import lab measured
-    // (`structure-proposal-prompt.ts`); the sheet's two parts stay literal data inside the block.
+    // divisions from its evidence sheet. Revision 2: the instructions the import lab measured
+    // (`structure-proposal-prompt.ts`) with the note written in the language the request asks for
+    // (revision 1, the measured text, is the candidate `candidate-shipped-1`). The sheet's two parts
+    // stay literal data inside the block.
     id: "structure.propose",
     template:
       `${STRUCTURE_PROMPT_INSTRUCTIONS}\n\n${STRUCTURE_SHEET_BEGIN}\n` +
@@ -1231,5 +1234,15 @@ export const candidatePromptBodies = [
       "Decide the direction from what the notes say, never from the order in which they are listed.\n" +
       "Preserve conditions, negation, attribution and uncertainty. A proper name must not be reinterpreted as an abstract concept.\n\n" +
       "PAIRS:\n%relation_pairs%"
+  },
+  {
+    // The structure reading's shipped revision 1: the instructions as the import lab measured them,
+    // the note always in English. Replaced by revision 2 (the note in the language the request asks
+    // for), which chooses lines by the same text.
+    id: "structure.propose",
+    revisionId: "candidate-shipped-1",
+    template:
+      `${STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS}\n\n${STRUCTURE_SHEET_BEGIN}\n` +
+      `%document_header%\n%evidence_sheet%\n${STRUCTURE_SHEET_END}`
   }
 ] as const;

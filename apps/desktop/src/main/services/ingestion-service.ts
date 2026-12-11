@@ -1331,7 +1331,11 @@ export class IngestionService {
           document.id,
           input.structureDetection,
           transaction,
-          { contentHash: input.conversion.contentHash, blocks: input.conversion.blocks }
+          {
+            markdown: input.conversion.markdown,
+            contentHash: input.conversion.contentHash,
+            blocks: input.conversion.blocks
+          }
         )
       : null;
     return { sourceItem, document, structure, edited: Boolean(edited) };

@@ -257,8 +257,17 @@ not weak) with the pass counts and mean F1 of the three. Rows are weak documents
 The app's structure reading (Settings › Structure reading) sends these same instructions, but asks
 for the note in the person's content language: the output-language instruction AiService puts
 before every prompt names that language instead of English. The measurements here were all taken
-with English; that instruction is the only difference between the prompt the lab measured and the one
-the app sends.
+with English.
+
+One sentence was added to the instructions after the measurement (revision 2 of the catalog prompt
+`structure.propose`): the note is written in the language the request asks for, English when it
+names none; it does not touch the choice of lines. The measured text stays the catalog's candidate
+`candidate-shipped-1` (`STRUCTURE_PROMPT_MEASURED_INSTRUCTIONS`).
+
+The pages on the sheets measured here (`p<page>`) were read at the converter's block offsets,
+which drift (the Docling sidecar places a block it cannot find at its cursor): most were wrong.
+`buildStructureEvidence` now reads them where each block's text is found in the Markdown
+(`page-alignment.ts`), so a new `propose` run gives other sheets.
 
 `ceiling` is the test of the evidence sheet: it maps every gold division to the sheet line of the
 same title (the lab's title matcher; a placed line after the previous one, not one printed inside

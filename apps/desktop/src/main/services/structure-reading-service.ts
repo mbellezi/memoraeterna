@@ -167,6 +167,8 @@ export const structureReadingRouteContext = {
 interface Prepared {
   source: StructureReadingSource;
   evidence: StructureEvidence;
+  /** The page runs the evidence read: the model's divisions get their pages from them. */
+  pages: EvidenceBlock[];
   sheet: { documentHeader: string; evidenceSheet: string };
   route: StructureReadingRoute;
   prompt: string;
@@ -240,7 +242,7 @@ export class StructureReadingService {
     const prepared = await this.prepare(input);
     if (signal.aborted) return failed("cancelled");
     if (!prepared.ok) return failed(prepared.reason);
-    const { source, evidence, sheet, route } = prepared.value;
+    const { source, evidence, pages, sheet, route } = prepared.value;
     const language = (await this.options.contentLanguage?.().catch(() => null)) ?? "en";
     let outcome: Awaited<ReturnType<typeof proposeStructureReading>>;
     try {
@@ -266,7 +268,8 @@ export class StructureReadingService {
     }
     const usage = usageOf(outcome.usage);
     const applied = applyStructureProposal(evidence, outcome.answer, source.markdown, {
-      modelLabel: outcome.usage.model ?? route.modelId
+      modelLabel: outcome.usage.model ?? route.modelId,
+      pages
     });
     if (applied.divisions.length === 0)
       return failed(
@@ -331,6 +334,7 @@ export class StructureReadingService {
       value: {
         source,
         evidence: reading.evidence,
+        pages: reading.pages,
         sheet,
         route,
         prompt,
@@ -572,9 +576,12 @@ function usageOf(usage: StructureProposalUsage): StructureReadingUsage {
   };
 }
 
+/** The version of `rawEvidence.pages` whose runs were placed by the blocks' text. */
+export const storedPageRunsVersion = 2;
+
 /**
  * The pages a stored draft kept at import (`rawEvidence.pages`), as blocks the evidence reads, when
- * they belong to the document's current text; none otherwise.
+ * they are of the current version and belong to the document's current text; none otherwise.
  */
 export function storedPageRuns(
   rawEvidence: Record<string, unknown>,
@@ -582,8 +589,13 @@ export function storedPageRuns(
 ): EvidenceBlock[] {
   const pages = rawEvidence.pages;
   if (!pages || typeof pages !== "object" || Array.isArray(pages)) return [];
-  const { contentHash: hash, runs } = pages as { contentHash?: unknown; runs?: unknown };
-  if (hash !== contentHash || !Array.isArray(runs)) return [];
+  const {
+    version,
+    contentHash: hash,
+    runs
+  } = pages as { version?: unknown; contentHash?: unknown; runs?: unknown };
+  // Runs before version 2 were read at the converter's block offsets, which drift: not trusted.
+  if (version !== storedPageRunsVersion || hash !== contentHash || !Array.isArray(runs)) return [];
   const blocks: EvidenceBlock[] = [];
   for (const run of runs) {
     if (

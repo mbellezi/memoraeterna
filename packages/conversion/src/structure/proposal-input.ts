@@ -18,6 +18,7 @@ import {
   type StructurePromptMode,
   type StructureProposalLimits
 } from "./proposal.js";
+import { pageRunsOfBlocks } from "./page-alignment.js";
 import { buildStructureEvidence } from "./proposal-evidence.js";
 import { normalizeTitle, titlesMatchExactly, titlesMatchFuzzily } from "./title-match.js";
 
@@ -82,7 +83,10 @@ export function nativeNavigationEntries(
 
 export interface StructureReadingInput {
   markdown: string;
-  /** The conversion's blocks (type, page, Markdown range); only their pages are read. */
+  /**
+   * The conversion's blocks (type, text, page), or the page runs a stored draft kept: only their
+   * pages are read, at the offsets their text is found in the Markdown (`pageRunsOfBlocks`).
+   */
   blocks: readonly EvidenceBlock[];
   /** The navigation as authored (`readNativeNavigation`), or null when the document has none. */
   nav: NativeNav | null;
@@ -101,15 +105,18 @@ export interface StructureReading {
   native: { kind: NativeNavigationKind; entries: number; placedByDetector: number };
   /** The sheet in its two parts and whole (`renderStructureSheet`). */
   sheet: { document: string; lines: string; sheet: string };
+  /** The page runs the evidence read: `applyStructureProposal` gives its divisions their pages. */
+  pages: EvidenceBlock[];
 }
 
 /** The evidence and the sheet of one document. */
 export function structureReadingEvidence(input: StructureReadingInput): StructureReading {
   const mode = input.mode ?? "propose";
   const native = nativeNavigationEntries(input.nav, input.detected);
+  const pages = pageRunsOfBlocks(input.markdown, input.blocks);
   const evidence = buildStructureEvidence({
     markdown: input.markdown,
-    blocks: input.blocks,
+    blocks: pages,
     native: { kind: native.kind, entries: native.entries },
     ...(mode === "review" && input.review ? { detected: input.review } : {}),
     ...(input.limits ? { limits: input.limits } : {})
@@ -126,32 +133,7 @@ export function structureReadingEvidence(input: StructureReadingInput): Structur
       input.meta,
       { ...STRUCTURE_PROPOSAL_LIMITS, ...input.limits },
       mode
-    )
+    ),
+    pages
   };
-}
-
-/**
- * The conversion's blocks folded into runs of one page (in Markdown order, the first start and the
- * last end of each run): the only part of the blocks the evidence reads, small enough to keep with
- * a stored structure. The page of every offset and the Markdown range of every page read the same
- * from the runs as from the blocks.
- */
-export function pageRunsOfBlocks(blocks: readonly EvidenceBlock[]): EvidenceBlock[] {
-  const paged = blocks
-    .filter((block) => typeof block.page === "number")
-    .toSorted((left, right) => left.markdownStart - right.markdownStart);
-  const runs: EvidenceBlock[] = [];
-  for (const block of paged) {
-    const last = runs.at(-1);
-    if (last && last.page === block.page)
-      last.markdownEnd = Math.max(last.markdownEnd, block.markdownEnd);
-    else
-      runs.push({
-        type: "page",
-        page: block.page,
-        markdownStart: block.markdownStart,
-        markdownEnd: block.markdownEnd
-      });
-  }
-  return runs;
 }

@@ -12,11 +12,13 @@ import {
 import {
   STRUCTURE_PROPOSAL_LIMITS,
   stripMarkdownMarks,
+  type EvidenceBlock,
   type EvidenceLine,
   type StructureEvidence,
   type StructureProposal,
   type StructureProposalLimits
 } from "./proposal.js";
+import { pageOfOffset } from "./page-alignment.js";
 import { evidenceAnchorIndex, locateTitle } from "./proposal-evidence.js";
 import { canonicalHeadingText, stableUuid, type StructureDetectionResult } from "./shared.js";
 
@@ -82,6 +84,11 @@ export type RejectedLineReason =
 export interface StructureProposalApplyOptions {
   /** Who proposed: the model's label, recorded as the divisions' evidence source. */
   modelLabel: string;
+  /**
+   * The page runs the evidence read (`StructureReading.pages`): each division gets the page its
+   * start and its end are on. Without them a division gets only the start page of its line.
+   */
+  pages?: readonly EvidenceBlock[];
   limits?: Partial<StructureProposalLimits>;
 }
 
@@ -310,6 +317,23 @@ export function applyStructureProposal(
     occurrences.set(key, occurrence + 1);
     return stableUuid(`structure-proposal:${key}:${occurrence}`);
   });
+  const pageAt = options.pages ? pageOfOffset(options.pages) : null;
+  // The pages a division runs over, read at its offsets as the evidence read its lines' pages.
+  const pagesOf = (
+    item: Chosen,
+    start: number,
+    end: number
+  ): { startPage?: number; endPage?: number } => {
+    if (!pageAt)
+      return item.line.page !== undefined && !item.located ? { startPage: item.line.page } : {};
+    const startPage = pageAt(start);
+    if (startPage === null) return {};
+    // The end page is the page of the division's last letter or digit (its blocks are found by them).
+    let last = end - 1;
+    while (last > start && !/[\p{L}\p{N}]/u.test(markdown[last]!)) last -= 1;
+    const endPage = end > start ? pageAt(last) : null;
+    return { startPage, endPage: Math.max(startPage, endPage ?? startPage) };
+  };
   const divisions = ordered.map((item, at): DocumentDivisionCandidate => {
     const start = item.offset;
     const end = unitEnds.get(at) ?? navigationEnd[at]!;
@@ -323,7 +347,7 @@ export function applyStructureProposal(
       position: at,
       startSelector: { format: "markdown", offset: start },
       endSelector: { format: "markdown", offset: end },
-      ...(item.line.page !== undefined && !item.located ? { startPage: item.line.page } : {}),
+      ...pagesOf(item, start, end),
       markdownStart: start,
       markdownEnd: end,
       confidence: score,

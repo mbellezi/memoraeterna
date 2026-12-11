@@ -340,7 +340,9 @@ export const promptDefinitions: PromptDefinition[] = shippedPromptBodies.map((ro
                 "relations.decide.instruction",
                 // One judge call per root names its pairs of works (source-relations-v6, F4 D21).
                 "sources.decide",
-                "sources.validation.default"
+                "sources.validation.default",
+                // The structure reading's note in the language the request asks for (F7).
+                "structure.propose"
               ].includes(row.id)
             ? "2"
             : "1",

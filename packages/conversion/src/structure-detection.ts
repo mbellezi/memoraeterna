@@ -58,11 +58,12 @@ export type {
   StructureProposalApplication,
   StructureProposalApplyOptions
 } from "./structure/proposal-apply.js";
+export { nativeNavigationEntries, structureReadingEvidence } from "./structure/proposal-input.js";
 export {
-  nativeNavigationEntries,
-  pageRunsOfBlocks,
-  structureReadingEvidence
-} from "./structure/proposal-input.js";
+  alignBlocksToMarkdown,
+  pageOfOffset,
+  pageRunsOfBlocks
+} from "./structure/page-alignment.js";
 export type {
   StructureReading,
   StructureReadingDivision,

@@ -3,6 +3,7 @@
  * native navigation, the Markdown headings, the printed contents and heading-like plain lines, with
  * the detector's own readers where they exist, within the sheet's caps.
  */
+import { pageOfOffset, pageRunsOfBlocks } from "./page-alignment.js";
 import { paperSectionRole } from "./paper-lexicon.js";
 import { PDF_CONTENTS_LABELS } from "./pdf-book.js";
 import {
@@ -474,7 +475,9 @@ export function evidenceAnchorIndex(evidence: StructureEvidence): AnchorIndex {
 export function buildStructureEvidence(input: StructureEvidenceInput): StructureEvidence {
   const limits = { ...STRUCTURE_PROPOSAL_LIMITS, ...input.limits };
   const { markdown } = input;
-  const pageAt = pageLookup(input.blocks ?? []);
+  // Pages are read where the blocks' text is in the Markdown, never at the converter's offsets.
+  const pages = pageRunsOfBlocks(markdown, input.blocks ?? []);
+  const pageAt = pageOfOffset(pages);
   const lines = splitLines(markdown);
   const perSource = limits.maxCandidatesPerSource;
 
@@ -654,7 +657,7 @@ export function buildStructureEvidence(input: StructureEvidenceInput): Structure
   const navigation: Candidate[] = [];
   const usedByNavigation = new Set<number>();
   let navigationCursor = 0;
-  const pageRanges = pageRangeLookup(input.blocks ?? []);
+  const pageRanges = pageRangeLookup(pages);
   for (const entry of (input.native?.entries ?? []).slice(0, limits.maxNavigationEntries)) {
     const text = quoteEvidenceText(entry.title, limits.maxTextChars);
     if (!/[\p{L}\p{N}]/u.test(text)) continue;
@@ -1034,22 +1037,6 @@ function mergeAdjacent(list: Candidate[], limits: StructureProposalLimits): Cand
     else output.push(candidate);
   }
   return output;
-}
-
-function pageLookup(blocks: readonly EvidenceBlock[]): (offset: number) => number | null {
-  const paged = blocks
-    .filter((block) => typeof block.page === "number")
-    .toSorted((left, right) => left.markdownStart - right.markdownStart);
-  return (offset) => {
-    let low = 0;
-    let high = paged.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (paged[middle]!.markdownStart <= offset) low = middle + 1;
-      else high = middle;
-    }
-    return low > 0 ? (paged[low - 1]!.page ?? null) : null;
-  };
 }
 
 /** The Markdown range of a page's blocks. */
