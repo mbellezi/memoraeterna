@@ -531,6 +531,15 @@ describe("the record summary", () => {
           heldJobs: {}
         }),
         launch({
+          profile: "f7-structure",
+          recordedByTask: { "structured-output": 1 },
+          audit: {
+            "structured-output": { served: 0, live: 1, failed: 0, retried: 0, liveTokens: 700 }
+          },
+          queueHeld: true,
+          heldJobs: {}
+        }),
+        launch({
           profile: "base",
           recordedByTask: { summarization: 3 },
           audit: { summarization: { served: 10, live: 3, failed: 0, retried: 1, liveTokens: 1200 } }
@@ -571,7 +580,7 @@ describe("the record summary", () => {
       recordedByTask: {
         summarization: 5,
         embedding: 9,
-        "structured-output": 3,
+        "structured-output": 4,
         "text-generation": 3,
         "document-ocr": 2
       },
@@ -579,14 +588,14 @@ describe("the record summary", () => {
       liveByTask: {
         summarization: 5,
         embedding: 8,
-        "structured-output": 1,
+        "structured-output": 2,
         "text-generation": 2,
         "document-ocr": 2
       },
       failedAiCallsByTask: {},
       retriedAiCallsByTask: { summarization: 1 },
-      // The figures journey's live tokens count with every other launch's (the cap reads the same sum).
-      liveTokens: 5800,
+      // The F7 journeys' live tokens count with every other launch's (the cap reads the same sum).
+      liveTokens: 6500,
       failedJobs: {},
       repeatedJobs: {},
       pendingJobs: {},
@@ -596,6 +605,7 @@ describe("the record summary", () => {
       heldJobs: { "topic-audit": 1, "topic-name": 3 },
       heldQueues: [
         "f7-figures (2026-11-17T20:00:00.000Z)",
+        "f7-structure (2026-11-17T20:00:00.000Z)",
         "j4 (2026-11-17T20:00:00.000Z)",
         "j8 (2026-11-17T20:00:00.000Z)"
       ]
@@ -629,6 +639,7 @@ describe("the record summary", () => {
     expect(summary.void).toEqual([
       "base: 0 launches left a record, at least 2 expected",
       "f7-figures: 0 launches left a record, at least 1 expected",
+      "f7-structure: 0 launches left a record, at least 1 expected",
       "j2: 0 launches left a record, at least 1 expected",
       "j3: 0 launches left a record, at least 1 expected",
       "j4: 0 launches left a record, at least 1 expected",
@@ -658,7 +669,7 @@ describe("the record summary", () => {
 
   it("voids a record of some journeys only, whatever they recorded: it seeds the next pass", () => {
     // Last night's second pass (J2, J3's walk, J4, J8, J0's second source) and a pass of J1 and the
-    // source figures alone: every profile the grep left out is a reason, the base's included.
+    // two F7 journeys alone: every profile the grep left out is a reason, the base's included.
     const partial = (profiles: readonly string[]) =>
       summarizeRecord({
         run: "r",
@@ -668,9 +679,10 @@ describe("the record summary", () => {
       }).void;
     expect(partial(["base", "base", "j2", "j3", "j4", "j8", "j0-second-source"])).toEqual([
       "f7-figures: 0 launches left a record, at least 1 expected",
+      "f7-structure: 0 launches left a record, at least 1 expected",
       "j1: 0 launches left a record, at least 1 expected"
     ]);
-    expect(partial(["base", "base", "f7-figures", "j1"])).toEqual([
+    expect(partial(["base", "base", "f7-figures", "f7-structure", "j1"])).toEqual([
       "j2: 0 launches left a record, at least 1 expected",
       "j3: 0 launches left a record, at least 1 expected",
       "j4: 0 launches left a record, at least 1 expected",
@@ -679,7 +691,18 @@ describe("the record summary", () => {
     ]);
     // Every profile once (the base twice): nothing to void.
     expect(
-      partial(["base", "base", "f7-figures", "j1", "j2", "j3", "j4", "j8", "j0-second-source"])
+      partial([
+        "base",
+        "base",
+        "f7-figures",
+        "f7-structure",
+        "j1",
+        "j2",
+        "j3",
+        "j4",
+        "j8",
+        "j0-second-source"
+      ])
     ).toEqual([]);
   });
 });
@@ -706,6 +729,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
     launchAt("base", 0, first),
     launchAt("base", 1, second),
     launchAt("f7-figures", 5),
+    launchAt("f7-structure", 7),
     launchAt("j1", 10),
     launchAt("j2", 20),
     launchAt("j3", 30),
@@ -764,7 +788,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
     ]);
     // J1 launches once: a `no_model` block in it stays a reason, though J2's later launch is clean.
     const launches = runOf({}, {});
-    launches[3] = launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } });
+    launches[4] = launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } });
     const summary = summarize(launches);
     expect(summary.void).toEqual([blockedReason("j1", 10, sweep)]);
     expect(summary.setAside).toEqual([]);
@@ -776,6 +800,7 @@ describe("a no_model block a later launch of the profile cleared", () => {
       launchAt("base", 0),
       launchAt("base", 1, { blockedJobs: { [sweep]: 1 } }),
       launchAt("f7-figures", 5),
+      launchAt("f7-structure", 7),
       launchAt("j1", 10, { blockedJobs: { [sweep]: 1 } }),
       launchAt("j2", 20),
       launchAt("j3", 30),

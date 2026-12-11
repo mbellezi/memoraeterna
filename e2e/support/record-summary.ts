@@ -149,6 +149,7 @@ async function jobsSince(db: ProfileDb, condition: string, since: Date) {
 export const expectedLaunches: Readonly<Record<string, number>> = {
   base: 2,
   "f7-figures": 1,
+  "f7-structure": 1,
   j1: 1,
   j2: 1,
   j3: 1,
@@ -544,10 +545,10 @@ export function summarizeRecord(input: {
   if (input.launches.length === 0) reasons.push("no launch left a record");
   // A launch that never closed (a test timeout, a dead worker) leaves no record, nor does a journey the
   // run's --grep left out: the base launches twice (the empty twin, then the import), the source
-  // figures journey, J1, J2, J3's walk, J4, J8 and J0's second source once each. So a record of some
-  // journeys only is always void, whatever it recorded: it seeds the next pass, it is never promoted.
-  // The app prints its "AI cassette" line before the log sink is attached, so that line is no control
-  // (its count stays in the record).
+  // figures journey, the structure reading journey, J1, J2, J3's walk, J4, J8 and J0's second source
+  // once each. So a record of some journeys only is always void, whatever it recorded: it seeds the
+  // next pass, it is never promoted. The app prints its "AI cassette" line before the log sink is
+  // attached, so that line is no control (its count stays in the record).
   else
     for (const [profile, least] of Object.entries(expectedLaunches)) {
       const seen = input.launches.filter((launch) => launch.profile === profile).length;

@@ -30,14 +30,15 @@
 // record knobs below.
 //
 // Recording `journeys-f6` (F5 spec R4, JF5; `support/record.ts`). One command builds BASE-J in record
-// mode and then runs, on the same take and on clones of that base, the source figures journey, J1, J2,
-// J3's walk, J4, J8 and J0's second test (the journeys whose AI calls the gate replays: the first run,
-// the imports, the Topic panels' overviews, J4's edited note and relation explanation, FR2's second
-// source; and the figure descriptions and formula readings the figures journey replays), through the
-// real built app and the real ChatGPT / Codex writer (from the proof worktree, under the slot rules;
-// detach it with os.setsid):
+// mode and then runs, on the same take and on clones of that base, the source figures journey, the
+// structure reading journey, J1, J2, J3's walk, J4, J8 and J0's second test (the journeys whose AI
+// calls the gate replays: the first run, the imports, the Topic panels' overviews, J4's edited note and
+// relation explanation, FR2's second source; and the figure descriptions and formula readings the
+// figures journey replays, the AI's reading of a paper's divisions and its import's work the
+// structure reading journey replays), through the real built app and the real ChatGPT / Codex writer
+// (from the proof worktree, under the slot rules; detach it with os.setsid):
 //
-//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f6 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "F7 source figures|J1|J2|J3 read|J4|J8|J0 second source"
+//   MEMORA_JOURNEYS_RUN=$(date -u +%Y%m%dT%H%M%SZ)-rec MEMORA_JOURNEYS_RECORD=1 MEMORA_JOURNEYS_CASSETTE=journeys-f6 MEMORA_JOURNEYS_CODEX_CREDENTIAL_FILE=/absolute/path/outside/every/checkout/codex.json npm run journeys -- --grep "F7 source figures|F7 structure reading|J1|J2|J3 read|J4|J8|J0 second source"
 //
 // Every journey of that grep must leave its launch, or the take is void (`expectedLaunches`): a narrower
 // grep records a seed for the next pass, never a take to promote. On a cassette that already holds the
@@ -61,7 +62,9 @@
 // one (a base built in a replay differs from a recorded one, which changes later requests):
 // `MEMORA_JOURNEYS_BASE_FROM=<run>/stub/profiles/base MEMORA_JOURNEYS_CASSETTE=journeys-f6 npm run journeys -- --grep "J1|J2|J3|J-idle"`
 // and `... --grep "J4|J5|J6|J7|J8|J0 second source"` (J0's second test is the replay of the record's own last launch),
-// and the figures journey with its own `... --grep "F7 source figures"` (not gating; it needs `.cache/ocr-bench/corpus`).
+// and the figures journey with its own `... --grep "F7 source figures"` (not gating; it needs `.cache/ocr-bench/corpus`),
+// and the structure reading journey with its own `... --grep "F7 structure reading"` (not gating; it needs the golden
+// paper `transinformacao-esquecimento-destruicao-2025` in `.cache/golden/sources`).
 //
 // A record run may be capped (F6 D54, TCAP2; `support/record-cap.ts`): MEMORA_JOURNEYS_MAX_TOKENS=<n> is the start cap
 // on the record's live remote tokens, and MEMORA_JOURNEYS_MAX_TOKENS_FILE=<absolute path> a file holding one whole

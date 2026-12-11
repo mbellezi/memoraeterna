@@ -101,6 +101,7 @@ describe("the run's cassette", () => {
       "J4 follow a relation: the card opens the target beside it",
       "J8 Map > Relations: a topic opens in the Map",
       "F7 source figures: a PDF's pictures, table and formula crops are kept and shown",
+      "F7 structure reading: a paper's review asks the AI for its reading, compares both, keeps each one's edits and imports the AI's",
       j0SecondSourceTitle(defaultCassette)
     ])
       expect(grep.test(title), title).toBe(true);
@@ -151,19 +152,32 @@ describe("record mode", () => {
 
   it("launches only BASE-J and the journeys whose calls the gate replays, each on the one take", () => {
     const launch = { cassette: "journeys-f5", selected: "journeys-f5", fakeRemote: false };
-    for (const profile of ["base", "f7-figures", "j1", "j2", "j3", "j4", "j8", "j0-second-source"])
+    for (const profile of [
+      "base",
+      "f7-figures",
+      "f7-structure",
+      "j1",
+      "j2",
+      "j3",
+      "j4",
+      "j8",
+      "j0-second-source"
+    ])
       expect(recordLaunchRefusal({ ...launch, profile })).toBeNull();
     // J3's X2 test (fake remote, no cassette), J6 (the same), J0's smoke test (profile j0, no AI call) and the
     // journeys with no call to record stay out; the refusal names the record's grep.
     for (const profile of ["j3-x2", "j5", "j6", "j7", "j-idle", "j0", "base-empty", "f7atlas"])
       expect(recordLaunchRefusal({ ...launch, profile })).toContain(
-        `only base, f7-figures, j1, j2, j3, j4, j8, j0-second-source (not ${profile}): ` +
-          `run it with --grep "F7 source figures|J1|J2|J3 read|J4|J8|J0 second source"`
+        `only base, f7-figures, f7-structure, j1, j2, j3, j4, j8, j0-second-source (not ${profile}): ` +
+          `run it with --grep "F7 source figures|F7 structure reading|J1|J2|J3 read|J4|J8|J0 second source"`
       );
-    expect(recordGrep).toBe("F7 source figures|J1|J2|J3 read|J4|J8|J0 second source");
-    expect(recordLaunchRefusal({ ...launch, profile: "f7-figures", cassette: false })).toMatch(
-      /never without a cassette/
+    expect(recordGrep).toBe(
+      "F7 source figures|F7 structure reading|J1|J2|J3 read|J4|J8|J0 second source"
     );
+    for (const profile of ["f7-figures", "f7-structure"])
+      expect(recordLaunchRefusal({ ...launch, profile, cassette: false })).toMatch(
+        /never without a cassette/
+      );
     expect(recordLaunchRefusal({ ...launch, profile: "j1", cassette: false })).toMatch(
       /never without a cassette/
     );

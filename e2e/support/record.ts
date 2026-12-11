@@ -21,8 +21,10 @@
 // second test (`j0-second-source`: FR2's second source imported on a BASE-J clone, D79), plus the
 // source figures journey (`f7-figures`, the owner's order of 12-11: its figure descriptions, which are
 // `text-generation` calls with an image, and its formula reading, `document-ocr`; not a gating
-// journey, but a replay of it needs those calls), each with the take and on clones of the run's own
-// base, which holds the real credential. It refuses
+// journey, but a replay of it needs those calls) and the structure reading journey (`f7-structure`,
+// the owner's ruling of 12-11: the AI's reading of a paper's divisions, one `structured-output` call,
+// then the child sources' work of the import it confirms; not gating either), each with the take and
+// on clones of the run's own base, which holds the real credential. It refuses
 // every other profile (J3's X2 test, J6 and the journeys of the DEV fake remote or of no cassette, J5,
 // J7, J-idle, J0's smoke test, the live screens), a launch without the take or with the fake remote, and
 // MEMORA_JOURNEYS_BASE_FROM: the take must hold the base's calls, so the base is built in it. Its
@@ -45,13 +47,15 @@ export const recordTimeoutFactor = 4;
 /** A record run's journeys may take this long (the import's work settles inside it). */
 export const recordTestTimeoutMs = 4 * 3_600_000;
 /**
- * The profiles a record run launches: BASE-J's and those of the source figures journey, J1, J2, J3's walk, J4, J8
- * and J0's second test. The order is the run's own: Playwright runs the spec files alphabetically, so
- * `f7-source-figures.spec.ts` launches right after the base and `smoke.spec.ts` last.
+ * The profiles a record run launches: BASE-J's and those of the source figures journey, the structure reading
+ * journey, J1, J2, J3's walk, J4, J8 and J0's second test. The order is the run's own: Playwright runs the spec
+ * files alphabetically, so `f7-source-figures.spec.ts` and `f7-structure-reading.spec.ts` launch right after the
+ * base and `smoke.spec.ts` last.
  */
 export const recordProfiles: readonly string[] = [
   "base",
   "f7-figures",
+  "f7-structure",
   "j1",
   "j2",
   "j3",
@@ -64,7 +68,8 @@ export const recordProfiles: readonly string[] = [
  * no AI and its profile `j0` is refused). A narrower grep records a seed, never a take to promote: every profile of
  * `recordProfiles` must leave a record (`expectedLaunches`, `record-summary.ts`) or the take is void.
  */
-export const recordGrep = "F7 source figures|J1|J2|J3 read|J4|J8|J0 second source";
+export const recordGrep =
+  "F7 source figures|F7 structure reading|J1|J2|J3 read|J4|J8|J0 second source";
 /** J0's second test, named after the cassette in use (`recordGrep` selects it by its first words). */
 export function j0SecondSourceTitle(cassette: string): string {
   return `J0 second source: ${cassette} serves FR2's second source on a BASE-J clone`;
