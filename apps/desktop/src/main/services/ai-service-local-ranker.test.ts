@@ -646,4 +646,30 @@ describe("assigning a ranker to a profile", () => {
     await expect(assign(ai, ["reranking"])).resolves.toMatchObject({ localModelId: modelId });
     expect(state.updateProfile).toHaveBeenCalledTimes(1);
   });
+
+  // The formula reader serves `class:ocr` and no configurable task: the gate that keeps an
+  // unvalidated ranker off every profile once refused it too, whatever the ranker's state, so
+  // the installed OCR model never got a profile and never took its route.
+  it("leaves a ready formula reader free to take a profile", async () => {
+    const ocr = findLocalModelCatalogEntry("mlx-lightonocr-3-0.8b-8bit")!;
+    state.model = rankerModel({
+      catalogId: ocr.id,
+      modelId: ocr.repository,
+      repository: ocr.repository,
+      revision: ocr.revision,
+      capabilities: [...ocr.capabilities]
+    });
+    const { ai } = service(fakeRanker().adapter);
+
+    await expect(
+      ai.updateProfile({
+        id: modelId,
+        modelId: ocr.repository,
+        runtime: "mlx",
+        localModelId: modelId,
+        capabilities: [...ocr.capabilities]
+      })
+    ).resolves.toMatchObject({ localModelId: modelId });
+    expect(state.updateProfile).toHaveBeenCalledTimes(1);
+  });
 });

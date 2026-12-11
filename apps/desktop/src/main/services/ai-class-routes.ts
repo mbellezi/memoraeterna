@@ -215,6 +215,20 @@ export class AiClassRouteService {
    */
   public async adoptInstalledOcr(catalogId: string): Promise<boolean> {
     if (!findLocalModelCatalogEntry(catalogId)?.capabilities.includes("document-ocr")) return false;
+    return this.adoptPlannedOcr();
+  }
+
+  /**
+   * The same adoption at startup, once the local models' states are known: an OCR model installed
+   * earlier whose adoption failed or never ran (before the profile gate admitted a formula reader,
+   * F7) takes its route now. Idempotent, and bound by the same guards: a setup owns the routes, its
+   * target is the installed reader, and the route is not already on it.
+   */
+  public async adoptInstalledOcrAtStart(): Promise<boolean> {
+    return this.adoptPlannedOcr();
+  }
+
+  private async adoptPlannedOcr(): Promise<boolean> {
     await this.options.ensureLegacyMapping?.();
     const state = await this.readState();
     if (state.preset === null || state.preset === "custom") return false;
@@ -237,7 +251,7 @@ export class AiClassRouteService {
     await withTransaction(this.requirePool(), async (client) => {
       await this.pointRoutes(createAiConfigRepository(client), state.routes, [key], profile.id);
     });
-    this.options.logger?.info(`AI_CLASS_ROUTES ocr: the installed ${catalogId} reads formulas now`);
+    this.options.logger?.info(`AI_CLASS_ROUTES ocr: "${profile.name}" reads formulas now`);
     return true;
   }
 

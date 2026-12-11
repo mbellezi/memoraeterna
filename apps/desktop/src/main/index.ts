@@ -1384,7 +1384,10 @@ void app.whenReady().then(() => {
                 : undefined
             )
             // Decision 19: finishes a first-run ranker an earlier start left (never throws).
-            .then(() => firstRunRanker?.ensure()),
+            .then(() => firstRunRanker?.ensure())
+            // An OCR model installed earlier takes the route its setup gives it, when that adoption
+            // failed or never ran (F7). A Custom route is the person's; never throws.
+            .then(() => aiService?.adoptInstalledOcrAtStart()),
           verdictOnly ? undefined : jobSupervisor?.start(),
           libraryQuiet ? undefined : integrationGateway?.start(),
           libraryQuiet ? undefined : obsidianSyncService?.reconcileVault()

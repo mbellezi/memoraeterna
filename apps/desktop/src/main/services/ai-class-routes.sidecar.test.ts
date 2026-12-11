@@ -619,6 +619,105 @@ describe.skipIf(!sidecarInstalled)("workload class routes on a real PostgreSQL d
       });
     }, 60_000);
 
+    // The cases below run through the real AI service, so its profile gate (an unvalidated ranker
+    // never takes a profile) applies: the fake above writes profiles straight to the repository and
+    // hid that the gate refused the formula reader too (F7).
+    function realAi() {
+      const logger = { error: vi.fn(), info: vi.fn() };
+      const ai = new AiService({
+        userDataPath: workDir,
+        getPool: () => pool,
+        workspaceRoot: workspace,
+        resourcesPath: workspace,
+        isPackaged: false,
+        machine: mac,
+        logger
+      });
+      return { ai, logger, routesOf: service(ai as unknown as ClassRoutesAi) };
+    }
+
+    async function ocrProfileOf(localModelId: string) {
+      const ocrRoute = (await routes())["class:ocr"];
+      return (await config.listProfiles()).find(
+        (entry) => entry.id === ocrRoute && entry.localModelId === localModelId
+      );
+    }
+
+    it("applies and re-applies a setup with the OCR model installed and no profile yet", async () => {
+      await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", [
+        "document-ocr",
+        "cancellation",
+        "offline",
+        "local-files"
+      ]);
+      const { ai } = realAi();
+      expect((await ai.applyPreset({ preset: "hybrid", test: false })).applied).toBe(true);
+      const profile = await ocrProfileOf(ocr.id);
+      expect(profile).toBeDefined();
+      // Again, and in Local: the profile is reused, the route stays on it.
+      await installed(presetCatalogIds.writerLarge, "mlx", [...generative, "offline"]);
+      expect((await ai.applyPreset({ preset: "hybrid", test: false })).applied).toBe(true);
+      expect((await ai.applyPreset({ preset: "local", test: false })).applied).toBe(true);
+      expect((await ocrProfileOf(ocr.id))?.id).toBe(profile!.id);
+    }, 60_000);
+
+    it("routes an OCR model that settles while the ranker is not validated, and never the ranker", async () => {
+      const ids = await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      // Installed, not validated for decide: no `reranking` capability yet.
+      const ranker = await installed(presetCatalogIds.rankerMlx, "mlx", ["offline", "local-files"]);
+      const { ai, logger } = realAi();
+      expect((await ai.applyPreset({ preset: "hybrid", test: false })).applied).toBe(true);
+      expect((await routes())["class:ocr"]).toBe(ids.summary);
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      await ai.adoptInstalledOcr(presetCatalogIds.ocrMlx);
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(await ocrProfileOf(ocr.id)).toBeDefined();
+      expect((await config.listProfiles()).some((p) => p.localModelId === ranker.id)).toBe(false);
+      await expect(
+        ai.updateProfile({
+          id: ids.judge,
+          modelId: ranker.modelId,
+          runtime: "mlx",
+          localModelId: ranker.id,
+          capabilities: []
+        })
+      ).rejects.toThrow("errors.localModels.rankerNotValidated");
+    }, 60_000);
+
+    it("heals at startup: an OCR model installed earlier takes the route of a setup, never of Custom", async () => {
+      const ids = await splitLibrary();
+      await installed(presetCatalogIds.embedding, "gguf", ["embedding", "offline"]);
+      await installed(presetCatalogIds.rankerMlx, "mlx", ["reranking", "offline"]);
+      await installed(presetCatalogIds.writerLarge, "mlx", [...generative, "offline"]);
+      const { ai, logger, routesOf } = realAi();
+      // Local applied before the reader arrived, whose adoption then failed: the start fills it.
+      expect((await ai.applyPreset({ preset: "local", test: false })).applied).toBe(true);
+      expect((await routes())["class:ocr"]).toBeUndefined();
+      const ocr = await installed(presetCatalogIds.ocrMlx, "mlx", ["document-ocr", "offline"]);
+      await ai.adoptInstalledOcrAtStart();
+      expect(logger.error).not.toHaveBeenCalled();
+      const profile = await ocrProfileOf(ocr.id);
+      expect(profile).toBeDefined();
+      // Idempotent: a second start changes nothing.
+      expect(await routesOf.adoptInstalledOcrAtStart()).toBe(false);
+      // A route left on the remote writer (Hybrid's fallback): the start replaces it.
+      await route("class:ocr", ids.summary);
+      expect(await routesOf.adoptInstalledOcrAtStart()).toBe(true);
+      expect((await routes())["class:ocr"]).toBe(profile!.id);
+      // A route the person chose (Custom) stays theirs.
+      await ai.setClassRoute({ route: "ocr", profileId: ids.summary });
+      expect(await routesOf.adoptInstalledOcrAtStart()).toBe(false);
+      expect((await routes())["class:ocr"]).toBe(ids.summary);
+      // No setup recorded at all: nothing to adopt for.
+      await settings.delete(presetSettingKey);
+      expect(await routesOf.adoptInstalledOcrAtStart()).toBe(false);
+      expect((await routes())["class:ocr"]).toBe(ids.summary);
+    }, 60_000);
+
     it("writes nothing when a model the setup needs is missing, and names it", async () => {
       await splitLibrary();
       const { ai } = fakeAi();

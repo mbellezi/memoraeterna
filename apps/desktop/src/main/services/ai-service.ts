@@ -1029,11 +1029,13 @@ export class AiService {
         if (!localModel || localModel.status !== "ready")
           throw new Error("errors.localModels.notReady");
         // A ranker exposes `reranking` only once it is validated for decide (rules/ai.md); until
-        // then it serves no task, and a profile cannot take it.
+        // then it serves no task, and a profile cannot take it. A formula reader serves no
+        // configurable task either but serves `class:ocr`, so it may (F7).
         if (
           !aiConfigurableTaskSchema.options.some((task) =>
             supportsTask(task, localModel.capabilities)
-          )
+          ) &&
+          !supportsDocumentOcr({ capabilities: localModel.capabilities, provider: null })
         )
           throw new Error("errors.localModels.rankerNotValidated");
         if (
@@ -1264,6 +1266,19 @@ export class AiService {
       await this.classRouteService().adoptInstalledOcr(catalogId);
     } catch (error) {
       this.options.logger?.error("Routing the installed OCR model failed", error);
+    }
+  }
+
+  /**
+   * At startup, once the local models' states are known: an OCR model installed earlier takes the
+   * `ocr` route its setup gives it when that adoption failed or never ran. Same guards as above
+   * (a setup, not Custom; a route already on it is left alone). Never throws.
+   */
+  public async adoptInstalledOcrAtStart(): Promise<void> {
+    try {
+      await this.classRouteService().adoptInstalledOcrAtStart();
+    } catch (error) {
+      this.options.logger?.error("Routing the installed OCR model at startup failed", error);
     }
   }
 
