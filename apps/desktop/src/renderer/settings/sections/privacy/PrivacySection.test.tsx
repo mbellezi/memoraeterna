@@ -253,7 +253,11 @@ describe("Privacy, drawn from the registry", () => {
     expect(rows).toEqual([
       ["Busca e semelhança", "Neste Mac", "Nada"],
       ["Classificação", "Neste Mac", "Nada"],
-      ["Escrita rápida", "Na nuvem · Assinatura ChatGPT", "Trechos das fontes e resumos"],
+      [
+        "Escrita rápida",
+        "Na nuvem · Assinatura ChatGPT",
+        "Trechos das fontes e resumos; a primeira página de um PDF sem título"
+      ],
       ["Escrita cuidadosa", "Na nuvem · Assinatura ChatGPT", "Trechos das fontes"],
       ["Respostas", "Na nuvem · Assinatura ChatGPT", "Sua pergunta e as notas citadas"],
       [

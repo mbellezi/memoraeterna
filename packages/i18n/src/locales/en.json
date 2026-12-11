@@ -4445,7 +4445,8 @@
       "transcripts": "Video transcripts",
       "ocr": "Formula OCR",
       "figures": "Figure descriptions",
-      "structure": "Structure reading"
+      "structure": "Structure reading",
+      "metadata": "Document metadata"
     },
     "labels": {
       "patch": "Extend an overview",
@@ -4500,7 +4501,8 @@
       "tidy": "Tidy a transcript",
       "formula": "Read a formula",
       "describe": "Describe a figure",
-      "propose": "Propose a document’s divisions"
+      "propose": "Propose a document’s divisions",
+      "first_page": "Read the first page’s title, authors and year"
     },
     "variables": {
       "overview_paragraphs": "The overview's paragraphs, kept as they are",
@@ -4570,7 +4572,8 @@
       "figure_caption": "The figure’s caption",
       "figure_text": "Text printed inside the figure",
       "document_header": "What the document is (kind, format, language, length, title)",
-      "evidence_sheet": "The document’s numbered outline and heading lines"
+      "evidence_sheet": "The document’s numbered outline and heading lines",
+      "first_page": "The text of the document’s first page (at most a few thousand characters)"
     },
     "purposes": {
       "shared": "Reusable wording composed into the affected model requests.",
@@ -4586,7 +4589,8 @@
       "transcripts": "Punctuates, capitalizes and paragraphs a video’s transcript when asked, keeping every spoken word.",
       "ocr": "Transcribes the display formulas of imported PDFs as LaTeX, one formula image at a time.",
       "figures": "Describes each kept picture of an imported PDF in the content language, so search and answers can use what it shows. Runs only on a remote writer that reads images.",
-      "structure": "Only when you ask in the structure review: a writer reads the document’s title, its outline and the lines that look like headings, each with the start of the text that follows it, never the whole text, and chooses the divisions by line number, as an alternative to the automatic reading."
+      "structure": "Only when you ask in the structure review: a writer reads the document’s title, its outline and the lines that look like headings, each with the start of the text that follows it, never the whole text, and chooses the divisions by line number, as an alternative to the automatic reading.",
+      "metadata": "When a PDF names no title of its own and the import may use AI: a writer reads its first page only and gives the title, the authors and the year it prints; a title not found on that page is never kept, and a title or author you typed is never replaced."
     }
   },
   "prompts": {
@@ -6155,7 +6159,7 @@
         "judge": "Notes and excerpts compared",
         "ocr": "Images of the formulas in your PDFs",
         "structure": "Title, outline and lines that look like headings (with the start of the text after each), only when you ask",
-        "writeFast": "Excerpts of sources and summaries",
+        "writeFast": "Excerpts of sources and summaries; the first page of a PDF that names no title",
         "writeQuality": "Excerpts of sources"
       }
     },

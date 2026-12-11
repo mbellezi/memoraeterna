@@ -79,6 +79,15 @@ import { normalizeCaptureUrl } from "./capture-url.js";
 import { createCropKeeper } from "./crop-keeper.js";
 import type { AiService } from "./ai-service.js";
 import { createFigureDescriber } from "./figure-describer.js";
+import {
+  firstPageEligibility,
+  firstPageMetadataLimits,
+  firstPageText,
+  readFirstPage,
+  titleIsFileName,
+  withFirstPageReading
+} from "./first-page-metadata.js";
+import { firstPageMetadataOperation } from "./ai-task-parameters.js";
 import { createCapturedPictures, type CapturedPictures } from "./captured-pictures.js";
 import { createWebImageKeeper } from "./web-image-keeper.js";
 import { createFormulaReader, type FormulaOcrPort } from "./formula-reader.js";
@@ -121,6 +130,13 @@ export interface IngestionServiceOptions {
   figureNotes?: {
     getAi: () => AiService | null;
     getContentLanguage: () => Promise<string>;
+  };
+  /**
+   * A PDF that names no title (F7, the owner's "Pedir à IA"): the writer that reads its first page
+   * for title, authors and year (`first-page-metadata.ts`). Absent, the file name stays the title.
+   */
+  firstPageMetadata?: {
+    getAi: () => Pick<AiService, "runDefaultTask" | "taskRouteModel"> | null;
   };
 }
 
@@ -675,7 +691,13 @@ export class IngestionService {
         mimeType: prepared.mimeType,
         data: prepared.data
       },
-      title: typeof title === "string" && title.trim() ? title : null,
+      // A title that is only the file name says nothing of the document: the sheet names none.
+      title:
+        typeof title === "string" &&
+        title.trim() &&
+        !titleIsFileName(prepared.draft.provenance.title)
+          ? title
+          : null,
       language: typeof language === "string" && language.trim() ? language : null
     };
   }
@@ -1220,6 +1242,17 @@ export class IngestionService {
     }
     const { sourceItem, document, structure, edited: editedDuplicate } = persisted;
     publishObjectKindChanged("source", [sourceItem.id], updating ? "updated" : "created");
+    // A new PDF without a title of its own: its first page read before its processing is queued,
+    // so every later request of this source names the title it prints (`first-page-metadata.ts`).
+    if (!duplicate)
+      await this.readFirstPageMetadata({
+        sourceItemId: sourceItem.id,
+        descriptor,
+        sourceOrigin: input.sourceOrigin,
+        file: input.originalAsset ?? null,
+        conversion: input.conversion,
+        plan: input.processingPlan
+      });
 
     if (structure) {
       return {
@@ -1253,6 +1286,58 @@ export class IngestionService {
       requiresStructureReview: false,
       duplicate: Boolean(duplicate)
     };
+  }
+
+  /**
+   * The first page of a new PDF source read for its title, authors and year, when its title is
+   * still the file name, its plan may use AI and a writer is routed: one call, bounded by
+   * `firstPageMetadataLimits.deadlineMs`, saved through the source edit path (the Source panel
+   * hears it as an update). Whatever fails leaves the file name: it never fails or holds the import.
+   */
+  private async readFirstPageMetadata(input: {
+    sourceItemId: string;
+    descriptor: SourceDescriptor;
+    sourceOrigin: string;
+    file: { fileName: string; mimeType: string } | null;
+    conversion: MarkdownConversionResult;
+    plan: ProcessingPlanRequest;
+  }): Promise<void> {
+    try {
+      const ai = this.options.firstPageMetadata?.getAi();
+      if (
+        !ai ||
+        firstPageEligibility({
+          sourceOrigin: input.sourceOrigin,
+          fileName: input.file?.fileName ?? null,
+          mimeType: input.file?.mimeType ?? null,
+          descriptor: input.descriptor,
+          plan: input.plan
+        }) !== null
+      )
+        return;
+      if (!(await ai.taskRouteModel("structured-output", firstPageRouteContext))) return;
+      const page = firstPageText(input.conversion.markdown, input.conversion.blocks);
+      if (!page) return;
+      const outcome = await readFirstPage(ai, page, {
+        sourceItemId: input.sourceItemId,
+        signal: AbortSignal.timeout(firstPageMetadataLimits.deadlineMs)
+      });
+      if (!outcome.ok) return;
+      const source = await createSourceItemRepository(this.requirePool()).findById(
+        input.sourceItemId
+      );
+      const stored = SourceDescriptorSchema.safeParse(source?.metadata.descriptor);
+      if (!source || !stored.success) return;
+      const descriptor = withFirstPageReading(stored.data, outcome.reading);
+      if (!descriptor) return;
+      await this.editSource({
+        sourceItemId: source.id,
+        expectedUpdatedAt: source.updatedAt.toISOString(),
+        descriptor
+      });
+    } catch {
+      // A refused save (the person renamed it first, or processing began) keeps what is there.
+    }
   }
 
   /** The result for a source already in the Library: its own ids, nothing stored or queued. */
@@ -2042,3 +2127,9 @@ function detectMimeType(fileName: string, data: Uint8Array): string {
     )[extension] ?? "application/octet-stream"
   );
 }
+
+/** The first page's call states its own operation on the writing class (its route keys). */
+const firstPageRouteContext = {
+  operation: firstPageMetadataOperation,
+  workloadClass: "write-fast"
+} as const;

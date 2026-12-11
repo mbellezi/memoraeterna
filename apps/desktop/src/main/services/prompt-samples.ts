@@ -1,4 +1,9 @@
 import { buildTranscriptTidyPrompt, rebuildPassage } from "./transcript-tidy.js";
+import {
+  checkFirstPageAnswer,
+  firstPageAnswerSchema,
+  renderFirstPagePrompt
+} from "./first-page-metadata.js";
 import { structureProposalAnswerSchema } from "./structure-proposal-contract.js";
 import { renderStructureReadingPrompt } from "./structure-proposal-writer.js";
 import { createHash } from "node:crypto";
@@ -319,6 +324,33 @@ export function promptSampleCall(
         task: "text-generation",
         validate: (o) => {
           if (parseRelationExplanation(o) === null) throw new Error("prompts.errors.sample");
+        }
+      };
+    }
+    if (promptId === "metadata.first_page") {
+      // A fictional first page: the answer must name the title it prints.
+      const page = [
+        "Journal of Fictional Studies · 2025",
+        "",
+        `## ${source.title}`,
+        "",
+        "Ana Exemplo, Bruno Ficticio",
+        "",
+        "Published 2025. Abstract: a fictional study of recall with feedback."
+      ].join("\n");
+      return {
+        input: renderFirstPagePrompt(page),
+        task: "structured-output",
+        validate: (o) => {
+          let parsed: unknown;
+          try {
+            parsed = parseSingleJsonObject(o);
+          } catch {
+            throw new Error("prompts.errors.sample");
+          }
+          const answer = firstPageAnswerSchema.safeParse(parsed);
+          if (!answer.success || !checkFirstPageAnswer(answer.data, page))
+            throw new Error("prompts.errors.sample");
         }
       };
     }

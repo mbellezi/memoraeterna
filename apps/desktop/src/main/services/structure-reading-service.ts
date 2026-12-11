@@ -25,13 +25,16 @@ import {
 import {
   defaultPriceTable,
   DocumentDivisionCandidateSchema,
+  MetadataFieldProvenanceSchema,
   processingPlanUsesWriter,
   resolvePrice,
   tokensCostUsd,
   validateDivisionTree,
+  type MetadataFieldProvenance,
   type ResolvedPrice,
   type SourceItemType
 } from "@app/domain";
+import { titleIsFileName } from "./first-page-metadata.js";
 
 import type {
   StructureReader,
@@ -425,7 +428,11 @@ export class StructureReadingService {
       status: structure.status,
       rootSourceItemId: structure.rootSourceItemId,
       sourceType: source.type,
-      title: source.title || null,
+      // A title that is only the file name says nothing of the document: the sheet names none.
+      title:
+        source.title && !titleIsFileName(storedTitleProvenance(source.metadata.descriptor))
+          ? source.title
+          : null,
       language: document.language || null,
       format: structure.format,
       markdown: document.canonicalMarkdown,
@@ -574,6 +581,14 @@ function usageOf(usage: StructureProposalUsage): StructureReadingUsage {
     costUsd: usage.cost,
     seconds: usage.seconds
   };
+}
+
+/** The provenance of a stored descriptor's title, when it records one. */
+function storedTitleProvenance(descriptor: unknown): MetadataFieldProvenance | undefined {
+  const provenance = (descriptor as { provenance?: { title?: unknown } } | null | undefined)
+    ?.provenance?.title;
+  const parsed = MetadataFieldProvenanceSchema.safeParse(provenance);
+  return parsed.success ? parsed.data : undefined;
 }
 
 /** The version of `rawEvidence.pages` whose runs were placed by the blocks' text. */

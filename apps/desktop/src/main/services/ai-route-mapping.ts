@@ -132,7 +132,9 @@ export const f3Operations: readonly string[] = [
   // F7's figure notes: a kept picture described on the writing class, by a writer that reads images.
   "figure_description",
   // F7's import lab: a document's divisions proposed from an evidence sheet on the writing class.
-  "structure_proposal"
+  "structure_proposal",
+  // F7's first page: a PDF without a title of its own read for title, authors and year.
+  "first_page_metadata"
 ];
 
 /**

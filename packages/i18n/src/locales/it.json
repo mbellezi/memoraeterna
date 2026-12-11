@@ -4445,7 +4445,8 @@
       "transcripts": "Trascrizioni dei video",
       "ocr": "OCR delle formule",
       "figures": "Descrizioni delle figure",
-      "structure": "Lettura della struttura"
+      "structure": "Lettura della struttura",
+      "metadata": "Metadati del documento"
     },
     "labels": {
       "patch": "Ampliare una panoramica",
@@ -4500,7 +4501,8 @@
       "tidy": "Sistemare una trascrizione",
       "formula": "Leggere una formula",
       "describe": "Descrivere una figura",
-      "propose": "Proporre le divisioni di un documento"
+      "propose": "Proporre le divisioni di un documento",
+      "first_page": "Leggere titolo, autori e anno nella prima pagina"
     },
     "variables": {
       "overview_paragraphs": "I paragrafi della panoramica, mantenuti come sono",
@@ -4570,7 +4572,8 @@
       "figure_caption": "La didascalia della figura",
       "figure_text": "Testo stampato nella figura",
       "document_header": "Che cos’è il documento (tipo, formato, lingua, lunghezza, titolo)",
-      "evidence_sheet": "Le righe numerate dell’indice e dei titoli del documento"
+      "evidence_sheet": "Le righe numerate dell’indice e dei titoli del documento",
+      "first_page": "Il testo della prima pagina del documento (al massimo qualche migliaio di caratteri)"
     },
     "purposes": {
       "shared": "Testo riutilizzabile incluso nelle richieste al modello indicate.",
@@ -4586,7 +4589,8 @@
       "transcripts": "Punteggia, corregge le maiuscole e divide in paragrafi la trascrizione di un video su richiesta, mantenendo ogni parola detta.",
       "ocr": "Trascrive in LaTeX le formule dei PDF importati, un'immagine di formula alla volta.",
       "figures": "Descrive ogni figura conservata di un PDF importato nella lingua dei contenuti, perché la ricerca e le risposte usino ciò che mostra. Viene eseguito solo su un modello di scrittura remoto che legge le immagini.",
-      "structure": "Solo quando lo chiedi nella revisione della struttura: un modello di scrittura legge il titolo del documento, l’indice e le righe che sembrano titoli, ognuna con l’inizio del testo che segue, mai il testo intero, e sceglie le divisioni per numero di riga, in alternativa alla lettura automatica."
+      "structure": "Solo quando lo chiedi nella revisione della struttura: un modello di scrittura legge il titolo del documento, l’indice e le righe che sembrano titoli, ognuna con l’inizio del testo che segue, mai il testo intero, e sceglie le divisioni per numero di riga, in alternativa alla lettura automatica.",
+      "metadata": "Quando un PDF non ha un titolo proprio e l’importazione può usare l’IA: un redattore legge solo la prima pagina e restituisce il titolo, gli autori e l’anno che vi sono stampati; un titolo che non si trova in quella pagina non viene mai tenuto, e un titolo o un autore che hai scritto non viene mai sostituito."
     }
   },
   "prompts": {
@@ -6155,7 +6159,7 @@
         "judge": "Note ed estratti confrontati",
         "ocr": "Immagini delle formule dei tuoi PDF",
         "structure": "Titolo, indice e righe che sembrano titoli (con l’inizio del testo che segue), solo quando lo chiedi",
-        "writeFast": "Estratti delle fonti e riassunti",
+        "writeFast": "Estratti delle fonti e riassunti; la prima pagina di un PDF senza titolo",
         "writeQuality": "Estratti delle fonti"
       }
     },

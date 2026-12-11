@@ -732,6 +732,8 @@ void app.whenReady().then(() => {
       getAi: () => aiService ?? null,
       getContentLanguage: async () => (await settingsService!.getApp()).contentLanguage
     },
+    // A PDF that names no title: its first page read for title, authors and year (F7).
+    firstPageMetadata: { getAi: () => aiService ?? null },
     fetchExternalPage: (url, init) =>
       net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
     // A video's transcript: captions in the content language, then the interface's (F7).

@@ -68,6 +68,13 @@ function model() {
             { new: { title: "Oceans", description: "Seas, tides and currents." }, members: ["T2"] }
           ]
         };
+      else if (id === "metadata.first_page")
+        output = {
+          title: "Synthetic recall study",
+          subtitle: null,
+          authors: ["Ana Exemplo"],
+          year: 2025
+        };
       else if (id === "structure.propose")
         output = {
           divisions: [

@@ -61,6 +61,13 @@ export const relationTypingRepairOperation = "relation_typing_repair";
 export const structureProposalOperation = "structure_proposal";
 
 /**
+ * The call that reads a PDF's title, authors and year from its first page when the file names no
+ * title (F7, the owner's "Pedir à IA"): a short structured copy on the `write-fast` class, judged
+ * like the structure reading, so reasoning is low by default and a local writer decodes greedily.
+ */
+export const firstPageMetadataOperation = "first_page_metadata";
+
+/**
  * What a task adds beneath the profile's parameters, beyond sizing (`maxTokens`, `contextWindow`).
  * Any default here changes the effective parameters, so a run fingerprint must include it.
  */
@@ -83,7 +90,9 @@ export function aiTaskBehaviorDefaults(
       operation === topicOverviewOperation ||
       operation === relationTypingOperation ||
       operation === relationTypingRepairOperation);
-  const structure = taskType === "structured-output" && operation === structureProposalOperation;
+  const structure =
+    taskType === "structured-output" &&
+    (operation === structureProposalOperation || operation === firstPageMetadataOperation);
   return {
     ...(localModel && (taskType === "atomic-note-generation" || structure)
       ? { temperature: 0 }
