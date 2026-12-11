@@ -49,9 +49,12 @@ import type {
 } from "@app/domain/topic-tree";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { ProviderUnavailableError } from "@app/ai";
+
 import { clusterTopics } from "../../workers/topic-clustering.worker.js";
 import { detectCommunitiesLouvain } from "../../workers/topic-communities.js";
 import { JobSupervisor } from "../job-supervisor.js";
+import type { KnowledgeService } from "../knowledge-service.js";
 import { createTopicTreeServices } from "./index.js";
 import type { TopicTreeServices } from "./index.js";
 import { TopicStructureJobs } from "./topic-build.js";
@@ -176,6 +179,15 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
   let pool: PgPool;
   let services: TopicTreeServices;
   let supervisor: JobSupervisor;
+  /**
+   * The heavy lane, with the topic hooks wired as in the app: it runs imports (which fail for good
+   * here: their payload names no run) and note embeddings (answered by `embedAnswer`).
+   */
+  let heavy: JobSupervisor;
+  let embedAnswer: () => Promise<{ embedded: boolean; reason?: string }> = async () => ({
+    embedded: false,
+    reason: "unchanged"
+  });
   let current: TopicTreeConfig = smallConfig;
   let spaceOverride: SpaceResolution | null = null;
   /** A clustering a test hands the builds instead of the worker's (null: the worker's). */
@@ -337,14 +349,23 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
   const resultOf = (jobs: JobRecord[], type: string) =>
     jobs.filter((job) => job.type === type).map((job) => job.result ?? { error: job.error });
 
-  /** An import still on its way (queued for the heavy lane, which these tests never run). */
+  /** An import still on its way: a queued ingestion job (one attempt). */
   const queueImport = async (): Promise<string> =>
-    (await createJobRepository(pool).create({ type: "ingestion", payload: {} })).id;
-  /** The import's job ended, and the supervisor's hook told the topic tree so. */
-  async function endImport(jobId: string): Promise<void> {
-    await pool.query("update jobs set status = 'succeeded' where id = $1", [jobId]);
-    await services.hooks.noteWorkEnded?.();
+    (await createJobRepository(pool).create({ type: "ingestion", payload: {}, maxAttempts: 1 })).id;
+  /** The heavy lane runs its next job; the supervisor itself tells the topic tree it ended. */
+  async function runHeavy(type: string): Promise<JobRecord> {
+    const job = await heavy.runOnce();
+    expect(job?.type).toBe(type);
+    return job!;
   }
+  /** One queued import ends for good on the heavy lane (with the supervisor's hook). */
+  async function endImport(): Promise<string> {
+    const job = await runHeavy("ingestion");
+    expect(job.status).toBe("failed");
+    return job.id;
+  }
+  const queuedBuilds = () =>
+    count("select count(*) from jobs where type = $1 and status = 'queued'", [topicJobTypes.build]);
 
   beforeAll(async () => {
     workDir = await mkdtemp(join(tmpdir(), "memora-topic-build-"));
@@ -370,27 +391,36 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
       pollIntervalMs: 20,
       logger: quiet
     });
+    heavy = new JobSupervisor({
+      getPool: () => pool,
+      lightJobs: services.jobs,
+      topicHooks: services.hooks,
+      knowledgeService: {
+        embedAtomicNote: () => embedAnswer()
+      } as unknown as KnowledgeService,
+      pollIntervalMs: 20,
+      logger: quiet
+    });
   }, 120_000);
 
   afterAll(async () => {
     await supervisor?.stop().catch(() => undefined);
+    await heavy?.stop().catch(() => undefined);
     services?.dispose();
     if (pool) await closePgPool(pool).catch(() => undefined);
     await manager?.stop().catch(() => undefined);
     await rm(workDir, { recursive: true, force: true });
   }, 30_000);
 
-  let importing = "";
-
-  it("keeps a library below bootstrap.minItems clusterable notes in Unsorted while an import still writes notes", async () => {
+  it("keeps a library below bootstrap.minItems clusterable notes in Unsorted while an import job is queued", async () => {
     const first = await insertSource("Source alpha");
     const second = await insertSource("Source beta");
     await insertNotes(first, fixtureNotes(groupRows(0, 0, 3)));
     await insertNotes(second, fixtureNotes(groupRows(1, 0, 2)));
     expect((await services.ensureActiveTree())?.kind).toBe("ready");
-    importing = await queueImport();
+    await queueImport();
     // 5 notes and 2 roots reach minItems (6): PLACE waits for one build, which makes no topic of
-    // 5 notes while an import is on its way and places them in Unsorted instead.
+    // 5 notes while an import job is queued and places them in Unsorted instead.
     const jobs = await placeAll();
     const builds = resultOf(jobs, topicJobTypes.build);
     expect(builds[0]).toMatchObject({
@@ -402,6 +432,7 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     expect(await count("select count(*) from topics where role = 'topic'")).toBe(0);
     await expectReachable();
     await expectExact();
+    await endImport();
   });
 
   it("makes the first topics of a small library in process, roots placed with their notes", async () => {
@@ -409,10 +440,8 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
       await pool.query<{ id: string }>("select id from source_items where title = 'Source beta'")
     ).rows[0]!.id;
     await insertNotes(second, fixtureNotes(groupRows(1, 2, 5)));
-    // From bootstrap.minItems the cold start is today's, with an import still on its way.
-    expect(
-      await count("select count(*) from jobs where id = $1 and status = 'queued'", [importing])
-    ).toBe(1);
+    // From bootstrap.minItems the cold start is today's, with an import job still queued.
+    await queueImport();
     const jobs = await placeAll();
     const [build] = resultOf(jobs, topicJobTypes.build).filter(
       (result) => result.status === "applied"
@@ -441,18 +470,18 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
         ).length
       ).toBeGreaterThan(0);
     }
+    await endImport();
   });
 
   it("builds the early first tree of 11 notes once the import that wrote them ended (Saída A)", async () => {
-    await pool.query("update jobs set status = 'succeeded' where id = $1", [importing]);
     await reset(earlyConfig);
     const paper = await insertSource("A paper");
-    const job = await queueImport();
+    await queueImport();
     await insertNotes(paper, fixtureNotes(groupRows(2, 0, 11)));
     expect((await services.ensureActiveTree())?.kind).toBe("ready");
     // The import's notes arrive while it runs: 11 notes and the paper make 12 items, so PLACE
     // hands them to the build, which places them in Unsorted, one note short of a first topic
-    // (J1's first run on 2026-12-11), while the import is still on its way.
+    // (J1's first run on 2026-12-11), while the import's job is still queued or running.
     const placed = await placeAll();
     expect(resultOf(placed, topicJobTypes.place)).toEqual([
       expect.objectContaining({ status: "awaiting_build" })
@@ -469,7 +498,9 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     // Its end asks the build (debounced), which makes the first tree with what there is.
     const events: { treeId: string; topicIds: readonly string[] | null }[] = [];
     const unsubscribe = services.changes.subscribe((event) => events.push(event));
-    await endImport(job);
+    expect(await queuedBuilds()).toBe(0);
+    await endImport();
+    expect(await queuedBuilds()).toBe(1);
     const built = await runQueued(topicJobTypes.build);
     const [build] = resultOf(built, topicJobTypes.build);
     expect(build).toMatchObject({
@@ -504,17 +535,10 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     unsubscribe();
     expect(events).toEqual([expect.objectContaining({ treeId: tree.id, topicIds: null })]);
     // Another import ending asks nothing of a tree that has topics.
-    expect(
-      await count("select count(*) from jobs where type = $1 and status = 'queued'", [
-        topicJobTypes.build
-      ])
-    ).toBe(0);
-    await services.hooks.noteWorkEnded?.();
-    expect(
-      await count("select count(*) from jobs where type = $1 and status = 'queued'", [
-        topicJobTypes.build
-      ])
-    ).toBe(0);
+    expect(await queuedBuilds()).toBe(0);
+    await queueImport();
+    await endImport();
+    expect(await queuedBuilds()).toBe(0);
   });
 
   it("asks for naming of the early first tree when topic AI runs", async () => {
@@ -556,13 +580,9 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     await reset(earlyConfig);
     await insertNotes(await insertSource("Clip one"), fixtureNotes(groupRows(3, 0, 4)));
     expect((await services.ensureActiveTree())?.kind).toBe("ready");
-    await services.hooks.noteWorkEnded?.();
-    const [early] = resultOf(await runQueued(topicJobTypes.build), topicJobTypes.build);
+    // Nothing pending: the clip's PLACE hands it to the build.
+    const [early] = resultOf(await placeAll(), topicJobTypes.build);
     expect(early).toMatchObject({ status: "applied", early: true, rows: 4, topics: 1 });
-    const queuedBuilds = () =>
-      count("select count(*) from jobs where type = $1 and status = 'queued'", [
-        topicJobTypes.build
-      ]);
     // Doubled to 8 notes, still below a first topic's size: PLACE tends it, no rebuild is asked.
     await insertNotes(await insertSource("Clip two"), fixtureNotes(groupRows(4, 0, 4)));
     await placeAll();
@@ -592,12 +612,12 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     const chapters: string[] = [];
     for (let group = 0; group < 3; group += 1)
       chapters.push(await insertSource(`Long chapter ${group}`, { parent: book }));
-    // Chapter 1's import ended with 5 notes; chapters 2 and 3 are queued (one job each).
-    const later = [await queueImport(), await queueImport()];
+    // Chapter 1's import ends with 5 notes while the jobs of chapters 2 and 3 are queued.
+    for (let chapter = 0; chapter < 3; chapter += 1) await queueImport();
     await insertNotes(chapters[0]!, fixtureNotes(groupRows(0, 0, 5)));
     expect((await services.ensureActiveTree())?.kind).toBe("ready");
     await placeAll();
-    await services.hooks.noteWorkEnded?.();
+    await endImport();
     const [waiting] = resultOf(await runQueued(topicJobTypes.build), topicJobTypes.build);
     expect(waiting).toMatchObject({
       status: "waiting_for_items",
@@ -608,7 +628,8 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     // The rest of the book arrives: from bootstrap.minItems the regular, chapter-seeded build.
     await insertNotes(chapters[1]!, fixtureNotes(groupRows(1, 0, 12)));
     await insertNotes(chapters[2]!, fixtureNotes(groupRows(2, 0, 12)));
-    for (const job of later) await endImport(job);
+    await endImport();
+    await endImport();
     const jobs = await placeAll();
     const [build] = resultOf(jobs, topicJobTypes.build).filter(
       (result) => result.status === "applied"
@@ -620,6 +641,107 @@ describe.skipIf(!sidecarAvailable)("the topic structure jobs on the PostgreSQL s
     );
     await expectReachable();
     await expectExact();
+  });
+
+  /** A note's embedding job, queued for the heavy lane (`due`: claimable now). */
+  async function queueEmbedding(noteId: string, due: boolean): Promise<string> {
+    return (
+      await createJobRepository(pool).create({
+        type: "note-embedding",
+        payload: { atomicNoteId: noteId },
+        maxAttempts: 1,
+        ...(due ? {} : { runAfter: new Date(Date.now() + 3_600_000) })
+      })
+    ).id;
+  }
+
+  it("builds the PLACE-only early tree of typed notes: nothing pending, no import end", async () => {
+    await reset(earlyConfig);
+    await insertNotes(await insertSource("Typed notes"), fixtureNotes(groupRows(4, 0, 3)));
+    expect((await services.ensureActiveTree())?.kind).toBe("ready");
+    const jobs = await placeAll();
+    expect(jobs.map((job) => [job.type, job.result?.status])).toEqual([
+      ["topic-place", "awaiting_build"],
+      ["topic-build", "applied"],
+      ["topic-sweep", "swept"]
+    ]);
+    expect(resultOf(jobs, topicJobTypes.build)[0]).toMatchObject({ early: true, rows: 3 });
+    await expectReachable();
+  });
+
+  it("waits for a queued note embedding, then builds when the supervisor ends it", async () => {
+    await reset(earlyConfig);
+    const ids = await insertNotes(await insertSource("A text"), fixtureNotes(groupRows(5, 0, 8)));
+    expect((await services.ensureActiveTree())?.kind).toBe("ready");
+    // A note's embedding waits for its turn (not yet due); the import ends meanwhile.
+    const embedding = await queueEmbedding(ids[0]!, false);
+    await queueImport();
+    await placeAll();
+    await endImport();
+    const [waiting] = resultOf(await runQueued(topicJobTypes.build), topicJobTypes.build);
+    expect(waiting).toMatchObject({ status: "waiting_for_items", noteWorkPending: true });
+    expect(await count("select count(*) from topics where role = 'topic'")).toBe(0);
+    // The embedding ends (its vector unchanged): its own end asks the build, which builds.
+    await pool.query("update jobs set run_after = now() where id = $1", [embedding]);
+    embedAnswer = async () => ({ embedded: false, reason: "unchanged" });
+    expect((await runHeavy("note-embedding")).status).toBe("succeeded");
+    expect(await queuedBuilds()).toBe(1);
+    const [build] = resultOf(await runQueued(topicJobTypes.build), topicJobTypes.build);
+    expect(build).toMatchObject({ status: "applied", early: true, rows: 8 });
+  });
+
+  it("does not let a job set aside for a provider outage hold the early tree", async () => {
+    await reset(earlyConfig);
+    const ids = await insertNotes(await insertSource("A clip"), fixtureNotes(groupRows(0, 0, 4)));
+    expect((await services.ensureActiveTree())?.kind).toBe("ready");
+    await queueImport();
+    const embedding = await queueEmbedding(ids[0]!, true);
+    await placeAll();
+    await endImport();
+    embedAnswer = async () => {
+      throw new ProviderUnavailableError("remote:codex", 30_000);
+    };
+    try {
+      const aside = await runHeavy("note-embedding");
+      expect(aside).toMatchObject({ id: embedding, status: "queued" });
+      expect(aside.blockedClass).not.toBeNull();
+    } finally {
+      embedAnswer = async () => ({ embedded: false, reason: "unchanged" });
+    }
+    // Set aside it waits for its blocker, not a worker: the build makes the tree.
+    const [build] = resultOf(await runQueued(topicJobTypes.build), topicJobTypes.build);
+    expect(build).toMatchObject({ status: "applied", early: true, rows: 4 });
+    expect((await heavy.requestCancel(embedding))?.status).toBe("canceled");
+  });
+
+  it("recovers a trigger a crash lost: the startup sweep runs after the startup recovery", async () => {
+    await reset(earlyConfig);
+    await insertNotes(await insertSource("A paper"), fixtureNotes(groupRows(1, 0, 5)));
+    expect((await services.ensureActiveTree())?.kind).toBe("ready");
+    // An import was running on its last attempt when the app died: its notes waited in Unsorted.
+    const crashed = await queueImport();
+    await pool.query(
+      `update jobs set status = 'running', attempts = max_attempts, locked_at = now(),
+         locked_by = 'gone' where id = $1`,
+      [crashed]
+    );
+    expect(resultOf(await placeAll(), topicJobTypes.place)[0]).toMatchObject({
+      status: "applied"
+    });
+    expect(await count("select count(*) from topics where role = 'topic'")).toBe(0);
+    // The next start: the supervisor's recovery fails the job (no hook), then the topic services
+    // start, whose sweep the light lane claims only after that recovery.
+    await createJobRepository(pool).recoverInterrupted();
+    expect(
+      await count("select count(*) from jobs where id = $1 and status = 'failed'", [crashed])
+    ).toBe(1);
+    expect(await queuedBuilds()).toBe(0);
+    await services.start();
+    const jobs = await drain();
+    expect(resultOf(jobs, topicJobTypes.sweep)[0]).toMatchObject({ status: "awaiting_build" });
+    expect(resultOf(jobs, topicJobTypes.build)).toEqual([
+      expect.objectContaining({ status: "applied", early: true, rows: 5 })
+    ]);
   });
 
   it("builds a large library with the Louvain-kNN builder, equal to the in-process build", async () => {

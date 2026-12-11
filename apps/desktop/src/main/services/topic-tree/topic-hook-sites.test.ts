@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ProviderUnavailableError } from "@app/ai";
 import type { JobRecord, PgPool } from "@app/db";
 
 import type { AiService } from "../ai-service.js";
@@ -19,13 +20,20 @@ const mocks = vi.hoisted(() => ({
     releaseBlocks: vi.fn(),
     claimNext: vi.fn(),
     update: vi.fn(),
-    reportProgress: vi.fn()
-  }
+    reportProgress: vi.fn(),
+    setAside: vi.fn(),
+    findById: vi.fn(),
+    requestCancel: vi.fn()
+  },
+  runs: { setAside: vi.fn(), cancel: vi.fn(), fail: vi.fn(), cancelPendingForJob: vi.fn() },
+  documents: { findById: vi.fn() }
 }));
 vi.mock("@app/db", async (original) => ({
   ...(await original<typeof import("@app/db")>()),
   createAtomicNoteRepository: () => mocks.notes,
-  createJobRepository: () => mocks.jobs
+  createJobRepository: () => mocks.jobs,
+  createIngestionRunRepository: () => mocks.runs,
+  createDocumentRepository: () => mocks.documents
 }));
 
 const noteId = "55555555-5555-4555-8555-555555555555";
@@ -226,34 +234,162 @@ describe("the note-embedding job", () => {
     await runEmbeddingJob({ embedded: false, reason: "no_embedding" }, edit);
     expect(edit.reembeddingEnded).not.toHaveBeenCalled();
   });
-
-  it("leaves the early first tree to the note's own PLACE, which runs after the job", async () => {
-    const sink = hooks();
-    await runEmbeddingJob({ embedded: true }, sink);
-    expect(sink.noteWorkEnded).not.toHaveBeenCalled();
-  });
 });
 
-describe("the end of an import", () => {
-  it("asks the topic tree for its early first tree once the job's row says it ended", async () => {
-    const sink = hooks();
-    const supervisor = new JobSupervisor({ getPool: () => ({}) as PgPool, topicHooks: sink });
-    // An import whose payload names no run fails for good (no retry, no blocker).
-    mocks.jobs.claimNext.mockResolvedValue({
+describe("the end of note work (the early first tree)", () => {
+  const importJob = (overrides: Partial<JobRecord> = {}) =>
+    ({
       id: "import",
       type: "ingestion",
       attempts: 3,
       maxAttempts: 3,
       progress: 0,
-      payload: {}
-    } satisfies Partial<JobRecord>);
-    mocks.jobs.update.mockResolvedValue({ id: "import" });
-    await supervisor.runOnce();
+      payload: {},
+      ...overrides
+    }) satisfies Partial<JobRecord>;
+
+  /** Runs one heavy job; the knowledge service's embedding answers with `embed`. */
+  async function runHeavy(
+    job: Partial<JobRecord>,
+    embed: (signal: AbortSignal) => Promise<{ embedded: boolean; reason?: string }> = async () => ({
+      embedded: true
+    }),
+    during?: (supervisor: JobSupervisor, sink: ReturnType<typeof hooks>) => Promise<void>
+  ) {
+    const sink = hooks();
+    const supervisor = new JobSupervisor({
+      getPool: () => ({}) as PgPool,
+      knowledgeService: {
+        embedAtomicNote: (_id: string, signal: AbortSignal) => embed(signal)
+      } as unknown as KnowledgeService,
+      topicHooks: sink
+    });
+    mocks.jobs.claimNext.mockResolvedValue(job);
+    mocks.jobs.update.mockResolvedValue({ id: job.id });
+    mocks.jobs.findById.mockResolvedValue({ id: job.id });
+    const running = supervisor.runOnce();
+    if (during) await during(supervisor, sink);
+    await running;
+    await supervisor.stop();
+    return sink;
+  }
+
+  /** The hook ran once, after the job's last row write. */
+  function expectCalledAfter(sink: ReturnType<typeof hooks>, write: ReturnType<typeof vi.fn>) {
     expect(sink.noteWorkEnded).toHaveBeenCalledOnce();
-    const updated = mocks.jobs.update.mock.invocationCallOrder.at(-1)!;
-    expect(sink.noteWorkEnded.mock.invocationCallOrder[0]).toBeGreaterThan(updated);
+    const written = write.mock.invocationCallOrder.at(-1)!;
+    expect(sink.noteWorkEnded.mock.invocationCallOrder[0]).toBeGreaterThan(written);
+  }
+
+  it("asks for the build once an import failed for good, after its row says so", async () => {
+    // An import whose payload names no run fails for good (no retry, no blocker).
+    const sink = await runHeavy(importJob());
+    expectCalledAfter(sink, mocks.jobs.update);
     // The other topic hooks are not this event's.
     expect(sink.reembeddingEnded).not.toHaveBeenCalled();
-    await supervisor.stop();
+  });
+
+  it("asks for the build when a note's embedding succeeds, as for every note-work type", async () => {
+    const sink = await runHeavy({
+      ...importJob({ id: "embed", type: "note-embedding", attempts: 1 }),
+      payload: { atomicNoteId: noteId }
+    });
+    expectCalledAfter(sink, mocks.jobs.update);
+    for (const reason of ["unchanged", "no_embedding"]) {
+      const quiet = await runHeavy(
+        {
+          ...importJob({ id: "embed", type: "note-embedding" }),
+          payload: { atomicNoteId: noteId }
+        },
+        async () => ({ embedded: false, reason })
+      );
+      expect(quiet.noteWorkEnded, reason).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("asks for the build when an import is set aside for a provider outage: it holds no worker", async () => {
+    mocks.documents.findById.mockRejectedValue(
+      new ProviderUnavailableError("remote:codex", 30_000)
+    );
+    const sink = await runHeavy(
+      importJob({
+        attempts: 1,
+        payload: {
+          ingestionRunId: "run",
+          documentId: "document",
+          sourceItemId: "source",
+          markdown: "Text"
+        }
+      })
+    );
+    expect(mocks.jobs.setAside).toHaveBeenCalledOnce();
+    expect(mocks.runs.setAside).toHaveBeenCalledWith("run");
+    expectCalledAfter(sink, mocks.jobs.setAside);
+  });
+
+  it("asks for the build when a job is cancelled in flight, once it has ended", async () => {
+    mocks.jobs.requestCancel.mockResolvedValue({
+      id: "embed",
+      type: "note-embedding",
+      status: "running"
+    });
+    const sink = await runHeavy(
+      {
+        ...importJob({ id: "embed", type: "note-embedding", attempts: 1 }),
+        payload: { atomicNoteId: noteId }
+      },
+      (signal) =>
+        new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(new Error("errors.common.canceled")))
+        ),
+      async (supervisor, sink) => {
+        await vi.waitFor(() => expect(supervisor.inFlightJobIds()).toEqual(["embed"]));
+        // The cancel request alone ends nothing: the worker ends the job.
+        await supervisor.requestCancel("embed");
+        expect(sink.noteWorkEnded).not.toHaveBeenCalled();
+      }
+    );
+    expect(mocks.jobs.update).toHaveBeenLastCalledWith(
+      "embed",
+      expect.objectContaining({ status: "canceled" })
+    );
+    expectCalledAfter(sink, mocks.jobs.update);
+  });
+
+  it("asks for the build when a queued import is cancelled at once", async () => {
+    const sink = hooks();
+    const supervisor = new JobSupervisor({ getPool: () => ({}) as PgPool, topicHooks: sink });
+    mocks.jobs.requestCancel.mockResolvedValue({ ...importJob(), status: "canceled" });
+    mocks.runs.cancelPendingForJob.mockResolvedValue(null);
+    await supervisor.requestCancel("import");
+    expect(mocks.runs.cancelPendingForJob).toHaveBeenCalledWith("import");
+    expectCalledAfter(sink, mocks.jobs.requestCancel);
+    // A cancel that only marks a running job, or of a job that is no note work, asks nothing.
+    const other = hooks();
+    const second = new JobSupervisor({ getPool: () => ({}) as PgPool, topicHooks: other });
+    mocks.jobs.requestCancel.mockResolvedValue({ ...importJob(), status: "running" });
+    await second.requestCancel("import");
+    mocks.jobs.requestCancel.mockResolvedValue({
+      ...importJob({ type: "relation-labels" }),
+      status: "canceled"
+    });
+    await second.requestCancel("labels");
+    expect(other.noteWorkEnded).not.toHaveBeenCalled();
+  });
+
+  it("does not ask while a failed job waits for its retry (it still counts as pending)", async () => {
+    const sink = await runHeavy(
+      {
+        ...importJob({ id: "embed", type: "note-embedding", attempts: 1 }),
+        payload: { atomicNoteId: noteId }
+      },
+      async () => {
+        throw new Error("errors.localModels.modelBusy");
+      }
+    );
+    const [, update] = mocks.jobs.update.mock.calls.at(-1)!;
+    expect(update).toMatchObject({ status: "queued" });
+    expect((update as { runAfter: Date }).runAfter.getTime()).toBeGreaterThan(Date.now());
+    expect(sink.noteWorkEnded).not.toHaveBeenCalled();
   });
 });

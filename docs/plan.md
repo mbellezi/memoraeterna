@@ -247,8 +247,8 @@ repository in `packages/db`, service in desktop main, clustering in a `worker_th
   language-agnostic (pt and en notes on one subject belong together).
 - **Bootstrap and cold start:** below ~12 items everything is a direct child of Topics and shown as
   Unsorted; at ~12 items a bottom-up bootstrap builds the first named tree (chapter centroids seed k-means
-  for a single hierarchical source). From 3 notes the first tree is also built once no import is still
-  writing notes (owner 2026-12-11, "Saída A"): one note-writing call answers 8-13 notes, so a first
+  for a single hierarchical source). From 3 notes the first tree is also built once no queued or running
+  job still writes or embeds notes (owner 2026-12-11, "Saída A"): one note-writing call answers 8-13 notes, so a first
   source gets its tree whatever it gives; the doubling trigger rebuilds that early tree at ~12.
 - **Areas (the top two levels):** an LLM Clio-style grouping of the level-2 topics into 7-16 Areas (target
   10 *(cal.)*; re-based from ~10-16 on Spike B's 7-12), validated by code and accepted only if level-2

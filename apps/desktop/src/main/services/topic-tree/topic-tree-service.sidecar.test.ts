@@ -292,12 +292,13 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
     expect(await count("select count(*) from topics")).toBe(1);
   });
 
-  /** An import still on its way (queued for the heavy lane, which these tests never run). */
-  let importing = "";
+  /** An import still on its way: a queued ingestion job (the heavy lane never runs here). */
+  const queueImport = async (): Promise<string> =>
+    (await createJobRepository(pool).create({ type: "ingestion", payload: {} })).id;
 
-  it("places items at the root while fewer than bootstrap.minItems exist and an import still writes notes; PLACE is idempotent", async () => {
+  it("places items at the root while fewer than bootstrap.minItems exist and an import job is queued; PLACE is idempotent", async () => {
     const [first] = sources;
-    importing = (await createJobRepository(pool).create({ type: "ingestion", payload: {} })).id;
+    const importing = await queueImport();
     const [job] = await place([first!]);
     expect(job?.status).toBe("succeeded");
     // Five notes and their root source wait in Unsorted (the root) until the build.
@@ -308,6 +309,7 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
     expect(again?.result).toMatchObject({ status: "no_change", placed: 0 });
     expect(await changeSets()).toBe(before);
     await expectCacheExact();
+    expect((await supervisor.requestCancel(importing))?.status).toBe("canceled");
   });
 
   it("waits for one build once bootstrap.minItems items wait, which places them all (D39)", async () => {
@@ -320,6 +322,8 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
     for (const [index, source] of others.entries()) {
       await insertNotes(source, groupRows(index + 1, 0, pointsPerGroup));
     }
+    // From bootstrap.minItems an import job still queued changes nothing.
+    const importing = await queueImport();
     const before = await changeSets();
     const jobs = await place(others);
     // No item-by-item PLACE into an empty tree: every root waits, then one cold-start build
@@ -336,8 +340,7 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
       4 * pointsPerGroup + 4
     );
     await expectCacheExact();
-    // From bootstrap.minItems the import on its way changed nothing.
-    await pool.query("update jobs set status = 'succeeded' where id = $1", [importing]);
+    expect((await supervisor.requestCancel(importing))?.status).toBe("canceled");
   });
 
   it("places new notes and roots into a built tree in one change-set per root", async () => {
@@ -540,6 +543,36 @@ describe.skipIf(!sidecarAvailable)("the topic service on the PostgreSQL sidecar"
       await expect(
         services.service.runPlace(stale, new AbortController().signal)
       ).resolves.toMatchObject({ status: "tree_inactive" });
+    } finally {
+      spaceOverride = null;
+    }
+  });
+  it("places notes at the root below the early minimum with nothing pending, counting notes, not sources", async () => {
+    // The empty tree the library reset left (the test above), its stale job run first.
+    await drain();
+    const typed = await insertSource("Typed notes", "hash-typed");
+    spaceOverride = { kind: "ready", space };
+    try {
+      expect((await services.ensureActiveTree())?.kind).toBe("ready");
+      await insertNotes(typed, groupRows(2, 0, 1));
+      const [one] = await place([typed]);
+      expect(one?.result).toMatchObject({ status: "applied", placed: 2 });
+      // Two notes and their source are three items but two notes: still no topic, no build.
+      await insertNotes(typed, groupRows(2, 1, 2));
+      const second = await place([typed]);
+      expect(second.map((job) => [job.type, job.result?.status])).toEqual([
+        ["topic-place", "applied"]
+      ]);
+      expect(await count("select count(*) from topics where parent_id is not null")).toBe(0);
+      // The third note is the early tree's minimum: PLACE hands the library to the build.
+      await insertNotes(typed, groupRows(2, 2, 3));
+      const third = await place([typed]);
+      expect(third.map((job) => [job.type, job.result?.status])).toEqual([
+        ["topic-place", "awaiting_build"],
+        ["topic-build", "applied"],
+        ["topic-sweep", "swept"]
+      ]);
+      expect(third[1]?.result).toMatchObject({ early: true, rows: 3, topics: 1 });
     } finally {
       spaceOverride = null;
     }

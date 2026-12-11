@@ -729,8 +729,8 @@ export class TopicStructureJobs {
       contentHash: vectors.contentHashes[row] as string,
       row
     }));
-    // Below bootstrap.minItems the early first tree waits while note work is pending (an import
-    // still writing or embedding notes, a book's later chapters): read only when it decides.
+    // Below bootstrap.minItems the early first tree waits while note work is pending (a queued or
+    // running import, a book's later chapters, a note's embedding): read only when it decides.
     const noteWork =
       coldStartGate(clusterable.length, config) === "when_settled"
         ? await noteWorkPending(pool)

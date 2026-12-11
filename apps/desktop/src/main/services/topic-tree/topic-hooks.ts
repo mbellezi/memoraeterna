@@ -39,8 +39,9 @@ export interface TopicChangeHooks {
   /** A re-embedding job of a space change ended (D26): the build looks at the new space again. */
   reembeddingEnded?(options?: TopicHookOptions): Promise<void>;
   /**
-   * An import ended (succeeded, failed for good, canceled) or was set aside: a library without
-   * topics asks its build, which makes the early first tree once no note work is pending.
+   * A note-work job (an import, a note generation, a note's embedding) ended (succeeded, failed
+   * for good, canceled) or was set aside: a library without topics asks its build, which makes the
+   * early first tree once no note work is pending.
    */
   noteWorkEnded?(options?: TopicHookOptions): Promise<void>;
   /**

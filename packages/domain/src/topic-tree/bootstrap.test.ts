@@ -129,7 +129,7 @@ describe("the cold start (D39)", () => {
       }
     });
 
-    it("waits while an import still writes notes (a book's later chapters, a second file)", () => {
+    it("waits while note work is pending (a book's later chapters, a second file whose ingestion job is queued)", () => {
       for (const clusterable of [3, 5, 11]) {
         expect(coldStartKind(clusterable, config, pending), `${clusterable}`).toBe("wait");
       }

@@ -201,8 +201,9 @@ describe("topic tree configuration", () => {
       { splitSignal: { signal: "coherence" } },
       { jobs: { debounceMs: 70_000 } },
       { repair: { mergeMaxSize: 50 } },
-      // A lone note never makes a topic.
-      { earlyBootstrap: { minItems: 1 } }
+      // A lone note or a pair never makes a topic.
+      { earlyBootstrap: { minItems: 1 } },
+      { earlyBootstrap: { minItems: 2 } }
     ]) {
       expect(TopicTreeConfigSchema.safeParse(input).success).toBe(false);
     }
@@ -210,6 +211,10 @@ describe("topic tree configuration", () => {
       TopicTreeConfigSchema.safeParse({ splitSignal: { signal: "coherence", threshold: 0.6 } })
         .success
     ).toBe(true);
+    // The early tree's floor holds under every preset (I4's leaf minimum is 3 or 4).
+    expect(TopicTreeConfigSchema.safeParse({ earlyBootstrap: { minItems: 3 } }).success).toBe(true);
+    for (const preset of topicTreePresets)
+      expect(topicTreeConfigForPreset(preset).earlyBootstrap.minItems).toBe(3);
   });
 
   it("overrides groups and validates the result", () => {

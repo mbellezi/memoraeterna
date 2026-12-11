@@ -75,8 +75,11 @@ export const noteWorkJobTypes: readonly string[] = [
 
 /**
  * Whether work that will still add clusterable notes is pending: a note-work job runs or waits
- * for a worker. A job a blocker set aside waits for its blocker, not for a worker, and holds
- * nothing (as the naming drain reads it), so an outage never keeps a library without a tree.
+ * for a worker (a queued retry whose `run_after` lies ahead included). A job a blocker set aside
+ * waits for its blocker, not for a worker, and holds nothing (as the naming drain reads it), so an
+ * outage never keeps a library without a tree. Only jobs are seen: a file still converting, before
+ * its ingestion job is queued, is not, so an early tree may be built before it and is then
+ * rebuilt by the doubling trigger.
  */
 export async function noteWorkPending(db: Queryable): Promise<boolean> {
   const result = await db.query<{ pending: boolean }>(
@@ -173,10 +176,10 @@ export class TopicTriggers {
   }
 
   /**
-   * A note-work job (an import) ended, for good or set aside: a tree without topics asks its build
-   * (debounced), which builds the early first tree once no note work is pending (coldStartGate).
-   * PLACE of an import's notes runs while the import still runs, so this end is the event that
-   * lets the early tree start; a tree with topics needs nothing here.
+   * A note-work job (noteWorkJobTypes) ended, for good or set aside: a tree without topics asks
+   * its build (debounced), which builds the early first tree once no note work is pending
+   * (coldStartGate). PLACE of an import's notes runs while the import still runs, so this end is
+   * the event that lets the early tree start; a tree with topics needs nothing here.
    */
   public async noteWorkEnded(options: TopicTriggerOptions = {}): Promise<EnqueuedTopicJob[]> {
     const db = this.database(options);

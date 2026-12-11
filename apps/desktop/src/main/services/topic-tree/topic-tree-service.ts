@@ -127,6 +127,13 @@ export function structuralConfigHash(config: TopicTreeConfig): string {
   return createHash("sha256").update(canonicalJson(structural)).digest("hex");
 }
 
+/** The notes among items (a tree's entries or pending items): what the early first tree counts. */
+function noteCount(items: Iterable<{ kind: string }>): number {
+  let count = 0;
+  for (const item of items) if (item.kind === "note") count += 1;
+  return count;
+}
+
 /** Bounds of the service's own work (engine parameters live in the tree's configuration). */
 export const topicServiceLimits = {
   /** Commit attempts of one PLACE after generation or event conflicts. */
@@ -408,8 +415,8 @@ export class TopicTreeService {
 
   /**
    * D39: no item-by-item PLACE into a tree without topics while at least `bootstrap.minItems`
-   * items are placed or wait unplaced, or, from `earlyBootstrap.minItems`, once no note work is
-   * pending (coldStartGate: the early first tree). `unplaced` is the scope's own count, already
+   * items are placed or wait unplaced, or, from `earlyBootstrap.minItems` notes, once no note work
+   * is pending (coldStartDue: the early first tree). `unplaced` is the scope's own count, already
    * part of the library's.
    */
   private async awaitingBuild(cache: TopicTreeCache, unplaced: number): Promise<boolean> {
@@ -419,28 +426,37 @@ export class TopicTreeService {
     );
     if (hasTopics) return false;
     const minimum = config.bootstrap.minItems;
-    let total = state.items.size + unplaced;
-    if (total < minimum) {
-      const loader = createTopicTreeLoadRepository(this.requirePool());
-      total = state.items.size;
-      let after: ItemKey | null = null;
-      do {
-        const page = await loader.pendingItems(cache.tree.id, cache.space, {
-          reasons: ["unplaced"],
-          limit: topicServiceLimits.pendingPage,
-          after
-        });
-        total += page.items.length;
-        after = page.next;
-      } while (after !== null && total < minimum);
-    }
-    return this.coldStartDue(total, config);
+    if (state.items.size + unplaced >= minimum) return true;
+    const loader = createTopicTreeLoadRepository(this.requirePool());
+    let total = state.items.size;
+    let notes = noteCount(state.items.values());
+    let after: ItemKey | null = null;
+    do {
+      const page = await loader.pendingItems(cache.tree.id, cache.space, {
+        reasons: ["unplaced"],
+        limit: topicServiceLimits.pendingPage,
+        after
+      });
+      total += page.items.length;
+      notes += noteCount(page.items);
+      after = page.next;
+    } while (after !== null && total < minimum);
+    return this.coldStartDue(total, notes, config);
   }
 
-  /** Whether a library without topics and `items` waiting asks for its first build now. */
-  private async coldStartDue(items: number, config: TopicTreeConfig): Promise<boolean> {
-    const gate = coldStartGate(items, config);
-    if (gate !== "when_settled") return gate === "build";
+  /**
+   * Whether a library without topics, with `items` placed or waiting (`notes` of them notes),
+   * asks for its first build now: from `bootstrap.minItems` items, as always; below it the early
+   * first tree counts notes, as the build does (a source is no clusterable note), and waits while
+   * note work is pending.
+   */
+  private async coldStartDue(
+    items: number,
+    notes: number,
+    config: TopicTreeConfig
+  ): Promise<boolean> {
+    if (coldStartGate(items, config) === "build") return true;
+    if (coldStartGate(notes, config) !== "when_settled") return false;
     return !(await noteWorkPending(this.requirePool()));
   }
 
@@ -613,6 +629,7 @@ export class TopicTreeService {
     const gateScopes = new Map<string, TopicScope>();
     let pending = 0;
     let unplaced = 0;
+    let unplacedNotes = 0;
     let after: ItemKey | null = null;
     do {
       const page = await loader.pendingItems(treeId, cache.space, {
@@ -629,7 +646,10 @@ export class TopicTreeService {
         if (item.reason === "needs_gate") gateScopes.set(scopeKey(scope), scope);
         else if (item.reason !== "needs_split_check") {
           pending += 1;
-          if (item.reason === "unplaced") unplaced += 1;
+          if (item.reason === "unplaced") {
+            unplaced += 1;
+            if (item.kind === "note") unplacedNotes += 1;
+          }
           placeScopes.set(scopeKey(scope), scope);
         }
       }
@@ -656,7 +676,12 @@ export class TopicTreeService {
       (node) => node.id !== cache.state.rootId && isLive(node)
     );
     const awaitingBuild =
-      !hasTopics && (await this.coldStartDue(cache.state.items.size + unplaced, cache.config));
+      !hasTopics &&
+      (await this.coldStartDue(
+        cache.state.items.size + unplaced,
+        noteCount(cache.state.items.values()) + unplacedNotes,
+        cache.config
+      ));
     let placeJobs = 0;
     let more = false;
     if (awaitingBuild) {

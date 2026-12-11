@@ -101,6 +101,7 @@ import type { KnowledgeService } from "./knowledge-service.js";
 import { publishObjectKindChanged } from "./object-events.js";
 import type { ObsidianSyncService } from "./obsidian-sync-service.js";
 import type { TopicChangeHooks } from "./topic-tree/topic-hooks.js";
+import { noteWorkJobTypes } from "./topic-tree/topic-triggers.js";
 import { logStructuredError } from "./structured-logging.js";
 import {
   embedChunkVectors,
@@ -1059,8 +1060,9 @@ export class JobSupervisor {
       const canceled = await createIngestionRunRepository(pool).cancelPendingForJob(job.id);
       if (canceled?.sourceItemId)
         publishObjectKindChanged("source", [canceled.sourceItemId], "updated");
-      await this.noteWorkEnded(job);
     }
+    // A queued job cancelled at once ends here: no worker will end it.
+    if (job?.status === "canceled") await this.noteWorkEnded(job);
     this.notify();
     return job;
   }
@@ -1174,19 +1176,23 @@ export class JobSupervisor {
   public async cancelForSources(sourceItemIds: string[]): Promise<void> {
     if (sourceItemIds.length === 0) return;
     const pool = this.requirePool();
-    const jobs = await pool.query<{ id: string }>(
-      `select id from jobs
+    const jobs = await pool.query<{ id: string; type: string }>(
+      `select id, type from jobs
        where status in ('queued', 'running') and payload->>'sourceItemId' = any($1::text[])`,
       [sourceItemIds]
     );
     if (jobs.rows.length === 0) return;
     const repository = createJobRepository(pool);
-    await Promise.all(
-      jobs.rows.map(async ({ id }) => {
-        await repository.requestCancel(id);
+    const ended = await Promise.all(
+      jobs.rows.map(async ({ id, type }) => {
+        const job = await repository.requestCancel(id);
         this.controllers.get(id)?.abort();
+        return job?.status === "canceled" ? type : null;
       })
     );
+    // Queued note work cancelled at once (running work ends through its own worker).
+    const noteWork = ended.find((type) => type !== null && noteWorkJobTypes.includes(type));
+    if (noteWork) await this.noteWorkEnded({ type: noteWork });
     this.notify();
     await Promise.all(this.loops().map((loop) => loop.settled()));
     await Promise.allSettled(this.pendingProgressUpdates);
@@ -1324,12 +1330,15 @@ export class JobSupervisor {
   }
 
   /**
-   * An import ended for good (succeeded, failed, canceled) or was set aside: a library without
-   * topics asks its build, which makes the early first tree once no note work is pending (its
-   * notes were placed while the import still ran). Called once the job's row says so.
+   * A note-work job (the types `noteWorkPending` counts: an import, a note generation, a note's
+   * embedding) ended for good (succeeded, failed, canceled) or was set aside: a library without
+   * topics asks its build, which makes the early first tree once no note work is pending (an
+   * import's notes are placed while it still runs). Called once the job's row says so. A job the
+   * startup recovery ends (`recoverInterrupted`) needs no call: the startup sweep, claimed only
+   * after that recovery, asks the build itself.
    */
-  private async noteWorkEnded(job: JobRecord): Promise<void> {
-    if (job.type !== "ingestion") return;
+  private async noteWorkEnded(job: Pick<JobRecord, "type">): Promise<void> {
+    if (!noteWorkJobTypes.includes(job.type)) return;
     await this.options.topicHooks?.noteWorkEnded?.();
   }
 

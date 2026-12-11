@@ -318,7 +318,8 @@ const BootstrapSchema = z
  */
 const EarlyBootstrapSchema = z
   .object({
-    minItems: int(2, 10_000).default(3)
+    /** Clusterable notes; at least 3, so no preset's leaf band ever admits a pair as a topic. */
+    minItems: int(3, 10_000).default(3)
   })
   .strict();
 
