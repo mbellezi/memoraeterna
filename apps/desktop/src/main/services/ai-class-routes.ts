@@ -61,6 +61,7 @@ import {
   type RouteMappingProfile
 } from "./ai-route-mapping.js";
 import type { AiService } from "./ai-service.js";
+import { structureProposalOperation } from "./ai-task-parameters.js";
 import { buildBatchRerankPrompt, parseBatchRerankOutput } from "./knowledge-processing.js";
 import { renderPrompt } from "./prompt-runtime.js";
 
@@ -289,6 +290,31 @@ export class AiClassRouteService {
     return this.readView();
   }
 
+  /**
+   * Points the structure reading at a writing profile (its own route, `op:structure_proposal`), or
+   * with null removes that route so the reading follows Quick writing (`class:write-fast`), its
+   * default. The reading runs only when the person asks in a structure review; the setup is not
+   * touched (no setup seeds this route, and applying one removes it).
+   */
+  public async setStructureReader(profileId: string | null): Promise<AiClassRoutes> {
+    await this.options.ensureLegacyMapping?.();
+    const key = structureReaderRouteKey;
+    if (profileId === null) {
+      await createAiConfigRepository(this.requirePool()).deleteTaskRoute(key);
+      return this.readView();
+    }
+    const state = await this.readState();
+    const profile = state.profiles.find((candidate) => candidate.id === profileId);
+    if (!profile || profile.status !== "active" || !profile.modelId)
+      throw new Error("errors.ai.noCompatibleModel");
+    if (!profileFitsRoute(profile, "write-fast", state.providers))
+      throw new Error("errors.ai.noCompatibleModel");
+    await withTransaction(this.requirePool(), async (client) => {
+      await this.pointRoutes(createAiConfigRepository(client), state.routes, [key], profile.id);
+    });
+    return this.readView();
+  }
+
   /** Sets the note decider mode, or clears it so the mode is derived from the routes (D16, C7). */
   public async setDeciderMode(mode: NoteDeciderMode | null): Promise<AiClassRoutes> {
     const settings = createSettingsRepository(this.requirePool());
@@ -371,6 +397,11 @@ export class AiClassRouteService {
     const provider = judge?.providerConfigId
       ? state.providers.find((candidate) => candidate.id === judge.providerConfigId)
       : undefined;
+    const ownReader = profile(operationRouteKey(structureProposalOperation));
+    const reader = ownReader ?? profile(workloadClassRouteKey("write-fast"));
+    const readerProvider = reader?.providerConfigId
+      ? state.providers.find((candidate) => candidate.id === reader.providerConfigId)
+      : undefined;
     const machine = this.machine();
     return {
       preset: state.preset,
@@ -391,6 +422,14 @@ export class AiClassRouteService {
           new Set(operationProfiles).size === 1,
         deciderMode: state.deciderMode,
         test: testOf("judge", judge)
+      },
+      structure: {
+        profileId: ownReader?.id ?? null,
+        profileName: reader?.name ?? null,
+        modelId: reader?.modelId ?? null,
+        runtime: runtimeOf(reader),
+        remote: reader?.providerConfigId != null,
+        providerName: readerProvider?.displayName ?? null
       }
     };
   }
@@ -608,6 +647,9 @@ export class AiClassRouteService {
           profiles.judge.id
         );
       await this.releaseClasses(client, aiClassIds);
+      // A setup chooses every model: the structure reading follows its Quick writing again.
+      if (state.routes.has(structureReaderRouteKey))
+        await config.deleteTaskRoute(structureReaderRouteKey);
       const settings = createSettingsRepository(client);
       // A bare string is JSON text for the `jsonb` column.
       await settings.set(deciderModeSettingKey, JSON.stringify(plan.deciderMode));
@@ -786,6 +828,12 @@ export class AiClassRouteService {
     return pool;
   }
 }
+
+/**
+ * The structure reading's own route (Settings › "Structure reading"): an operation override that,
+ * when absent, leaves the reading on Quick writing.
+ */
+export const structureReaderRouteKey = operationRouteKey(structureProposalOperation);
 
 /** The six classes and the judge, in the order Settings lists and tests them. */
 export const routeNames: readonly RouteName[] = [...aiClassIds, "judge"];

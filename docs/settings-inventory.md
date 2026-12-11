@@ -482,6 +482,7 @@ reads is removed.
 | `ai.route.answer` | ai › routes | select | route: `class:answer` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.route.ocr` | ai › routes | select | route: `class:ocr` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.route.judge` | ai › routes | select | route: `judge` | computed (ai.route.presetDefault) | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
+| `ai.route.structure` | ai › routes | select | route: `op:structure_proposal` | unset | ai-route | `M/services/ai-class-routes.ts` AiClassRouteService.readView |
 | `ai.models` | ai › models | page | none | unset | none | `M/services/local-model-service.ts` LocalModelService |
 | `local-models.repository-token-ref` | ai › models | credential | settings: `local-models.repository-token-ref` | unset | credential | `M/services/local-model-service.ts` LocalModelService.getRepositoryToken |
 | `ai.profiles` | ai › models | page | none | unset | none | `M/services/ai-service.ts` AiService.listProfiles |

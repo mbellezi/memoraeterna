@@ -28,6 +28,7 @@ import {
   modelsSummary,
   profileOffered,
   profilesSummary,
+  structureReaderView,
   providerOfEntryId,
   providerView,
   purposeCapabilities,
@@ -396,5 +397,28 @@ describe("disconnecting ChatGPT", () => {
     const plan = codexDisconnect(routesFixture, profilesFixture, keyOnly);
     expect(plan.configIds).toEqual([]);
     expect(plan.routes).toEqual([]);
+  });
+});
+
+describe("the structure reading's row", () => {
+  it("follows Quick writing until a writer is chosen, and offers writers only", () => {
+    const follows = structureReaderView(routesFixture, profilesFixture);
+    expect(follows).toMatchObject({
+      value: "follows-write-fast",
+      modelId: "gpt-5.6-luna",
+      remote: true,
+      providerName: "gpt-5.6-luna"
+    });
+    expect(follows.options.map((profile) => profile.id)).toEqual([
+      ids.profileCodex,
+      ids.profileCompat
+    ]);
+    const own = structureReaderView(
+      { ...routesFixture, structure: { ...routesFixture.structure, profileId: ids.profileCompat } },
+      profilesFixture
+    );
+    expect(own.value).toBe(ids.profileCompat);
+    const empty = structureReaderView(routesEmptyFixture, profilesFixture);
+    expect(empty).toMatchObject({ value: "follows-write-fast", modelId: null, remote: false });
   });
 });

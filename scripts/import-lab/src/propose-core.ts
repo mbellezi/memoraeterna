@@ -6,11 +6,11 @@
  */
 import {
   assessStructure,
-  buildStructureEvidence,
-  renderStructurePrompt,
-  STRUCTURE_PROPOSAL_LIMITS,
+  nativeNavigationEntries,
+  STRUCTURE_PROMPT_INSTRUCTIONS,
+  STRUCTURE_REVIEW_INSTRUCTIONS,
   structureProposalJsonSchema,
-  type NativeNavigationEntry,
+  structureReadingEvidence,
   type NativeNavigationKind,
   type StructureAssessment,
   type StructureEvidence,
@@ -21,7 +21,6 @@ import {
 import type { DigestBlock } from "./digest-core.ts";
 import type { LabEntry } from "./manifest.ts";
 import type { NativeNav } from "./native-nav.ts";
-import { normalizeTitle, titlesMatchExactly, titlesMatchFuzzily } from "./titles.ts";
 
 /** What propose reads of a `structure.json` division. */
 export interface SnapshotDivisionLike {
@@ -42,57 +41,11 @@ export interface SnapshotLike {
   divisions: SnapshotDivisionLike[];
 }
 
-/** Evidence kinds the detector gives a division it placed from the native navigation. */
-const nativeEvidenceKinds = new Set(["native-navigation", "native-outline"]);
-/** Detected divisions looked at past the last match for the next native entry. */
-const placementWindow = 60;
-
 /**
- * The native navigation as neutral entries. An entry takes the offset of the detector's division
- * that came from the same navigation entry (same title, in order, within a window past the last
- * match); the rest are left for `buildStructureEvidence` to place by page or by title.
+ * The native navigation as neutral entries: the conversion package's (`nativeNavigationEntries`),
+ * which the app's structure reading shares.
  */
-export function nativeNavigationEntries(
-  nav: NativeNav | null,
-  detected: readonly SnapshotDivisionLike[]
-): { kind: NativeNavigationKind; entries: NativeNavigationEntry[]; placedByDetector: number } {
-  if (!nav || "error" in nav) return { kind: "none", entries: [], placedByDetector: 0 };
-  let kind: NativeNavigationKind;
-  let raw: Array<{ title: string; level: number; page: number | null }>;
-  if (nav.format === "pdf") {
-    kind = "pdf-outline";
-    raw = nav.outline.entries;
-  } else {
-    const primary = nav.nav?.entries.length ? "nav" : nav.ncx?.entries.length ? "ncx" : null;
-    kind = primary === "nav" ? "epub-nav" : primary === "ncx" ? "epub-ncx" : "none";
-    raw = (primary ? nav[primary]!.entries : []).map((entry) => ({ ...entry, page: null }));
-  }
-  if (raw.length === 0) kind = "none";
-  const placed = detected
-    .filter(
-      (division) =>
-        division.markdownStart !== null &&
-        division.evidence?.some((evidence) => nativeEvidenceKinds.has(evidence.kind))
-    )
-    .map((division) => ({ title: normalizeTitle(division.title), start: division.markdownStart! }));
-  let cursor = 0;
-  let placedByDetector = 0;
-  const entries = raw.map((entry): NativeNavigationEntry => {
-    const title = normalizeTitle(entry.title);
-    const window = placed.slice(cursor, cursor + placementWindow);
-    let found = window.findIndex((division) => titlesMatchExactly(title, division.title));
-    if (found < 0)
-      found = window.findIndex((division) => titlesMatchFuzzily(title, division.title));
-    let markdownOffset: number | null = null;
-    if (found >= 0) {
-      markdownOffset = window[found]!.start;
-      cursor += found + 1;
-      placedByDetector += 1;
-    }
-    return { title: entry.title, level: entry.level, markdownOffset, page: entry.page };
-  });
-  return { kind, entries, placedByDetector };
-}
+export { nativeNavigationEntries };
 
 /** propose: the model chooses from the sheet; review: it reviews the detector's marked reading. */
 export type ProposeMode = "propose" | "review";
@@ -149,26 +102,31 @@ export function proposeDocument(input: ProposeInput): {
   prompt: ProposalPrompt;
 } {
   const mode = input.mode ?? "propose";
-  const native = nativeNavigationEntries(input.nav, input.structure?.divisions ?? []);
-  const evidence = buildStructureEvidence({
-    markdown: input.markdown,
-    blocks: input.blocks,
-    native: { kind: native.kind, entries: native.entries },
-    ...(mode === "review" ? { detected: detectedReading(input.structure) } : {}),
-    ...(input.limits ? { limits: input.limits } : {})
-  });
   const meta = {
     kind: input.entry.kind,
     format: input.entry.format,
     title: input.entry.title,
     language: input.entry.language
   };
-  const { instructions, sheet } = renderStructurePrompt(
-    evidence,
+  // The same evidence and sheet the app's structure reading builds (`structureReadingEvidence`).
+  const reading = structureReadingEvidence({
+    markdown: input.markdown,
+    blocks: input.blocks,
+    nav: input.nav,
+    detected: (input.structure?.divisions ?? []).map((division) => ({
+      title: division.title,
+      markdownStart: division.markdownStart,
+      evidence: division.evidence
+    })),
     meta,
-    { ...STRUCTURE_PROPOSAL_LIMITS, ...input.limits },
-    mode
-  );
+    mode,
+    ...(mode === "review" ? { review: detectedReading(input.structure) } : {}),
+    ...(input.limits ? { limits: input.limits } : {})
+  });
+  const { evidence } = reading;
+  const instructions =
+    mode === "review" ? STRUCTURE_REVIEW_INSTRUCTIONS : STRUCTURE_PROMPT_INSTRUCTIONS;
+  const sheet = reading.sheet.sheet;
   const trigger = assessStructure(
     {
       warnings: input.structure?.warnings ?? [],
@@ -195,11 +153,7 @@ export function proposeDocument(input: ProposeInput): {
       sheetCharacters: sheet.length,
       candidates: evidence.candidates,
       cuts: evidence.cuts,
-      navigation: {
-        kind: native.kind,
-        entries: native.entries.length,
-        placedByDetector: native.placedByDetector
-      },
+      navigation: reading.native,
       trigger,
       ...(evidence.review ? { review: evidence.review } : {})
     }

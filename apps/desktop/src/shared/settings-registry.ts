@@ -221,6 +221,8 @@ const settingKeywords: Readonly<Record<string, string>> = {
     "formula ocr formulas equations math latex pdf read images scanned model reader recognition",
   "ai.route.judge":
     "generative judge decide relations when no ranker writing model judge sources relate decider fallback",
+  "ai.route.structure":
+    "structure reading reader divisions chapters sections outline table of contents import review alternative book paper model",
   "ai.models":
     "local models download install gguf import mlx catalog hugging face test default models on this mac",
   "local-models.repository-token-ref":
@@ -560,6 +562,19 @@ export const settingsRegistryV2: readonly SettingEntryV2[] = [
   route("answer", "class:answer"),
   route("ocr", "class:ocr"),
   route("judge", "judge"),
+  // The structure reading's own reader: an operation override, unset by default, so the reading
+  // follows Quick writing; it runs only when the person asks in a structure review.
+  entry({
+    id: "ai.route.structure",
+    section: "ai",
+    group: "routes",
+    control: "select",
+    store: at("route", "op:structure_proposal"),
+    default: { unset: true },
+    reset: "ai-route",
+    reader: read(`${base}/ai-class-routes.ts`, "AiClassRouteService.readView"),
+    category: "setup"
+  }),
   tool(
     "ai.models",
     "ai",

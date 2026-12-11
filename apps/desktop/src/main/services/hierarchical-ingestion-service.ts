@@ -26,7 +26,12 @@ import {
   type PgClient,
   type PgPool
 } from "@app/db";
-import { sha256, type StructureDetectionResult } from "@app/conversion";
+import {
+  pageRunsOfBlocks,
+  sha256,
+  type EvidenceBlock,
+  type StructureDetectionResult
+} from "@app/conversion";
 import type { TopicChangeHooks } from "./topic-tree/topic-hooks.js";
 
 const executableStages = [
@@ -54,13 +59,20 @@ export interface HierarchicalIngestionServiceOptions {
 export class HierarchicalIngestionService {
   public constructor(private readonly options: HierarchicalIngestionServiceOptions) {}
 
-  /** With `transaction` the draft joins the caller's transaction (the import persists atomically). */
+  /**
+   * With `transaction` the draft joins the caller's transaction (the import persists atomically).
+   * With the conversion, the draft keeps its pages as runs of Markdown offsets (`pageRuns`, under
+   * the content hash they belong to): the structure reading of a stored draft reads the pages of
+   * its sheet from them, as a preview reads them from the conversion's blocks.
+   */
   public async createStructureDraft(
     rootSourceItemId: string,
     rootDocumentId: string,
     detection: StructureDetectionResult,
-    transaction?: PgClient
+    transaction?: PgClient,
+    conversion?: { contentHash: string; blocks: readonly EvidenceBlock[] }
   ) {
+    const pageRuns = conversion ? pageRunsOfBlocks(conversion.blocks) : [];
     return createHierarchicalIngestionRepository(this.requirePool()).createDraft(
       {
         rootSourceItemId,
@@ -68,7 +80,19 @@ export class HierarchicalIngestionService {
         format: detection.format,
         detectorVersion: detection.detectorVersion,
         overallConfidence: detection.overallConfidence,
-        rawEvidence: { warnings: detection.warnings, metadata: detection.metadata },
+        rawEvidence: {
+          warnings: detection.warnings,
+          metadata: detection.metadata,
+          ...(conversion && pageRuns.length > 0
+            ? {
+                pages: {
+                  contentHash: conversion.contentHash,
+                  // [page, markdownStart, markdownEnd], in Markdown order.
+                  runs: pageRuns.map((run) => [run.page!, run.markdownStart, run.markdownEnd])
+                }
+              }
+            : {})
+        },
         divisions: detection.divisions
       },
       transaction

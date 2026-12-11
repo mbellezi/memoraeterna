@@ -109,7 +109,8 @@ function fakeWorld() {
         id,
         profileId: state.routes[id] ?? null
       })),
-      judge: { profileId: state.routes.judge ?? null, deciderMode: state.deciderMode }
+      judge: { profileId: state.routes.judge ?? null, deciderMode: state.deciderMode },
+      structure: { profileId: state.routes.structure ?? null }
     })),
     presetDefaults: vi.fn(async (preset: string) => ({
       routes: { ...setups[preset]?.routes },
@@ -133,6 +134,10 @@ function fakeWorld() {
     }),
     setDeciderMode: vi.fn(async (mode: string | null) => {
       state.deciderMode = mode;
+    }),
+    // The real writer points the structure reading's own route, or removes it; the setup stays.
+    setStructureReader: vi.fn(async (profileId: string | null) => {
+      state.routes.structure = profileId;
     }),
     decisionsStatus: vi.fn(async () => ({
       enabled: state.decisionsEnabled,
@@ -410,7 +415,8 @@ describe("settings.describe", () => {
     const all = (await reset.describe()).entries.filter((entry) =>
       entry.id.startsWith("ai.route.")
     );
-    expect(all).toHaveLength(7);
+    // The six class routes, the judge and the structure reading (which follows Quick writing).
+    expect(all).toHaveLength(8);
     expect(all.every((entry) => !entry.changed)).toBe(true);
     // One route edited by hand: only that one is changed.
     world.state.routes["write-fast"] = "p-other";
@@ -665,6 +671,7 @@ describe("settings.reset", () => {
           "ai.route.answer",
           "ai.route.ocr",
           "ai.route.judge",
+          "ai.route.structure",
           "relations.deciderMode"
         ]
       }
@@ -706,6 +713,29 @@ describe("settings.reset", () => {
     ]);
     expect(await described(reset, "ai.route.embed")).toMatchObject({ changed: true });
     expect(await described(reset, "ai.route.answer")).toMatchObject({ changed: false });
+  });
+
+  it("ai-route: the structure reading goes back to following Quick writing and leaves the setup", async () => {
+    const { reset, world, published } = await setup();
+    world.state.preset = "hybrid";
+    expect(await described(reset, "ai.route.structure")).toMatchObject({
+      value: null,
+      default: null,
+      changed: false
+    });
+    world.state.routes.structure = "p-local";
+    expect(await described(reset, "ai.route.structure")).toMatchObject({ changed: true });
+    expect(await reset.reset({ id: "ai.route.structure" })).toEqual({
+      id: "ai.route.structure",
+      value: null
+    });
+    expect(world.ai.setStructureReader).toHaveBeenCalledWith(null);
+    expect(world.ai.setClassRoute).not.toHaveBeenCalled();
+    expect(world.state.preset).toBe("hybrid");
+    // No setup moves with it: the event names the route alone.
+    expect(published).toEqual([
+      { type: "settings.changed", stores: ["ai"], keys: ["ai.route.structure"] }
+    ]);
   });
 
   it("ai-route: a route whose setup has no profile yet cannot be put back", async () => {

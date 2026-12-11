@@ -44,6 +44,7 @@ import {
   aiDecisionsSaveKeyInputSchema,
   aiDecisionsSetEnabledInputSchema,
   aiSetDeciderModeInputSchema,
+  aiSetStructureReaderInputSchema,
   aiTestClassRouteInputSchema,
   aiProviderConfigInputSchema,
   aiModelDiscoveryInputSchema,
@@ -496,6 +497,9 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(ipcChannels.aiSetDeciderMode, (_event, payload: unknown) =>
     aiService.setDeciderMode(aiSetDeciderModeInputSchema.parse(payload).mode)
+  );
+  ipcMain.handle(ipcChannels.aiSetStructureReader, (_event, payload: unknown) =>
+    aiService.setStructureReader(aiSetStructureReaderInputSchema.parse(payload).profileId)
   );
   // The OpenAI Decisions decider (plan decision 30): the key travels to the main process once and
   // never back; every answer is the status.

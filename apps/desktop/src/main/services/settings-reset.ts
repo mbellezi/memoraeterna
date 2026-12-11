@@ -55,6 +55,7 @@ export interface SettingsResetPorts {
     | "applyPreset"
     | "setClassRoute"
     | "setDeciderMode"
+    | "setStructureReader"
     | "decisionsStatus"
     | "setDecisionsEnabled"
     | "removeDecisionsKey"
@@ -342,7 +343,7 @@ async function applySetup(context: Context, preset: AiPresetId): Promise<void> {
   if (!result.applied) throw new Error("errors.ai.noCompatibleModel");
 }
 
-/** Every setting a setup writes: the setup, the seven routes and the note decider mode. */
+/** Every setting a setup writes: the setup, the routes and the note decider mode. */
 const setupMoves = [
   "ai.preset.v1",
   "ai.route.embed",
@@ -352,6 +353,8 @@ const setupMoves = [
   "ai.route.answer",
   "ai.route.ocr",
   "ai.route.judge",
+  // A setup removes the structure reading's own route: it follows the setup's Quick writing again.
+  "ai.route.structure",
   "relations.deciderMode"
 ] as const;
 
@@ -377,12 +380,20 @@ const aiPreset: Adapter = {
 const routeName = (entry: SettingEntryV2): AiClassRouteTarget =>
   key(entry).replace(/^class:/u, "") as AiClassRouteTarget;
 
+/** The structure reading's reader: its own route or, by default, none (it follows Quick writing). */
+const structureReaderEntryId = "ai.route.structure";
+
 const aiRoute: Adapter = {
   announces: "ai",
-  // A route written by hand is the Custom setup, which the writer records with it.
-  moves: () => ["ai.preset.v1"],
+  // A route written by hand is the Custom setup, which the writer records with it. The structure
+  // reading's own route is no setup's: choosing it or putting it back leaves the setup as it is.
+  moves: (entry) => (entry.id === structureReaderEntryId ? [] : ["ai.preset.v1"]),
   async read(entry, context) {
     const routes = await context.routes();
+    if (entry.id === structureReaderEntryId) {
+      const value = routes.structure.profileId;
+      return { value, default: null, changed: value !== null };
+    }
     const name = routeName(entry);
     const route =
       name === "judge" ? routes.judge : routes.classes.find((candidate) => candidate.id === name);
@@ -398,6 +409,10 @@ const aiRoute: Adapter = {
     };
   },
   async write(entry, context, before) {
+    if (entry.id === structureReaderEntryId) {
+      await context.ai().setStructureReader(null);
+      return;
+    }
     // One route goes back through the writer of one route, never through the whole setup: the other
     // routes, the decider and the setup keep what the person chose.
     if (typeof before.default !== "string") throw new Error("errors.ai.noCompatibleModel");

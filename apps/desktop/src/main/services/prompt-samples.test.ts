@@ -68,6 +68,15 @@ function model() {
             { new: { title: "Oceans", description: "Seas, tides and currents." }, members: ["T2"] }
           ]
         };
+      else if (id === "structure.propose")
+        output = {
+          divisions: [
+            { line: 1, level: 1, kind: "section", unit: true },
+            { line: 2, level: 1, kind: "section", unit: true }
+          ],
+          confidence: "high",
+          note: "Two sections from the outline."
+        };
       else if (id.startsWith("consultation."))
         output = {
           change: { meaningful: false, explanation: [] },

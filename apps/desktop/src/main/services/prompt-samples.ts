@@ -1,7 +1,10 @@
 import { buildTranscriptTidyPrompt, rebuildPassage } from "./transcript-tidy.js";
+import { structureProposalAnswerSchema } from "./structure-proposal-contract.js";
+import { renderStructureReadingPrompt } from "./structure-proposal-writer.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
+  parseSingleJsonObject,
   promptDefinition,
   PromptSampleProgressSchema,
   validateRelationTypingAnswer,
@@ -316,6 +319,44 @@ export function promptSampleCall(
         task: "text-generation",
         validate: (o) => {
           if (parseRelationExplanation(o) === null) throw new Error("prompts.errors.sample");
+        }
+      };
+    }
+    if (promptId === "structure.propose") {
+      // A fictional paper's sheet: two navigation lines the answer must choose among.
+      return {
+        input: renderStructureReadingPrompt({
+          documentHeader: `Document: paper, pdf, language "en", 48210 characters, navigation pdf-outline.\nTitle: "${source.title}"`,
+          evidenceSheet: [
+            "Candidates: navigation 2, heading 2, contents 0, line 0. Shown: 2 lines.",
+            'Line format: <n> <source> [#depth | L<level>] [p<page>] @<offset or ?> "<text>" [-> "<what follows>"] [x<repeats>] [(in contents)] [(run in)] [+<other source>]',
+            "",
+            "Navigation:",
+            '1 navigation L1 p1 @0 "Introduction" -> "Retrieval with feedback improved" +heading',
+            '2 navigation L1 p9 @20110 "Method" -> "Forty fictional readers" +heading',
+            "",
+            "Printed contents:",
+            "(none)",
+            "",
+            "Document lines:",
+            "(none)"
+          ].join("\n")
+        }),
+        task: "structured-output",
+        validate: (o) => {
+          let parsed: unknown;
+          try {
+            parsed = parseSingleJsonObject(o);
+          } catch {
+            throw new Error("prompts.errors.sample");
+          }
+          const answer = structureProposalAnswerSchema.safeParse(parsed);
+          if (
+            !answer.success ||
+            answer.data.divisions.length === 0 ||
+            answer.data.divisions.some((division) => division.line !== 1 && division.line !== 2)
+          )
+            throw new Error("prompts.errors.sample");
         }
       };
     }

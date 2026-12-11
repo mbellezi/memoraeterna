@@ -2,10 +2,10 @@ import { toStrictJsonSchema, type AiOutputContract, type AiOutputSchema } from "
 import { z } from "zod";
 
 /**
- * The contract between the import lab's `propose` and `apply` steps and the writer that proposes a
- * document's divisions (`structure-proposal-writer.ts`). The lab writes a prompt file per document;
- * the writer answers with line numbers of its evidence sheet only, never titles or offsets, and the
- * lab validates and maps them. Every value read from a file is validated here.
+ * The contract of the writer that proposes a document's divisions (`structure-proposal-writer.ts`),
+ * for the import lab's `propose` and `apply` steps and the app's structure reading. The lab writes a
+ * prompt file per document; the writer answers with line numbers of its evidence sheet only, never
+ * titles or offsets, and code validates and maps them. Every value read from a file is validated here.
  */
 
 /** The kinds of division an answer may name (the lab's `STRUCTURE_PROPOSAL_KINDS`). */
@@ -129,7 +129,11 @@ export const structureProposalFailureReasons = [
   /** The answer is not one JSON object. */
   "malformed_json",
   /** The answer is JSON that the contract rejects. */
-  "schema_violation"
+  "schema_violation",
+  /** The sheet is empty or over the request's bound: refused before any call (rules/ai.md). */
+  "oversized",
+  /** The catalog prompt's revision does not carry the sheet; nothing was sent. */
+  "prompt_invalid"
 ] as const;
 export type StructureProposalFailureReason = (typeof structureProposalFailureReasons)[number];
 

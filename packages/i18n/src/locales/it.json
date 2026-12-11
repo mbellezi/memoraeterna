@@ -4251,7 +4251,8 @@
       "topic": "Nomi di argomenti, Aree e panoramiche",
       "transcripts": "Trascrizioni dei video",
       "ocr": "OCR delle formule",
-      "figures": "Descrizioni delle figure"
+      "figures": "Descrizioni delle figure",
+      "structure": "Lettura della struttura"
     },
     "labels": {
       "patch": "Ampliare una panoramica",
@@ -4305,7 +4306,8 @@
       "instruction": "Istruzione del ranker",
       "tidy": "Sistemare una trascrizione",
       "formula": "Leggere una formula",
-      "describe": "Descrivere una figura"
+      "describe": "Descrivere una figura",
+      "propose": "Proporre le divisioni di un documento"
     },
     "variables": {
       "overview_paragraphs": "I paragrafi della panoramica, mantenuti come sono",
@@ -4373,7 +4375,9 @@
       "transcript_passage": "Un passaggio della trascrizione",
       "figure_kind": "Che cos’è la figura (classificatore)",
       "figure_caption": "La didascalia della figura",
-      "figure_text": "Testo stampato nella figura"
+      "figure_text": "Testo stampato nella figura",
+      "document_header": "Che cos’è il documento (tipo, formato, lingua, lunghezza, titolo)",
+      "evidence_sheet": "Le righe numerate dell’indice e dei titoli del documento"
     },
     "purposes": {
       "shared": "Testo riutilizzabile incluso nelle richieste al modello indicate.",
@@ -4388,7 +4392,8 @@
       "topic": "Dà un nome agli argomenti, li raggruppa in Aree, ne scrive le panoramiche con citazioni e indica a un ranker che cos'è un argomento e se un passaggio sostiene una frase. Nomi e panoramiche usano sempre la lingua dei contenuti.",
       "transcripts": "Punteggia, corregge le maiuscole e divide in paragrafi la trascrizione di un video su richiesta, mantenendo ogni parola detta.",
       "ocr": "Trascrive in LaTeX le formule dei PDF importati, un'immagine di formula alla volta.",
-      "figures": "Descrive ogni figura conservata di un PDF importato nella lingua dei contenuti, perché la ricerca e le risposte usino ciò che mostra. Viene eseguito solo su un modello di scrittura remoto che legge le immagini."
+      "figures": "Descrive ogni figura conservata di un PDF importato nella lingua dei contenuti, perché la ricerca e le risposte usino ciò che mostra. Viene eseguito solo su un modello di scrittura remoto che legge le immagini.",
+      "structure": "Solo quando lo chiedi nella revisione della struttura: un modello di scrittura legge l’indice e le righe dei titoli del documento, mai il testo intero, e ne sceglie le divisioni per numero di riga, in alternativa alla lettura automatica."
     }
   },
   "prompts": {
@@ -6058,6 +6063,10 @@
       "help": "Legge le formule dei PDF importati. In modalità Locale, solo con il modello installato su questo computer.",
       "label": "OCR delle formule"
     },
+    "aiRouteStructure": {
+      "help": "Il Lettore della struttura: solo quando lo chiedi nella revisione della struttura, legge l’indice e le righe dei titoli di un documento (mai il testo intero) e ne propone le divisioni. Segue la Scrittura rapida, a meno che tu non scelga un altro modello.",
+      "label": "Lettura della struttura"
+    },
     "aiRouteWriteFast": {
       "help": "Riassunti, nomi degli argomenti e spiegazioni brevi.",
       "label": "Scrittura rapida"
@@ -7667,7 +7676,8 @@
       "sourceRelationSettingsSummaryMaxCharacters": "caratteri di riassunto per fonte lunghezza massima dimensione usato per confrontare",
       "summaryMinimumWordCount": "minimo parole riassunto elementi brevi saltare riassunti conteggio soglia piccole fonti risparmiare chiamate zero disattivare testo più corto",
       "themeMode": "tema scuro chiaro notte modalità aspetto colori schema sistema visivo",
-      "uploadCopies": "copie caricati conservare originali file copia cartella importazioni seconda backup dei caricamenti salvare"
+      "uploadCopies": "copie caricati conservare originali file copia cartella importazioni seconda backup dei caricamenti salvare",
+      "aiRouteStructure": "lettura struttura lettore divisioni capitoli sezioni indice sommario importazione revisione alternativa libro articolo"
     }
   },
   "settingsIntegrations": {
@@ -8102,6 +8112,7 @@
         "title": "{provider} riceve il tuo testo"
       },
       "empty": "Scegli una configurazione qui sopra: imposta il modello di ogni attività.",
+      "followsWriteFast": "Come la Scrittura rapida",
       "intro": "La configurazione sceglie questi modelli. Cambiarne uno qui cambia solo quell’attività e la configurazione diventa Personalizzata.",
       "introCustom": "Ogni attività mantiene il modello scelto. Per ricominciare, scegli una configurazione qui sopra.",
       "noModel": "Nessun modello scelto",
@@ -8109,6 +8120,7 @@
       "noOcr": "Nessun modello OCR scelto. Le formule dei PDF importati restano non lette finché non se ne sceglie uno.",
       "noRanker": "Nessun ranker installato. Le relazioni ne attendono uno, a meno che decida il giudice generativo.",
       "partial": "Mancano alcune rotte del giudice. Scegli un modello per impostarle tutte.",
+      "structureSends": "Quando lo chiedi nella revisione della struttura, il Lettore della struttura invia a {provider} l’indice e le righe dei titoli del documento, mai il testo intero.",
       "where": {
         "local": "Su questo Mac",
         "remote": "Provider"

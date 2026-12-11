@@ -145,6 +145,9 @@ import type {
   ProcessingRequest,
   StructureConfirmInput,
   StructureSaveInput,
+  StructureReadingCancelInput,
+  StructureReadingDescribeInput,
+  StructureReadingRequestInput,
   StorageSettingsUpdate,
   IntegrationPairingInput,
   LocalModelDownloadInput,
@@ -179,6 +182,7 @@ import {
   aiDecisionsSetEnabledInputSchema,
   aiDecisionsStatusSchema,
   aiSetDeciderModeInputSchema,
+  aiSetStructureReaderInputSchema,
   aiTestClassRouteInputSchema,
   aiProfileSchema,
   aiProviderConfigInputSchema,
@@ -209,6 +213,11 @@ import {
   processingQueueResultSchema,
   processingRequestSchema,
   structureConfirmInputSchema,
+  structureReadingCancelInputSchema,
+  structureReadingDescribeInputSchema,
+  structureReadingDescriptionSchema,
+  structureReadingRequestInputSchema,
+  structureReadingResultSchema,
   structureSaveInputSchema,
   relationLabelsInputSchema,
   jobRecordSchema,
@@ -855,6 +864,32 @@ const api: DesktopApi = {
         )
       );
     },
+    async describeStructureReading(input: StructureReadingDescribeInput) {
+      return structureReadingDescriptionSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.ingestionStructureReadingDescribe,
+          structureReadingDescribeInputSchema.parse(input)
+        )
+      );
+    },
+    async requestStructureReading(input: StructureReadingRequestInput) {
+      return structureReadingResultSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.ingestionStructureReadingRequest,
+          structureReadingRequestInputSchema.parse(input)
+        )
+      );
+    },
+    async cancelStructureReading(input: StructureReadingCancelInput) {
+      return z
+        .boolean()
+        .parse(
+          await ipcRenderer.invoke(
+            ipcChannels.ingestionStructureReadingCancel,
+            structureReadingCancelInputSchema.parse(input)
+          )
+        );
+    },
     async process(input: ProcessingRequest) {
       return processingQueueResultSchema.parse(
         await ipcRenderer.invoke(ipcChannels.ingestionProcess, processingRequestSchema.parse(input))
@@ -1047,6 +1082,14 @@ const api: DesktopApi = {
         await ipcRenderer.invoke(
           ipcChannels.aiSetDeciderMode,
           aiSetDeciderModeInputSchema.parse({ mode })
+        )
+      );
+    },
+    async setStructureReader(profileId: string | null) {
+      return aiClassRoutesSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.aiSetStructureReader,
+          aiSetStructureReaderInputSchema.parse({ profileId })
         )
       );
     },

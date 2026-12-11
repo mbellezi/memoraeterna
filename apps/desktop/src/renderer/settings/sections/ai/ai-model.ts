@@ -191,6 +191,36 @@ export function routeView(
   };
 }
 
+/** The registry id of the structure reading's row (its own route, `op:structure_proposal`). */
+export const structureReaderEntryId = "ai.route.structure";
+
+/** The value of the structure reading's select when it follows Quick writing. */
+export const followsWriteFastValue = "follows-write-fast";
+
+/**
+ * What the structure reading's row shows: the profiles that can read (writers, as for Quick
+ * writing), the one it follows or was given, and where that model runs.
+ */
+export function structureReaderView(
+  routes: AiClassRoutes,
+  profiles: readonly AiProfile[]
+): {
+  value: string;
+  options: AiProfile[];
+  modelId: string | null;
+  remote: boolean;
+  providerName: string | null;
+} {
+  const own = routes.structure.profileId;
+  return {
+    value: own ?? followsWriteFastValue,
+    options: profiles.filter((profile) => profileOffered(profile, "write-fast")),
+    modelId: routes.structure.modelId,
+    remote: routes.structure.remote,
+    providerName: routes.structure.providerName ?? routes.structure.profileName
+  };
+}
+
 /** No setup yet and no profile pointed at anything: the routes have nothing to say. */
 export function routesAreEmpty(routes: AiClassRoutes): boolean {
   return (

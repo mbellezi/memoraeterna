@@ -4251,7 +4251,8 @@
       "topic": "Noms de sujets, Domaines et vues d'ensemble",
       "transcripts": "Transcriptions de vidéos",
       "ocr": "OCR des formules",
-      "figures": "Descriptions de figures"
+      "figures": "Descriptions de figures",
+      "structure": "Lecture de la structure"
     },
     "labels": {
       "patch": "Compléter une vue d'ensemble",
@@ -4305,7 +4306,8 @@
       "instruction": "Instruction du ranker",
       "tidy": "Mettre en forme une transcription",
       "formula": "Lire une formule",
-      "describe": "Décrire une figure"
+      "describe": "Décrire une figure",
+      "propose": "Proposer les divisions d’un document"
     },
     "variables": {
       "overview_paragraphs": "Les paragraphes de la vue d'ensemble, conservés tels quels",
@@ -4373,7 +4375,9 @@
       "transcript_passage": "Un passage de la transcription",
       "figure_kind": "Ce qu’est la figure (classifieur)",
       "figure_caption": "La légende de la figure",
-      "figure_text": "Texte imprimé dans la figure"
+      "figure_text": "Texte imprimé dans la figure",
+      "document_header": "Ce qu’est le document (type, format, langue, longueur, titre)",
+      "evidence_sheet": "Les lignes numérotées du sommaire et des titres du document"
     },
     "purposes": {
       "shared": "Texte réutilisable inclus dans les requêtes au modèle indiquées.",
@@ -4388,7 +4392,8 @@
       "topic": "Nomme les sujets, les regroupe en Domaines, rédige leurs vues d'ensemble citées et indique à un ranker ce qu'est un sujet et si un passage appuie une phrase. Les noms et les vues d'ensemble utilisent toujours la langue du contenu.",
       "transcripts": "Ponctue, corrige les majuscules et découpe en paragraphes la transcription d’une vidéo sur demande, en gardant chaque mot prononcé.",
       "ocr": "Transcrit en LaTeX les formules des PDF importés, une image de formule à la fois.",
-      "figures": "Décrit chaque figure conservée d’un PDF importé dans la langue du contenu, pour que la recherche et les réponses utilisent ce qu’elle montre. Ne s’exécute que sur un modèle d’écriture distant qui lit les images."
+      "figures": "Décrit chaque figure conservée d’un PDF importé dans la langue du contenu, pour que la recherche et les réponses utilisent ce qu’elle montre. Ne s’exécute que sur un modèle d’écriture distant qui lit les images.",
+      "structure": "Seulement quand vous le demandez dans la révision de la structure : un modèle d’écriture lit le sommaire et les lignes de titre du document, jamais son texte entier, et en choisit les divisions par numéro de ligne, en alternative à la lecture automatique."
     }
   },
   "prompts": {
@@ -6058,6 +6063,10 @@
       "help": "Lit les formules des PDF importés. En mode Local, uniquement avec le modèle installé sur cet ordinateur.",
       "label": "OCR des formules"
     },
+    "aiRouteStructure": {
+      "help": "Le Lecteur de structure : seulement quand vous le demandez dans une révision de structure, il lit le sommaire et les lignes de titre d’un document (jamais son texte entier) et en propose les divisions. Il suit la Rédaction rapide, sauf si vous choisissez un autre modèle.",
+      "label": "Lecture de la structure"
+    },
     "aiRouteWriteFast": {
       "help": "Résumés, noms de sujets et explications courtes.",
       "label": "Rédaction rapide"
@@ -7667,7 +7676,8 @@
       "sourceRelationSettingsSummaryMaxCharacters": "caractères de résumé par source longueur maximale taille utilisé pour comparer",
       "summaryMinimumWordCount": "minimum mots résumé éléments courts ignorer résumés comptage seuil petites sources économiser appels zéro désactiver texte le plus court",
       "themeMode": "thème sombre clair nuit mode apparence couleurs schéma système visuel",
-      "uploadCopies": "copies importés conserver originaux fichiers copie dossier imports seconde sauvegarde des envois enregistrer"
+      "uploadCopies": "copies importés conserver originaux fichiers copie dossier imports seconde sauvegarde des envois enregistrer",
+      "aiRouteStructure": "lecture structure lecteur divisions chapitres sections sommaire table importation révision alternative livre article"
     }
   },
   "settingsIntegrations": {
@@ -8102,6 +8112,7 @@
         "title": "{provider} reçoit votre texte"
       },
       "empty": "Choisissez une configuration ci-dessus : elle fixe le modèle de chaque tâche.",
+      "followsWriteFast": "Comme la Rédaction rapide",
       "intro": "La configuration choisit ces modèles. En changer un ici ne change que cette tâche, et la configuration devient Personnalisée.",
       "introCustom": "Chaque tâche garde le modèle choisi. Pour repartir de zéro, choisissez une configuration ci-dessus.",
       "noModel": "Aucun modèle choisi",
@@ -8109,6 +8120,7 @@
       "noOcr": "Aucun modèle d'OCR choisi. Les formules des PDF importés restent non lues tant qu'il n'y en a pas.",
       "noRanker": "Aucun reclasseur installé. Les liens attendent qu’il y en ait un, sauf si le juge génératif décide.",
       "partial": "Il manque des routes du juge. Choisissez un modèle pour les définir toutes.",
+      "structureSends": "Quand vous le demandez dans une révision de structure, le Lecteur de structure envoie à {provider} le sommaire et les lignes de titre du document, jamais son texte entier.",
       "where": {
         "local": "Sur ce Mac",
         "remote": "Fournisseur"

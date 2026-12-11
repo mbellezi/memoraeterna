@@ -22,7 +22,8 @@ export const promptCategoryLabels = Object.fromEntries(
     "topic",
     "transcripts",
     "ocr",
-    "figures"
+    "figures",
+    "structure"
   ].map((key) => [key, promptMetadataLabels("categories", key)])
 );
 export function promptLabel(key: string) {
@@ -141,6 +142,10 @@ const variableExamples: Record<string, z.infer<ReturnType<typeof z.json>>> = {
   figure_kind: "flow chart",
   figure_caption: "Figure 1: How feedback follows retrieval in the fictional study.",
   figure_text: "Retrieval · Feedback · Delayed recall",
+  document_header:
+    'Document: book, pdf, language "en", 48210 characters, navigation pdf-outline.\nTitle: "A fictional study of recall"',
+  evidence_sheet:
+    'Candidates: navigation 2, heading 2, contents 0, line 0. Shown: 2 lines.\nLine format: <n> <source> [#depth | L<level>] [p<page>] @<offset or ?> "<text>" [-> "<what follows>"] [x<repeats>] [(in contents)] [(run in)] [+<other source>]\n\nNavigation:\n1 navigation L1 p1 @0 "Introduction" -> "Retrieval with feedback improved" +heading\n2 navigation L1 p9 @20110 "Method" -> "Forty fictional readers" +heading\n\nPrinted contents:\n(none)\n\nDocument lines:\n(none)',
   note_title: "Feedback and recall",
   note_idea: "Feedback qualified the observed recall benefit.",
   note_body: "The fictional trial found improved recall when feedback followed retrieval.",
@@ -249,6 +254,8 @@ function variable(key: string, id: string): PromptVariable {
   };
 }
 export const promptDefinitions: PromptDefinition[] = shippedPromptBodies.map((row) => {
+  // Families not named below (topic naming and Areas, the structure reading) answer one
+  // structured object: `structured-output`.
   const parts = row.id.split("."),
     family = parts[0]!;
   const task =

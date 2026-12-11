@@ -59,3 +59,4 @@ export * from "./objects.js";
 export * from "./consultation-stream.js";
 export * from "./map-in-order.js";
 export * from "./rrf.js";
+export * from "./structure-proposal-prompt.js";

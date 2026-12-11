@@ -276,6 +276,9 @@ export const ipcChannels = {
   ingestionStructureGet: "app:ingestion:structure:get",
   ingestionStructureSave: "app:ingestion:structure:save",
   ingestionStructureConfirm: "app:ingestion:structure:confirm",
+  ingestionStructureReadingDescribe: "app:ingestion:structure-reading:describe",
+  ingestionStructureReadingRequest: "app:ingestion:structure-reading:request",
+  ingestionStructureReadingCancel: "app:ingestion:structure-reading:cancel",
   ingestionProcess: "app:ingestion:process",
   relationLabelsStart: "app:knowledge:relation-labels:start",
   relationLabelsStatus: "app:knowledge:relation-labels:status",
@@ -307,6 +310,7 @@ export const ipcChannels = {
   aiProfileTaskSet: "app:ai:profiles:task:set",
   aiTaskRoutesList: "app:ai:task-routes:list",
   aiClassRoutes: "app:ai:class-routes",
+  aiSetStructureReader: "app:ai:set-structure-reader",
   aiApplyPreset: "app:ai:class-routes:apply-preset",
   aiTestClassRoute: "app:ai:class-routes:test",
   aiSetClassRoute: "app:ai:class-routes:set",
@@ -804,6 +808,193 @@ export const structureSaveInputSchema = z
     divisions: z.array(DocumentDivisionCandidateSchema)
   })
   .strict();
+
+/**
+ * The structure reading (F7, the owner's "Pode oferecer como alternativa"): in the structure review,
+ * the person may ask a writer to read the document's divisions from its outline and heading lines,
+ * as an alternative to the automatic reading, and choose between the two. `describe` makes no AI
+ * call and says whether a reading can be asked now and what it would send and to whom; `request`
+ * makes the one call and answers divisions the editor loads like the automatic ones, persisting
+ * nothing (the person's choice is saved by `saveStructure` or `confirmStructure`). A request is
+ * cancelled by its `requestId`.
+ */
+export const structureReadingOriginSchema = z.discriminatedUnion("kind", [
+  /** A file being previewed (`previewFileStructure`), before it is imported. */
+  z
+    .object({
+      kind: z.literal("file"),
+      fileToken: z.string().uuid(),
+      sourceType: z.enum(["Book", "AcademicPaper", "PeriodicalIssue"])
+    })
+    .strict(),
+  /** A stored structure draft (`getStructure`). */
+  z.object({ kind: z.literal("stored"), structureId: z.string().uuid() }).strict()
+]);
+export const structureReadingDescribeInputSchema = z
+  .object({
+    origin: structureReadingOriginSchema,
+    /** The import's plan: a reading is offered only when it lets the import use a writer. */
+    plan: ProcessingPlanRequestSchema
+  })
+  .strict();
+export const structureReadingRequestInputSchema = structureReadingDescribeInputSchema
+  .extend({ requestId: z.string().uuid() })
+  .strict();
+export const structureReadingCancelInputSchema = z
+  .object({ requestId: z.string().uuid() })
+  .strict();
+
+/** Why a reading cannot be asked now (`describe`), or why `request` sent nothing. */
+export const structureReadingUnavailableReasons = [
+  /** No writer serves the reading's route (`op:structure_proposal`, else Quick writing). */
+  "no_writer",
+  /** The import's plan uses no writer (searchable processing, import only). */
+  "plan_without_ai",
+  /** Only books and papers are read (the kinds the reading was measured on). */
+  "unsupported_kind",
+  /** The document gives no outline or heading line to read. */
+  "no_evidence",
+  /** The sheet and its answer would not fit the writer, or pass the request's bound. */
+  "oversized",
+  /** The stored structure is confirmed already: its review is over. */
+  "structure_not_editable"
+] as const;
+/** Why a requested reading gave no divisions; every one can be retried. */
+export const structureReadingFailureReasons = [
+  ...structureReadingUnavailableReasons,
+  /** The person cancelled it. */
+  "cancelled",
+  /** The call failed (provider, deadline, admission) after the adapter's retries. */
+  "call_failed",
+  /** The answer was not one JSON object of the contract's shape. */
+  "invalid_answer",
+  /** The prompt revision in use does not carry the sheet (an edited catalog prompt). */
+  "prompt_invalid",
+  /** The answer named lines, but no unit (a division processed on its own) survived validation. */
+  "no_units",
+  /** The divisions failed the checks confirmation applies. */
+  "invalid_tree"
+] as const;
+export const structureReadingUnavailableReasonSchema = z.enum(structureReadingUnavailableReasons);
+export const structureReadingFailureReasonSchema = z.enum(structureReadingFailureReasons);
+
+/** Who would read: the model's name, and whether it runs on this computer or at a provider. */
+export const structureReaderSchema = z
+  .object({
+    /** The model's identifier, as the import's cost line names it. */
+    model: z.string().min(1),
+    /** The profile Settings names it by (the row "Structure reading"), when it has one. */
+    profileName: z.string().nullable(),
+    runsOn: z.enum(["this_computer", "provider"]),
+    /** The provider's display name when it runs at a provider. */
+    providerName: z.string().nullable(),
+    /** The reader is the one chosen for Structure reading, not Quick writing's. */
+    ownRoute: z.boolean()
+  })
+  .strict();
+
+export const structureReadingDescriptionSchema = z.discriminatedUnion("available", [
+  z
+    .object({
+      available: z.literal(false),
+      reason: structureReadingUnavailableReasonSchema,
+      /** Who would have read, when a writer serves the route. */
+      reader: structureReaderSchema.nullable()
+    })
+    .strict(),
+  z
+    .object({
+      available: z.literal(true),
+      reader: structureReaderSchema,
+      /** What is sent: the numbered outline and heading lines, never the whole text. */
+      evidence: z
+        .object({
+          lines: z.number().int().positive(),
+          characters: z.number().int().positive(),
+          /** The document's own navigation the sheet lists, `none` without one. */
+          navigation: z.enum(["epub-nav", "epub-ncx", "pdf-outline", "none"])
+        })
+        .strict(),
+      tokens: z
+        .object({
+          /** A planning bound (UTF-8 bytes of the prompt plus a margin), never a tokenizer count. */
+          inputAtMost: z.number().int().positive(),
+          /** The output the call reserves. */
+          outputAtMost: z.number().int().positive()
+        })
+        .strict(),
+      /** The cost at most, on the route's price: local and subscription routes are not metered. */
+      cost: z.discriminatedUnion("billing", [
+        z.object({ billing: z.literal("local") }).strict(),
+        z.object({ billing: z.literal("subscription") }).strict(),
+        z
+          .object({
+            billing: z.literal("per_token"),
+            usdAtMost: z.number().nonnegative(),
+            /** False when the price table does not list the model (a conservative price). */
+            known: z.boolean()
+          })
+          .strict()
+      ])
+    })
+    .strict()
+]);
+
+export const structureReadingUsageSchema = z
+  .object({
+    model: z.string().nullable(),
+    inputTokens: z.number().int().nonnegative().nullable(),
+    outputTokens: z.number().int().nonnegative().nullable(),
+    /** The provider's reported cost; null when unknown (a subscription or local route). */
+    costUsd: z.number().nonnegative().nullable(),
+    seconds: z.number().nonnegative()
+  })
+  .strict();
+
+export const structureReadingResultSchema = z.discriminatedUnion("ok", [
+  z
+    .object({
+      ok: z.literal(true),
+      /**
+       * The model's divisions, in the shape `previewFileStructure` and `getStructure` give the
+       * editor: each carries evidence of kind `ai-proposal` (source: the model) and
+       * `metadata.derivedFrom: "ai-proposal"`, so a structure saved with them says who read it.
+       */
+      divisions: z.array(DocumentDivisionCandidateSchema),
+      /** The boundaries of the same Markdown with these divisions (`structureBoundaries`). */
+      boundaries: documentStructureViewSchema.shape.boundaries,
+      /** `structure.proposal.*` codes of what the code repaired or dropped. */
+      warnings: z.array(z.string()),
+      /** The model's own short note (English, at most 200 characters) and confidence. */
+      note: z.string(),
+      confidence: z.enum(["high", "medium", "low"]),
+      /** Lines the answer named that the code dropped, and units it made navigation only. */
+      rejectedLines: z.number().int().nonnegative(),
+      demotedLines: z.number().int().nonnegative(),
+      usage: structureReadingUsageSchema
+    })
+    .strict(),
+  z
+    .object({
+      ok: z.literal(false),
+      reason: structureReadingFailureReasonSchema,
+      /** Null when no call was made or none answered. */
+      usage: structureReadingUsageSchema.nullable()
+    })
+    .strict()
+]);
+export type StructureReadingOrigin = z.infer<typeof structureReadingOriginSchema>;
+export type StructureReadingDescribeInput = z.infer<typeof structureReadingDescribeInputSchema>;
+export type StructureReadingRequestInput = z.infer<typeof structureReadingRequestInputSchema>;
+export type StructureReadingCancelInput = z.infer<typeof structureReadingCancelInputSchema>;
+export type StructureReadingUnavailableReason = z.infer<
+  typeof structureReadingUnavailableReasonSchema
+>;
+export type StructureReadingFailureReason = z.infer<typeof structureReadingFailureReasonSchema>;
+export type StructureReader = z.infer<typeof structureReaderSchema>;
+export type StructureReadingDescription = z.infer<typeof structureReadingDescriptionSchema>;
+export type StructureReadingUsage = z.infer<typeof structureReadingUsageSchema>;
+export type StructureReadingResult = z.infer<typeof structureReadingResultSchema>;
 
 export const processingRequestSchema = z
   .object({
@@ -1388,6 +1579,22 @@ export const aiJudgeRouteSchema = z
     test: aiClassTestSchema
   })
   .strict();
+/**
+ * The structure reading's reader: its own route (`op:structure_proposal`) when the person chose one,
+ * else Quick writing's model, which it follows by default. The model fields name the reader in use.
+ */
+export const aiStructureRouteSchema = z
+  .object({
+    /** The profile chosen for the reading; null while it follows Quick writing. */
+    profileId: z.string().uuid().nullable(),
+    profileName: z.string().nullable(),
+    modelId: z.string().nullable(),
+    runtime: z.enum(["remote", "gguf", "mlx"]).nullable(),
+    remote: z.boolean(),
+    /** The remote provider's display name, for the disclosure of what is sent. */
+    providerName: z.string().nullable()
+  })
+  .strict();
 export const aiClassRoutesSchema = z
   .object({
     preset: AiPresetModeSchema.nullable(),
@@ -1401,7 +1608,9 @@ export const aiClassRoutesSchema = z
         .strict()
     ),
     classes: z.array(aiClassRouteSchema),
-    judge: aiJudgeRouteSchema
+    judge: aiJudgeRouteSchema,
+    /** The structure reading's reader (Settings › "Structure reading"). */
+    structure: aiStructureRouteSchema
   })
   .strict();
 export const aiApplyPresetInputSchema = z
@@ -1433,6 +1642,10 @@ export const aiApplyPresetResultSchema = z
 export const aiTestClassRouteInputSchema = z.object({ route: aiClassRouteTargetSchema }).strict();
 export const aiSetClassRouteInputSchema = z
   .object({ route: aiClassRouteTargetSchema, profileId: z.string().uuid() })
+  .strict();
+/** Points the structure reading at a writing profile, or (null) back to Quick writing's. */
+export const aiSetStructureReaderInputSchema = z
+  .object({ profileId: z.string().uuid().nullable() })
   .strict();
 export const aiSetDeciderModeInputSchema = z
   .object({ mode: NoteDeciderModeSchema.nullable() })
@@ -1634,6 +1847,7 @@ export type AiClassRoutes = z.infer<typeof aiClassRoutesSchema>;
 export type AiApplyPresetInput = z.input<typeof aiApplyPresetInputSchema>;
 export type AiApplyPresetResult = z.infer<typeof aiApplyPresetResultSchema>;
 export type AiSetClassRouteInput = z.infer<typeof aiSetClassRouteInputSchema>;
+export type AiStructureRoute = z.infer<typeof aiStructureRouteSchema>;
 export type AiConfigurableTask = z.infer<typeof aiConfigurableTaskSchema>;
 export type AiModelParameters = z.infer<typeof aiModelParametersSchema>;
 export type AiModelParameterCapabilities = z.infer<typeof aiModelParameterCapabilitiesSchema>;
@@ -1962,6 +2176,16 @@ export interface DesktopApi {
     getStructure: (structureId: string) => Promise<DocumentStructureView | null>;
     saveStructure: (input: StructureSaveInput) => Promise<DocumentStructureView>;
     confirmStructure: (input: StructureConfirmInput) => Promise<ProcessingQueueResult>;
+    /** The structure reading: what asking would send and to whom, without an AI call. */
+    describeStructureReading: (
+      input: StructureReadingDescribeInput
+    ) => Promise<StructureReadingDescription>;
+    /** The structure reading itself: one call, nothing persisted. */
+    requestStructureReading: (
+      input: StructureReadingRequestInput
+    ) => Promise<StructureReadingResult>;
+    /** Cancels a running request; false when none runs under that id. */
+    cancelStructureReading: (input: StructureReadingCancelInput) => Promise<boolean>;
     process: (input: ProcessingRequest) => Promise<ProcessingQueueResult>;
   };
   jobs: {
@@ -2015,6 +2239,8 @@ export interface DesktopApi {
     testClassRoute: (route: AiClassRouteTarget) => Promise<AiClassRoutes>;
     setClassRoute: (input: AiSetClassRouteInput) => Promise<AiClassRoutes>;
     setDeciderMode: (mode: NoteDeciderMode | null) => Promise<AiClassRoutes>;
+    /** The structure reading's reader: a writing profile, or null to follow Quick writing. */
+    setStructureReader: (profileId: string | null) => Promise<AiClassRoutes>;
     decisionsStatus: () => Promise<AiDecisionsStatus>;
     setDecisionsEnabled: (enabled: boolean) => Promise<AiDecisionsStatus>;
     saveDecisionsKey: (apiKey: string) => Promise<AiDecisionsStatus>;

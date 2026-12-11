@@ -1294,6 +1294,11 @@ export class AiService {
     return this.classRouteService().setDeciderMode(mode);
   }
 
+  /** The structure reading's own reader (`op:structure_proposal`); null follows Quick writing. */
+  public setStructureReader(profileId: string | null): Promise<AiClassRoutes> {
+    return this.classRouteService().setStructureReader(profileId);
+  }
+
   // --- the Decisions API decider (F3 plan decision 30) ------------------------------------------------
 
   private decisionsRuntime(): DecisionsRuntime {

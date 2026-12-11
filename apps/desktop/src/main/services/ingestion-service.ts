@@ -323,13 +323,9 @@ export class IngestionService {
   public async reconvertFromOriginal(input: {
     sourceItemId: string;
   }): Promise<{ markdown: string }> {
-    const original = (
-      await createDocumentAssetRepository(this.requirePool()).listBySourceItem(input.sourceItemId)
-    ).find((asset) => asset.role === "original" && asset.storageBase === "app_internal");
+    const original = await this.storedOriginalFile(input.sourceItemId);
     if (!original) throw new Error("sourcePage.reconvert.noOriginal");
-    const path = resolveInside(join(this.options.userDataPath, "assets"), original.relativePath);
-    if (!existsSync(path)) throw new Error("sourcePage.reconvert.noOriginal");
-    const fileName = original.originalFileName.normalize("NFC");
+    const { path, fileName } = original;
     const isPdf =
       extname(fileName).toLowerCase() === ".pdf" || original.mimeType === "application/pdf";
     const conversion = await this.convertWithMonitoring({
@@ -341,6 +337,27 @@ export class IngestionService {
     });
     assertConversionHasText(conversion);
     return { markdown: conversion.markdown };
+  }
+
+  /**
+   * The source's stored original file (the copy the app keeps, `app_internal`), or null when the
+   * source keeps none or the file is gone. "Reconverter do original" converts it again; the
+   * structure reading reads its native navigation.
+   */
+  public async storedOriginalFile(
+    sourceItemId: string
+  ): Promise<{ path: string; fileName: string; mimeType: string } | null> {
+    const original = (
+      await createDocumentAssetRepository(this.requirePool()).listBySourceItem(sourceItemId)
+    ).find((asset) => asset.role === "original" && asset.storageBase === "app_internal");
+    if (!original) return null;
+    const path = resolveInside(join(this.options.userDataPath, "assets"), original.relativePath);
+    if (!existsSync(path)) return null;
+    return {
+      path,
+      fileName: original.originalFileName.normalize("NFC"),
+      mimeType: original.mimeType
+    };
   }
 
   public async createManual(input: ManualIngestionInput): Promise<IngestionResult> {
@@ -590,6 +607,38 @@ export class IngestionService {
       rootMarkdown: prepared.conversion.markdown,
       divisions: detection.divisions,
       boundaries: structureBoundaries(prepared.conversion.markdown, detection.divisions)
+    };
+  }
+
+  /**
+   * What the structure reading reads of a file being previewed: its conversion (Markdown and
+   * blocks), the detection the preview showed (cached with it), the file and the title and
+   * language its metadata form started from.
+   */
+  public async preparedStructureSource(input: FileStructurePreviewInput): Promise<{
+    markdown: string;
+    blocks: MarkdownConversionResult["blocks"];
+    detection: StructureDetectionResult;
+    file: { path: string; fileName: string; mimeType: string; data: Uint8Array };
+    title: string | null;
+    language: string | null;
+  }> {
+    const detection = await this.preparedStructure(input);
+    const prepared = this.preparedFiles.get(input.fileToken);
+    if (!prepared) throw new Error("errors.ingestion.fileSelectionExpired");
+    const { title, language } = prepared.draft.values;
+    return {
+      markdown: prepared.conversion.markdown,
+      blocks: prepared.conversion.blocks,
+      detection,
+      file: {
+        path: prepared.path,
+        fileName: prepared.fileName,
+        mimeType: prepared.mimeType,
+        data: prepared.data
+      },
+      title: typeof title === "string" && title.trim() ? title : null,
+      language: typeof language === "string" && language.trim() ? language : null
     };
   }
 
@@ -1281,7 +1330,8 @@ export class IngestionService {
           sourceItem.id,
           document.id,
           input.structureDetection,
-          transaction
+          transaction,
+          { contentHash: input.conversion.contentHash, blocks: input.conversion.blocks }
         )
       : null;
     return { sourceItem, document, structure, edited: Boolean(edited) };

@@ -274,6 +274,15 @@ export const routesFixture: AiClassRoutes = {
     routed: true,
     deciderMode: null,
     test: untested
+  },
+  // The structure reading follows Quick writing (no route of its own).
+  structure: {
+    profileId: null,
+    profileName: "gpt-5.6-luna",
+    modelId: "gpt-5.6-luna",
+    runtime: "remote",
+    remote: true,
+    providerName: "gpt-5.6-luna"
   }
 };
 
@@ -300,6 +309,14 @@ export const routesEmptyFixture: AiClassRoutes = {
     providerName: null,
     routed: false,
     test: untested
+  },
+  structure: {
+    profileId: null,
+    profileName: null,
+    modelId: null,
+    runtime: null,
+    remote: false,
+    providerName: null
   }
 };
 

@@ -1,15 +1,22 @@
 import { createHash } from "node:crypto";
 
-import { parseSingleJsonObject, type BudgetClass } from "@app/domain";
+import {
+  parseSingleJsonObject,
+  STRUCTURE_SHEET_BEGIN,
+  STRUCTURE_SHEET_END,
+  type BudgetClass
+} from "@app/domain";
 
 import type { AiPriorityInput } from "./ai-priority.js";
 import type { AiService, AiTaskLogContext } from "./ai-service.js";
 import { structureProposalOperation } from "./ai-task-parameters.js";
+import { promptAudit, renderPrompt } from "./prompt-runtime.js";
 import {
   structureProposalAnswerLimits,
   structureProposalAnswerSchema,
   structureProposalOutputBudget,
   structureProposalOutputContract,
+  structureProposalRequestLimits,
   structureProposalRequestSchema,
   structureProposalWireSchema,
   type StructureProposalAnswer,
@@ -35,17 +42,27 @@ import {
  * derived by the AI service from the contract; a backend that refuses it is answered by the
  * adapter's own fallback without the schema, which the usage reports (`schemaEnforced`, `schemaFallback`).
  *
- * No repair call: the codebase's repairs re-ask with a catalog repair prompt that names the problems,
- * and this prompt is not in the catalog yet (its instructions are the lab's). A note over its length
- * is cut, as the lab's parser does (`noteCut`); any other invalid answer fails visibly with its reason. Transient provider failures are retried by the adapter, as the lanes define.
+ * Two ways in: `proposeStructureReading` (the app's structure review) renders the catalog prompt
+ * `structure.propose` through the prompt runtime under the pinned revision, the sheet's two parts
+ * passed as literal data; `proposeStructure` (the lab's DEV probe) sends a prompt file's own
+ * instructions, which are the catalog default's text. With the default revision both send the same
+ * bytes (`structure-proposal-writer.test.ts`).
+ *
+ * No repair call: the codebase's repairs re-ask with a catalog repair prompt that names the
+ * problems, and the lab measured none. A note over its length is cut, as the lab's parser does
+ * (`noteCut`); any other invalid answer fails visibly with its reason. Transient provider failures
+ * are retried by the adapter, as the lanes define.
  *
  * Privacy: the sheet is document text. The routed model authorizes its provider; a caller that
  * imports a source applies its scope and exclusion filters before calling (rules/security-privacy.md).
  */
 
 /** The lines that open and close the sheet's block; a sheet line equal to either is refused. */
-export const structureSheetBegin = "<<<EVIDENCE SHEET";
-export const structureSheetEnd = "EVIDENCE SHEET>>>";
+export const structureSheetBegin = STRUCTURE_SHEET_BEGIN;
+export const structureSheetEnd = STRUCTURE_SHEET_END;
+
+/** The catalog prompt of the structure reading. */
+export const structureReadingPromptId = "structure.propose";
 
 export type StructureProposalClass = "write-fast" | "write-quality";
 
@@ -93,6 +110,8 @@ export interface StructureProposalOptions {
   /** `import` by default; the DEV probe states its own. */
   origin?: string;
   sourceItemId?: string;
+  /** The sources the call reads for (audit); the structure reading names the document's root. */
+  sourceItemIds?: string[];
   jobId?: string;
   ingestionRunId?: string;
   signal?: AbortSignal;
@@ -194,7 +213,6 @@ export async function proposeStructure(
   options: StructureProposalOptions = {}
 ): Promise<StructureProposalOutcome> {
   const input = structureProposalRequestSchema.parse(request);
-  const now = options.now ?? Date.now;
   if (!matchesStructureProposalSchema(input.schema))
     return {
       ok: false,
@@ -202,17 +220,88 @@ export async function proposeStructure(
       message: "the stated schema is not the structure proposal contract's",
       usage: null
     };
-  if (
-    input.sheet
-      .split("\n")
-      .some((line) => line.trim() === structureSheetBegin || line.trim() === structureSheetEnd)
-  )
+  if (hasDelimiterLine(input.sheet)) return delimiterFailure();
+  return askWriter(ai, buildStructureProposalPrompt(input.instructions, input.sheet), input.sheet, {
+    ...options,
+    promptVersion: structureProposalPromptVersion(input.instructions)
+  });
+}
+
+/** The two parts of a sheet (`renderStructureSheet`): what the document is, and its lines. */
+export interface StructureReadingSheet {
+  documentHeader: string;
+  evidenceSheet: string;
+}
+
+/**
+ * The structure reading's prompt: the catalog's `structure.propose` rendered under the pinned
+ * revision, the sheet's two parts as literal data (their trailing line breaks dropped, as
+ * `buildStructureProposalPrompt` drops the sheet's).
+ */
+export function renderStructureReadingPrompt(sheet: StructureReadingSheet): string {
+  return renderPrompt(structureReadingPromptId, {
+    document_header: sheet.documentHeader.replace(/\n+$/u, ""),
+    evidence_sheet: sheet.evidenceSheet.replace(/\n+$/u, "")
+  });
+}
+
+/**
+ * The app's structure reading (the structure review asks for it): the catalog prompt with the
+ * document's sheet. Resolves to the validated answer and its usage, or to the reason it failed;
+ * rejects only when `signal` aborts the call. A prompt revision that no longer carries the sheet
+ * is refused before the call (`prompt_invalid`): its answer could not name a line of it.
+ */
+export async function proposeStructureReading(
+  ai: Pick<AiService, "runDefaultTask">,
+  sheet: StructureReadingSheet,
+  options: StructureProposalOptions = {}
+): Promise<StructureProposalOutcome> {
+  const whole = `${sheet.documentHeader.replace(/\n+$/u, "")}\n${sheet.evidenceSheet}`;
+  if (!sheet.evidenceSheet.trim() || whole.length > structureProposalRequestLimits.maxSheetChars)
     return {
       ok: false,
-      reason: "sheet_delimiter",
-      message: "a sheet line is the block's delimiter",
+      reason: "oversized",
+      message: "the sheet is empty or over the request's bound",
       usage: null
     };
+  if (hasDelimiterLine(whole)) return delimiterFailure();
+  const prompt = renderStructureReadingPrompt(sheet);
+  if (!prompt.includes(sheet.evidenceSheet.replace(/\n+$/u, "")))
+    return {
+      ok: false,
+      reason: "prompt_invalid",
+      message: "the prompt revision does not carry the evidence sheet",
+      usage: null
+    };
+  return askWriter(ai, prompt, whole, { ...options, promptCompositions: promptAudit(prompt) });
+}
+
+function hasDelimiterLine(sheet: string): boolean {
+  return sheet
+    .split("\n")
+    .some((line) => line.trim() === structureSheetBegin || line.trim() === structureSheetEnd);
+}
+
+function delimiterFailure(): StructureProposalOutcome {
+  return {
+    ok: false,
+    reason: "sheet_delimiter",
+    message: "a sheet line is the block's delimiter",
+    usage: null
+  };
+}
+
+/** One structured call with a composed prompt; the sheet sizes the output it reserves. */
+async function askWriter(
+  ai: Pick<AiService, "runDefaultTask">,
+  prompt: string,
+  sheet: string,
+  options: StructureProposalOptions & {
+    promptVersion?: string;
+    promptCompositions?: AiTaskLogContext["promptCompositions"];
+  }
+): Promise<StructureProposalOutcome> {
+  const now = options.now ?? Date.now;
   const context: AiTaskLogContext = {
     operation: structureProposalOperation,
     stage: "structure_proposal",
@@ -220,24 +309,22 @@ export async function proposeStructure(
     workloadClass: options.workloadClass ?? "write-fast",
     priority: options.priority ?? "P1",
     budgetClass: options.budgetClass ?? "user",
-    promptVersion: structureProposalPromptVersion(input.instructions),
+    ...(options.promptVersion ? { promptVersion: options.promptVersion } : {}),
+    ...(options.promptCompositions ? { promptCompositions: options.promptCompositions } : {}),
     outputContract: structureProposalOutputContract,
     // The instructions ask for an English note; the content language would ask for another.
     contentLanguage: "en",
     ...(options.sourceItemId ? { sourceItemId: options.sourceItemId } : {}),
+    ...(options.sourceItemIds?.length ? { sourceItemIds: options.sourceItemIds } : {}),
     ...(options.jobId ? { jobId: options.jobId } : {}),
     ...(options.ingestionRunId ? { ingestionRunId: options.ingestionRunId } : {})
   };
   const started = now();
   let result: Awaited<ReturnType<AiService["runDefaultTask"]>>;
   try {
-    result = await ai.runDefaultTask(
-      "structured-output",
-      buildStructureProposalPrompt(input.instructions, input.sheet),
-      context,
-      options.signal,
-      { maxOutputTokens: structureProposalMaxOutputTokens(input.sheet) }
-    );
+    result = await ai.runDefaultTask("structured-output", prompt, context, options.signal, {
+      maxOutputTokens: structureProposalMaxOutputTokens(sheet)
+    });
   } catch (error) {
     if (options.signal?.aborted) throw error;
     return { ok: false, reason: "call_failed", message: firstLine(error), usage: null };

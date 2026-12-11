@@ -23,7 +23,8 @@ import {
   routeOfEntryId,
   routesAreEmpty,
   setupCards,
-  setupNameKeys
+  setupNameKeys,
+  structureReaderEntryId
 } from "./ai-model";
 import { AreaNotice, GroupHeading, GroupIntro } from "./ai-parts";
 import { useRowProps } from "./ai-rows";
@@ -34,6 +35,7 @@ import { PresetChoice } from "./PresetChoice";
 import { ProfilesPage } from "./ProfilesPage";
 import { ProviderRow } from "./ProviderRow";
 import { RouteRow } from "./RouteRow";
+import { StructureReaderRow } from "./StructureReaderRow";
 import { ThisMacBlock } from "./ThisMacBlock";
 
 /**
@@ -114,6 +116,18 @@ export function AiSection() {
           notice={notice("hardware")}
           onRetry={() => void controller.loadHardware()}
           onRedetect={() => void controller.redetect()}
+        />
+      );
+    if (entry.id === structureReaderEntryId)
+      return (
+        <StructureReaderRow
+          entry={entry}
+          routes={core?.routes ?? null}
+          profiles={core?.profiles ?? []}
+          providers={core?.providers ?? []}
+          waiting={waiting}
+          busy={snap.writing || snap.testing.length > 0}
+          onChoose={(profileId) => controller.chooseStructureReader(profileId)}
         />
       );
     if (routeOfEntryId(entry.id))

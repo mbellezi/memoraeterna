@@ -7,7 +7,8 @@
 import {
   defaultChunkingConfig,
   defaultImportConfig,
-  resolveProcessingPlan,
+  processingPlanUsesWriter,
+  writerProcessingStages,
   type ImportEstimate,
   type ProcessingPlanRequest,
   type ProcessingStage
@@ -52,22 +53,15 @@ export function importChunkBasis(input: {
     : { kind: "known", chunks: chunksOfText(preview.text) };
 }
 
-/** The stages whose calls a writing model makes (the others embed, rank or store). */
-const writerStages: ReadonlySet<ProcessingStage> = new Set<ProcessingStage>([
-  "summarization",
-  "atomicNotes",
-  "knowledgeGraph",
-  "atomicNoteMatching",
-  "sourceMatching"
-]);
-
 /** Whether a stage calls a writing model (the others embed, rank or store). */
-export const isWriterStage = (stage: ProcessingStage): boolean => writerStages.has(stage);
+export const isWriterStage = (stage: ProcessingStage): boolean => writerProcessingStages.has(stage);
 
-/** Whether the plan calls a writing model at all: a plan without such a stage spends nothing. */
-export function planUsesWriter(plan: ProcessingPlanRequest): boolean {
-  return resolveProcessingPlan(plan).effectiveStages.some((stage) => writerStages.has(stage));
-}
+/**
+ * Whether the plan calls a writing model at all: a plan without such a stage spends nothing. The
+ * domain's answer, which the structure reading's offer reads too.
+ */
+export const planUsesWriter = (plan: ProcessingPlanRequest): boolean =>
+  processingPlanUsesWriter(plan);
 
 /** What the line says it is, which also picks its glyph. */
 export type CostKind =

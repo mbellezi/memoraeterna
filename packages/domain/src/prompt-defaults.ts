@@ -1,3 +1,9 @@
+import {
+  STRUCTURE_PROMPT_INSTRUCTIONS,
+  STRUCTURE_SHEET_BEGIN,
+  STRUCTURE_SHEET_END
+} from "./structure-proposal-prompt.js";
+
 // Immutable shipped prompt text. Runtime callers supply only declared, bounded data.
 export const shippedPromptBodies = [
   {
@@ -840,6 +846,18 @@ export const shippedPromptBodies = [
       'and without an opening such as "This figure" or "The image". Return only the description.',
     caller: "apps/desktop/src/main/services/figure-describer.ts:buildFigureDescriptionPrompt",
     keys: ["figure_kind", "figure_caption", "figure_text"]
+  },
+  {
+    // F7 structure reading: on request in the structure review, a writer chooses a document's
+    // divisions from its evidence sheet. The instructions are the ones the import lab measured
+    // (`structure-proposal-prompt.ts`); the sheet's two parts stay literal data inside the block.
+    id: "structure.propose",
+    template:
+      `${STRUCTURE_PROMPT_INSTRUCTIONS}\n\n${STRUCTURE_SHEET_BEGIN}\n` +
+      `%document_header%\n%evidence_sheet%\n${STRUCTURE_SHEET_END}`,
+    caller:
+      "apps/desktop/src/main/services/structure-proposal-writer.ts:renderStructureReadingPrompt",
+    keys: ["document_header", "evidence_sheet"]
   },
   {
     id: "diagnostics.local_generation",

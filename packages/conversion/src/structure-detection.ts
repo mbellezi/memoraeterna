@@ -20,7 +20,9 @@ export {
   quoteEvidenceText,
   renderEvidenceLine,
   renderStructurePrompt,
+  renderStructureSheet,
   STRUCTURE_PROMPT_INSTRUCTIONS,
+  STRUCTURE_REVIEW_INSTRUCTIONS,
   STRUCTURE_PROPOSAL_KINDS,
   STRUCTURE_PROPOSAL_LIMITS,
   structureProposalJsonSchema,
@@ -37,6 +39,7 @@ export type {
   StructureEvidence,
   StructureEvidenceInput,
   StructurePromptMeta,
+  StructurePromptMode,
   StructureProposal,
   StructureProposalLimits
 } from "./structure/proposal.js";
@@ -55,6 +58,40 @@ export type {
   StructureProposalApplication,
   StructureProposalApplyOptions
 } from "./structure/proposal-apply.js";
+export {
+  nativeNavigationEntries,
+  pageRunsOfBlocks,
+  structureReadingEvidence
+} from "./structure/proposal-input.js";
+export type {
+  StructureReading,
+  StructureReadingDivision,
+  StructureReadingInput
+} from "./structure/proposal-input.js";
+export {
+  nativeNavLimits,
+  readEpubNativeNavigation,
+  readNativeNavigation,
+  readPdfNativeNavigation,
+  readZipEntries,
+  safeArchivePath
+} from "./structure/native-navigation.js";
+export type {
+  EpubNativeNav,
+  NativeNav,
+  NativeNavEntry,
+  PdfNativeNav,
+  PdfOutlineNavEntry
+} from "./structure/native-navigation.js";
+export {
+  editDistance,
+  foldText,
+  normalizeTitle,
+  romanValue,
+  titlesMatchExactly,
+  titlesMatchFuzzily
+} from "./structure/title-match.js";
+export type { NormalizedTitle } from "./structure/title-match.js";
 export type {
   StructureDetectionResult,
   StructureDetectionInput,

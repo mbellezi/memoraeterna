@@ -279,8 +279,8 @@ const heldOutRows = Object.entries(heldOutQueries).flatMap(([id, byLocale]) => {
 });
 
 describe("the held-out queries (X9, held-out part)", () => {
-  it("has 5 locales and 2 queries for each of the 98 ids, and every id is an entry, mapped or marked", () => {
-    expect(Object.keys(heldOutQueries)).toHaveLength(98);
+  it("has 5 locales and 2 queries for each of the 99 ids, and every id is an entry, mapped or marked", () => {
+    expect(Object.keys(heldOutQueries)).toHaveLength(99);
     for (const [id, byLocale] of Object.entries(heldOutQueries)) {
       expect(Object.keys(byLocale).sort(), id).toEqual([...localesOfX9].sort());
       for (const locale of localesOfX9) expect(byLocale[locale], `${id} ${locale}`).toHaveLength(2);

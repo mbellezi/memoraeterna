@@ -461,6 +461,17 @@ export class AiSettingsController {
     this.set({ pendingJudge: null });
   }
 
+  /**
+   * The structure reading's reader: a writing profile, or null to follow Quick writing. It writes at
+   * once and leaves the setup as it is (no setup chooses it); what a provider would receive is said
+   * on the row while its model is a provider's, and again in the review before each reading.
+   */
+  chooseStructureReader(profileId: string | null): void {
+    void this.write(async () => {
+      this.replaceRoutes(await this.api().ai.setStructureReader(profileId));
+    }, "routes");
+  }
+
   private async writeRoute(route: AiClassRouteTarget, profileId: string): Promise<void> {
     await this.write(async () => {
       this.replaceRoutes(await this.api().ai.setClassRoute({ route, profileId }));

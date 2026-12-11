@@ -379,6 +379,39 @@ describe("the model of each job", () => {
     expect(row("ai.route.judge")?.textContent).toContain("Work key");
   });
 
+  it("lets the structure reading follow Quick writing or take its own writer, and says what a provider receives", async () => {
+    const own = {
+      ...routesFixture,
+      structure: {
+        profileId: ids.profileCompat,
+        profileName: "gpt-6-luna",
+        modelId: "gpt-6-luna",
+        runtime: "remote" as const,
+        remote: true,
+        providerName: "Work key"
+      }
+    };
+    await mount(ai({ "ai.setStructureReader": own }));
+    const structureRow = row("ai.route.structure")!;
+    expect(structureRow.textContent).toContain("Structure reading");
+    const select = structureRow.querySelector("select")!;
+    // By default it follows Quick writing, whose model is a provider's: the row says what it sends.
+    expect(select.value).toBe("follows-write-fast");
+    expect(select.textContent).toContain("Same as Quick writing");
+    expect(structureRow.textContent).toContain("outline and heading lines");
+    // Only writers can read: the ranker and the embedder are not offered.
+    expect(select.textContent).toContain("gpt-6-luna");
+    expect(select.textContent).not.toContain("Qwen3-Reranker-0.6B");
+    await choose(select, ids.profileCompat);
+    await flush();
+    expect(spies["ai.setStructureReader"]).toHaveBeenCalledWith(ids.profileCompat);
+    expect(spies["ai.setClassRoute"]).not.toHaveBeenCalled();
+    expect(row("ai.route.structure")!.textContent).toContain("Work key");
+    await choose(row("ai.route.structure")!.querySelector("select")!, "follows-write-fast");
+    await flush();
+    expect(spies["ai.setStructureReader"]).toHaveBeenLastCalledWith(null);
+  });
+
   it("says a failure in the route's own place and keeps the choice shown", async () => {
     await mount(
       ai({

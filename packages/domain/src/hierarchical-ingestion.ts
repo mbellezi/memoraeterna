@@ -325,6 +325,26 @@ export function resolveProcessingPlan(input: ProcessingPlanRequest): EffectivePr
   });
 }
 
+/** The stages whose calls a writing model makes (the others embed, rank or store). */
+export const writerProcessingStages: ReadonlySet<ProcessingStage> = new Set<ProcessingStage>([
+  "summarization",
+  "atomicNotes",
+  "knowledgeGraph",
+  "atomicNoteMatching",
+  "sourceMatching"
+]);
+
+/**
+ * Whether a plan lets its import use a writing model: one of its effective stages calls one.
+ * Searchable processing and import-only do not; the import's cost line and the structure reading
+ * (offered "whenever the import allows AI") read the same answer.
+ */
+export function processingPlanUsesWriter(plan: ProcessingPlanRequest): boolean {
+  return resolveProcessingPlan(plan).effectiveStages.some((stage) =>
+    writerProcessingStages.has(stage)
+  );
+}
+
 export interface DivisionValidationIssue {
   code: "cycle" | "missing_parent" | "duplicate_position" | "overlap" | "empty_range";
   divisionIds: string[];

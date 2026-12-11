@@ -809,6 +809,13 @@
     "fr": ["quel modele juge si deux sources sont liees", "modele juge de relatiosn"],
     "it": ["quale modello giudica se due fonti sono collegate", "modello giduice delle relazioni"]
   },
+  "ai.route.structure": {
+    "en": ["which model proposes the chapters of a book I import", "strucutre reader"],
+    "pt-BR": ["qual modelo propoe os capitulos de um livro importado", "leitor de estrutrua"],
+    "es": ["que modelo propone los capitulos de un libro importado", "lector de estrcutura"],
+    "fr": ["quel modele propose les chapitres d'un livre importe", "lecteur de strucutre"],
+    "it": ["quale modello propone i capitoli di un libro importato", "lettore della strutura"]
+  },
   "ai.profiles": {
     "en": ["edit my AI model setups and their parameters", "AI porfiles"],
     "pt-BR": ["editar os perfis de modelos de IA e seus parametros", "perifs de IA"],

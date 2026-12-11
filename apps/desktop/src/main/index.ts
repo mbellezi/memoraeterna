@@ -50,6 +50,8 @@ import { QuestionsService } from "./services/questions-service.js";
 import { registerNotePageIpc } from "./services/note-page-ipc.js";
 import { NotePageService } from "./services/note-page-service.js";
 import { registerRelationExplanationIpc } from "./services/relation-explanation-ipc.js";
+import { registerStructureReadingIpc } from "./services/structure-reading-ipc.js";
+import { StructureReadingService } from "./services/structure-reading-service.js";
 import { registerRelationReviewIpc } from "./services/relation-review-ipc.js";
 import { RelationReviewService } from "./services/relation-review-service.js";
 import { RelationExplanationService } from "./services/relation-explanation-service.js";
@@ -817,6 +819,18 @@ void app.whenReady().then(() => {
     relationsChanged: announceRelationsChanged
   });
   registerRelationExplanationIpc(ipcMain, relationExplanationService);
+  // The structure review's model reading (F7): asked for by the person, never run by itself.
+  registerStructureReadingIpc(
+    ipcMain,
+    new StructureReadingService({
+      getPool: () => databaseService?.getPool() ?? null,
+      ai: aiService,
+      preparedFile: ({ fileToken, sourceType }) =>
+        ingestionService!.preparedStructureSource({ fileToken, sourceType }),
+      storedOriginal: (sourceItemId) => ingestionService!.storedOriginalFile(sourceItemId),
+      price: (provider, modelId) => remoteBudget!.price(provider, modelId)
+    })
+  );
   const relationReviewService = new RelationReviewService({
     getPool: () => databaseService?.getPool() ?? null,
     relationsChanged: announceRelationsChanged
