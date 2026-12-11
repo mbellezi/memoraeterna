@@ -12,11 +12,11 @@
  * From the repository root, on a cloned profile signed in to the writer (no other Memora process may
  * use it), with a fresh cassette folder in record mode and a cap on live tokens:
  *
- *   MEMORA_USER_DATA_DIR=/Users/marcosbellezi/Projetos/memoraeterna/.cache/import-lab/signin/clone \
+ *   MEMORA_USER_DATA_DIR=$PWD/.cache/import-lab/signin/clone \
  *   MEMORA_AI_CASSETTE=record MEMORA_AI_CASSETTE_DIR=.cache/import-lab/cassettes/structure-luna \
  *   MEMORA_GOLDEN_RUN=scripts/golden/manifest.json \
- *   MEMORA_GOLDEN_STRUCTURE_PROPOSALS=/Users/marcosbellezi/Projetos/memoraeterna/.cache/import-lab/out \
- *   MEMORA_GOLDEN_STRUCTURE_ANSWERS=/Users/marcosbellezi/Projetos/memoraeterna/.cache/import-lab/answers-luna \
+ *   MEMORA_GOLDEN_STRUCTURE_PROPOSALS=$PWD/.cache/import-lab/out \
+ *   MEMORA_GOLDEN_STRUCTURE_ANSWERS=$PWD/.cache/import-lab/answers-luna \
  *   MEMORA_GOLDEN_MAX_TOKENS=1500000 MEMORA_GOLDEN_EXIT=1 \
  *   MEMORA_WINDOW_BACKGROUND=1 MEMORA_DEV_BACKGROUND=1 \
  *   npm run dev -w @app/desktop
