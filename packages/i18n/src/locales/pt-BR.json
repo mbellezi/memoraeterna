@@ -2035,7 +2035,8 @@
             "article": "A IA põe {count} artigos em outra parte, a partir de “{title}”.",
             "section": "A IA põe {count} seções em outra parte, a partir de “{title}”.",
             "part": "A IA põe {count} partes sob outro título, a partir de “{title}”."
-          }
+          },
+          "noneLeft": "As leituras agora não diferem em nada."
         },
         "nextDifference": "Próxima diferença",
         "noteLabel": "Nota da IA (certeza {confidence}):",
@@ -2124,9 +2125,97 @@
         "postponed": "Nova leitura da IA pronta, guardada à parte.",
         "postponedReplace": "Substituir a aba IA",
         "postponedDiscard": "Descartar",
-        "sameKept": "A nova leitura da IA é igual à {name}; a aba IA continua com a leitura anterior."
+        "sameKept": "A nova leitura da IA é igual à {name}; a aba IA continua com a leitura anterior.",
+        "take": {
+          "divide": {
+            "ai": "Dividir como a IA",
+            "first": "Dividir como a {name}"
+          },
+          "join": {
+            "ai": "Juntar como a IA",
+            "first": "Juntar como a {name}"
+          },
+          "retitle": {
+            "ai": "Usar o título da IA",
+            "first": "Usar o título da {name}"
+          },
+          "start": {
+            "ai": "Começar como a IA (p. {page})",
+            "first": "Começar como a {name} (p. {page})"
+          },
+          "skip": {
+            "ai": "Pular como a IA",
+            "first": "Pular como a {name}"
+          },
+          "include": {
+            "ai": "Incluir como a IA",
+            "first": "Incluir como a {name}"
+          },
+          "add": {
+            "ai": "Acrescentar como a IA",
+            "first": "Acrescentar como a {name}"
+          },
+          "regroup": {
+            "ai": "Agrupar como a IA",
+            "first": "Agrupar como a {name}"
+          },
+          "startNoPage": {
+            "ai": "Começar como a IA",
+            "first": "Começar como a {name}"
+          }
+        },
+        "taken": {
+          "divide": {
+            "ai": "Dividido como a IA: {titles}.",
+            "first": "Dividido como a {name}: {titles}."
+          },
+          "join": {
+            "ai": "Juntado como a IA: {titles}.",
+            "first": "Juntado como a {name}: {titles}."
+          },
+          "retitle": {
+            "ai": "Com o título da IA: {titles}.",
+            "first": "Com o título da {name}: {titles}."
+          },
+          "start": {
+            "ai": "Começa como na IA: {titles}.",
+            "first": "Começa como na {name}: {titles}."
+          },
+          "skip": {
+            "ai": "Pulado como a IA: {titles}.",
+            "first": "Pulado como a {name}: {titles}."
+          },
+          "include": {
+            "ai": "Incluído como a IA: {titles}.",
+            "first": "Incluído como a {name}: {titles}."
+          },
+          "add": {
+            "ai": "Acrescentado como a IA: {titles}.",
+            "first": "Acrescentado como a {name}: {titles}."
+          },
+          "regroup": {
+            "ai": "Agrupado como a IA: {titles}.",
+            "first": "Agrupado como a {name}: {titles}."
+          }
+        },
+        "takenLeft": "Restam {count} diferenças.",
+        "takenLeftOne": "Resta 1 diferença.",
+        "takenNone": "Não há mais diferenças.",
+        "takeRefused": {
+          "overlap": "Nada mudou: com essa versão, duas divisões ficariam com o mesmo texto.",
+          "parent": "Nada mudou: a parte de onde essa versão vem não existe nesta aba.",
+          "gone": "Nada mudou: uma edição mudou este ponto; escolha de novo."
+        },
+        "mixedAi": "com {count} pontos da IA",
+        "mixedAiOne": "com 1 ponto da IA",
+        "mixedFirst": "com {count} pontos da {name}",
+        "mixedFirstOne": "com 1 ponto da {name}",
+        "footerAutoWith": "(leitura automática, {with})",
+        "footerCurrentWith": "(leitura atual, {with})",
+        "footerAiWith": "(leitura da IA, {with})"
       },
-      "keysDifference": "diferença seguinte e anterior"
+      "keysDifference": "diferença seguinte e anterior",
+      "keysTake": "fica com a versão da outra leitura"
     },
     "leave": {
       "title": "Sair sem salvar?",

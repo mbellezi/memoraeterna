@@ -57,6 +57,12 @@ const noop = () => undefined;
  *   reading kept aside in a line, with "Substituir a aba IA" and "Descartar";
  * - "aiSameKept": asked again with an AI tab there, and the new reading is the automatic one: the
  *   AI tab stays, and a line says so.
+ * Choosing point by point (each point's "… como a IA" / "… como a automática", ⌘J):
+ * - "aiTakeAi": the four-point reading's AI tab at its second difference, its take offered;
+ *   ("aiNavigate" shows the same on the first tab);
+ * - "aiTaken": the first tab right after taking the AI's version at one point;
+ * - "aiTakenSeveral": the first tab after three takes (one difference left);
+ * - "aiTakeRefused": a take the editor refuses (two divisions would hold the same text).
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
@@ -77,7 +83,11 @@ const sends = [
   "aiNavigate",
   "aiPending",
   "aiPartsSplit",
-  "aiSameKept"
+  "aiSameKept",
+  "aiTakeAi",
+  "aiTaken",
+  "aiTakenSeveral",
+  "aiTakeRefused"
 ].includes(aiVariant ?? "");
 const oneKind = {
   aiMerge: "merge",
@@ -85,7 +95,8 @@ const oneKind = {
   aiOtherStart: "otherStart",
   aiSkip: "skip",
   aiParts: "parts",
-  aiPartsSplit: "partsSplit"
+  aiPartsSplit: "partsSplit",
+  aiTakeRefused: "skipOverlap"
 } as const;
 let requests = 0;
 /** "aiPending": the second reading answers once a row of the AI tab has moved. */
@@ -134,9 +145,66 @@ const requestAnswer = () => {
       ? sertoesSameReading()
       : aiVariant === "aiFailed"
         ? { ok: false, reason: "call_failed", cause: "rate_limited", usage: null }
-        : aiVariant === "aiSeveral" || aiVariant === "aiNavigate"
+        : aiVariant === "aiSeveral" ||
+            aiVariant === "aiNavigate" ||
+            aiVariant === "aiTakeAi" ||
+            aiVariant === "aiTaken" ||
+            aiVariant === "aiTakenSeveral"
           ? sertoesAiReadingSeveral()
           : sertoesAiReading();
+};
+
+/** One pressed step of a variant's script: done when it found what to press. */
+type ScriptStep = (element: HTMLElement) => boolean;
+const points = (element: HTMLElement) =>
+  Number(element.querySelector("[data-reading-compare]")?.getAttribute("data-points") ?? -1);
+const pressIn = (element: HTMLElement, selector: string) => {
+  const target = element.querySelector<HTMLElement>(selector);
+  if (!target) return false;
+  target.click();
+  return true;
+};
+const nextDifference: ScriptStep = (element) => pressIn(element, "[data-next-difference]");
+/** The take on the line, once a step named the difference (the count is `left` before it). */
+const takeAt =
+  (left: number): ScriptStep =>
+  (element) =>
+    points(element) === left &&
+    element.querySelector("[data-difference-position]") !== null &&
+    pressIn(element, "[data-reading-compare] [data-reading-take]");
+const after =
+  (left: number, then: ScriptStep): ScriptStep =>
+  (element) =>
+    points(element) === left && then(element);
+const aiTab: ScriptStep = (element) => pressIn(element, '[data-reading-tab="ai"]');
+const scripts: Partial<Record<string, ScriptStep[]>> = {
+  aiTakeAi: [
+    aiTab,
+    (element) =>
+      element.querySelector('[data-reading-tab="ai"][aria-selected="true"]') !== null &&
+      nextDifference(element)
+  ],
+  aiTaken: [nextDifference, takeAt(4)],
+  aiTakenSeveral: [
+    nextDifference,
+    takeAt(4),
+    after(3, nextDifference),
+    takeAt(3),
+    after(2, nextDifference),
+    takeAt(2)
+  ],
+  aiTakeRefused: [
+    aiTab,
+    (element) => {
+      if (!element.querySelector('[data-reading-tab="ai"][aria-selected="true"]')) return false;
+      const row = [...element.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+        (candidate) => candidate.textContent?.includes("Nota preliminar")
+      );
+      row?.click();
+      return Boolean(row);
+    },
+    (element) => pressIn(element, "[data-reading-compare] [data-reading-take]")
+  ]
 };
 
 /** The design's chosen row: the low-confidence pair, with a boundary inside it. */
@@ -233,6 +301,11 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
         if (!tab) return;
         step.current = 3;
         tab.click();
+      } else if (step.current >= 2 && aiVariant && scripts[aiVariant]) {
+        const script = scripts[aiVariant]!;
+        const at = step.current - 2;
+        if (at >= script.length || !element.querySelector("[data-reading-tab]")) return;
+        if (script[at]!(element)) step.current += 1;
       } else if (step.current === 2 && aiVariant === "aiSameKept") {
         const again = element.querySelector<HTMLButtonElement>(
           '[data-ai-reading="arrived"] [data-ai-reading-trigger][aria-expanded="false"]'

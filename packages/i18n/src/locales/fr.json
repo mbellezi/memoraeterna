@@ -2035,7 +2035,8 @@
             "article": "L’IA place {count} articles dans une autre partie, à partir de « {title} ».",
             "section": "L’IA place {count} sections dans une autre partie, à partir de « {title} ».",
             "part": "L’IA place {count} parties sous un autre titre, à partir de « {title} »."
-          }
+          },
+          "noneLeft": "Les lectures ne diffèrent plus."
         },
         "nextDifference": "Différence suivante",
         "noteLabel": "Note de l’IA (certitude {confidence}) :",
@@ -2124,9 +2125,97 @@
         "postponed": "Nouvelle lecture de l’IA prête, mise de côté.",
         "postponedReplace": "Remplacer l’onglet IA",
         "postponedDiscard": "Écarter",
-        "sameKept": "La nouvelle lecture de l’IA est identique à la lecture {name} ; l’onglet IA garde la lecture précédente."
+        "sameKept": "La nouvelle lecture de l’IA est identique à la lecture {name} ; l’onglet IA garde la lecture précédente.",
+        "take": {
+          "divide": {
+            "ai": "Diviser comme l’IA",
+            "first": "Diviser comme la lecture {name}"
+          },
+          "join": {
+            "ai": "Réunir comme l’IA",
+            "first": "Réunir comme la lecture {name}"
+          },
+          "retitle": {
+            "ai": "Prendre le titre de l’IA",
+            "first": "Prendre le titre de la lecture {name}"
+          },
+          "start": {
+            "ai": "Commencer comme l’IA (p. {page})",
+            "first": "Commencer comme la lecture {name} (p. {page})"
+          },
+          "skip": {
+            "ai": "Ignorer comme l’IA",
+            "first": "Ignorer comme la lecture {name}"
+          },
+          "include": {
+            "ai": "Inclure comme l’IA",
+            "first": "Inclure comme la lecture {name}"
+          },
+          "add": {
+            "ai": "Ajouter comme l’IA",
+            "first": "Ajouter comme la lecture {name}"
+          },
+          "regroup": {
+            "ai": "Regrouper comme l’IA",
+            "first": "Regrouper comme la lecture {name}"
+          },
+          "startNoPage": {
+            "ai": "Commencer comme l’IA",
+            "first": "Commencer comme la lecture {name}"
+          }
+        },
+        "taken": {
+          "divide": {
+            "ai": "Divisé comme l’IA : {titles}.",
+            "first": "Divisé comme la lecture {name} : {titles}."
+          },
+          "join": {
+            "ai": "Réuni comme l’IA : {titles}.",
+            "first": "Réuni comme la lecture {name} : {titles}."
+          },
+          "retitle": {
+            "ai": "Avec le titre de l’IA : {titles}.",
+            "first": "Avec le titre de la lecture {name} : {titles}."
+          },
+          "start": {
+            "ai": "Commence comme dans l’IA : {titles}.",
+            "first": "Commence comme dans la lecture {name} : {titles}."
+          },
+          "skip": {
+            "ai": "Ignoré comme l’IA : {titles}.",
+            "first": "Ignoré comme la lecture {name} : {titles}."
+          },
+          "include": {
+            "ai": "Inclus comme l’IA : {titles}.",
+            "first": "Inclus comme la lecture {name} : {titles}."
+          },
+          "add": {
+            "ai": "Ajouté comme l’IA : {titles}.",
+            "first": "Ajouté comme la lecture {name} : {titles}."
+          },
+          "regroup": {
+            "ai": "Regroupé comme l’IA : {titles}.",
+            "first": "Regroupé comme la lecture {name} : {titles}."
+          }
+        },
+        "takenLeft": "Il reste {count} différences.",
+        "takenLeftOne": "Il reste 1 différence.",
+        "takenNone": "Plus aucune différence.",
+        "takeRefused": {
+          "overlap": "Rien n’a changé : avec cette version, deux divisions auraient le même texte.",
+          "parent": "Rien n’a changé : la partie de cette version n’existe pas dans cet onglet.",
+          "gone": "Rien n’a changé : une modification a changé ce point ; choisissez à nouveau."
+        },
+        "mixedAi": "avec {count} points de l’IA",
+        "mixedAiOne": "avec 1 point de l’IA",
+        "mixedFirst": "avec {count} points de la lecture {name}",
+        "mixedFirstOne": "avec 1 point de la lecture {name}",
+        "footerAutoWith": "(lecture automatique, {with})",
+        "footerCurrentWith": "(lecture actuelle, {with})",
+        "footerAiWith": "(lecture de l’IA, {with})"
       },
-      "keysDifference": "différence suivante et précédente"
+      "keysDifference": "différence suivante et précédente",
+      "keysTake": "prend la version de l’autre lecture"
     },
     "leave": {
       "title": "Quitter sans enregistrer ?",

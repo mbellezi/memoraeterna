@@ -81,12 +81,18 @@ import {
 } from "./structure-reading";
 import {
   AiGlyph,
+  differencesLeft,
   failureSentence,
   ReadingNote,
   ReadingTabs,
   StructureReadingBar,
-  tagWords
+  tagWords,
+  takeLabel,
+  takenSentence,
+  takeRefusal,
+  type TakeAction
 } from "./StructureReading";
+import { takeOffer, takePoint, takesIn } from "./structure-take";
 
 /** The word a count of imported divisions takes, by the kind the cut-off names. */
 export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
@@ -310,6 +316,8 @@ export function StructureEditor({
   const [arrival, setArrival] = useState<string | null>(null);
   /** A new reading the AI tab did not take, in words (it was the same as the first one). */
   const [readingNotice, setReadingNotice] = useState<string | null>(null);
+  /** Why the last take changed nothing (cleared by the next edit, step or tab). */
+  const [takeRefused, setTakeRefused] = useState<string | null>(null);
   /** The point the last step went to, by where it starts, in the tab it was taken in. */
   const [stepAt, setStepAt] = useState<{ key: ReadingKey; at: number } | null>(null);
   /** The AI tab holds a reading the person has not opened yet ("nova"). */
@@ -501,8 +509,9 @@ export function StructureEditor({
     if (!node || !viewport) return;
     const moved = node.getBoundingClientRect().top - saved.top;
     if (Math.abs(moved) < 1) return;
-    // Never past the page's title, at a short window too: the heading stays on screen.
-    const title = pageRef.current?.querySelector("h1");
+    // Never past the page's head (its place line and title), at a short window too: the heading,
+    // and what the place line says of the reading, stay on screen.
+    const title = pageRef.current;
     const titleAt = title
       ? title.getBoundingClientRect().top -
         viewport.getBoundingClientRect().top +
@@ -523,6 +532,7 @@ export function StructureEditor({
   function commit(next: Division[], message?: string) {
     if (next === divisions) return;
     setHighlight(null);
+    setTakeRefused(null);
     patch((current) => ({
       ...current,
       history: [...current.history.slice(0, current.index + 1), next],
@@ -594,6 +604,7 @@ export function StructureEditor({
     // A tab opened is what the arrival line waited for: the tabs and "nova" say the rest.
     setArrival(null);
     setReadingNotice(null);
+    setTakeRefused(null);
     if (next === "ai") setAiFresh(false);
   }
 
@@ -666,6 +677,7 @@ export function StructureEditor({
       next = found >= 0 ? found : step === 1 ? 0 : total - 1;
     }
     goToStop(stops[next]!);
+    setTakeRefused(null);
     const values = { at: next + 1, count: total };
     announce(
       t(
@@ -683,6 +695,60 @@ export function StructureEditor({
           : "")
     );
   }
+
+  /**
+   * The difference a take acts on: the one the chosen row is at, else the only one. Taking the
+   * other reading's version there (⌘J, or the action on the line and on the row) is one edit of
+   * the open tab: ⌘Z undoes it, and the other tab stays as it is.
+   */
+  const takeTarget = walk
+    ? here >= 0
+      ? (walk.stops[here]?.point ?? null)
+      : differences?.points.length === 1
+        ? differences.points[0]!
+        : null
+    : null;
+  const theirsNow = key === "ai" ? autoNow : aiNow;
+  const offer = takeTarget && theirsNow ? takeOffer(takeTarget, key, theirsNow) : null;
+  function takeNow() {
+    if (!takeTarget || !offer || !theirsNow || !aiNow) return;
+    const result = takePoint({
+      open: divisions,
+      theirs: theirsNow,
+      point: takeTarget,
+      key,
+      newId: () => crypto.randomUUID(),
+      takeId: crypto.randomUUID()
+    });
+    if (!result.ok) {
+      // Nothing changes; the line under the tabs and the live region say why.
+      const said = takeRefusal(t, result.reason);
+      setTakeRefused(said);
+      announce(said);
+      return;
+    }
+    commit(result.divisions);
+    setStepAt(null);
+    const titles = result.rows
+      .map((id) => result.divisions.find((division) => division.id === id)?.title ?? "")
+      .filter(Boolean);
+    const left = readingDifferences(
+      key === "auto" ? result.divisions : autoNow,
+      key === "ai" ? result.divisions : aiNow
+    ).points.length;
+    announce(`${takenSentence(t, offer, firstInlineName, titles)} ${differencesLeft(t, left)}`);
+    // The focus stays on the row that now holds the point (⌘G goes on from there).
+    const focus = result.rows[0];
+    if (focus) focusRow(focus);
+  }
+  const takeAction: TakeAction | null = offer
+    ? {
+        label: takeLabel(t, offer, firstInlineName),
+        kind: offer.kind,
+        from: offer.from,
+        onTake: takeNow
+      }
+    : null;
 
   /** "Enviar e pedir leitura": a new reading replaces an edited AI tab only once the person agrees. */
   function requestReading() {
@@ -785,6 +851,10 @@ export function StructureEditor({
       // As the platform's "find next" (⌘G, ⌘⇧G): the next place the readings differ.
       event.preventDefault();
       stepDifference(event.shiftKey ? -1 : 1);
+    } else if (key === "j" && !event.shiftKey && !event.altKey && takeAction) {
+      // ⌘J: the other reading's version at this difference (no menu, editing or platform key).
+      event.preventDefault();
+      takeNow();
     }
   }
 
@@ -878,17 +948,51 @@ export function StructureEditor({
   const unitOf = (reading: ReadingKey, n: number) =>
     t(unitKey(unitKindOf(reading === "ai" && aiNow ? aiNow : autoNow), n));
   const tagNames = { first: firstTab, firstInline: firstInlineName };
+  // Points taken from the other reading: the place line and the footer say so in words (and the
+  // saved divisions keep saying it, each by its own evidence).
+  const takes = takesIn(divisions);
+  const takenName = twoReadings ? firstInlineName : t("import.structureEditor.aiReading.nameAuto");
+  const mixed =
+    [
+      takes.ai > 0
+        ? takes.ai === 1
+          ? t("import.structureEditor.aiReading.mixedAiOne")
+          : t("import.structureEditor.aiReading.mixedAi", { values: { count: takes.ai } })
+        : null,
+      takes.first > 0
+        ? takes.first === 1
+          ? t("import.structureEditor.aiReading.mixedFirstOne", { values: { name: takenName } })
+          : t("import.structureEditor.aiReading.mixedFirst", {
+              values: { count: takes.first, name: takenName }
+            })
+        : null
+    ]
+      .filter(Boolean)
+      .join(", ") || null;
+  const footerAi = mixed
+    ? t("import.structureEditor.aiReading.footerAiWith", { values: { with: mixed } })
+    : t("import.structureEditor.aiReading.footerAi");
+  const footerFirst = mixed
+    ? t(
+        reading?.current
+          ? "import.structureEditor.aiReading.footerCurrentWith"
+          : "import.structureEditor.aiReading.footerAutoWith",
+        { values: { with: mixed } }
+      )
+    : t(
+        reading?.current
+          ? "import.structureEditor.aiReading.footerCurrent"
+          : "import.structureEditor.aiReading.footerAuto"
+      );
   const readingName = !twoReadings
     ? firstByAi
-      ? t("import.structureEditor.aiReading.footerAi")
-      : null
+      ? footerAi
+      : mixed
+        ? footerFirst
+        : null
     : key === "ai"
-      ? t("import.structureEditor.aiReading.footerAi")
-      : t(
-          reading?.current
-            ? "import.structureEditor.aiReading.footerCurrent"
-            : "import.structureEditor.aiReading.footerAuto"
-        );
+      ? footerAi
+      : footerFirst;
   const differenceWords = {
     inline: firstInlineName,
     family: unitFamilyOf(unitKindOf(autoNow))
@@ -934,6 +1038,8 @@ export function StructureEditor({
           position={position}
           walk={{ count: walk?.stops.length ?? 0, tabOnly: walk?.tabOnly ?? false }}
           current={stepped ? pointSentence(t, stepped.point.said, differenceWords) : null}
+          take={takeAction}
+          refused={takeRefused}
           named={differences.single !== null}
           hidden={(() => {
             const land = differences.points.length === 1 ? (walk?.stops[0]?.land ?? null) : null;
@@ -1124,6 +1230,7 @@ export function StructureEditor({
             ]
               .filter(Boolean)
               .join(" · ")}
+            {mixed ? `, ${mixed}` : null}
           </span>
         </PlaceLine>
         <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -1289,6 +1396,13 @@ export function StructureEditor({
                   inside={
                     row.hasChildren && folded.has(division.id) ? (inside.get(division.id) ?? 0) : 0
                   }
+                  take={
+                    active &&
+                    takeTarget &&
+                    (walk?.stops[here]?.rows ?? takeTarget.rows[key]).includes(division.id)
+                      ? takeAction
+                      : null
+                  }
                   // The chosen row is of the group too (its own tint wins): the journey reads it so.
                   grouped={
                     highlight !== null &&
@@ -1368,6 +1482,12 @@ export function StructureEditor({
               <Kbd>⌘G</Kbd>
               <Kbd>⌘⇧G</Kbd>
               {t("import.structureEditor.keysDifference")}
+            </span>
+          ) : null}
+          {twoReadings && differences && differences.points.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>⌘J</Kbd>
+              {t("import.structureEditor.keysTake")}
             </span>
           ) : null}
         </p>

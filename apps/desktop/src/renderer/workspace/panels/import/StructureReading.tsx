@@ -35,6 +35,7 @@ import {
   type RowTag,
   type RowTagKind
 } from "./structure-reading";
+import type { TakeOffer, TakeRefusal, TakeVerb } from "./structure-take";
 
 /** The AI's glyph, as the figure notes and the AI notes draw it: never colour alone. */
 export function AiGlyph({ className }: { className?: string }) {
@@ -976,6 +977,149 @@ function NoteLine({
  * model text (plain React text, never HTML, in the language it was asked in) with its certainty in
  * words; and, only when it happened, what the code set aside of the lines the AI chose.
  */
+/** The take action at a difference: its words, what it does, and where it comes from. */
+export interface TakeAction {
+  label: string;
+  kind: DifferenceKind;
+  from: "ai" | "first";
+  onTake: () => void;
+}
+
+const takeKeys: Record<TakeVerb, { ai: MessageKey; first: MessageKey }> = {
+  divide: {
+    ai: "import.structureEditor.aiReading.take.divide.ai",
+    first: "import.structureEditor.aiReading.take.divide.first"
+  },
+  join: {
+    ai: "import.structureEditor.aiReading.take.join.ai",
+    first: "import.structureEditor.aiReading.take.join.first"
+  },
+  retitle: {
+    ai: "import.structureEditor.aiReading.take.retitle.ai",
+    first: "import.structureEditor.aiReading.take.retitle.first"
+  },
+  start: {
+    ai: "import.structureEditor.aiReading.take.start.ai",
+    first: "import.structureEditor.aiReading.take.start.first"
+  },
+  skip: {
+    ai: "import.structureEditor.aiReading.take.skip.ai",
+    first: "import.structureEditor.aiReading.take.skip.first"
+  },
+  include: {
+    ai: "import.structureEditor.aiReading.take.include.ai",
+    first: "import.structureEditor.aiReading.take.include.first"
+  },
+  add: {
+    ai: "import.structureEditor.aiReading.take.add.ai",
+    first: "import.structureEditor.aiReading.take.add.first"
+  },
+  regroup: {
+    ai: "import.structureEditor.aiReading.take.regroup.ai",
+    first: "import.structureEditor.aiReading.take.regroup.first"
+  }
+};
+
+const takenKeys: Record<TakeVerb, { ai: MessageKey; first: MessageKey }> = {
+  divide: {
+    ai: "import.structureEditor.aiReading.taken.divide.ai",
+    first: "import.structureEditor.aiReading.taken.divide.first"
+  },
+  join: {
+    ai: "import.structureEditor.aiReading.taken.join.ai",
+    first: "import.structureEditor.aiReading.taken.join.first"
+  },
+  retitle: {
+    ai: "import.structureEditor.aiReading.taken.retitle.ai",
+    first: "import.structureEditor.aiReading.taken.retitle.first"
+  },
+  start: {
+    ai: "import.structureEditor.aiReading.taken.start.ai",
+    first: "import.structureEditor.aiReading.taken.start.first"
+  },
+  skip: {
+    ai: "import.structureEditor.aiReading.taken.skip.ai",
+    first: "import.structureEditor.aiReading.taken.skip.first"
+  },
+  include: {
+    ai: "import.structureEditor.aiReading.taken.include.ai",
+    first: "import.structureEditor.aiReading.taken.include.first"
+  },
+  add: {
+    ai: "import.structureEditor.aiReading.taken.add.ai",
+    first: "import.structureEditor.aiReading.taken.add.first"
+  },
+  regroup: {
+    ai: "import.structureEditor.aiReading.taken.regroup.ai",
+    first: "import.structureEditor.aiReading.taken.regroup.first"
+  }
+};
+
+/** The take's words, by what it does ("Dividir como a IA", "Juntar como a automática"). */
+export function takeLabel(t: Translator, offer: TakeOffer, name: string): string {
+  if (offer.verb === "start" && offer.page === undefined)
+    return t(
+      offer.from === "ai"
+        ? "import.structureEditor.aiReading.take.startNoPage.ai"
+        : "import.structureEditor.aiReading.take.startNoPage.first",
+      { values: { name } }
+    );
+  return t(takeKeys[offer.verb][offer.from], { values: { name, page: offer.page ?? "" } });
+}
+
+/** What a take did, for the live region ("Dividido como a IA: Capítulo IV e Capítulo V."). */
+export function takenSentence(
+  t: Translator,
+  offer: TakeOffer,
+  name: string,
+  titles: readonly string[]
+): string {
+  const list = new Intl.ListFormat(t.locale, { style: "long", type: "conjunction" }).format(
+    titles.map((title) => `“${title}”`)
+  );
+  return t(takenKeys[offer.verb][offer.from], { values: { name, titles: list } });
+}
+
+/** How many differences a take left, for the live region. */
+export function differencesLeft(t: Translator, count: number): string {
+  return count === 0
+    ? t("import.structureEditor.aiReading.takenNone")
+    : count === 1
+      ? t("import.structureEditor.aiReading.takenLeftOne")
+      : t("import.structureEditor.aiReading.takenLeft", { values: { count } });
+}
+
+/** Why a take changed nothing. */
+export function takeRefusal(t: Translator, reason: TakeRefusal): string {
+  return t(
+    reason === "overlap"
+      ? "import.structureEditor.aiReading.takeRefused.overlap"
+      : reason === "parent"
+        ? "import.structureEditor.aiReading.takeRefused.parent"
+        : "import.structureEditor.aiReading.takeRefused.gone"
+  );
+}
+
+/** The take action: quiet, its key beside it, the AI's glyph when it brings the AI's version. */
+function TakeLink({ take, portal }: { take: TakeAction; portal: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <Tooltip label={take.label} shortcut="⌘J" portal={portal}>
+        <InlineLink
+          onPress={take.onTake}
+          data-reading-take=""
+          data-kind={take.kind}
+          data-from={take.from}
+          aria-keyshortcuts="Meta+J"
+        >
+          {take.label}
+        </InlineLink>
+      </Tooltip>
+      <Kbd aria-hidden="true">⌘J</Kbd>
+    </span>
+  );
+}
+
 export function ReadingNote({
   t,
   sentence,
@@ -983,6 +1127,8 @@ export function ReadingNote({
   position,
   walk,
   current,
+  take,
+  refused,
   named,
   hidden = false,
   kind,
@@ -1003,6 +1149,10 @@ export function ReadingNote({
   walk: { count: number; tabOnly: boolean };
   /** The sentence of the point at `position`. */
   current?: string | null | undefined;
+  /** Taking the other reading's version at the difference the chosen row is in. */
+  take?: TakeAction | null | undefined;
+  /** Why the last take changed nothing. */
+  refused?: string | null | undefined;
   /** The sentence names the one point itself. */
   named: boolean;
   /** The one point's row is inside a folded part: "Mostrar diferença" shows it, named or not. */
@@ -1067,9 +1217,20 @@ export function ReadingNote({
             </span>
           </>
         ) : null}
-        {points > 1 ? (
+        {take ? (
           <>
             {" "}
+            <TakeLink take={take} portal={portal} />
+            {points > 1 || (points === 1 && (!named || hidden)) ? (
+              <span className="text-secondary-foreground" aria-hidden="true">
+                {" · "}
+              </span>
+            ) : null}
+          </>
+        ) : null}
+        {points > 1 ? (
+          <>
+            {take ? null : " "}
             <span
               className="inline-flex items-center gap-1.5 whitespace-nowrap"
               data-reading-next-difference=""
@@ -1094,13 +1255,22 @@ export function ReadingNote({
           </>
         ) : points === 1 && (!named || hidden) ? (
           <>
-            {" "}
+            {take ? null : " "}
             <InlineLink onPress={onNextDifference} data-show-difference="">
               {t("import.structureEditor.aiReading.showDifference")}
             </InlineLink>
           </>
         ) : null}
       </p>
+      {refused ? (
+        <p
+          className="m-0 flex min-w-0 items-start gap-2 text-secondary-foreground"
+          data-reading-take-refused=""
+        >
+          <AlertTriangle aria-hidden="true" className="mt-[3px] size-3.5 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1 [text-wrap:pretty]">{refused}</span>
+        </p>
+      ) : null}
       <NoteLine t={t} result={result} />
       {setAside.length > 0 ? (
         <div className="pl-[1.375rem] text-secondary-foreground [text-wrap:pretty]">

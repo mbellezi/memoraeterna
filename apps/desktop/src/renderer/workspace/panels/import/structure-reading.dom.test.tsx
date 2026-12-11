@@ -270,7 +270,7 @@ describe("asking for the AI's reading", () => {
     // The line names the difference without counts (the tabs show them); the tree tags it at once.
     const compare = dom.document.querySelector("[data-reading-compare]")!;
     expect(compare.textContent).toBe(
-      "The AI splits “Capítulos IV e V” at p. 79. Show the difference"
+      "The AI splits “Capítulos IV e V” at p. 79. Split like the AI⌘J · Show the difference"
     );
     expect(compare.getAttribute("data-points")).toBe("1");
     expect(compare.getAttribute("data-kind")).toBe("split");
@@ -938,7 +938,7 @@ describe("differences in words, and where they are", () => {
     await renderEditor({ request: sertoesAiReadingOf("merge") });
     await askAndSend();
     expect(dom.document.querySelector("[data-reading-compare]")?.textContent).toBe(
-      "The AI joins “O sertanejo” and “Antônio Conselheiro”. Show the difference"
+      "The AI joins “O sertanejo” and “Antônio Conselheiro”. Join like the AI⌘J · Show the difference"
     );
     dom.key(rowNamed("O homem"), "ArrowRight");
     await settle();
@@ -996,7 +996,11 @@ describe("differences in words, and where they are", () => {
 
   it.each([
     ["keeps the chosen row in place on screen when the arrival grows the block above it", 120, 64],
-    ["never scrolls the page's title off screen to keep the row in place (S12)", 40, 40]
+    [
+      "never scrolls the page's head (place line and title) off screen to keep the row in place (S12)",
+      40,
+      40
+    ]
   ] as const)("%s", async (_name, titleTop, expected) => {
     const answer = deferred<StructureReadingResult>();
     await renderEditor({ request: () => answer.promise });
@@ -1010,7 +1014,8 @@ describe("differences in words, and where they are", () => {
       set: (value: number) => void (scrolled = value)
     });
     viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    const title = dom.document.querySelector("h1")!;
+    // The page's head: the block that holds the place line and the title.
+    const title = dom.document.querySelector("h1")!.parentElement!.parentElement!;
     title.getBoundingClientRect = () => ({ top: titleTop }) as DOMRect;
     // Before the arrival the row is 200px down; after it, the new lines push it 64px lower.
     let top = 200;
@@ -1038,6 +1043,144 @@ describe("differences in words, and where they are", () => {
       "New AI reading in this tab: 11 chapters."
     );
     expect(tab("ai")?.querySelector("[data-reading-tab-new]")).toBeNull();
+  });
+});
+
+describe("choosing point by point", () => {
+  const compareLine = () => dom.document.querySelector("[data-reading-compare]")!;
+  const takeLink = () =>
+    dom.document.querySelector<HTMLButtonElement>("[data-reading-compare] [data-reading-take]");
+  const placeText = () =>
+    dom.document.querySelector("[data-structure-place]")?.parentElement?.textContent ?? "";
+
+  async function stepTo(title: string) {
+    for (let step = 0; step < 6 && !selectedTitle().includes(title); step += 1) {
+      dom.key(focused() ?? rows()[0]!, "g", { metaKey: true });
+      await settle();
+    }
+    expect(selectedTitle()).toContain(title);
+  }
+
+  it("takes the AI's split into the automatic tab from the line, as one edit ⌘Z undoes", async () => {
+    await renderEditor({ request: sertoesAiReadingSeveral() });
+    await askAndSend();
+    // Before a step, no difference is chosen ("Nota preliminar" is, but the take is offered only
+    // at the difference the chosen row is in: here, that one).
+    await stepTo("Capítulos IV e V");
+    const link = takeLink()!;
+    expect(link.textContent).toBe("Split like the AI");
+    expect(link.getAttribute("data-kind")).toBe("split");
+    expect(link.getAttribute("data-from")).toBe("ai");
+    expect(link.getAttribute("aria-keyshortcuts")).toBe("Meta+J");
+    expect(text()).toContain("takes the other reading’s version");
+    // The selected row's strip offers the same action.
+    const strip = dom.document.querySelector<HTMLButtonElement>(
+      "[role='group'] [data-reading-take]"
+    );
+    expect(strip?.textContent).toContain("Split like the AI");
+    await click(link);
+    await settle();
+    // The point is no longer a difference: its tag gone, the count down, the rows the AI's.
+    expect(compareLine().getAttribute("data-points")).toBe("3");
+    expect(rowNamed("Capítulo IV")).toBeTruthy();
+    expect(rowNamed("Capítulo V — A seca")).toBeTruthy();
+    expect(rows().some((row) => row.textContent?.includes("Capítulos IV e V"))).toBe(false);
+    expect(differenceOf("Capítulo IV")).toBeUndefined();
+    expect(summary()).toBe("11 chapters to create · 1 skipped");
+    // The live region says what happened, and the focus is on the row that now holds it.
+    expect(await heard()).toBe(
+      "Split like the AI: “Capítulo IV” and “Capítulo V — A seca”. 3 differences left."
+    );
+    expect(focused()?.textContent).toContain("Capítulo IV");
+    // The place line and the footer say the automatic reading holds one point of the AI's.
+    expect(placeText()).toContain("structure detected by the headings, with 1 point from the AI");
+    expect(footerText()).toContain("(automatic reading, with 1 point from the AI)");
+    // The AI's tab is untouched, and its own tags for that point are gone too.
+    await openAiTab();
+    expect(summary()).toBe("9 chapters to create · 1 skipped");
+    expect(differenceOf("Capítulo IV")).toBeUndefined();
+    expect(compareLine().getAttribute("data-points")).toBe("3");
+    dom.key(tab("ai")!, "ArrowLeft");
+    await settle();
+    // ⌘Z undoes the take, like any edit of the tab.
+    dom.key(rowNamed("Capítulo IV"), "z", { metaKey: true });
+    await settle();
+    expect(summary()).toBe("10 chapters to create · 1 skipped");
+    expect(compareLine().getAttribute("data-points")).toBe("4");
+    expect(footerText()).toContain("(automatic reading)");
+    expect(footerText()).not.toContain("point from the AI");
+  });
+
+  it("takes the automatic version into the AI's tab with ⌘J, never while typing, and imports the mix", async () => {
+    const { onImport } = await renderEditor();
+    await askAndSend();
+    await openAiTab();
+    await click(rowNamed("Capítulo IV"));
+    await settle();
+    expect(takeLink()?.textContent).toBe("Join like the automatic reading");
+    expect(takeLink()?.getAttribute("data-from")).toBe("first");
+    // While a title is typed, ⌘J does nothing.
+    dom.key(rowNamed("Capítulo IV"), "Enter");
+    await settle();
+    const field = dom.document.querySelector<HTMLInputElement>("[role='treeitem'] input")!;
+    dom.key(field, "j", { metaKey: true });
+    await settle();
+    expect(summary()).toBe("11 chapters to create · 1 skipped");
+    dom.key(field, "Escape");
+    await settle();
+    dom.key(rowNamed("Capítulo IV"), "j", { metaKey: true });
+    await settle();
+    expect(summary()).toBe("10 chapters to create · 1 skipped");
+    expect(compareLine().getAttribute("data-points")).toBe("0");
+    expect(compareLine().textContent).toContain("The readings no longer differ.");
+    expect(await heard()).toBe(
+      "Joined like the automatic reading: “Capítulos IV e V”. No differences left."
+    );
+    expect(footerText()).toContain("(the AI’s reading, with 1 point from the automatic reading)");
+    // The import takes the open tab as it stands: the AI's reading with the automatic pair, which
+    // keeps the detector's evidence and says where it came from.
+    await click(button("Import 10 chapters")!);
+    const imported = onImport.mock.calls[0]![0] as Division[];
+    const pair = imported.find((item) => item.title === "Capítulos IV e V")!;
+    expect(pair.evidence.some((item) => item.kind === "ai-proposal")).toBe(false);
+    expect(pair.evidence.at(-1)).toMatchObject({ kind: "reading-take", source: "first" });
+    expect(new Set(imported.map((item) => item.id)).size).toBe(imported.length);
+  });
+
+  it("takes from the row's own strip, and ⌘G goes on from there", async () => {
+    await renderEditor({ request: sertoesAiReadingSeveral() });
+    await askAndSend();
+    await stepTo("O sertanejo");
+    const strip = dom.document.querySelector<HTMLButtonElement>(
+      "[role='group'] [data-reading-take]"
+    )!;
+    expect(strip.textContent).toContain("Join like the AI");
+    expect(strip.getAttribute("data-kind")).toBe("join");
+    await click(strip);
+    await settle();
+    expect(selectedTitle()).toContain("O sertanejo e o Conselheiro");
+    expect(compareLine().getAttribute("data-points")).toBe("3");
+    dom.key(rowNamed("O sertanejo e o Conselheiro"), "g", { metaKey: true });
+    await settle();
+    // The walk goes round to the first difference: the join is no longer one.
+    expect(selectedTitle()).toContain("Nota preliminar");
+  });
+
+  it("refuses a take that would make two divisions hold the same text, and changes nothing", async () => {
+    await renderEditor({ request: sertoesAiReadingOf("skipOverlap") });
+    await askAndSend();
+    await openAiTab();
+    await click(rowNamed("Nota preliminar"));
+    await settle();
+    expect(takeLink()?.textContent).toBe("Include like the automatic reading");
+    const before = summary();
+    await click(takeLink()!);
+    await settle();
+    const said = "Nothing changed: with that version, two divisions would hold the same text.";
+    expect(dom.document.querySelector("[data-reading-take-refused]")?.textContent).toBe(said);
+    expect(await heard()).toBe(said);
+    expect(summary()).toBe(before);
+    expect(compareLine().getAttribute("data-points")).toBe("2");
   });
 });
 

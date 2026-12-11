@@ -358,7 +358,7 @@ export function sertoesAiReadingSeveral(): Extract<StructureReadingResult, { ok:
  * preliminar"; "parts" keeps every chapter but puts the two of "O homem" under "A terra".
  */
 export function sertoesAiReadingOf(
-  kind: "merge" | "retitle" | "otherStart" | "skip" | "parts" | "partsSplit"
+  kind: "merge" | "retitle" | "otherStart" | "skip" | "parts" | "partsSplit" | "skipOverlap"
 ): Extract<StructureReadingResult, { ok: true }> {
   const base = sertoesAiReading();
   // The automatic reading's divisions, each the AI's own: the pair is not split here.
@@ -406,6 +406,16 @@ export function sertoesAiReadingOf(
         ? { ...item, isProcessable: false, reviewStatus: "rejected" as const }
         : item
     );
+  // "skipOverlap": the note skipped and "Preliminares" started inside its text, so including the
+  // note again in the AI's tab would make two divisions hold the same text (a take it refuses).
+  else if (kind === "skipOverlap")
+    divisions = divisions.map((item) =>
+      item.title === "Nota preliminar"
+        ? { ...item, isProcessable: false, reviewStatus: "rejected" as const }
+        : item.title === "Preliminares"
+          ? { ...item, startPage: 10, markdownStart: starts[1]! - 60 }
+          : item
+    );
   else {
     const terra = named("A terra").id;
     const homem = named("O homem").id;
@@ -424,7 +434,9 @@ export function sertoesAiReadingOf(
       parts:
         "Os capítulos de O homem continuam a descrição da terra; o sumário não os separa em outra parte.",
       partsSplit:
-        "O sumário separa os capítulos IV e V, e os capítulos de O homem continuam a descrição da terra."
+        "O sumário separa os capítulos IV e V, e os capítulos de O homem continuam a descrição da terra.",
+      skipOverlap:
+        "A nota preliminar é do editor; as Preliminares começam com a epígrafe, ainda na p. 10."
     }[kind],
     rejectedLines: 0,
     rejectedTitles: []

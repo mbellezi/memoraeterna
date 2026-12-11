@@ -2035,7 +2035,8 @@
             "article": "L’IA mette {count} articoli in un’altra parte, a partire da “{title}”.",
             "section": "L’IA mette {count} sezioni in un’altra parte, a partire da “{title}”.",
             "part": "L’IA mette {count} parti sotto un altro titolo, a partire da “{title}”."
-          }
+          },
+          "noneLeft": "Le letture ora non differiscono più."
         },
         "nextDifference": "Differenza successiva",
         "noteLabel": "Nota dell’IA (certezza {confidence}):",
@@ -2124,9 +2125,97 @@
         "postponed": "Nuova lettura dell’IA pronta, tenuta da parte.",
         "postponedReplace": "Sostituisci la scheda IA",
         "postponedDiscard": "Scarta",
-        "sameKept": "La nuova lettura dell’IA è uguale a quella {name}; la scheda IA resta con la lettura precedente."
+        "sameKept": "La nuova lettura dell’IA è uguale a quella {name}; la scheda IA resta con la lettura precedente.",
+        "take": {
+          "divide": {
+            "ai": "Dividi come l’IA",
+            "first": "Dividi come la lettura {name}"
+          },
+          "join": {
+            "ai": "Unisci come l’IA",
+            "first": "Unisci come la lettura {name}"
+          },
+          "retitle": {
+            "ai": "Usa il titolo dell’IA",
+            "first": "Usa il titolo della lettura {name}"
+          },
+          "start": {
+            "ai": "Inizia come l’IA (p. {page})",
+            "first": "Inizia come la lettura {name} (p. {page})"
+          },
+          "skip": {
+            "ai": "Salta come l’IA",
+            "first": "Salta come la lettura {name}"
+          },
+          "include": {
+            "ai": "Includi come l’IA",
+            "first": "Includi come la lettura {name}"
+          },
+          "add": {
+            "ai": "Aggiungi come l’IA",
+            "first": "Aggiungi come la lettura {name}"
+          },
+          "regroup": {
+            "ai": "Raggruppa come l’IA",
+            "first": "Raggruppa come la lettura {name}"
+          },
+          "startNoPage": {
+            "ai": "Inizia come l’IA",
+            "first": "Inizia come la lettura {name}"
+          }
+        },
+        "taken": {
+          "divide": {
+            "ai": "Diviso come l’IA: {titles}.",
+            "first": "Diviso come la lettura {name}: {titles}."
+          },
+          "join": {
+            "ai": "Unito come l’IA: {titles}.",
+            "first": "Unito come la lettura {name}: {titles}."
+          },
+          "retitle": {
+            "ai": "Con il titolo dell’IA: {titles}.",
+            "first": "Con il titolo della lettura {name}: {titles}."
+          },
+          "start": {
+            "ai": "Inizia come nell’IA: {titles}.",
+            "first": "Inizia come nella lettura {name}: {titles}."
+          },
+          "skip": {
+            "ai": "Saltato come l’IA: {titles}.",
+            "first": "Saltato come la lettura {name}: {titles}."
+          },
+          "include": {
+            "ai": "Incluso come l’IA: {titles}.",
+            "first": "Incluso come la lettura {name}: {titles}."
+          },
+          "add": {
+            "ai": "Aggiunto come l’IA: {titles}.",
+            "first": "Aggiunto come la lettura {name}: {titles}."
+          },
+          "regroup": {
+            "ai": "Raggruppato come l’IA: {titles}.",
+            "first": "Raggruppato come la lettura {name}: {titles}."
+          }
+        },
+        "takenLeft": "Restano {count} differenze.",
+        "takenLeftOne": "Resta 1 differenza.",
+        "takenNone": "Nessuna differenza rimasta.",
+        "takeRefused": {
+          "overlap": "Non è cambiato nulla: con quella versione, due divisioni avrebbero lo stesso testo.",
+          "parent": "Non è cambiato nulla: la parte di quella versione non c’è in questa scheda.",
+          "gone": "Non è cambiato nulla: una modifica ha cambiato questo punto; scegli di nuovo."
+        },
+        "mixedAi": "con {count} punti dell’IA",
+        "mixedAiOne": "con 1 punto dell’IA",
+        "mixedFirst": "con {count} punti della lettura {name}",
+        "mixedFirstOne": "con 1 punto della lettura {name}",
+        "footerAutoWith": "(lettura automatica, {with})",
+        "footerCurrentWith": "(lettura attuale, {with})",
+        "footerAiWith": "(lettura dell’IA, {with})"
       },
-      "keysDifference": "differenza successiva e precedente"
+      "keysDifference": "differenza successiva e precedente",
+      "keysTake": "prende la versione dell’altra lettura"
     },
     "leave": {
       "title": "Uscire senza salvare?",

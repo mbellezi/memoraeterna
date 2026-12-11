@@ -2035,7 +2035,8 @@
             "article": "The AI puts {count} articles in another part, starting with “{title}”.",
             "section": "The AI puts {count} sections in another part, starting with “{title}”.",
             "part": "The AI puts {count} parts under another heading, starting with “{title}”."
-          }
+          },
+          "noneLeft": "The readings no longer differ."
         },
         "nextDifference": "Next difference",
         "noteLabel": "AI’s note ({confidence} certainty):",
@@ -2124,9 +2125,97 @@
         "postponed": "New AI reading ready, kept aside.",
         "postponedReplace": "Replace the AI tab",
         "postponedDiscard": "Discard",
-        "sameKept": "The new AI reading is the same as the {name} one; the AI tab keeps the earlier reading."
+        "sameKept": "The new AI reading is the same as the {name} one; the AI tab keeps the earlier reading.",
+        "take": {
+          "divide": {
+            "ai": "Split like the AI",
+            "first": "Split like the {name} reading"
+          },
+          "join": {
+            "ai": "Join like the AI",
+            "first": "Join like the {name} reading"
+          },
+          "retitle": {
+            "ai": "Use the AI’s title",
+            "first": "Use the {name} reading’s title"
+          },
+          "start": {
+            "ai": "Start like the AI (p. {page})",
+            "first": "Start like the {name} reading (p. {page})"
+          },
+          "skip": {
+            "ai": "Skip like the AI",
+            "first": "Skip like the {name} reading"
+          },
+          "include": {
+            "ai": "Include like the AI",
+            "first": "Include like the {name} reading"
+          },
+          "add": {
+            "ai": "Add like the AI",
+            "first": "Add like the {name} reading"
+          },
+          "regroup": {
+            "ai": "Group like the AI",
+            "first": "Group like the {name} reading"
+          },
+          "startNoPage": {
+            "ai": "Start like the AI",
+            "first": "Start like the {name} reading"
+          }
+        },
+        "taken": {
+          "divide": {
+            "ai": "Split like the AI: {titles}.",
+            "first": "Split like the {name} reading: {titles}."
+          },
+          "join": {
+            "ai": "Joined like the AI: {titles}.",
+            "first": "Joined like the {name} reading: {titles}."
+          },
+          "retitle": {
+            "ai": "With the AI’s title: {titles}.",
+            "first": "With the {name} reading’s title: {titles}."
+          },
+          "start": {
+            "ai": "Starts like the AI: {titles}.",
+            "first": "Starts like the {name} reading: {titles}."
+          },
+          "skip": {
+            "ai": "Skipped like the AI: {titles}.",
+            "first": "Skipped like the {name} reading: {titles}."
+          },
+          "include": {
+            "ai": "Included like the AI: {titles}.",
+            "first": "Included like the {name} reading: {titles}."
+          },
+          "add": {
+            "ai": "Added like the AI: {titles}.",
+            "first": "Added like the {name} reading: {titles}."
+          },
+          "regroup": {
+            "ai": "Grouped like the AI: {titles}.",
+            "first": "Grouped like the {name} reading: {titles}."
+          }
+        },
+        "takenLeft": "{count} differences left.",
+        "takenLeftOne": "1 difference left.",
+        "takenNone": "No differences left.",
+        "takeRefused": {
+          "overlap": "Nothing changed: with that version, two divisions would hold the same text.",
+          "parent": "Nothing changed: the part that version sits in is not in this tab.",
+          "gone": "Nothing changed: an edit changed this point; choose again."
+        },
+        "mixedAi": "with {count} points from the AI",
+        "mixedAiOne": "with 1 point from the AI",
+        "mixedFirst": "with {count} points from the {name} reading",
+        "mixedFirstOne": "with 1 point from the {name} reading",
+        "footerAutoWith": "(automatic reading, {with})",
+        "footerCurrentWith": "(current reading, {with})",
+        "footerAiWith": "(the AI’s reading, {with})"
       },
-      "keysDifference": "next and previous difference"
+      "keysDifference": "next and previous difference",
+      "keysTake": "takes the other reading’s version"
     },
     "leave": {
       "title": "Leave without saving?",

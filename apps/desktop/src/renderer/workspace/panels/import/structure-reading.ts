@@ -86,16 +86,23 @@ export function unitKindOf(divisions: readonly Division[]): DocumentDivisionKind
   return cutoffLevels(divisions).find((level) => level.level === cutoff)?.kind ?? "chapter";
 }
 
+/** The evidence a division carries when the person took it, or its title, from the other reading. */
+export const readingTakeEvidence = "reading-take";
+
 /** Whether the divisions came from a model's reading (each one it placed says so). */
 export const readByAi = (divisions: readonly Division[]): boolean =>
   divisions.some(
     (division) =>
-      division.metadata?.derivedFrom === "ai-proposal" ||
-      division.evidence.some((evidence) => evidence.kind === "ai-proposal")
+      // A division taken from the AI at one point of another reading does not make it the AI's.
+      !division.evidence.some(
+        (evidence) => evidence.kind === readingTakeEvidence && evidence.source === "ai"
+      ) &&
+      (division.metadata?.derivedFrom === "ai-proposal" ||
+        division.evidence.some((evidence) => evidence.kind === "ai-proposal"))
   );
 
 /** Where a unit starts in the Markdown (its page when the Markdown offset is unknown). */
-const startOf = (division: Division): string | null =>
+export const startOf = (division: Division): string | null =>
   division.markdownStart !== undefined
     ? `m${division.markdownStart}`
     : division.startPage !== undefined
@@ -103,7 +110,7 @@ const startOf = (division: Division): string | null =>
       : null;
 
 /** A unit's place in document order, for containment: its offset, else its page. */
-const positionOf = (division: Division): number =>
+export const positionOf = (division: Division): number =>
   division.markdownStart ?? (division.startPage ?? 0) * 1e7;
 
 export interface ReadingComparison {
@@ -199,7 +206,8 @@ export interface ReadingDifferences {
   hierarchyOnly: boolean;
 }
 
-const normalTitle = (title: string) => title.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
+export const normalTitle = (title: string) =>
+  title.trim().replace(/\s+/gu, " ").toLocaleLowerCase();
 
 /**
  * Where the two readings differ, from their units (the processable, kept divisions an import makes)
@@ -750,6 +758,8 @@ export function differenceLine(
   words: { inline: string; family: UnitFamily }
 ): string {
   const { points, single } = differences;
+  // Every point was taken from the other reading: nothing is left to choose.
+  if (points.length === 0) return t("import.structureEditor.aiReading.compare.noneLeft");
   if (differences.hierarchyOnly) return partsOnlySentence(t, words.family);
   if (single) return pointSentence(t, single, words);
   if (points.length > 1 && points.every((point) => point.kind === "retitled"))

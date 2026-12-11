@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   ChevronDown,
   ChevronRight,
@@ -17,7 +18,7 @@ import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import { QuietTag } from "./page-parts";
-import { DifferenceChip } from "./StructureReading";
+import { AiGlyph, DifferenceChip, type TakeAction } from "./StructureReading";
 import type { RowTagKind } from "./structure-reading";
 import {
   lowConfidence,
@@ -87,6 +88,7 @@ export function StructureTreeRow({
   difference,
   grouped = false,
   inside = 0,
+  take,
   renaming,
   canSplit,
   canMerge,
@@ -119,6 +121,8 @@ export function StructureTreeRow({
   grouped?: boolean;
   /** Folded, the part holds this many differences: its own row says so ("2 diferenças dentro"). */
   inside?: number;
+  /** The chosen row is of a difference: taking the other reading's version there (⌘J). */
+  take?: TakeAction | null | undefined;
   renaming: boolean;
   canSplit: boolean;
   canMerge: boolean;
@@ -323,6 +327,23 @@ export function StructureTreeRow({
       ) : null}
       {active && !renaming ? (
         <RowActions t={t} depth={depth}>
+          {take ? (
+            <Tooltip label={take.label} shortcut="⌘J">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={take.onTake}
+                aria-keyshortcuts="Meta+J"
+                data-reading-take=""
+                data-kind={take.kind}
+                data-from={take.from}
+              >
+                {take.from === "ai" ? <AiGlyph /> : <ArrowLeftRight aria-hidden="true" />}
+                {take.label}
+                <Kbd>⌘J</Kbd>
+              </Button>
+            </Tooltip>
+          ) : null}
           <Button variant="ghost" size="sm" onClick={onRenameStart}>
             <PencilLine aria-hidden="true" />
             {t("import.structureEditor.rename")}

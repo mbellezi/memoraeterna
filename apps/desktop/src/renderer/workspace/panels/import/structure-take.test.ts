@@ -1,0 +1,276 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  sertoesAiReading,
+  sertoesAiReadingOf,
+  sertoesAiReadingSeveral,
+  sertoesStructure
+} from "./screen-fixtures";
+import { blockingProblems, isImported, rename, type Division } from "./structure-model";
+import {
+  readByAi,
+  readingDifferences,
+  readingTakeEvidence,
+  type DifferenceKind,
+  type ReadingKey
+} from "./structure-reading";
+import { takeOffer, takePoint, takesIn, unitText, type TakeVerb } from "./structure-take";
+
+const auto = sertoesStructure.divisions;
+const named = (list: readonly Division[], title: string) =>
+  list.find((item) => item.title === title)!;
+let counter = 0;
+const newId = () => `00000000-0000-4000-8000-${String(900_000 + (counter += 1)).padStart(12, "0")}`;
+
+/** The three-chapter join: the AI makes one unit of "Preliminares", "Capítulo II" and "III". */
+function joinThree(list: readonly Division[]): Division[] {
+  const [first, second, third] = ["Preliminares", "Capítulo II", "Capítulo III"].map((title) =>
+    named(list, title)
+  );
+  return list
+    .filter((item) => item !== second && item !== third)
+    .map((item) =>
+      item === first
+        ? {
+            ...item,
+            title: "Preliminares a III",
+            endPage: third!.endPage,
+            markdownEnd: third!.markdownEnd
+          }
+        : item
+    )
+    .map((item, position) => ({ ...item, position }));
+}
+
+/**
+ * Takes the other reading's version at the one point of `kind` in tab `key`, and checks what
+ * every take keeps: the other tab untouched, the open one not mutated, ids unique, no new problem,
+ * and the point gone.
+ */
+function take(
+  readings: Record<ReadingKey, readonly Division[]>,
+  key: ReadingKey,
+  kind: DifferenceKind,
+  verb: TakeVerb
+) {
+  const theirsKey: ReadingKey = key === "auto" ? "ai" : "auto";
+  const before = readingDifferences(readings.auto, readings.ai);
+  const point = before.points.find((item) => item.kind === kind)!;
+  expect(point, `a ${kind} point`).toBeTruthy();
+  expect(takeOffer(point, key, readings[theirsKey])?.verb).toBe(verb);
+  const snapshot = JSON.stringify(readings);
+  const result = takePoint({
+    open: readings[key],
+    theirs: readings[theirsKey],
+    point,
+    key,
+    newId,
+    takeId: `take-${kind}`
+  });
+  expect(JSON.stringify(readings), "a take changed a reading in place").toBe(snapshot);
+  if (!result.ok) throw new Error(`refused: ${result.reason}`);
+  const after = result.divisions;
+  const ids = after.map((item) => item.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(after.map((item) => item.position)).toEqual(after.map((_, index) => index));
+  for (const division of after)
+    if (division.parentId) expect(ids, `${division.title}'s part`).toContain(division.parentId);
+  expect(blockingProblems(after)).toEqual(blockingProblems(readings[key]));
+  const now = { ...readings, [key]: after };
+  const differences = readingDifferences(now.auto, now.ai);
+  expect(differences.points.length).toBe(before.points.length - 1);
+  expect(differences.points.some((item) => item.kind === kind)).toBe(false);
+  return { after, rows: result.rows, before: readings[key] };
+}
+
+const aiOf = (kind: Parameters<typeof sertoesAiReadingOf>[0]) => sertoesAiReadingOf(kind).divisions;
+
+describe("taking the other reading's version at one point", () => {
+  it("splits like the AI, and joins like the automatic one, the text tiled the same", () => {
+    const ai = sertoesAiReading().divisions;
+    const first = take({ auto, ai }, "auto", "split", "divide");
+    expect(first.rows.map((id) => first.after.find((item) => item.id === id)!.title)).toEqual([
+      "Capítulo IV",
+      "Capítulo V — A seca"
+    ]);
+    expect(unitText(first.after)).toEqual(unitText(auto));
+    // What came from the AI says so, in its own evidence and in the take's.
+    const fourth = named(first.after, "Capítulo IV");
+    expect(fourth.evidence.map((item) => item.kind)).toEqual(["ai-proposal", readingTakeEvidence]);
+    expect(fourth.metadata?.derivedFrom).toBe("ai-proposal");
+    expect(fourth.parentId).toBe(named(auto, "A terra").id);
+    expect(takesIn(first.after)).toEqual({ ai: 1, first: 0 });
+    // A tab with one point of the AI's is still the automatic reading.
+    expect(readByAi(first.after)).toBe(false);
+
+    const back = take({ auto, ai }, "ai", "split", "join");
+    const pair = named(back.after, "Capítulos IV e V");
+    // The detector's own evidence, never the AI's, and the take's.
+    expect(pair.evidence.some((item) => item.kind === "ai-proposal")).toBe(false);
+    expect(pair.evidence.at(-1)).toMatchObject({ kind: readingTakeEvidence, source: "first" });
+    expect(pair.parentId).toBe(named(ai, "A terra").id);
+    expect(unitText(back.after)).toEqual(unitText(ai));
+    expect(takesIn(back.after)).toEqual({ ai: 0, first: 1 });
+    expect(readByAi(back.after)).toBe(true);
+  });
+
+  it("joins two like the AI, and splits them back like the automatic one", () => {
+    const ai = aiOf("merge");
+    const joined = take({ auto, ai }, "auto", "join", "join");
+    expect(named(joined.after, "O sertanejo e o Conselheiro").parentId).toBe(
+      named(auto, "O homem").id
+    );
+    expect(unitText(joined.after)).toEqual(unitText(auto));
+    const split = take({ auto, ai }, "ai", "join", "divide");
+    expect(split.rows).toHaveLength(2);
+    expect(unitText(split.after)).toEqual(unitText(ai));
+  });
+
+  it("joins three or more like the AI, and splits them back", () => {
+    const ai = joinThree(
+      sertoesAiReadingOf("retitle").divisions.map((item) =>
+        item.title === "Capítulo I — Preliminares" ? { ...item, title: "Preliminares" } : item
+      )
+    );
+    const joined = take({ auto, ai }, "auto", "join", "join");
+    expect(joined.after.filter(isImported)).toHaveLength(auto.filter(isImported).length - 2);
+    expect(unitText(joined.after)).toEqual(unitText(auto));
+    const split = take({ auto, ai }, "ai", "join", "divide");
+    expect(split.rows).toHaveLength(3);
+    expect(unitText(split.after)).toEqual(unitText(ai));
+  });
+
+  it("uses the other title, either way", () => {
+    const ai = aiOf("retitle");
+    const titled = take({ auto, ai }, "auto", "retitled", "retitle");
+    expect(titled.after.some((item) => item.title === "Capítulo I — Preliminares")).toBe(true);
+    expect(unitText(titled.after)).toEqual(unitText(auto));
+    const back = take({ auto, ai }, "ai", "retitled", "retitle");
+    expect(back.after.some((item) => item.title === "Preliminares")).toBe(true);
+  });
+
+  it("starts a unit where the other reading does, the unit before following its start", () => {
+    const ai = aiOf("otherStart");
+    const offer = takeOffer(readingDifferences(auto, ai).points[0]!, "auto", ai);
+    expect(offer).toEqual({ verb: "start", kind: "otherStart", from: "ai", page: 44 });
+    const started = take({ auto, ai }, "auto", "otherStart", "start");
+    const third = named(started.after, "Capítulo III");
+    expect(third.startPage).toBe(44);
+    // "Capítulo II" now ends where "Capítulo III" starts: no text lost, none counted twice.
+    expect(named(started.after, "Capítulo II").markdownEnd).toBe(third.markdownStart);
+    expect(named(started.after, "Capítulo II").endPage).toBe(43);
+    expect(unitText(started.after)).toEqual(unitText(auto));
+    take({ auto, ai }, "ai", "otherStart", "start");
+  });
+
+  it("skips like the AI, and includes like the automatic one", () => {
+    const ai = aiOf("skip");
+    const skipped = take({ auto, ai }, "auto", "aiSkips", "skip");
+    expect(isImported(named(skipped.after, "Nota preliminar"))).toBe(false);
+    const included = take({ auto, ai }, "ai", "aiSkips", "include");
+    expect(isImported(named(included.after, "Nota preliminar"))).toBe(true);
+    expect(unitText(included.after)).toEqual(unitText(auto));
+    // Mirrored: the first reading skips what the AI includes.
+    const reversed = { auto: ai, ai: auto };
+    take(reversed, "auto", "aiIncludes", "include");
+    take(reversed, "ai", "aiIncludes", "skip");
+  });
+
+  it("leaves a unit out like the AI, and adds the missing one like the automatic one", () => {
+    const ai = sertoesAiReadingSeveral().divisions;
+    const out = take({ auto, ai }, "auto", "left", "skip");
+    expect(isImported(named(out.after, "Nota preliminar"))).toBe(false);
+    const added = take({ auto, ai }, "ai", "left", "add");
+    const note = named(added.after, "Nota preliminar");
+    expect(isImported(note)).toBe(true);
+    expect(note.parentId).toBeNull();
+    expect(added.after.indexOf(note)).toBe(0);
+    // An addition the first reading lacks, both ways.
+    const reversed = { auto: ai, ai: auto };
+    take(reversed, "auto", "added", "add");
+    take(reversed, "ai", "added", "skip");
+  });
+
+  it("groups units under the other reading's part, making the part when the tab has none", () => {
+    const ai = aiOf("parts");
+    const grouped = take({ auto, ai }, "auto", "moved", "regroup");
+    const terra = named(auto, "A terra").id;
+    expect(named(grouped.after, "O sertanejo").parentId).toBe(terra);
+    expect(named(grouped.after, "Antônio Conselheiro").parentId).toBe(terra);
+    // "O homem", emptied and not in the AI's reading, goes; no text was its own.
+    expect(grouped.after.some((item) => item.title === "O homem")).toBe(false);
+    expect(unitText(grouped.after)).toEqual(unitText(auto));
+    // The tree's order follows: the moved chapters come right after the other chapters of "A terra".
+    const order = grouped.after.map((item) => item.title);
+    expect(order.indexOf("O sertanejo")).toBe(order.indexOf("Capítulos IV e V") + 1);
+
+    const back = take({ auto, ai }, "ai", "moved", "regroup");
+    const homem = named(back.after, "O homem");
+    expect(homem.evidence.at(-1)?.kind).toBe(readingTakeEvidence);
+    expect(named(back.after, "O sertanejo").parentId).toBe(homem.id);
+    expect(back.after.indexOf(homem)).toBe(
+      back.after.indexOf(named(back.after, "O sertanejo")) - 1
+    );
+  });
+
+  it("brings the other tab's current state, its edits included", () => {
+    const ai = rename(
+      [...sertoesAiReading().divisions],
+      named(sertoesAiReading().divisions, "Capítulo IV").id,
+      "Capítulo IV — o clima"
+    );
+    const result = take({ auto, ai }, "auto", "split", "divide");
+    expect(result.after.some((item) => item.title === "Capítulo IV — o clima")).toBe(true);
+  });
+
+  it("offers nothing at a point that mixes changes, and refuses what would break the tree", () => {
+    const ai = sertoesAiReadingOf("partsSplit").divisions;
+    const points = readingDifferences(auto, ai).points;
+    for (const point of points) expect(takeOffer(point, "auto", ai)).not.toBeNull();
+    const mixed = { ...points[0]!, kind: "mixed" as const };
+    expect(takeOffer(mixed, "auto", ai)).toBeNull();
+    expect(
+      takePoint({ open: auto, theirs: ai, point: mixed, key: "auto", newId, takeId: "x" })
+    ).toEqual({ ok: false, reason: "gone" });
+
+    // A point whose rows an edit removed is no longer there to take.
+    const split = readingDifferences(auto, sertoesAiReading().divisions).points[0]!;
+    const edited = auto.filter((item) => item.title !== "Capítulos IV e V");
+    expect(
+      takePoint({
+        open: edited,
+        theirs: sertoesAiReading().divisions,
+        point: split,
+        key: "auto",
+        newId,
+        takeId: "x"
+      })
+    ).toEqual({ ok: false, reason: "gone" });
+
+    // A unit whose text another unit of the tab holds: refused, nothing changes.
+    const intruder: Division = {
+      ...named(sertoesAiReading().divisions, "Capítulo IV"),
+      id: newId(),
+      title: "Intrusa",
+      markdownStart: named(auto, "Capítulo II").markdownStart! + 5
+    };
+    const added = {
+      kind: "added" as const,
+      auto: null,
+      ai: intruder.id,
+      rows: { auto: [], ai: [intruder.id] },
+      at: intruder.markdownStart!,
+      said: null
+    };
+    expect(
+      takePoint({
+        open: auto,
+        theirs: [...sertoesAiReading().divisions, intruder],
+        point: added,
+        key: "auto",
+        newId,
+        takeId: "x"
+      })
+    ).toEqual({ ok: false, reason: "overlap" });
+  });
+});
