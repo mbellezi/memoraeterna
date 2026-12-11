@@ -8,16 +8,16 @@
 //     "Ver original" where the OCR route read it, else its crop where its text would be;
 //   - "Modo leitura" off shows the stored Markdown with its `memora-asset:` links, on again the
 //     reading; the crops are rows of role `crop` owned by the source;
-//   - "Reconverter do original" converts the stored PDF again (its crops named afresh): when the
-//     text comes out the same nothing is saved and the page says so; when the AI words a picture's
-//     description or a formula differently the second time, the new text is saved as a revision.
+//   - "Reconverter do original" converts the stored PDF again: every crop is one the text already
+//     links (the same bytes), so each keeps its id, its description and its formula read; the page
+//     says the text is the same, nothing is saved, no crop row is added and no AI call is made.
 //   - each picture is followed by its note (figure notes): an AI description where the writer reads
 //     images, else the text read inside it.
 // Even in "Só guardar" the conversion makes AI calls, the person having started the import: one
 // `text-generation` call (with the image) per picture for its description, and one `document-ocr`
-// call per formula, in the import and again in the reconversion. BASE-J installs no local OCR model,
-// so under its Hybrid preset the formula goes to the remote writer (`remoteFallback`). A record run
-// launches this profile (`f7-figures`, `recordProfiles` in `support/record.ts`) with the real
+// call per formula, in the import only (the reconversion reuses them). BASE-J installs no local OCR
+// model, so under its Hybrid preset the formula goes to the remote writer (`remoteFallback`). A
+// record run launches this profile (`f7-figures`, `recordProfiles` in `support/record.ts`) with the real
 // writer, records those calls, requires a description for both pictures and lets the clone's work
 // settle before the app quits; a replay serves them from the cassette, and a miss fails the launch.
 // Not a gating journey: replay it with its own `--grep "F7 source figures"`.
@@ -193,34 +193,29 @@ test("F7 source figures: a PDF's pictures, table and formula crops are kept and 
     await panel.getByRole("button", { name: t("sourcePage.reader.readingMode") }).click();
     await expect(panel.locator('[data-reading-mode="rendered"]')).toBeVisible();
 
-    // "Reconverter do original": the stored PDF through Docling again, compared without crop ids.
-    const revisions = async () =>
-      (
-        await db!.query<{ count: string }>(
-          "select count(*)::text as count from documents where source_item_id = any($1::uuid[])",
-          [sourceIds]
-        )
-      )[0]?.count;
-    const before = await revisions();
+    // "Reconverter do original": the stored PDF through Docling again. The file is the same, so
+    // every crop is found again by its bytes and keeps its id, description and formula read: the
+    // text is the same, nothing is saved, no crop row is added and the AI is not asked again.
+    const count = async (sql: string, values: unknown[] = []) =>
+      (await db!.query<{ count: string }>(sql, values))[0]?.count;
+    const state = async () => ({
+      revisions: await count(
+        "select count(*)::text as count from documents where source_item_id = any($1::uuid[])",
+        [sourceIds]
+      ),
+      // Every crop row, the ones no source owns included.
+      crops: await count("select count(*)::text as count from document_assets where role = 'crop'"),
+      aiCalls: await count(
+        `select count(*)::text as count from ai_task_runs
+          where task_type in ('text-generation', 'document-ocr')`
+      )
+    });
+    const before = await state();
     await panel.locator("[data-source-reconvert]").click();
-    // The reconversion asks the AI again (the formula's read, a picture's description), and a live
-    // writer does not answer twice in the same words: the page then says the text was converted and
-    // saved, and one more revision exists. When both answers agree it says the text is the same and
-    // saves nothing. Both are the product's truth; the record's take decides which a replay shows.
     const status = panel.locator('[data-source-reconvert-status="done"]');
     await expect(status).toBeVisible({ timeout: recordTimeout(180_000, recording) });
-    const said = (await status.textContent())?.trim();
-    const unchanged = said === t("sourcePage.reconvert.unchanged");
-    expect(
-      unchanged || said === t("sourcePage.reconvert.done"),
-      `the reconversion ended with an unexpected message: "${said}"`
-    ).toBe(true);
-    test.info().annotations.push({
-      type: "reconversion",
-      description: unchanged ? "same text, nothing saved" : "another text, saved as a new revision"
-    });
-    if (unchanged) expect(await revisions()).toBe(before);
-    else expect(Number(await revisions())).toBeGreaterThan(Number(before));
+    await expect(status).toHaveText(t("sourcePage.reconvert.unchanged"));
+    expect(await state(), "a reconversion of the same file saves and asks nothing").toEqual(before);
     await captureStep(session, "f7-figures", 4, "reconvert");
 
     const remote = await page.evaluate(
