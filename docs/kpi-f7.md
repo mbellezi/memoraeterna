@@ -661,3 +661,25 @@ the first source). He allowed the runs by day.
   a new revision (the figures journey accepts both ends); the import does not take a PDF's own
   title (the source is named after the file) and sends no document language to the reading; the
   test paper's detector reading starts with "Conflito de interesses" as a unit.
+
+### Update point 5 (Fri 2026-12-11, 13:24 to 13:35 -03)
+
+On the owner's word of the morning ("atualizar o app de teste ao finalizar as mudanças"), with his
+Memora closed (no process of the trial worktree, no `postmaster.pid` in the profile), after the full
+check (`npm run check` on `0a040d99`: 18,701 tests passed, 21 skipped; the screens check of the two
+touched surfaces: 0 failures in 32 captures) and the push (`413555a3..0a040d99`, fast-forward, the
+outgoing diff scanned).
+
+- **Backup of the trial profile, restore-verified** (the previous one and its record moved to the
+  Trash first): dump 12,419,737 bytes, sha256 `32717264e3a0…`, restore verification ok; 7 sources,
+  173 chunks, 88 notes on the clone and on the restore; migrations ok.
+- **`507a0933` to `0a040d99`**: no migration, no dependency, no native change. A data-write change
+  (the early first tree; a structure draft's stored page runs), hence the full update point.
+- **The trial worktree** at `0a040d99ffea384b984de3b8e235785c8e61c04f`, `npx tsc -b` clean, the i18n and
+  domain packages rebuilt. A start through the launcher on a scratch profile, window in the
+  background, reached "Database status: ready" and its window, and stopped cleanly; the scratch
+  profile is removed.
+- **What his next open does**: the installed formula reader takes the OCR route by itself when his
+  setup is a preset (never under Custom); a library without topics would get its tree at the
+  startup sweep (his has topics already); the review of a book or paper offers "Pedir leitura da
+  IA"; Settings shows the route "Leitura de estrutura". The nightly runner stays paused.
