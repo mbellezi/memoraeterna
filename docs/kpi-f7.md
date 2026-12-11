@@ -567,3 +567,97 @@ BASE-J builds again: 22 misses since the source figures).
 - **Seen on the way, not fixed**: in J1's first run the OCR model's install settled before the
   ranker was validated. `adoptInstalledOcr` logged "Routing the installed OCR model failed"
   (`rankerNotValidated`), and the route keeps what it had.
+
+### The owner's rulings of Fri 2026-12-11 morning: fixes, the early tree, the AI's structure reading (08:05 to 13:00 -03)
+
+After the night's report the owner ruled: fix the two findings (EPUB without a MIME file, the OCR
+route), record the figures journey, offer the model's reading as an alternative in the structure
+review, keep the measurement profile, update the trial when the changes end. On J1 he first said
+"Troque a fonte"; the code showed no source can help, and he chose "Saída A" (the tree is born with
+the first source). He allowed the runs by day.
+
+- **EPUB without a MIME types file** (`29046072`): docling-core checks an EPUB's origin type against
+  Python's `mimetypes`, which knows EPUB only from a system file. The sidecar registers the type
+  when the table lacks it. Verified in the lab's container with the file hidden (same output byte
+  for byte); macOS unchanged; Windows not run (its table comes from the registry, the same guard
+  covers it).
+- **The OCR route** (`5f7ac1f0`): not an ordering problem. Since the formula OCR (`eb94e2d9`) the
+  profile gate written for unvalidated rankers refused every local model that serves no
+  configurable task, so the installed formula reader never got a profile: Hybrid and Cloud kept
+  reading formulas with the remote writer, Local left them unread, and re-applying a setup with the
+  reader installed failed. The gate admits a model that declares `document-ocr`; a setup's route is
+  healed at startup, never a Custom one. Three DB-backed cases go through the real gate (they fail
+  without the fix).
+- **J1 and the first tree** (`790bd2a6`, `0bc7044f`): the first-run import is always one generic
+  source written by one note-writing call that answers 8 to 13 notes whatever the text's size, and
+  the tree waited for 12, so a first import got a tree or not by one note (13 on 12-03, 11 on
+  12-11). T29b measured nothing below 12 (every such subset was "wait" by definition), and at 12
+  the small-library rule already made one topic in 10 of 10 subsets. Now a library without topics
+  builds from `earlyBootstrap.minItems` (3) notes once no job that writes or embeds notes is
+  running or queued; the end of such a job asks for the build; from 12 up nothing changes; the
+  doubling trigger rebuilds an early tree at max(2b, 12) notes. An adversarial review found a lost
+  trigger (the supervisor reported only an import's end) and thin tests; both fixed. J1 keeps its
+  PLOS paper and passes with 11 notes.
+- **BASE-J's topic count is a race, older than this change**: 11 topics on 12-11 at 05:30, 9 at
+  11:49, 8 at 12:42, same notes and vectors. The startup sweep set aside on the first launch is
+  released by the import's first note with its debounce cap still anchored to its own `created_at`,
+  so the first build runs 60 s after the first launch started: after the whole import (71 notes) or
+  during it (61, the rest placed one by one, a duplicate sibling merged). Proven on clones of both
+  bases; none of the new conditions is reached at that size. Not fixed (the cap's anchor in
+  `enqueueDeduped` is the owner's call); journeys must not pin BASE-J's topic count.
+- **The AI's structure reading** (`5b6cb9e9`, `e6681509`, `0e6b5d45`, `d459e11c`, `45dd177b`,
+  `7458fa03`): in the structure review the person asks for the model's reading, sees who reads,
+  what leaves the Mac (the document's title and the lines that look like titles, each with up to 60
+  characters of what follows; never the whole text) and the cost before anything is sent, keeps
+  reviewing, and then chooses between two tabs that each keep their own edits and undo.
+  Differences are tagged by what happened (split, merge, other title, other start, skipped, moved
+  to another part) and walked with Cmd-G; the footer names the reading that will be imported;
+  Cmd-Enter always imports and never sends; nothing is persisted until the person saves. Settings
+  has the route "Leitura de estrutura" (`op:structure_proposal`, follows Quick writing until
+  pointed elsewhere; no new workload class, no migration); the prompt is `structure.propose` in the
+  catalog. Not automatic: the heuristics stay the default reading. Periodicals are not offered it.
+  - **Design review**: three rounds, each judged by a fresh pair of critics on screenshots and
+    code (bar: 4 of 5 on useful, beautiful, intuitive, professional, colour and composition).
+    Scores: 3/4/3/3/4 and 4/4/3/3/4; then 4/4/3/4/4 and 4/4/3/3/4; then 4/4/3/4/4 twice. The last
+    pair's four correctness findings (a part regrouping hidden behind another difference, an AI
+    tab silently replaced by a reading equal to the automatic one, a typed rename lost on arrival,
+    a dialog that discarded a reading on Escape) and their small ones were fixed in a final pass
+    that no pair judged. "Intuitive" was never scored 4: the open design question is arbitration
+    per difference ("use the AI's here"), which is not built.
+  - **First live run** (journey `e2e/f7-structure-reading.spec.ts`, a recorded profile): on the
+    Portuguese test paper the heuristics proposed 11 sections (an untitled lead and "Conflito de
+    interesses" among them) and the model 6 body sections with abstract and references listed as
+    skipped. It showed two defects no test had: the note came in English (the prompt, revision 2,
+    now asks for it in the response language) and the pages were wrong.
+  - **Block offsets are not Markdown positions**: the sidecar places a block it cannot find
+    verbatim at a cursor (`docling_sidecar.py`, `_block_payload`), so any page read at a block's
+    offset drifts. The evidence sheet read pages that way: on the lab's conversions 430 of 2,510
+    heading lines carried the right page. The reading now finds blocks again in the Markdown by
+    their text before reading pages (2,491 of 2,510), and the model's divisions get start and end
+    pages. Consequences left open: the night's model measurement was taken on sheets with mostly
+    wrong pages (the heuristics' 89 of 114 does not depend on them; the model's 85 may move) and
+    was not repeated; `chunking.ts` reads a chunk's page from the same offsets, so pages shown as
+    evidence across the library are probably wrong in part; the cure is in the sidecar and needs
+    re-conversion.
+- **The built app did not open** (`85e4a4fc`, `6154b780`): electron-vite appends its CommonJS shims
+  after what a regular expression takes for the last static import, and a comment ("an import's
+  notes ... the job's row") matched, so `__dirname` was undefined and the app died before its first
+  window with every unit test green. The comments are reworded and the desktop build now fails
+  unless only static imports stand above the shims (`scripts/verify-main-shim.mjs`).
+- **Cassette** (`5cd9ef05`, `d28c97dc`, `ba872885`): the record now launches the figures journey
+  and the structure-reading journey. Two passes on the staging cassette: `-rec1211c` (7 of 8, the
+  figures journey red on its reconversion check; 147,290 live tokens, 131,262 of them the
+  structure journey's import) and, after the page and note fixes, `-rec1211d` (8 of 8, 19,298 live
+  tokens, no reason to void). The take is promoted to `journeys-f6` (3,011 entries); its stub base
+  is `.cache/f6/scratch/journeys/20261211T154138Z-rec1211d/stub/profiles/base` (its `base-j.json`
+  was relabelled to `journeys-f6`, since the record ran under the staging name and a borrowed base
+  must name the run's cassette).
+- **Replay after the promotion** (`20261211T155820Z-post2`, every spec, 19.4 min): 27 passed,
+  among them J1 (the tree born from 11 notes), J-idle, the figures journey and the structure
+  reading; `cmdk-latency` failed at once for want of its own ENV-C profile (`MEMORA_CMDK_PROFILE`:
+  not a BASE-J journey), 1 skipped.
+- **Seen on the way, not fixed**: "Reconverter do original" asks the AI again for the same
+  pictures and formula, and a live writer words them differently, so an unchanged file is saved as
+  a new revision (the figures journey accepts both ends); the import does not take a PDF's own
+  title (the source is named after the file) and sends no document language to the reading; the
+  test paper's detector reading starts with "Conflito de interesses" as a unit.
