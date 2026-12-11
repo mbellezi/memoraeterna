@@ -6,7 +6,7 @@ import {
   sertoesAiReadingSeveral,
   sertoesStructure
 } from "./screen-fixtures";
-import { blockingProblems, isImported, rename, type Division } from "./structure-model";
+import { blockingProblems, isImported, rename, setSkipped, type Division } from "./structure-model";
 import {
   readByAi,
   readingDifferences,
@@ -79,7 +79,9 @@ function take(
   const after = result.divisions;
   const ids = after.map((item) => item.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(after.map((item) => item.position)).toEqual(after.map((_, index) => index));
+  // A skip or an include is the row's own "Pular" / "Incluir": the list keeps its numbering.
+  if (verb !== "skip" && verb !== "include")
+    expect(after.map((item) => item.position)).toEqual(after.map((_, index) => index));
   for (const division of after)
     if (division.parentId) expect(ids, `${division.title}'s part`).toContain(division.parentId);
   expect(blockingProblems(after)).toEqual(blockingProblems(readings[key]));
@@ -278,31 +280,64 @@ describe("taking the other reading's version at one point", () => {
         newId,
         takeId: "x"
       })
-    ).toEqual({ ok: false, reason: "overlap", title: "Capítulo II" });
+    ).toEqual({ ok: false, reason: "overlap", unit: "Intrusa", title: "Capítulo II" });
   });
 
-  it("names the unit in the way: the part that holds a row's text", () => {
-    // "Nota preliminar" under "Preliminares", which holds its text: including it is refused.
+  it("includes exactly as the row's own “Incluir” does, never refused for the text it holds", () => {
+    // "Nota preliminar" under "Preliminares", which holds its text: like the row's own "Incluir",
+    // it is accepted but stays out of the import (no overlap is made), with the take's evidence.
     const nested = auto.map((item) =>
       item.title === "Nota preliminar"
         ? { ...item, parentId: named(auto, "Preliminares").id, isProcessable: false }
         : item
     );
     const skipped = aiOf("skip");
+    const note = named(nested, "Nota preliminar");
     const include = {
       kind: "aiIncludes" as const,
-      auto: named(nested, "Nota preliminar").id,
+      auto: note.id,
       ai: named(skipped, "Nota preliminar").id,
-      rows: {
-        auto: [named(nested, "Nota preliminar").id],
-        ai: [named(skipped, "Nota preliminar").id]
-      },
-      at: named(nested, "Nota preliminar").markdownStart!,
+      rows: { auto: [note.id], ai: [named(skipped, "Nota preliminar").id] },
+      at: note.markdownStart!,
       said: null
     };
-    expect(
-      takePoint({ open: nested, theirs: skipped, point: include, key: "auto", newId, takeId: "x" })
-    ).toEqual({ ok: false, reason: "inside", title: "Preliminares" });
+    const result = takePoint({
+      open: nested,
+      theirs: skipped,
+      point: include,
+      key: "auto",
+      newId,
+      takeId: "x"
+    });
+    if (!result.ok) throw new Error(`refused: ${result.reason}`);
+    const own = setSkipped(nested, note.id, false);
+    const after = named(result.divisions, "Nota preliminar");
+    expect({ ...after, evidence: [] }).toEqual({ ...named(own, "Nota preliminar"), evidence: [] });
+    expect(after.evidence.at(-1)).toMatchObject({ kind: readingTakeEvidence, source: "ai" });
+  });
+
+  it("refuses an addition whose part this tab lacks, naming the unit and the part", () => {
+    // The AI puts "Nota preliminar" under a part of its own, "Abertura"; this tab has neither.
+    const open = auto.filter((item) => item.title !== "Nota preliminar");
+    const note = named(auto, "Nota preliminar");
+    const opening: Division = {
+      ...note,
+      id: newId(),
+      title: "Abertura",
+      kind: "part",
+      isProcessable: false,
+      evidence: []
+    };
+    const ai = [opening, { ...note, parentId: opening.id, level: note.level + 1 }, ...open];
+    const point = readingDifferences(open, ai).points.find((item) => item.kind === "added")!;
+    expect(point).toBeTruthy();
+    expect(takeOffer(point, "auto", ai)?.verb).toBe("add");
+    expect(takePoint({ open, theirs: ai, point, key: "auto", newId, takeId: "x" })).toEqual({
+      ok: false,
+      reason: "parent",
+      unit: "Nota preliminar",
+      title: "Abertura"
+    });
   });
 });
 
@@ -338,6 +373,45 @@ describe("what a take leaves behind", () => {
     expect(named(result.divisions, "Capítulo II").markdownEnd).toBe(third.markdownStart);
     expect(unitText(result.divisions)).toEqual(unitText(open));
     expect(result.divisions).toHaveLength(open.length);
+  });
+
+  it("moves a division that started with the unit along with it, and names one left behind", () => {
+    // A heading inside "Capítulo III" that starts where the chapter does (its first child).
+    const third = named(auto, "Capítulo III");
+    const child: Division = {
+      ...third,
+      id: newId(),
+      title: "O clima",
+      kind: "section",
+      parentId: third.id,
+      level: third.level + 1,
+      isProcessable: false,
+      markdownEnd: third.markdownStart! + 200,
+      evidence: []
+    };
+    const open = [
+      ...auto.slice(0, auto.indexOf(third) + 1),
+      child,
+      ...auto.slice(auto.indexOf(third) + 1)
+    ];
+    const ai = aiOf("otherStart");
+    const point = readingDifferences(open, ai).points.find((item) => item.kind === "otherStart")!;
+    const result = takePoint({ open, theirs: ai, point, key: "auto", newId, takeId: "start" });
+    if (!result.ok) throw new Error(`refused: ${result.reason} ${result.title ?? ""}`);
+    const moved = named(result.divisions, "Capítulo III");
+    expect(named(result.divisions, "O clima").markdownStart).toBe(moved.markdownStart);
+    expect(named(result.divisions, "O clima").startPage).toBe(44);
+    expect(unitText(result.divisions)).toEqual(unitText(open));
+    // A heading that ends before the new start would fall outside the chapter: said so, by name.
+    const short = open.map((item) =>
+      item.id === child.id ? { ...item, markdownEnd: third.markdownStart! + 10 } : item
+    );
+    expect(takePoint({ open: short, theirs: ai, point, key: "auto", newId, takeId: "s" })).toEqual({
+      ok: false,
+      reason: "outside",
+      unit: "Capítulo III",
+      title: "O clima"
+    });
   });
 
   it("never copies the other tab's own takes along with its divisions", () => {

@@ -270,18 +270,18 @@ describe("asking for the AI's reading", () => {
     // The line names the difference without counts (the tabs show them); the tree tags it at once.
     const compare = dom.document.querySelector("[data-reading-compare]")!;
     expect(compare.textContent).toBe(
-      "The AI splits “Capítulos IV e V” at p. 79. Split like the AI⌘J · Show the difference"
+      "The readings differ at 1 point: the AI splits “Capítulos IV e V” at p. 79, into “Capítulo IV” and “Capítulo V — A seca”. Go to the difference⌘G"
     );
     expect(compare.getAttribute("data-points")).toBe("1");
     expect(compare.getAttribute("data-kind")).toBe("split");
     expect(button("Next difference")).toBeUndefined();
     // The open tab keeps its folds on arrival ("A terra" stays folded): the named point's row is
-    // hidden, so "Show the difference" goes there, unfolds its part and marks it.
+    // hidden, so "Go to the difference" goes there, unfolds its part and marks it.
     expect(rows().some((row) => row.textContent?.includes("Capítulos IV e V"))).toBe(false);
-    await click(button("Show the difference")!);
+    await click(button("Go to the difference")!);
     await settle();
     expect(selectedTitle()).toContain("Capítulos IV e V");
-    expect(button("Show the difference")).toBeUndefined();
+    expect(button("Go to the difference")).toBeUndefined();
     expect(rowNamed("Capítulos IV e V").textContent).toContain("the AI splits");
     expect(differenceOf("Capítulos IV e V")).toBe("aiSplits");
     expect(text()).toContain("AI’s note (medium certainty):");
@@ -643,7 +643,7 @@ describe("two readings, each its own", () => {
     expect(selectedTitle()).toContain("O sertanejo");
     expect(navigator().getAttribute("data-position")).toBe("4");
     expect(compareLine()).toContain(
-      "4 of 4: The AI joins “O sertanejo” and “Antônio Conselheiro”."
+      "4 of 4: The AI joins “O sertanejo” and “Antônio Conselheiro” into “O sertanejo e o Conselheiro”."
     );
     expect(rowNamed("Antônio Conselheiro").hasAttribute("data-difference-group")).toBe(true);
     // The chosen row is of the group too (a journey finds it so).
@@ -938,7 +938,7 @@ describe("differences in words, and where they are", () => {
     await renderEditor({ request: sertoesAiReadingOf("merge") });
     await askAndSend();
     expect(dom.document.querySelector("[data-reading-compare]")?.textContent).toBe(
-      "The AI joins “O sertanejo” and “Antônio Conselheiro”. Join like the AI⌘J · Show the difference"
+      "The readings differ at 1 point: the AI joins “O sertanejo” and “Antônio Conselheiro” into “O sertanejo e o Conselheiro”. Go to the difference⌘G"
     );
     dom.key(rowNamed("O homem"), "ArrowRight");
     await settle();
@@ -952,7 +952,7 @@ describe("differences in words, and where they are", () => {
     ).toBeTruthy();
   });
 
-  it("offers “Show the difference” for one point the sentence cannot name", async () => {
+  it("offers “Go to the difference” for one point the sentence cannot name", async () => {
     await renderEditor({ request: sertoesAiReadingOf("parts") });
     await askAndSend();
     // Only the parts differ: both tabs stay, and the sentence says so.
@@ -1105,9 +1105,31 @@ describe("choosing point by point", () => {
     // Both rows show, quietly, that they came from the AI's reading.
     for (const title of ["Capítulo IV", "Capítulo V — A seca"]) {
       expect(takenMark(title)?.getAttribute("data-reading-taken")).toBe("ai");
-      expect(takenMark(title)?.getAttribute("aria-label")).toBe("Point from the AI’s reading");
+      expect(takenMark(title)?.textContent).toBe("from the AI");
     }
     expect(takenMark("A terra")).toBeNull();
+    // The arrival line and "new" have done their part: the tab holds a point of the AI's now.
+    expect(text()).not.toContain("Compare in the AI tab");
+    expect(tab("ai")?.textContent).not.toContain("new");
+    // ⌘Z gives the tab back, and the focus stays on a row of the tree: the keys go on working.
+    dom.key(focused()!, "z", { metaKey: true });
+    await settle();
+    expect(await heard()).not.toContain("Split like the AI");
+    expect(focused()?.getAttribute("role")).toBe("treeitem");
+    expect(focused()?.textContent).toContain("Capítulos IV e V");
+    expect(compareLine().getAttribute("data-points")).toBe("4");
+    dom.key(focused()!, "z", { metaKey: true, shiftKey: true });
+    await settle();
+    await heard();
+    expect(focused()?.getAttribute("role")).toBe("treeitem");
+    expect(focused()?.textContent).toContain("Capítulo IV");
+    expect(compareLine().getAttribute("data-points")).toBe("3");
+    dom.key(focused()!, "g", { metaKey: true });
+    await settle();
+    expect(focused()?.getAttribute("role")).toBe("treeitem");
+    expect(compareLine().querySelector("[data-difference-position]")).toBeTruthy();
+    await click(rowNamed("Capítulo IV"));
+    await settle();
     // The place line and the footer say the automatic reading holds one point of the AI's.
     expect(placeText()).toContain("structure detected by the headings, with 1 point from the AI");
     expect(footerText()).toContain("(automatic reading, with 1 point from the AI)");
@@ -1159,9 +1181,7 @@ describe("choosing point by point", () => {
     expect(footerText()).toContain(
       "“Finish later” keeps the AI reading with the point from the automatic one; the rest of the automatic reading is lost."
     );
-    expect(takenMark("Capítulos IV e V")?.getAttribute("aria-label")).toBe(
-      "Point from the automatic reading"
-    );
+    expect(takenMark("Capítulos IV e V")?.textContent).toBe("from the automatic reading");
     // The import takes the open tab as it stands: the AI's reading with the automatic pair, which
     // keeps the detector's evidence and says where it came from.
     await click(button("Import 10 chapters")!);
@@ -1191,25 +1211,89 @@ describe("choosing point by point", () => {
     expect(selectedTitle()).toContain("Nota preliminar");
   });
 
-  it("says up front why a take cannot be done, offers none, and ⌘J only says it again", async () => {
+  it("includes like the row's own “Include”: the overlap it makes is the editor's own problem", async () => {
     await renderEditor({ request: sertoesAiReadingOf("skipOverlap") });
     await askAndSend();
     await openAiTab();
     await click(rowNamed("Nota preliminar"));
     await settle();
-    // No action, in the line or in the row's strip: the reason stands where it would be.
+    expect(takeLink()?.textContent).toBe("Include like the automatic reading");
+    expect(refusal()).toBeNull();
+    dom.key(rowNamed("Nota preliminar"), "j", { metaKey: true });
+    await settle();
+    // Taken, never refused: the problem line and its fix follow, as after the row's own "Include".
+    expect(footerStatus()).toContain("1 problem");
+    await click(
+      [...dom.document.querySelectorAll("footer button")].find(
+        (item) => item.textContent === "Show"
+      )!
+    );
+    await settle();
+    expect(text()).toContain("inside “Nota preliminar”");
+  });
+
+  it("offers a take only at the chosen row's point; away from it ⌘J says how to get there", async () => {
+    await renderEditor({ request: sertoesAiReadingOf("merge") });
+    await askAndSend();
+    // The one point is named with the count, and its version is not offered from here.
+    expect(compareLine().textContent).toContain("The readings differ at 1 point: the AI joins");
+    expect(takeLink()).toBeNull();
+    const before = summary();
+    dom.key(rows()[0]!, "j", { metaKey: true });
+    await settle();
+    expect(summary()).toBe(before);
+    expect(footerStatus()).toContain("Go to the difference with ⌘G to use ⌘J.");
+    // ⌘G goes there; the take is offered, its sentence and tooltip name the title it makes.
+    dom.key(rows()[0]!, "g", { metaKey: true });
+    await settle();
+    expect(selectedTitle()).toContain("O sertanejo");
+    expect(takeLink()?.textContent).toBe("Join like the AI");
+    expect(compareLine().textContent).toContain("into “O sertanejo e o Conselheiro”");
+    expect(footerStatus()).not.toContain("Go to the difference");
+  });
+
+  it("says why a take cannot be made, in the line and in the row's strip, and offers none", async () => {
+    // The AI puts "O sertanejo" and "Antônio Conselheiro" in "Segunda parte", inside "Livro II":
+    // this tab has neither part, so the chapters cannot go where the AI puts them.
+    const same = sertoesSameReading();
+    const homem = same.divisions.find((item) => item.title === "O homem")!;
+    const book = { ...homem, id: "00000000-0000-4000-8000-000000000998", title: "Livro II" };
+    const second = {
+      ...homem,
+      id: "00000000-0000-4000-8000-000000000999",
+      title: "Segunda parte",
+      parentId: book.id,
+      level: homem.level + 1
+    };
+    const request = {
+      ...same,
+      divisions: same.divisions.flatMap((item) =>
+        item === homem
+          ? [book, second]
+          : item.parentId === homem.id
+            ? [{ ...item, parentId: second.id, level: item.level + 1 }]
+            : [item]
+      )
+    };
+    const structure = sertoesStructure;
+    await renderEditor({ request, structure });
+    await askAndSend();
+    dom.key(rows()[0]!, "g", { metaKey: true });
+    await settle();
     expect(takeLink()).toBeNull();
     expect(dom.document.querySelector("[data-reading-take]")).toBeNull();
     const said =
-      "“Include like the automatic reading” can’t be done here: “Preliminares” already holds part of that text in this tab.";
+      "On the other reading, “O sertanejo” sits in “Livro II”, a part this tab doesn’t have: to have it so, import the other reading.";
     expect(refusal()?.textContent).toBe(said);
     expect(compareLine().contains(refusal())).toBe(true);
+    expect(
+      dom.document.querySelector("[role='group'] [data-reading-take-refused-short]")?.textContent
+    ).toBe("Part “Livro II” is missing");
     const before = summary();
-    dom.key(rowNamed("Nota preliminar"), "j", { metaKey: true });
+    dom.key(focused()!, "j", { metaKey: true });
     await settle();
     expect(await heard()).toBe(said);
     expect(summary()).toBe(before);
-    expect(compareLine().getAttribute("data-points")).toBe("2");
   });
 
   it("stops counting a take once its row differs again: included back, or renamed", async () => {
@@ -1243,7 +1327,7 @@ describe("choosing point by point", () => {
     await settle();
     await click(rowNamed("Preliminares"));
     await settle();
-    expect(takeLink()?.textContent).toBe("Use the AI’s title");
+    expect(takeLink()?.textContent).toBe("Rename like the AI");
     dom.key(rowNamed("Preliminares"), "j", { metaKey: true });
     await settle();
     expect(footerText()).toContain("with 1 point from the AI");

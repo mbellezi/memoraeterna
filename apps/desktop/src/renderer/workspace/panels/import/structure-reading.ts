@@ -161,8 +161,8 @@ export type DifferenceKind =
 
 /** One difference said in words, when it reads simply. */
 export type SingleDifference =
-  | { kind: "split"; title: string; page: number | undefined; parts: number }
-  | { kind: "join"; first: string; second: string; count: number }
+  | { kind: "split"; title: string; page: number | undefined; parts: number; into: string[] }
+  | { kind: "join"; first: string; second: string; count: number; into: string }
   | { kind: "retitled"; auto: string; ai: string }
   | { kind: "otherStart"; title: string; page: number | undefined; from: number | undefined }
   | { kind: "aiSkips"; title: string }
@@ -588,9 +588,15 @@ function describeGroup(
   const title = (division: Division | undefined) => division?.title.trim() ?? "";
   switch (kind) {
     case "split":
-      return { kind, title: title(a[0]), page: b[1]?.startPage, parts: b.length };
+      return {
+        kind,
+        title: title(a[0]),
+        page: b[1]?.startPage,
+        parts: b.length,
+        into: b.map((division) => title(division))
+      };
     case "join":
-      return { kind, first: title(a[0]), second: title(a[1]), count: a.length };
+      return { kind, first: title(a[0]), second: title(a[1]), count: a.length, into: title(b[0]) };
     case "retitled":
       return { kind, auto: title(a[0]), ai: title(b[0]) };
     case "otherStart":
@@ -625,16 +631,22 @@ export function compareReadings(
   };
 }
 
-type Translate = (
+type Translate = ((
   key: MessageKey,
   options?: { values?: Record<string, string | number> }
-) => string;
+) => string) & { locale?: string };
 
-/** "A IA junta “O sertanejo” e os 2 capítulos seguintes.", in the unit's own word. */
+/** Titles as a list in the language's own way, each in quotes ("“A”, “B” e “C”"). */
+const titleList = (t: Translate, titles: readonly string[]) =>
+  new Intl.ListFormat(t.locale ?? "en", { style: "long", type: "conjunction" }).format(
+    titles.map((title) => `“${title}”`)
+  );
+
+/** "A IA junta “O sertanejo” e os 2 capítulos seguintes em “…”.", in the unit's own word. */
 function joinManySentence(
   t: Translate,
   family: UnitFamily,
-  values: { first: string; count: number }
+  values: { first: string; count: number; into: string }
 ): string {
   switch (family) {
     case "chapter":
@@ -688,23 +700,30 @@ export function pointSentence(
 ): string {
   if (!said) return t("import.structureEditor.aiReading.compare.mixed");
   switch (said.kind) {
-    case "split":
+    case "split": {
+      // The sentence names what the take would make: the titles it divides into.
+      const into = titleList(t, said.into);
       return said.parts > 2
         ? t("import.structureEditor.aiReading.compare.splitMany", {
-            values: { title: said.title, count: said.parts }
+            values: { title: said.title, count: said.parts, into }
           })
         : said.page !== undefined
           ? t("import.structureEditor.aiReading.compare.split", {
-              values: { title: said.title, page: said.page }
+              values: { title: said.title, page: said.page, into }
             })
           : t("import.structureEditor.aiReading.compare.splitNoPage", {
-              values: { title: said.title }
+              values: { title: said.title, into }
             });
+    }
     case "join":
       return said.count > 2
-        ? joinManySentence(t, family, { first: said.first, count: said.count - 1 })
+        ? joinManySentence(t, family, {
+            first: said.first,
+            count: said.count - 1,
+            into: said.into
+          })
         : t("import.structureEditor.aiReading.compare.join", {
-            values: { first: said.first, second: said.second }
+            values: { first: said.first, second: said.second, into: said.into }
           });
     case "retitled":
       return t("import.structureEditor.aiReading.compare.retitled", {

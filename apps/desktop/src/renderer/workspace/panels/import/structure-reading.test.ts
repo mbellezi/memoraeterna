@@ -97,14 +97,21 @@ describe("where the two readings differ", () => {
           ai: [idOf(ai, "Capítulo IV"), idOf(ai, "Capítulo V — A seca")]
         },
         at: expect.any(Number),
-        said: { kind: "split", title: "Capítulos IV e V", page: 79, parts: 2 }
+        said: {
+          kind: "split",
+          title: "Capítulos IV e V",
+          page: 79,
+          parts: 2,
+          into: ["Capítulo IV", "Capítulo V — A seca"]
+        }
       }
     ]);
     expect(differences.single).toEqual({
       kind: "split",
       title: "Capítulos IV e V",
       page: 79,
-      parts: 2
+      parts: 2,
+      into: ["Capítulo IV", "Capítulo V — A seca"]
     });
   });
 
@@ -133,14 +140,14 @@ describe("where the two readings differ", () => {
       other: ai,
       auto: ["aiSplits"],
       ai: ["partOf"],
-      pt: "A IA divide “Capítulos IV e V” na p. 79."
+      pt: "A IA divide “Capítulos IV e V” na p. 79, em “Capítulo IV” e “Capítulo V — A seca”."
     },
     {
       kind: "join",
       other: sertoesAiReadingOf("merge").divisions,
       auto: ["aiJoins"],
       ai: ["joins"],
-      pt: "A IA junta “O sertanejo” e “Antônio Conselheiro”."
+      pt: "A IA junta “O sertanejo” e “Antônio Conselheiro” em “O sertanejo e o Conselheiro”."
     },
     {
       kind: "retitled",
@@ -312,7 +319,9 @@ describe("where the two readings differ", () => {
   });
 
   it("says where they differ without the counts the tabs show", () => {
-    expect(line(en, ai)).toBe("The AI splits “Capítulos IV e V” at p. 79.");
+    expect(line(en, ai)).toBe(
+      "The AI splits “Capítulos IV e V” at p. 79, into “Capítulo IV” and “Capítulo V — A seca”."
+    );
     expect(line(pt, sertoesAiReadingSeveral().divisions)).toBe("As leituras diferem em 4 pontos.");
     const renamed = auto.map((item) =>
       item.title === "Capítulo II" || item.title === "Capítulo III"

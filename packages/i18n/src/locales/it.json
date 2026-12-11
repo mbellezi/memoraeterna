@@ -2002,21 +2002,21 @@
         "compare": {
           "identical": "L’IA è arrivata alla stessa divisione: {count} {unit}, negli stessi punti e con gli stessi titoli. Resta la lettura {name}.",
           "sameStarts": "Le letture dividono negli stessi punti; cambiano {count} titoli.",
-          "split": "L’IA divide “{title}” a p. {page}.",
-          "splitNoPage": "L’IA divide “{title}” in due.",
-          "join": "L’IA unisce “{first}” e “{second}”.",
+          "split": "L’IA divide “{title}” a p. {page}, in {into}.",
+          "splitNoPage": "L’IA divide “{title}” in {into}.",
+          "join": "L’IA unisce “{first}” e “{second}” in “{into}”.",
           "retitled": "L’IA chiama “{auto}” “{ai}”.",
           "added": "L’IA aggiunge “{title}” a p. {page}.",
           "addedNoPage": "L’IA aggiunge “{title}”.",
           "left": "L’IA lascia fuori “{title}”.",
           "onePoint": "Le letture differiscono in 1 punto.",
           "points": "Le letture differiscono in {count} punti.",
-          "splitMany": "L’IA divide “{title}” in {count}.",
+          "splitMany": "L’IA divide “{title}” in {count}: {into}.",
           "joinMany": {
-            "chapter": "L’IA unisce “{first}” e i {count} capitoli successivi.",
-            "article": "L’IA unisce “{first}” e i {count} articoli successivi.",
-            "section": "L’IA unisce “{first}” e le {count} sezioni successive.",
-            "part": "L’IA unisce “{first}” e le {count} parti successive."
+            "chapter": "L’IA unisce “{first}” e i {count} capitoli successivi in “{into}”.",
+            "article": "L’IA unisce “{first}” e i {count} articoli successivi in “{into}”.",
+            "section": "L’IA unisce “{first}” e le {count} sezioni successive in “{into}”.",
+            "part": "L’IA unisce “{first}” e le {count} parti successive in “{into}”."
           },
           "otherStart": "L’IA fa iniziare “{title}” a p. {page}, non a {other}.",
           "otherStartNoPage": "L’IA fa iniziare “{title}” in un altro punto.",
@@ -2036,7 +2036,8 @@
             "section": "L’IA mette {count} sezioni in un’altra parte, a partire da “{title}”.",
             "part": "L’IA mette {count} parti sotto un altro titolo, a partire da “{title}”."
           },
-          "noneLeft": "Le letture ora non differiscono più."
+          "noneLeft": "Le letture ora non differiscono più.",
+          "onePointNamed": "Le letture differiscono in 1 punto: {point}"
         },
         "nextDifference": "Differenza successiva",
         "noteLabel": "Nota dell’IA (certezza {confidence}):",
@@ -2077,7 +2078,7 @@
         "tabNew": "nuova",
         "importLabel": "Importa:",
         "position": "{at} di {count}",
-        "showDifference": "Mostra la differenza",
+        "showDifference": "Vai alla differenza",
         "tag": {
           "aiSplits": "l’IA divide",
           "aiJoins": "l’IA unisce",
@@ -2136,8 +2137,8 @@
             "first": "Unisci come la lettura {name}"
           },
           "retitle": {
-            "ai": "Usa il titolo dell’IA",
-            "first": "Usa il titolo della lettura {name}"
+            "ai": "Rinomina come l’IA",
+            "first": "Rinomina come la lettura {name}"
           },
           "start": {
             "ai": "Inizia come l’IA (p. {page})",
@@ -2174,12 +2175,12 @@
             "first": "Unito come la lettura {name}: {titles}."
           },
           "retitle": {
-            "ai": "Con il titolo dell’IA: {titles}.",
-            "first": "Con il titolo della lettura {name}: {titles}."
+            "ai": "Rinominato come l’IA: {titles}.",
+            "first": "Rinominato come la lettura {name}: {titles}."
           },
           "start": {
-            "ai": "Inizia come nell’IA: {titles}.",
-            "first": "Inizia come nella lettura {name}: {titles}."
+            "ai": "Inizio spostato come l’IA: {titles}.",
+            "first": "Inizio spostato come la lettura {name}: {titles}."
           },
           "skip": {
             "ai": "Saltato come l’IA: {titles}.",
@@ -2202,13 +2203,13 @@
         "takenLeftOne": "Resta 1 differenza.",
         "takenNone": "Nessuna differenza rimasta.",
         "takeRefused": {
-          "overlap": "“{action}” non si può fare qui: “{title}” occupa già parte di quel testo in questa scheda.",
-          "overlapAny": "“{action}” non si può fare qui: un’altra divisione occupa già parte di quel testo in questa scheda.",
-          "inside": "“{action}” non si può fare qui: quel testo è già dentro “{title}” in questa scheda.",
-          "parent": "“{action}” non si può fare qui: la parte in cui “{title}” si trova nell’altra lettura non c’è in questa scheda.",
-          "cycle": "“{action}” non si può fare qui: “{title}” finirebbe dentro sé stessa.",
-          "order": "“{action}” non si può fare qui: due divisioni finirebbero nello stesso posto dell’elenco.",
-          "gone": "“{action}” non si può fare qui: una modifica ha cambiato questo punto; scegli di nuovo."
+          "overlap": "“{unit}” occuperebbe parte di “{title}”, già in questa scheda: sistema “{title}” prima di prendere quella versione.",
+          "parent": "Nell’altra lettura, “{unit}” sta dentro “{title}”, parte che questa scheda non ha: per averla così, importa l’altra lettura.",
+          "cycle": "“{unit}” finirebbe dentro sé stessa: lascia questa differenza com’è.",
+          "order": "Due divisioni finirebbero nello stesso posto dell’elenco: lascia questa differenza com’è.",
+          "outside": "“{title}”, dentro “{unit}”, finirebbe prima del nuovo inizio: sistema prima “{title}”.",
+          "heading": "“{unit}” è una parte e vale per i suoi capitoli: salta o includi i suoi capitoli.",
+          "gone": "Una modifica ha cambiato questo punto: torna alla differenza con ⌘G."
         },
         "mixedAi": "con {count} punti dell’IA",
         "mixedAiOne": "con 1 punto dell’IA",
@@ -2217,8 +2218,6 @@
         "footerAutoWith": "(lettura automatica, {with})",
         "footerCurrentWith": "(lettura attuale, {with})",
         "footerAiWith": "(lettura dell’IA, {with})",
-        "takenFromAi": "Punto della lettura dell’IA",
-        "takenFromFirst": "Punto della lettura {name}",
         "laterAutoWith": "“Continua dopo” conserva la lettura automatica con i {count} punti dell’IA; il resto della lettura dell’IA si perde.",
         "laterAutoWithOne": "“Continua dopo” conserva la lettura automatica con il punto dell’IA; il resto della lettura dell’IA si perde.",
         "laterCurrentWith": "“Continua dopo” conserva la lettura attuale con i {count} punti dell’IA; il resto della lettura dell’IA si perde.",
@@ -2233,8 +2232,8 @@
             "first": "Divide {own} in {theirs}, come nella lettura {name}"
           },
           "join": {
-            "ai": "Unisce {own}, come nella lettura dell’IA",
-            "first": "Unisce {own}, come nella lettura {name}"
+            "ai": "Unisce {own} in {theirs}, come nella lettura dell’IA",
+            "first": "Unisce {own} in {theirs}, come nella lettura {name}"
           },
           "retitle": {
             "ai": "Rinomina {own} in {theirs}, come nella lettura dell’IA",
@@ -2260,6 +2259,20 @@
             "ai": "Raggruppa {own} come nella lettura dell’IA",
             "first": "Raggruppa {own} come nella lettura {name}"
           }
+        },
+        "takenMark": {
+          "ai": "dall’IA",
+          "first": "dalla lettura {name}"
+        },
+        "takeWhere": "Vai alla differenza con ⌘G per usare ⌘J.",
+        "takeRefusedShort": {
+          "overlap": "Occuperebbe parte di “{title}”",
+          "parent": "Manca la parte “{title}”",
+          "cycle": "Finirebbe dentro sé stessa",
+          "order": "Stesso posto nell’elenco",
+          "outside": "“{title}” resterebbe fuori",
+          "heading": "È una parte",
+          "gone": "Il punto è cambiato"
         }
       },
       "keysDifference": "differenza successiva e precedente",

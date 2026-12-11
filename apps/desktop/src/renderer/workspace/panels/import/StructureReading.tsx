@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from "react";
-import { AlertTriangle, ArrowLeftRight, ChevronDown, Sparkles } from "lucide-react";
+import { AlertTriangle, ChevronDown, Sparkles } from "lucide-react";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type {
@@ -1143,29 +1143,43 @@ export function differencesLeft(t: Translator, count: number): string {
 
 const refusalKeys: Record<TakeRefusal["reason"], MessageKey> = {
   overlap: "import.structureEditor.aiReading.takeRefused.overlap",
-  inside: "import.structureEditor.aiReading.takeRefused.inside",
   parent: "import.structureEditor.aiReading.takeRefused.parent",
   cycle: "import.structureEditor.aiReading.takeRefused.cycle",
   order: "import.structureEditor.aiReading.takeRefused.order",
+  outside: "import.structureEditor.aiReading.takeRefused.outside",
+  heading: "import.structureEditor.aiReading.takeRefused.heading",
   gone: "import.structureEditor.aiReading.takeRefused.gone"
 };
 
+const refusalShortKeys: Record<TakeRefusal["reason"], MessageKey> = {
+  overlap: "import.structureEditor.aiReading.takeRefusedShort.overlap",
+  parent: "import.structureEditor.aiReading.takeRefusedShort.parent",
+  cycle: "import.structureEditor.aiReading.takeRefusedShort.cycle",
+  order: "import.structureEditor.aiReading.takeRefusedShort.order",
+  outside: "import.structureEditor.aiReading.takeRefusedShort.outside",
+  heading: "import.structureEditor.aiReading.takeRefusedShort.heading",
+  gone: "import.structureEditor.aiReading.takeRefusedShort.gone"
+};
+
 /**
- * Why the take at this point cannot be done, naming the action as its button does and the unit in
- * the way ("Não dá para “Incluir como a automática” aqui: “Preliminares” já ocupa parte desse…").
+ * Why the take at this point cannot be made: what it would do and what to do instead, naming the
+ * units ("“Nota” ocuparia parte de “Preliminares”, que já está nesta aba: ajuste…").
  */
-export function takeRefusal(t: Translator, refusal: TakeRefusal, label: string): string {
-  const key =
-    refusal.title === undefined && refusal.reason !== "order" && refusal.reason !== "gone"
-      ? "import.structureEditor.aiReading.takeRefused.overlapAny"
-      : refusalKeys[refusal.reason];
-  return t(key, { values: { action: label, title: refusal.title ?? "" } });
+export function takeRefusal(t: Translator, refusal: TakeRefusal): string {
+  return t(refusalKeys[refusal.reason], {
+    values: { unit: refusal.unit ?? "", title: refusal.title ?? "" }
+  });
+}
+
+/** The same reason in a few words, for the row's own strip ("Falta a parte “Abertura”"). */
+export function takeRefusalShort(t: Translator, refusal: TakeRefusal): string {
+  return t(refusalShortKeys[refusal.reason], { values: { title: refusal.title ?? "" } });
 }
 
 /**
- * A row that holds a point taken from the other reading says so, quietly: the AI's glyph (⇄ for a
- * point of the first reading), muted, named for a screen reader and in a tooltip. No chip: the
- * difference tags stay the loud ones.
+ * A row that holds a point taken from the other reading says so in quiet words after its title
+ * ("da IA"), as a renamed row shows the other title: no glyph (the AI's sparkle reads as a
+ * suggestion), no border, the secondary colour.
  */
 export function TakenMark({
   t,
@@ -1176,25 +1190,15 @@ export function TakenMark({
   from: "ai" | "first";
   name: string;
 }) {
-  const label =
-    from === "ai"
-      ? t("import.structureEditor.aiReading.takenFromAi")
-      : t("import.structureEditor.aiReading.takenFromFirst", { values: { name } });
   return (
-    <Tooltip label={label}>
-      <span
-        role="img"
-        aria-label={label}
-        data-reading-taken={from}
-        className="inline-flex shrink-0 items-center text-secondary-foreground/80"
-      >
-        {from === "ai" ? (
-          <AiGlyph className="size-3" />
-        ) : (
-          <ArrowLeftRight aria-hidden="true" className="size-3" />
-        )}
-      </span>
-    </Tooltip>
+    <span
+      className="min-w-0 text-xs text-secondary-foreground [overflow-wrap:anywhere]"
+      data-reading-taken={from}
+    >
+      {from === "ai"
+        ? t("import.structureEditor.aiReading.takenMark.ai")
+        : t("import.structureEditor.aiReading.takenMark.first", { values: { name } })}
+    </span>
   );
 }
 
@@ -1228,7 +1232,7 @@ export function ReadingNote({
   take,
   refused,
   named,
-  hidden = false,
+  away = false,
   kind,
   onNextDifference,
   portal = true,
@@ -1253,8 +1257,11 @@ export function ReadingNote({
   refused?: string | null | undefined;
   /** The sentence names the one point itself. */
   named: boolean;
-  /** The one point's row is inside a folded part: "Mostrar diferença" shows it, named or not. */
-  hidden?: boolean;
+  /**
+   * The chosen row is not at the one point (or it is folded away): "Ir para a diferença ⌘G" goes
+   * there, and only there is its version offered.
+   */
+  away?: boolean;
   /** The one point's kind, when the sentence names it. */
   kind?: DifferenceKind | undefined;
   onNextDifference: () => void;
@@ -1329,7 +1336,7 @@ export function ReadingNote({
                 {refused}
               </span>
             )}
-            {points > 1 || (points === 1 && (!named || hidden)) ? (
+            {points > 1 || (points === 1 && away) ? (
               <span className="text-secondary-foreground" aria-hidden="true">
                 {" · "}
               </span>
@@ -1361,12 +1368,19 @@ export function ReadingNote({
               <Kbd aria-hidden="true">⌘G</Kbd>
             </span>
           </>
-        ) : points === 1 && (!named || hidden) ? (
+        ) : points === 1 && away ? (
           <>
             {take || refused ? null : " "}
-            <InlineLink onPress={onNextDifference} data-show-difference="">
-              {t("import.structureEditor.aiReading.showDifference")}
-            </InlineLink>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <InlineLink
+                onPress={onNextDifference}
+                data-show-difference=""
+                aria-keyshortcuts="Meta+G"
+              >
+                {t("import.structureEditor.aiReading.showDifference")}
+              </InlineLink>
+              <Kbd aria-hidden="true">⌘G</Kbd>
+            </span>
           </>
         ) : null}
       </p>

@@ -32,32 +32,43 @@ export interface TakeOffer {
   page?: number | undefined;
 }
 
-/** Why a take would change nothing, by what it would break. */
+/** Why a take cannot be made, by what it would do. */
 export type TakeRefusalReason =
-  /** Another unit of the tab already holds part of that text (`title` names it). */
+  /** The unit brought or changed (`unit`) would hold part of a unit already here (`title`). */
   | "overlap"
-  /** The row sits inside a unit of the tab (`title`), which holds its text. */
-  | "inside"
-  /** The part the unit (`title`) sits under in the other reading is not in this tab. */
+  /** The part the unit (`unit`) sits in on the other reading (`title`) is not in this tab. */
   | "parent"
-  /** A division (`title`) would end up inside itself. */
+  /** A division (`unit`) would end up inside itself. */
   | "cycle"
   /** Two divisions would share one place in the list. */
   | "order"
+  /** A division under the unit (`title`, under `unit`) would end before the unit's new start. */
+  | "outside"
+  /** The row (`unit`) is a part: its chapters are skipped or included, never the part itself. */
+  | "heading"
   /** The point is no longer what it was (an edit changed it). */
   | "gone";
 
 export interface TakeRefusal {
   reason: TakeRefusalReason;
-  /** The unit the reason names, as the open tab (or, for "parent", the other reading) calls it. */
+  /** The unit the take brings or changes, as it is called. */
+  unit?: string | undefined;
+  /** The other division the reason names (the one in the way, the missing part). */
   title?: string | undefined;
 }
 
 export type TakeResult =
   { ok: true; divisions: Division[]; rows: string[] } | ({ ok: false } & TakeRefusal);
 
-const refuse = (reason: TakeRefusalReason, title?: string): TakeResult =>
-  title === undefined ? { ok: false, reason } : { ok: false, reason, title };
+const refuse = (
+  reason: TakeRefusalReason,
+  names: { unit?: string | undefined; title?: string | undefined } = {}
+): TakeResult => ({
+  ok: false,
+  reason,
+  ...(names.unit !== undefined ? { unit: names.unit } : {}),
+  ...(names.title !== undefined ? { title: names.title } : {})
+});
 
 const other = (key: ReadingKey): ReadingKey => (key === "auto" ? "ai" : "auto");
 
@@ -190,13 +201,13 @@ function checked(before: readonly Division[], after: Division[], rows: string[])
     switch (issue.code) {
       case "overlap": {
         // The unit that was there: of the two, the one this take did not bring or change.
-        const holder = first && rows.includes(first) ? second : first;
-        return refuse("overlap", titleOf(holder));
+        const [unit, holder] = first && rows.includes(first) ? [first, second] : [second, first];
+        return refuse("overlap", { unit: titleOf(unit), title: titleOf(holder) });
       }
       case "missing_parent":
-        return refuse("parent", titleOf(first));
+        return refuse("parent", { unit: titleOf(first) });
       case "cycle":
-        return refuse("cycle", titleOf(first));
+        return refuse("cycle", { unit: titleOf(first) });
       default:
         return refuse("order");
     }
@@ -268,19 +279,14 @@ export function takePoint({
       return moveStart(open, own[0], their[0], mark);
     case "skip":
     case "include": {
+      // Exactly the row's own "Pular" / "Incluir", plus the take's evidence: an overlap it makes
+      // is the editor's own problem, with its line and its fix, never a refusal.
       const row = verb === "skip" ? own.find(isImported) : own[0];
       if (!row) return refuse("gone");
       const toggled = setSkipped(list, row.id, verb === "skip");
-      const after = toggled.find((division) => division.id === row.id)!;
-      // An included row whose text a unit around it (or under it) holds stays out: that is not
-      // the other's version, and the unit that holds it is named.
-      if (verb === "include" && !isImported(after)) {
-        const around = parentsOf(open, row).find(isImported);
-        if (around) return refuse("inside", around.title);
-        return refuse("overlap", descendantsOf(open, row.id).find(isImported)?.title);
-      }
+      if (toggled === list) return refuse("heading", { unit: row.title });
       const next = toggled.map((division) => (division.id === row.id ? mark(division) : division));
-      return checked(open, next, [row.id]);
+      return { ok: true, divisions: next, rows: [row.id] };
     }
     case "regroup":
       return regroup(open, theirs, own, their, mark, newId);
@@ -289,21 +295,11 @@ export function takePoint({
   }
 }
 
-/** The parts above a division, nearest first. */
-function parentsOf(divisions: readonly Division[], division: Division): Division[] {
-  const found: Division[] = [];
-  let up = divisions.find((item) => item.id === division.parentId);
-  while (up && !found.includes(up)) {
-    found.push(up);
-    const next = up.parentId;
-    up = divisions.find((item) => item.id === next);
-  }
-  return found;
-}
-
 /**
  * Another start: only the unit's start moves to where the other reading starts it (its id, its
- * title and what is under it stay as the person left them), and the unit before ends there.
+ * title and what is under it stay as the person left them), and the unit before ends there. A
+ * division under it that started with it starts with it again; one that would end before the new
+ * start is named, and nothing changes.
  */
 function moveStart(
   open: readonly Division[],
@@ -313,33 +309,45 @@ function moveStart(
 ): TakeResult {
   if (!row || !source || source.markdownStart === undefined) return refuse("gone");
   const [oldStart, newStart] = [row.markdownStart, source.markdownStart];
+  const under = descendantsOf(open, row.id);
+  const left = under.find((item) => item.markdownEnd !== undefined && item.markdownEnd <= newStart);
+  if (left) return refuse("outside", { unit: row.title, title: left.title });
+  const withIt = new Set(
+    oldStart !== undefined && newStart > oldStart
+      ? under.filter((item) => item.markdownStart === oldStart).map((item) => item.id)
+      : []
+  );
   const before =
     oldStart === undefined
       ? undefined
       : open.find(
           (item) => isImported(item) && item.id !== row.id && item.markdownEnd === oldStart
         );
-  if (before && (before.markdownStart ?? 0) >= newStart) return refuse("overlap", before.title);
+  if (before && (before.markdownStart ?? 0) >= newStart)
+    return refuse("overlap", { unit: row.title, title: before.title });
   const page =
     before && source.startPage !== undefined && before.startPage !== undefined
       ? Math.max(before.startPage, source.startPage - 1)
       : before?.endPage;
+  const started = (item: Division): Division => ({
+    ...item,
+    markdownStart: newStart,
+    startSelector: { ...item.startSelector, offset: newStart },
+    ...(source.startPage !== undefined ? { startPage: source.startPage } : {})
+  });
   const next = open.map((item) =>
     item.id === row.id
-      ? mark({
-          ...item,
-          markdownStart: newStart,
-          startSelector: { ...item.startSelector, offset: newStart },
-          ...(source.startPage !== undefined ? { startPage: source.startPage } : {})
-        })
-      : before && item.id === before.id
-        ? {
-            ...item,
-            markdownEnd: newStart,
-            endSelector: { ...item.endSelector, offset: newStart },
-            ...(page !== undefined ? { endPage: page } : {})
-          }
-        : item
+      ? mark(started(item))
+      : withIt.has(item.id)
+        ? started(item)
+        : before && item.id === before.id
+          ? {
+              ...item,
+              markdownEnd: newStart,
+              endSelector: { ...item.endSelector, offset: newStart },
+              ...(page !== undefined ? { endPage: page } : {})
+            }
+          : item
   );
   return checked(open, next, [row.id]);
 }
@@ -363,7 +371,7 @@ function replace(
   const removed = new Set(units.flatMap((unit) => subtree(open, unit).map((item) => item.id)));
   let list = open.filter((division) => !removed.has(division.id));
   // Each brought unit's part: the same part in this tab, else the part the replaced unit was in.
-  const parentFor = (division: Division): Division | null | "missing" => {
+  const parentFor = (division: Division): Division | null | { missing: string | undefined } => {
     if (division.parentId === null) return null;
     const up = theirs.find((item) => item.id === division.parentId);
     const same = up ? counterpart(list, up) : undefined;
@@ -371,12 +379,13 @@ function replace(
     const fallback = units[0]?.parentId
       ? list.find((item) => item.id === units[0]!.parentId)
       : null;
-    return fallback ?? "missing";
+    return fallback ?? { missing: up?.title };
   };
   const rows: string[] = [];
   for (const unit of brought) {
     const parent = parentFor(unit);
-    if (parent === "missing") return refuse("parent", unit.title);
+    if (parent && "missing" in parent)
+      return refuse("parent", { unit: unit.title, title: parent.missing });
     const block = subtree(theirs, unit);
     const ids = new Map(block.map((item) => [item.id, newId()]));
     const level = parent ? parent.level + 1 : (units[0]?.level ?? unit.level);
@@ -408,7 +417,8 @@ function replace(
         (item) => isImported(item) && !inserted.has(item.id) && item.markdownEnd === oldStart
       );
       if (before) {
-        if ((before.markdownStart ?? 0) >= newStart) return refuse("overlap", before.title);
+        if ((before.markdownStart ?? 0) >= newStart)
+          return refuse("overlap", { unit: firstBrought.title, title: before.title });
         const page =
           firstBrought.startPage !== undefined && before.startPage !== undefined
             ? Math.max(before.startPage, firstBrought.startPage - 1)
@@ -430,7 +440,8 @@ function replace(
         (item) => isImported(item) && !inserted.has(item.id) && item.markdownStart === oldEnd
       );
       if (after) {
-        if ((after.markdownEnd ?? Infinity) <= newEnd) return refuse("overlap", after.title);
+        if ((after.markdownEnd ?? Infinity) <= newEnd)
+          return refuse("overlap", { unit: lastBrought.title, title: after.title });
         const page =
           lastBrought.endPage !== undefined && after.endPage !== undefined
             ? Math.min(after.endPage, lastBrought.endPage + 1)
@@ -479,7 +490,7 @@ function regroup(
         // Its part is made here from the other reading's heading, under that heading's own part.
         const grand = up.parentId ? theirs.find((item) => item.id === up.parentId) : undefined;
         const grandHere = grand ? counterpart(list, grand) : null;
-        if (grand && !grandHere) return refuse("parent", unit.title);
+        if (grand && !grandHere) return refuse("parent", { unit: unit.title, title: grand.title });
         parent = mark({
           ...withoutTakes(up),
           id: newId(),

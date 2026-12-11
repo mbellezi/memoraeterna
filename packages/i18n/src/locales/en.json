@@ -2002,21 +2002,21 @@
         "compare": {
           "identical": "The AI arrived at the same division: {count} {unit}, at the same places and with the same titles. The {name} reading stays.",
           "sameStarts": "The readings divide at the same places; {count} titles change.",
-          "split": "The AI splits “{title}” at p. {page}.",
-          "splitNoPage": "The AI splits “{title}” in two.",
-          "join": "The AI joins “{first}” and “{second}”.",
+          "split": "The AI splits “{title}” at p. {page}, into {into}.",
+          "splitNoPage": "The AI splits “{title}” into {into}.",
+          "join": "The AI joins “{first}” and “{second}” into “{into}”.",
           "retitled": "The AI calls “{auto}” “{ai}”.",
           "added": "The AI adds “{title}” at p. {page}.",
           "addedNoPage": "The AI adds “{title}”.",
           "left": "The AI leaves “{title}” out.",
           "onePoint": "The readings differ at 1 point.",
           "points": "The readings differ at {count} points.",
-          "splitMany": "The AI splits “{title}” into {count}.",
+          "splitMany": "The AI splits “{title}” into {count}: {into}.",
           "joinMany": {
-            "chapter": "The AI joins “{first}” and the {count} chapters after it.",
-            "article": "The AI joins “{first}” and the {count} articles after it.",
-            "section": "The AI joins “{first}” and the {count} sections after it.",
-            "part": "The AI joins “{first}” and the {count} parts after it."
+            "chapter": "The AI joins “{first}” and the {count} chapters after it into “{into}”.",
+            "article": "The AI joins “{first}” and the {count} articles after it into “{into}”.",
+            "section": "The AI joins “{first}” and the {count} sections after it into “{into}”.",
+            "part": "The AI joins “{first}” and the {count} parts after it into “{into}”."
           },
           "otherStart": "The AI starts “{title}” at p. {page}, not {other}.",
           "otherStartNoPage": "The AI starts “{title}” somewhere else.",
@@ -2036,7 +2036,8 @@
             "section": "The AI puts {count} sections in another part, starting with “{title}”.",
             "part": "The AI puts {count} parts under another heading, starting with “{title}”."
           },
-          "noneLeft": "The readings no longer differ."
+          "noneLeft": "The readings no longer differ.",
+          "onePointNamed": "The readings differ at 1 point: {point}"
         },
         "nextDifference": "Next difference",
         "noteLabel": "AI’s note ({confidence} certainty):",
@@ -2077,7 +2078,7 @@
         "tabNew": "new",
         "importLabel": "Import:",
         "position": "{at} of {count}",
-        "showDifference": "Show the difference",
+        "showDifference": "Go to the difference",
         "tag": {
           "aiSplits": "the AI splits",
           "aiJoins": "the AI joins",
@@ -2136,8 +2137,8 @@
             "first": "Join like the {name} reading"
           },
           "retitle": {
-            "ai": "Use the AI’s title",
-            "first": "Use the {name} reading’s title"
+            "ai": "Rename like the AI",
+            "first": "Rename like the {name} reading"
           },
           "start": {
             "ai": "Start like the AI (p. {page})",
@@ -2174,12 +2175,12 @@
             "first": "Joined like the {name} reading: {titles}."
           },
           "retitle": {
-            "ai": "With the AI’s title: {titles}.",
-            "first": "With the {name} reading’s title: {titles}."
+            "ai": "Renamed like the AI: {titles}.",
+            "first": "Renamed like the {name} reading: {titles}."
           },
           "start": {
-            "ai": "Starts like the AI: {titles}.",
-            "first": "Starts like the {name} reading: {titles}."
+            "ai": "Start moved like the AI: {titles}.",
+            "first": "Start moved like the {name} reading: {titles}."
           },
           "skip": {
             "ai": "Skipped like the AI: {titles}.",
@@ -2202,13 +2203,13 @@
         "takenLeftOne": "1 difference left.",
         "takenNone": "No differences left.",
         "takeRefused": {
-          "overlap": "“{action}” can’t be done here: “{title}” already holds part of that text in this tab.",
-          "overlapAny": "“{action}” can’t be done here: another division already holds part of that text in this tab.",
-          "inside": "“{action}” can’t be done here: that text is already inside “{title}” in this tab.",
-          "parent": "“{action}” can’t be done here: the part “{title}” sits in on the other reading is not in this tab.",
-          "cycle": "“{action}” can’t be done here: “{title}” would end up inside itself.",
-          "order": "“{action}” can’t be done here: two divisions would share one place in the list.",
-          "gone": "“{action}” can’t be done here: an edit changed this point; choose again."
+          "overlap": "“{unit}” would take part of “{title}”, already in this tab: adjust “{title}” before bringing that version.",
+          "parent": "On the other reading, “{unit}” sits in “{title}”, a part this tab doesn’t have: to have it so, import the other reading.",
+          "cycle": "“{unit}” would end up inside itself: leave this difference as it is.",
+          "order": "Two divisions would share one place in the list: leave this difference as it is.",
+          "outside": "“{title}”, inside “{unit}”, would end before the new start: adjust “{title}” first.",
+          "heading": "“{unit}” is a part and counts by its chapters: skip or include its chapters.",
+          "gone": "An edit changed this point: go to the difference again with ⌘G."
         },
         "mixedAi": "with {count} points from the AI",
         "mixedAiOne": "with 1 point from the AI",
@@ -2217,8 +2218,6 @@
         "footerAutoWith": "(automatic reading, {with})",
         "footerCurrentWith": "(current reading, {with})",
         "footerAiWith": "(the AI’s reading, {with})",
-        "takenFromAi": "Point from the AI’s reading",
-        "takenFromFirst": "Point from the {name} reading",
         "laterAutoWith": "“Finish later” keeps the automatic reading with the {count} points from the AI; the rest of the AI reading is lost.",
         "laterAutoWithOne": "“Finish later” keeps the automatic reading with the point from the AI; the rest of the AI reading is lost.",
         "laterCurrentWith": "“Finish later” keeps the current reading with the {count} points from the AI; the rest of the AI reading is lost.",
@@ -2233,8 +2232,8 @@
             "first": "Splits {own} into {theirs}, as in the {name} reading"
           },
           "join": {
-            "ai": "Joins {own}, as in the AI’s reading",
-            "first": "Joins {own}, as in the {name} reading"
+            "ai": "Joins {own} into {theirs}, as in the AI’s reading",
+            "first": "Joins {own} into {theirs}, as in the {name} reading"
           },
           "retitle": {
             "ai": "Renames {own} to {theirs}, as in the AI’s reading",
@@ -2260,6 +2259,20 @@
             "ai": "Groups {own} as in the AI’s reading",
             "first": "Groups {own} as in the {name} reading"
           }
+        },
+        "takenMark": {
+          "ai": "from the AI",
+          "first": "from the {name} reading"
+        },
+        "takeWhere": "Go to the difference with ⌘G to use ⌘J.",
+        "takeRefusedShort": {
+          "overlap": "Would take part of “{title}”",
+          "parent": "Part “{title}” is missing",
+          "cycle": "Would be inside itself",
+          "order": "Same place in the list",
+          "outside": "“{title}” would fall outside",
+          "heading": "It is a part",
+          "gone": "The point changed"
         }
       },
       "keysDifference": "next and previous difference",

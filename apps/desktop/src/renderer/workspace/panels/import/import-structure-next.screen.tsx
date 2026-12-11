@@ -62,8 +62,9 @@ const noop = () => undefined;
  *   ("aiNavigate" shows the same on the first tab);
  * - "aiTaken": the first tab right after taking the AI's version at one point;
  * - "aiTakenSeveral": the first tab after three takes (one difference left);
- * - "aiTakeRefused": a point whose take would be refused: its reason stands where the action
- *   would be ("Preliminares" already holds part of that text), and no action is offered.
+ * - "aiTakeProblem": the AI tab after including "Nota preliminar" like the automatic reading,
+ *   exactly as the row's own "Incluir": its text overlaps "Preliminares", and the editor's own
+ *   problem line and fix follow (a take is never refused for that).
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
@@ -88,7 +89,7 @@ const sends = [
   "aiTakeAi",
   "aiTaken",
   "aiTakenSeveral",
-  "aiTakeRefused"
+  "aiTakeProblem"
 ].includes(aiVariant ?? "");
 const oneKind = {
   aiMerge: "merge",
@@ -97,7 +98,7 @@ const oneKind = {
   aiSkip: "skip",
   aiParts: "parts",
   aiPartsSplit: "partsSplit",
-  aiTakeRefused: "skipOverlap"
+  aiTakeProblem: "skipOverlap"
 } as const;
 let requests = 0;
 /** "aiPending": the second reading answers once a row of the AI tab has moved. */
@@ -194,7 +195,7 @@ const scripts: Partial<Record<string, ScriptStep[]>> = {
     after(2, nextDifference),
     takeAt(2)
   ],
-  aiTakeRefused: [
+  aiTakeProblem: [
     aiTab,
     (element) => {
       if (!element.querySelector('[data-reading-tab="ai"][aria-selected="true"]')) return false;
@@ -204,8 +205,7 @@ const scripts: Partial<Record<string, ScriptStep[]>> = {
       row?.click();
       return Boolean(row);
     },
-    // Nothing to press: the line says why the take cannot be done once the row is chosen.
-    (element) => element.querySelector("[data-reading-take-refused]") !== null
+    (element) => pressIn(element, "[data-reading-compare] [data-reading-take]")
   ]
 };
 

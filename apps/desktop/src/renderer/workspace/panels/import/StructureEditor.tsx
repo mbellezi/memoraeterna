@@ -70,6 +70,7 @@ import {
   differenceStops,
   identicalSentence,
   pointSentence,
+  positionOf,
   readByAi,
   readingDifferences,
   unitFamilyOf,
@@ -90,6 +91,7 @@ import {
   takeLabel,
   takenSentence,
   takeRefusal,
+  takeRefusalShort,
   takeTip,
   type TakeAction
 } from "./StructureReading";
@@ -317,6 +319,11 @@ export function StructureEditor({
   const [arrival, setArrival] = useState<string | null>(null);
   /** A new reading the AI tab did not take, in words (it was the same as the first one). */
   const [readingNotice, setReadingNotice] = useState<string | null>(null);
+  /**
+   * What a key pressed where it does nothing says in the footer ("Vá à diferença com ⌘G…"), for
+   * the row chosen then: choosing another row, or any edit or step, takes it away.
+   */
+  const [keyHintAt, setKeyHint] = useState<{ text: string; at: string | null } | null>(null);
   /** The point the last step went to, by where it starts, in the tab it was taken in. */
   const [stepAt, setStepAt] = useState<{ key: ReadingKey; at: number } | null>(null);
   /** The AI tab holds a reading the person has not opened yet ("nova"). */
@@ -540,6 +547,7 @@ export function StructureEditor({
   function commit(next: Division[], message?: string, alone = false) {
     if (next === divisions) return;
     setHighlight(null);
+    setKeyHint(null);
     patch((current) => ({
       ...current,
       history: [...current.history.slice(0, current.index + 1), next],
@@ -547,11 +555,43 @@ export function StructureEditor({
       notices: message ? (alone ? [message] : [...current.notices, message].slice(-2)) : []
     }));
   }
-  const undo = () =>
-    index > 0 && patch((current) => ({ ...current, index: current.index - 1, notices: [] }));
-  const redo = () =>
-    index < history.length - 1 &&
-    patch((current) => ({ ...current, index: current.index + 1, notices: [] }));
+  /**
+   * Undo and redo. When the chosen row is not in the list they restore (a take or a split made it,
+   * or removed it), the row at its place is chosen and focused instead: the one the step brings
+   * back that starts where it did, else the nearest by start. The focus never falls to the page,
+   * so ⌘⇧Z, ⌘G and ⌘J keep working.
+   */
+  function stepHistory(to: number) {
+    if (to < 0 || to >= history.length) return;
+    const restored = history[to] ?? readingOriginal;
+    const gone =
+      selectedId && !restored.some((division) => division.id === selectedId)
+        ? divisions.find((division) => division.id === selectedId)
+        : undefined;
+    let land: string | null = null;
+    if (gone) {
+      const at = positionOf(gone);
+      const back = restored.filter(
+        (item) => !divisions.some((division) => division.id === item.id)
+      );
+      const nearest = (list: readonly Division[]) =>
+        list.reduce<Division | undefined>(
+          (best, item) =>
+            !best || Math.abs(positionOf(item) - at) < Math.abs(positionOf(best) - at)
+              ? item
+              : best,
+          undefined
+        );
+      land =
+        (back.find((item) => positionOf(item) === at) ?? nearest(back) ?? nearest(restored))?.id ??
+        null;
+    }
+    patch((current) => ({ ...current, index: to, notices: [] }));
+    setKeyHint(null);
+    if (land) focusRow(land);
+  }
+  const undo = () => stepHistory(index - 1);
+  const redo = () => stepHistory(index + 1);
   const setSelectedId = (id: string | null) => patch((current) => ({ ...current, selectedId: id }));
   const setRenaming = (id: string | null) => patch((current) => ({ ...current, renaming: id }));
   const setFolded = (change: (current: Set<string>) => Set<string>) =>
@@ -611,6 +651,7 @@ export function StructureEditor({
     // A tab opened is what the arrival line waited for: the tabs and "nova" say the rest.
     setArrival(null);
     setReadingNotice(null);
+    setKeyHint(null);
     if (next === "ai") setAiFresh(false);
   }
 
@@ -683,6 +724,7 @@ export function StructureEditor({
       next = found >= 0 ? found : step === 1 ? 0 : total - 1;
     }
     goToStop(stops[next]!);
+    setKeyHint(null);
     const values = { at: next + 1, count: total };
     announce(
       t(
@@ -702,17 +744,11 @@ export function StructureEditor({
   }
 
   /**
-   * The difference a take acts on: the one the chosen row is at, else the only one. Taking the
-   * other reading's version there (⌘J, or the action on the line and on the row) is one edit of
-   * the open tab: ⌘Z undoes it, and the other tab stays as it is.
+   * The difference a take acts on: the one the chosen row is at, and only that one (with the
+   * selection elsewhere nothing is offered, by the line or by ⌘J). Taking the other reading's
+   * version there is one edit of the open tab: ⌘Z undoes it, and the other tab stays as it is.
    */
-  const takeTarget = walk
-    ? here >= 0
-      ? (walk.stops[here]?.point ?? null)
-      : differences?.points.length === 1
-        ? differences.points[0]!
-        : null
-    : null;
+  const takeTarget = walk && here >= 0 ? (walk.stops[here]?.point ?? null) : null;
   const theirsNow = key === "ai" ? autoNow : aiNow;
   const offer = takeTarget && theirsNow ? takeOffer(takeTarget, key, theirsNow) : null;
   // The take is tried as soon as it is offered: one that would be refused is never offered, its
@@ -732,11 +768,12 @@ export function StructureEditor({
     [takeTarget, theirsNow, divisions, key]
   );
   const takeWords = offer ? takeLabel(t, offer, firstInlineName) : "";
-  const takeBlocked = offer && tried && !tried.ok ? takeRefusal(t, tried, takeWords) : null;
+  const takeBlocked = offer && tried && !tried.ok ? takeRefusal(t, tried) : null;
+  const takeBlockedShort = offer && tried && !tried.ok ? takeRefusalShort(t, tried) : null;
   function takeNow() {
     if (!offer || !tried || !aiNow) return;
     if (!tried.ok) {
-      announce(takeRefusal(t, tried, takeWords));
+      announce(takeRefusal(t, tried));
       return;
     }
     const titles = tried.rows
@@ -754,6 +791,10 @@ export function StructureEditor({
       true
     );
     setStepAt(null);
+    // The tab now holds the other reading's point: the arrival line and "nova" have done their part
+    // (as a first visit to the AI tab does).
+    setArrival(null);
+    setAiFresh(false);
     // The focus stays on the row that now holds the point (⌘G goes on from there).
     const focus = tried.rows[0];
     if (focus) focusRow(focus);
@@ -878,11 +919,13 @@ export function StructureEditor({
       // As the platform's "find next" (⌘G, ⌘⇧G): the next place the readings differ.
       event.preventDefault();
       stepDifference(event.shiftKey ? -1 : 1);
-    } else if (key === "j" && !event.shiftKey && !event.altKey && offer) {
-      // ⌘J: the other reading's version at this difference (no menu, editing or platform key);
-      // where it cannot be taken, it says why and changes nothing.
+    } else if (key === "j" && !event.shiftKey && !event.altKey && differences?.points.length) {
+      // ⌘J: the other reading's version at the chosen row's difference (no menu, editing or
+      // platform key); where it cannot be taken it says why, and away from a difference it says
+      // how to get there. Nothing changes in either case.
       event.preventDefault();
-      takeNow();
+      if (offer) takeNow();
+      else setKeyHint({ text: t("import.structureEditor.aiReading.takeWhere"), at: selectedId });
     }
   }
 
@@ -932,11 +975,14 @@ export function StructureEditor({
       />
     );
 
+  const keyHint = keyHintAt && keyHintAt.at === selectedId ? keyHintAt.text : null;
   const status = failure ? (
     <>
       <AlertTriangle aria-hidden="true" />
       <span>{failure}</span>
     </>
+  ) : keyHint ? (
+    <span>{keyHint}</span>
   ) : firstProblem ? (
     <>
       <AlertTriangle aria-hidden="true" />
@@ -1058,6 +1104,16 @@ export function StructureEditor({
         onChoose={chooseReading}
       />
     ) : null;
+  /** The chosen row is in the tree as shown (else its first row takes the Tab stop). */
+  const selectedShown = rows.some((row) => row.division.id === selectedId);
+  /** One point left, and the chosen row is not at it (or it is folded out of sight). */
+  const away =
+    differences?.points.length === 1 &&
+    (here < 0 ||
+      (() => {
+        const land = walk?.stops[0]?.land ?? null;
+        return land !== null && !rows.some((row) => row.division.id === land);
+      })());
   const readingChoice =
     twoReadings && aiNow && differences ? (
       <div className="mt-2">
@@ -1071,10 +1127,7 @@ export function StructureEditor({
           take={takeAction}
           refused={takeBlocked}
           named={differences.single !== null}
-          hidden={(() => {
-            const land = differences.points.length === 1 ? (walk?.stops[0]?.land ?? null) : null;
-            return land !== null && !rows.some((row) => row.division.id === land);
-          })()}
+          away={away}
           kind={differences.single?.kind}
           portal={portal}
           onNextDifference={() => {
@@ -1082,7 +1135,17 @@ export function StructureEditor({
             if (only) goToStop(only);
             else stepDifference(1);
           }}
-          sentence={differenceLine(t, differences, differenceWords)}
+          sentence={
+            // Away from the one point, the line keeps its count and names it ("As leituras
+            // diferem em 1 ponto: a IA divide …"); at it, the point alone, with its take.
+            away && differences.single
+              ? t("import.structureEditor.aiReading.compare.onePointNamed", {
+                  values: {
+                    point: lowerFirst(t, pointSentence(t, differences.single, differenceWords))
+                  }
+                })
+              : differenceLine(t, differences, differenceWords)
+          }
         />
       </div>
     ) : null;
@@ -1437,7 +1500,7 @@ export function StructureEditor({
                   row={row}
                   ordinal={numbers.get(division.id) ?? ""}
                   active={active}
-                  tabbable={active || (!selectedId && division === rows[0]?.division)}
+                  tabbable={active || (!selectedShown && division === rows[0]?.division)}
                   folded={folded.has(division.id)}
                   fixed={fixed.has(division.id)}
                   problem={problems.get(division.id)}
@@ -1448,13 +1511,8 @@ export function StructureEditor({
                   inside={
                     row.hasChildren && folded.has(division.id) ? (inside.get(division.id) ?? 0) : 0
                   }
-                  take={
-                    active &&
-                    takeTarget &&
-                    (walk?.stops[here]?.rows ?? takeTarget.rows[key]).includes(division.id)
-                      ? takeAction
-                      : null
-                  }
+                  take={active && takeTarget ? takeAction : null}
+                  takeRefused={active && takeTarget ? takeBlockedShort : null}
                   taken={(() => {
                     const from = takes.rows.get(division.id);
                     return from ? { from, name: firstInlineName } : null;
@@ -1557,6 +1615,10 @@ export function StructureEditor({
     </ImportPageFrame>
   );
 }
+
+/** A sentence put after a colon: its first letter lower-cased ("A IA divide…" → "a IA divide…"). */
+const lowerFirst = (t: Translator, sentence: string) =>
+  sentence.charAt(0).toLocaleLowerCase(t.locale) + sentence.slice(1);
 
 const headLength = 240;
 const tailLength = 320;

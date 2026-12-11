@@ -89,6 +89,7 @@ export function StructureTreeRow({
   grouped = false,
   inside = 0,
   take,
+  takeRefused,
   taken,
   renaming,
   canSplit,
@@ -124,6 +125,8 @@ export function StructureTreeRow({
   inside?: number;
   /** The chosen row is of a difference: taking the other reading's version there (⌘J). */
   take?: TakeAction | null | undefined;
+  /** Why that version cannot be taken here, in a few words: it stands where the take would. */
+  takeRefused?: string | null | undefined;
   /**
    * The row holds a point taken from the other reading that still agrees with it: the reading it
    * came from, and the first reading's name for its tooltip.
@@ -355,6 +358,15 @@ export function StructureTreeRow({
                   <Kbd>⌘J</Kbd>
                 </Button>
               </Tooltip>
+            </span>
+          ) : takeRefused ? (
+            <span
+              className="mr-1.5 inline-flex items-center gap-1.5 border-r border-border py-1 pl-2 pr-3 text-sm text-secondary-foreground"
+              data-reading-take-group=""
+              data-reading-take-refused-short=""
+            >
+              <AlertTriangle aria-hidden="true" className="size-3.5 text-warning" />
+              {takeRefused}
             </span>
           ) : null}
           <Button variant="ghost" size="sm" onClick={onRenameStart}>

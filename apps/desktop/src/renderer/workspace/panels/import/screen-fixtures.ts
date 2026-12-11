@@ -407,7 +407,7 @@ export function sertoesAiReadingOf(
         : item
     );
   // "skipOverlap": the note skipped and "Preliminares" started inside its text, so including the
-  // note again in the AI's tab would make two divisions hold the same text (a take it refuses).
+  // note again in the AI's tab makes two divisions hold the same text: the editor's own problem.
   else if (kind === "skipOverlap")
     divisions = divisions.map((item) =>
       item.title === "Nota preliminar"
