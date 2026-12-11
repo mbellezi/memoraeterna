@@ -7,7 +7,10 @@ import { ImportErrorPage, StructureSkeleton } from "./page-parts";
 import { FramedImportNext, ScreenGate, screenT as t } from "./screen-frame";
 import {
   estimateFixture,
+  readingDescription,
+  sertoesAiReading,
   sertoesMissingParent,
+  sertoesSameReading,
   sertoesStructure,
   sertoesWithProblem
 } from "./screen-fixtures";
@@ -18,6 +21,7 @@ export const surface = "import-structure-next";
 
 const address = "memora://import";
 const fileToken = "00000000-0000-4000-8000-000000000301";
+const structureId = "00000000-0000-4000-8000-000000000302";
 const noop = () => undefined;
 
 /**
@@ -29,15 +33,50 @@ const noop = () => undefined;
  * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal";
  * - "estimate": a book file's review with the cost line in the footer (EST: the review is where a
  *   priced route's amount shows; the file's preview was cut, so the amount reads "pelo menos").
+ * The structure reading (F7), on the clean sample, each pressed as a person would:
+ * - "aiDisclosure", "aiDisclosureLocal": "Pedir leitura da IA" opened, on a per-token route and
+ *   on a model on this computer (the default success shows the offer on a subscription);
+ * - "aiNoWriter", "aiOversized": the offer unavailable, with the way to fix it and without one;
+ * - "aiReading": asked, the AI still reading; "aiArrived": its reading arrived, its tab open;
+ * - "aiSame": it read exactly the automatic reading; "aiFailed": the call failed, to try again.
  */
 const variant = screenVariant;
+const aiVariant = variant?.startsWith("ai") ? variant : null;
+/** The variants that press "Pedir leitura da IA", and those that then send it. */
+const opens = aiVariant !== null && !["aiNoWriter", "aiOversized"].includes(aiVariant);
+const sends = ["aiReading", "aiArrived", "aiSame", "aiFailed"].includes(aiVariant ?? "");
 
 const preview =
-  variant === "stored"
+  variant === "stored" || aiVariant
     ? sertoesStructure
     : variant === "missingParent"
       ? sertoesMissingParent
       : sertoesWithProblem;
+
+const describeAnswer =
+  aiVariant === "aiDisclosure"
+    ? readingDescription("per_token")
+    : aiVariant === "aiDisclosureLocal"
+      ? readingDescription("local")
+      : aiVariant === "aiNoWriter"
+        ? { available: false, reason: "no_writer", reader: null }
+        : aiVariant === "aiOversized"
+          ? {
+              available: false,
+              reason: "oversized",
+              reader: readingDescription("subscription").reader
+            }
+          : readingDescription("subscription");
+
+/** The answer to "Pedir leitura": still reading (never answers), arrived, the same, or failed. */
+const requestAnswer = () =>
+  aiVariant === "aiReading"
+    ? new Promise<never>(() => undefined)
+    : aiVariant === "aiSame"
+      ? sertoesSameReading()
+      : aiVariant === "aiFailed"
+        ? { ok: false, reason: "call_failed", usage: null }
+        : sertoesAiReading();
 
 /** The design's chosen row: the low-confidence pair, with a boundary inside it. */
 const pairId = (structure: { divisions: Array<{ id: string; title: string }> }) =>
@@ -48,7 +87,10 @@ export const fixtures: ScreenModule["fixtures"] = {
   // that blocks the import, and the "Trecho" sheet at the chosen row's boundary.
   success: {
     "ingestion.previewFileStructure": preview,
-    "budget.estimateImport": estimateFixture("metered")
+    "budget.estimateImport": estimateFixture("metered"),
+    "ingestion.describeStructureReading": describeAnswer,
+    "ingestion.requestStructureReading": requestAnswer,
+    "ingestion.cancelStructureReading": true
   },
   // A file with no structure to review: it goes in as one document, from the page's own footer.
   empty: {
@@ -98,9 +140,41 @@ function useSplitOnce(host: RefObject<HTMLDivElement | null>) {
   }, [host]);
 }
 
+/**
+ * The structure reading's variants: "Pedir leitura da IA" pressed once the offer is ready, then
+ * "Pedir leitura" in its disclosure where the variant sends it.
+ */
+function useAskOnce(host: RefObject<HTMLDivElement | null>) {
+  const step = useRef(0);
+  useEffect(() => {
+    const element = host.current;
+    if (!opens || !element) return undefined;
+    const press = () => {
+      if (step.current === 0) {
+        const ask = element.querySelector<HTMLButtonElement>(
+          '[data-ai-reading="offer"] button[aria-expanded="false"]'
+        );
+        if (!ask || ask.getAttribute("aria-disabled") === "true") return;
+        step.current = 1;
+        ask.click();
+      } else if (step.current === 1 && sends) {
+        const send = element.querySelector<HTMLButtonElement>("[data-ai-reading-send]");
+        if (!send || send.disabled) return;
+        step.current = 2;
+        send.click();
+      }
+    };
+    press();
+    const observer = new MutationObserver(press);
+    observer.observe(element, { childList: true, subtree: true, attributes: true });
+    return () => observer.disconnect();
+  }, [host]);
+}
+
 function StructureScreen() {
   const host = useRef<HTMLDivElement>(null);
   useSplitOnce(host);
+  useAskOnce(host);
   const stored = variant === "stored";
   return (
     <div ref={host} className="contents">
@@ -145,6 +219,13 @@ function StructureScreen() {
                   : {})}
                 onImport={noop}
                 onBack={noop}
+                reading={{
+                  origin: stored
+                    ? { kind: "stored", structureId }
+                    : { kind: "file", fileToken, sourceType: "Book" },
+                  plan: planOfMode("secondBrain"),
+                  onOpenSetting: noop
+                }}
               />
             )}
             renderError={(retry) => (

@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -20,7 +22,7 @@ import {
 import type { DocumentDivisionKind } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import type { FileStructurePreview } from "../../../../shared/ipc";
+import type { FileStructurePreview, StructureReadingResult } from "../../../../shared/ipc";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
 import { Kbd } from "../../../components/ui/kbd";
@@ -61,6 +63,17 @@ import {
   visibleRows,
   type Division
 } from "./structure-model";
+import {
+  compareReadings,
+  comparisonSentence,
+  differingUnits,
+  readByAi,
+  unitKindOf,
+  useStructureReading,
+  type ReadingKey,
+  type StructureReadingSource
+} from "./structure-reading";
+import { AiGlyph, ReadingNote, ReadingTabs, StructureReadingBar } from "./StructureReading";
 
 /** The word a count of imported divisions takes, by the kind the cut-off names. */
 export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
@@ -79,6 +92,56 @@ const isTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement && Boolean(target.closest("input, textarea, select"));
 
 /**
+ * One reading's editor state: its edits (the history undo and redo walk), the chosen row, the
+ * folded parts, the row being renamed, the notices of its last edits and the rows a fix touched.
+ * The automatic reading and the AI's each keep one, so switching tabs loses nothing of either.
+ */
+interface ReadingState {
+  history: Division[][];
+  index: number;
+  selectedId: string | null;
+  folded: Set<string>;
+  renaming: string | null;
+  notices: string[];
+  fixed: ReadonlySet<string>;
+}
+
+function readingState(
+  start: Division[],
+  selectedId?: string,
+  keepOpen: readonly string[] = []
+): ReadingState {
+  return {
+    history: [start],
+    index: 0,
+    selectedId: selectedId ?? start[0]?.id ?? null,
+    folded: initialFolded(start, [
+      ...(selectedId ? [selectedId] : []),
+      ...keepOpen,
+      ...rowProblems(start).keys()
+    ]),
+    renaming: null,
+    notices: [],
+    fixed: new Set()
+  };
+}
+
+/**
+ * The structure reading the review may ask for (`structure-reading.ts`): where the structure comes
+ * from and the import's plan, whether the panel is shown, and how a Settings entry opens.
+ */
+export interface StructureEditorReading extends StructureReadingSource {
+  /** False while the panel is hidden: the offer is checked again when it shows. */
+  active?: boolean;
+  /**
+   * The stored draft was already edited and kept by the person ("Continuar depois"): its tab is
+   * "Atual", not "Automática".
+   */
+  current?: boolean;
+  onOpenSetting?: (address: string) => void;
+}
+
+/**
  * "Revisar estrutura" (frames 3a, 3b): the detected structure as one tree. Parts nest and fold
  * (the ones that hold neither the chosen row nor a problem start folded); the chosen row shows its
  * actions with their keys; confidence is shown only when low; a problem that blocks the import is
@@ -86,6 +149,10 @@ const isTextField = (target: EventTarget | null) =>
  * chosen row's text and its first possible boundary, with "Dividir aqui". Keys on a row: ↑ ↓
  * choose, ← → fold and unfold, ↵ renames, Espaço skips or includes; anywhere in the editor outside
  * a text field: ⌘↑ ⌘↓ move the chosen row, ⌘Z and ⌘⇧Z undo and redo, ⌘↵ imports.
+ *
+ * With `reading`, the person may ask the AI for its own reading (F7): it arrives as a second tab
+ * beside the automatic one, each with its own edits, undo, selection and folds; the tab shown is
+ * the one "Importar" and "Continuar depois" use.
  */
 export function StructureEditor({
   t,
@@ -102,7 +169,8 @@ export function StructureEditor({
   onBack,
   onLater,
   onEdited,
-  failure
+  failure,
+  reading
 }: {
   t: Translator;
   structure: FileStructurePreview;
@@ -126,26 +194,38 @@ export function StructureEditor({
   onEdited?: (edited: boolean) => void;
   /** What failed, said in the footer; it may carry an action ("Abrir" on a source already saved). */
   failure?: ReactNode;
+  /** The AI's reading may be asked for (a book's or a paper's review). */
+  reading?: StructureEditorReading;
 }) {
   const original = useMemo(() => structure.divisions.map(toCandidate), [structure]);
   const start = initialDivisions ?? original;
-  const [history, setHistory] = useState<Division[][]>(() => [start]);
-  const [index, setIndex] = useState(0);
-  const divisions = history[index] ?? original;
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => initialSelectedId ?? start[0]?.id ?? null
+  const [states, setStates] = useState<Record<ReadingKey, ReadingState | null>>(() => ({
+    auto: readingState(start, initialSelectedId),
+    ai: null
+  }));
+  const [aiReading, setAiReading] = useState<{
+    structure: FileStructurePreview;
+    original: Division[];
+    result: Extract<StructureReadingResult, { ok: true }>;
+    /** The model that read it, as the call reports it (else as the offer named it). */
+    model: string | null;
+  } | null>(null);
+  const [activeKey, setActiveKey] = useState<ReadingKey>("auto");
+  const key: ReadingKey = activeKey === "ai" && states.ai ? "ai" : "auto";
+  const state = states[key]!;
+  const { history, index, selectedId, folded, renaming, notices, fixed } = state;
+  /** Changes the shown reading's state only. */
+  const patch = useCallback(
+    (change: (current: ReadingState) => ReadingState) =>
+      setStates((current) => ({ ...current, [key]: change(current[key]!) })),
+    [key]
   );
-  const [folded, setFolded] = useState<Set<string>>(() =>
-    initialFolded(start, [
-      ...(initialSelectedId ? [initialSelectedId] : []),
-      ...rowProblems(start).keys()
-    ])
-  );
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const readingStructure = key === "ai" && aiReading ? aiReading.structure : structure;
+  const readingOriginal = key === "ai" && aiReading ? aiReading.original : original;
+  const divisions = history[index] ?? readingOriginal;
   const [sheetOpen, setSheetOpen] = useState(true);
   // What the last edits did, said together (3b: "Dividido na p. 79; … agora começa na p. 598."):
   // the two latest, until an edit says nothing or an undo.
-  const [notices, setNotices] = useState<string[]>([]);
   const notice = notices.join(" ");
   const pageRef = useRef<HTMLDivElement>(null);
   // Below 57rem the "Trecho" sheet is a drawer over the list's bottom half: it opens when asked
@@ -154,8 +234,9 @@ export function StructureEditor({
     const frame = pageRef.current?.closest<HTMLElement>("[data-import-page]");
     if (frame && frame.clientWidth > 0 && frame.clientWidth < 57 * 16) setSheetOpen(false);
   }, []);
-  const [fixed, setFixed] = useState<ReadonlySet<string>>(() => new Set());
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const tabsId = useId();
+  const readingPanelId = useId();
 
   const rows = visibleRows(divisions, folded);
   const numbers = ordinals(divisions);
@@ -168,28 +249,102 @@ export function StructureEditor({
   const cutoff = currentCutoff(divisions);
   const unitKind = levels.find((level) => level.level === cutoff)?.kind ?? "chapter";
   const unit = t(unitKey(unitKind, count));
-  const boundaries = selected ? boundariesInside(structure, selected) : [];
+  const boundaries = selected ? boundariesInside(readingStructure, selected) : [];
   const canImport = !busy && problems.size === 0;
 
+  // The automatic reading as it stands now (its own edits included): what the AI's is compared to.
+  const autoNow = states.auto!.history[states.auto!.index] ?? original;
+  const aiNow = states.ai ? (states.ai.history[states.ai.index] ?? aiReading?.original) : null;
+  // A stored draft the person already kept is what was there, not the detector's reading.
+  const firstName = reading?.current
+    ? "import.structureEditor.aiReading.tabCurrent"
+    : "import.structureEditor.aiReading.tabAuto";
+  const firstInline = reading?.current
+    ? "import.structureEditor.aiReading.nameCurrent"
+    : "import.structureEditor.aiReading.nameAuto";
+  const firstByAi = useMemo(() => readByAi(original), [original]);
+
+  const [announcement, setAnnouncement] = useState("");
+  // Nothing to read in a file with no divisions: it goes in as one document (`EmptyStructure`).
+  const source =
+    reading && original.length > 0 ? { origin: reading.origin, plan: reading.plan } : null;
+  const ai = useStructureReading(source, {
+    active: reading?.active ?? true,
+    onArrived: (result) => {
+      const arrived = result.divisions.map(toCandidate);
+      if (compareReadings(autoNow, arrived).identical) {
+        setAnnouncement(
+          comparisonSentence(t, compareReadings(autoNow, arrived), t(firstInline), (_, n) =>
+            t(unitKey(unitKindOf(autoNow), n))
+          )
+        );
+        return false;
+      }
+      setAiReading({
+        structure: {
+          rootMarkdown: structure.rootMarkdown,
+          boundaries: result.boundaries,
+          divisions: arrived
+        },
+        original: arrived,
+        result,
+        model:
+          result.usage.model ??
+          (ai.offer.status === "available" ? ai.offer.description.reader.model : null)
+      });
+      // Its tab opens on what differs: those parts unfolded, the first such row chosen.
+      const differing = differingUnits(autoNow, arrived);
+      setStates((current) => ({ ...current, ai: readingState(arrived, differing[0], differing) }));
+      setActiveKey("ai");
+      const aiCount = importedCount(arrived);
+      setAnnouncement(
+        t("import.structureEditor.aiReading.arrived", {
+          values: { count: aiCount, unit: t(unitKey(unitKindOf(arrived), aiCount)) }
+        })
+      );
+      return true;
+    }
+  });
+  const leave = ai.cancelRunning;
+
+  // Edited: an edit in either reading, or the AI's reading itself (leaving would lose it).
+  const edited = states.auto!.index > 0 || states.ai !== null;
   useEffect(() => {
-    onEdited?.(index > 0);
-  }, [index, onEdited]);
+    onEdited?.(edited);
+  }, [edited, onEdited]);
 
   function commit(next: Division[], message?: string) {
     if (next === divisions) return;
-    setHistory((current) => [...current.slice(0, index + 1), next]);
-    setIndex((current) => current + 1);
-    setNotices((current) => (message ? [...current, message].slice(-2) : []));
+    patch((current) => ({
+      ...current,
+      history: [...current.history.slice(0, current.index + 1), next],
+      index: current.index + 1,
+      notices: message ? [...current.notices, message].slice(-2) : []
+    }));
   }
-  const undo = () => index > 0 && (setIndex(index - 1), setNotices([]));
-  const redo = () => index < history.length - 1 && (setIndex(index + 1), setNotices([]));
+  const undo = () =>
+    index > 0 && patch((current) => ({ ...current, index: current.index - 1, notices: [] }));
+  const redo = () =>
+    index < history.length - 1 &&
+    patch((current) => ({ ...current, index: current.index + 1, notices: [] }));
+  const setSelectedId = (id: string | null) => patch((current) => ({ ...current, selectedId: id }));
+  const setRenaming = (id: string | null) => patch((current) => ({ ...current, renaming: id }));
+  const setFolded = (change: (current: Set<string>) => Set<string>) =>
+    patch((current) => ({ ...current, folded: change(current.folded) }));
 
   /** Selects a row and opens the parts above it; `focusRow` also moves the focus to it. */
   function revealRow(id: string) {
-    setSelectedId(id);
-    const parents = ancestorIds(divisions, id);
-    if (parents.some((parent) => folded.has(parent)))
-      setFolded(new Set([...folded].filter((item) => !parents.includes(item))));
+    patch((current) => {
+      const list = current.history[current.index] ?? [];
+      const parents = ancestorIds(list, id);
+      return {
+        ...current,
+        selectedId: id,
+        folded: parents.some((parent) => current.folded.has(parent))
+          ? new Set([...current.folded].filter((item) => !parents.includes(item)))
+          : current.folded
+      };
+    });
   }
   function focusRow(id: string) {
     revealRow(id);
@@ -240,7 +395,7 @@ export function StructureEditor({
             })
           : t("import.structureEditor.problem.fixedOther", { values: { title: division.title } })
     );
-    setFixed(new Set([...fixed, id]));
+    patch((current) => ({ ...current, fixed: new Set([...current.fixed, id]) }));
     focusRow(id);
   }
 
@@ -276,10 +431,10 @@ export function StructureEditor({
       focusRow(rows[at + 1]!.division.id);
     } else if (event.key === "ArrowLeft" && row?.hasChildren && !folded.has(id)) {
       event.preventDefault();
-      setFolded(new Set([...folded, id]));
+      setFolded((current) => new Set([...current, id]));
     } else if (event.key === "ArrowRight" && row?.hasChildren && folded.has(id)) {
       event.preventDefault();
-      setFolded(new Set([...folded].filter((item) => item !== id)));
+      setFolded((current) => new Set([...current].filter((item) => item !== id)));
     } else if (event.key === "Home" && rows[0]) {
       event.preventDefault();
       focusRow(rows[0].division.id);
@@ -340,10 +495,50 @@ export function StructureEditor({
     </>
   ) : null;
 
+  const shownByAi = key === "ai";
+  const twoReadings = aiReading !== null && states.ai !== null;
+  const unitOf = (reading: ReadingKey, n: number) =>
+    t(unitKey(unitKindOf(reading === "ai" && aiNow ? aiNow : autoNow), n));
+  const readingChoice =
+    twoReadings && aiNow ? (
+      <div className="mt-4 grid gap-3">
+        <ReadingTabs
+          t={t}
+          id={tabsId}
+          active={key}
+          labels={{
+            auto: {
+              name: t(firstName),
+              count: `${importedCount(autoNow)} ${unitOf("auto", importedCount(autoNow))}`,
+              ai: firstByAi
+            },
+            ai: {
+              name: t("import.structureEditor.aiReading.tabAi"),
+              count: `${importedCount(aiNow)} ${unitOf("ai", importedCount(aiNow))}`,
+              ai: true
+            }
+          }}
+          onChoose={(next) => {
+            setActiveKey(next);
+            setRenaming(null);
+          }}
+        />
+        <ReadingNote
+          t={t}
+          result={aiReading.result}
+          sentence={comparisonSentence(t, compareReadings(autoNow, aiNow), t(firstInline), unitOf)}
+        />
+      </div>
+    ) : null;
+
   return (
     <ImportPageFrame
       surface="import-structure"
-      onSubmit={() => canImport && onImport(divisions)}
+      onSubmit={() => {
+        if (!canImport) return;
+        leave();
+        onImport(divisions);
+      }}
       onKeyDown={onEditorKey}
       sheet={
         selected && sheetOpen && selected.markdownStart !== undefined ? (
@@ -362,7 +557,7 @@ export function StructureEditor({
           >
             <Excerpt
               t={t}
-              text={structure.rootMarkdown}
+              text={readingStructure.rootMarkdown}
               division={selected}
               boundary={boundaries[0] ?? null}
               onSplit={splitHere}
@@ -402,16 +597,36 @@ export function StructureEditor({
           actions={
             <>
               {onBack ? (
-                <Button variant="ghost" disabled={busy} onClick={onBack}>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    leave();
+                    onBack();
+                  }}
+                >
                   {t("import.flow.back")}
                 </Button>
               ) : null}
               {onLater ? (
-                <Button variant="secondary" disabled={busy} onClick={() => onLater(divisions)}>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    leave();
+                    onLater(divisions);
+                  }}
+                >
                   {t("import.structureEditor.later")}
                 </Button>
               ) : null}
-              <FooterPrimary disabled={!canImport} onClick={() => onImport(divisions)}>
+              <FooterPrimary
+                disabled={!canImport}
+                onClick={() => {
+                  leave();
+                  onImport(divisions);
+                }}
+              >
                 {t(busy ? "import.flow.importing" : "import.structureEditor.import", {
                   values: { count, unit }
                 })}
@@ -421,10 +636,21 @@ export function StructureEditor({
         />
       }
     >
-      <div ref={pageRef} className="max-w-[37.5rem]">
-        <PlaceLine icon={<BookOpen aria-hidden="true" />}>
+      <div ref={pageRef} className="relative max-w-[37.5rem]">
+        <PlaceLine icon={shownByAi ? <AiGlyph /> : <BookOpen aria-hidden="true" />}>
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {[sourceTitle, ...byline, fileName, t("import.structureEditor.detected")]
+            {[
+              sourceTitle,
+              ...byline,
+              fileName,
+              shownByAi && aiReading
+                ? aiReading.model
+                  ? t("import.structureEditor.aiReading.readBy", {
+                      values: { model: aiReading.model }
+                    })
+                  : t("import.structureEditor.aiReading.readByAi")
+                : t("import.structureEditor.detected")
+            ]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -443,127 +669,172 @@ export function StructureEditor({
               : ""}
           </QuietTag>
         </div>
-        <div className="mt-4">
-          <MetaLine>
-            <label
-              className={cn(
-                "relative inline-flex h-8 items-center gap-2 rounded-md border border-border-strong bg-surface pl-3 pr-8 text-sm",
-                "text-secondary-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
-              )}
-            >
-              {t("import.structureEditor.onePer")}
-              <select
-                value={cutoff}
-                disabled={busy}
-                onChange={(event) => commit(applyCutoff(divisions, Number(event.target.value)))}
-                className="appearance-none border-0 bg-transparent font-medium text-foreground outline-none"
-              >
-                {levels.map((level) => (
-                  <option key={level.level} value={level.level}>
-                    {t(`structure.kinds.${level.kind}` as MessageKey)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute right-2.5 size-3.5 text-secondary-foreground"
-              />
-            </label>
-            <Tooltip label={t("import.structureEditor.undo")} shortcut="⌘Z">
-              <Button
-                variant="ghost"
-                aria-label={t("import.structureEditor.undo")}
-                disabled={busy || index === 0}
-                onClick={undo}
-              >
-                <Undo2 aria-hidden="true" />
-                <Kbd>⌘Z</Kbd>
-              </Button>
-            </Tooltip>
-            <Tooltip label={t("import.structureEditor.redo")} shortcut="⌘⇧Z">
-              <Button
-                variant="ghost"
-                aria-label={t("import.structureEditor.redo")}
-                disabled={busy || index >= history.length - 1}
-                onClick={redo}
-              >
-                <Redo2 aria-hidden="true" />
-                <Kbd>⌘⇧Z</Kbd>
-              </Button>
-            </Tooltip>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                commit(original, t("import.structureEditor.restored"));
-                setSelectedId(original[0]?.id ?? null);
-              }}
-            >
-              <RotateCcw aria-hidden="true" />
-              {t("import.structureEditor.restore")}
-            </Button>
-          </MetaLine>
-        </div>
-
+        {reading ? (
+          <div className="mt-3">
+            <StructureReadingBar
+              t={t}
+              offer={ai.offer}
+              run={ai.run}
+              busy={busy}
+              panelId={readingPanelId}
+              onOpen={ai.open}
+              onClose={ai.close}
+              onSend={() => void ai.send()}
+              onCancel={ai.cancel}
+              onRecheck={() => void ai.recheck()}
+              onOpenSetting={reading.onOpenSetting}
+            />
+            {ai.run.status === "same" ? (
+              <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]">
+                <AiGlyph className="mt-0.5 text-secondary-foreground" />
+                <span>{announcement}</span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {/* What arrives is said once, for a screen reader; the tabs and the sentence show it. */}
+        <span role="status" aria-live="polite" className="sr-only">
+          {ai.run.status === "arrived" ? announcement : ""}
+        </span>
+        {readingChoice}
         <div
-          role="tree"
-          aria-label={t("import.structureEditor.title")}
-          className="mt-4 border-t border-border"
+          {...(twoReadings
+            ? { role: "tabpanel", id: `${tabsId}-panel`, "aria-labelledby": `${tabsId}-${key}` }
+            : {})}
         >
-          {rows.map((row) => {
-            const { division } = row;
-            const active = division.id === selectedId;
-            return (
-              <StructureTreeRow
-                key={division.id}
-                t={t}
-                row={row}
-                ordinal={numbers.get(division.id) ?? ""}
-                active={active}
-                tabbable={active || (!selectedId && division === rows[0]?.division)}
-                folded={folded.has(division.id)}
-                fixed={fixed.has(division.id)}
-                problem={problems.get(division.id)}
-                renaming={renaming === division.id}
-                canSplit={boundaries.length > 0}
-                canMerge={mergeTarget(divisions, division.id) !== null}
-                canSkip={canSkip(divisions, division)}
-                rowRef={(node) => {
-                  if (node) rowRefs.current.set(division.id, node);
-                  else rowRefs.current.delete(division.id);
+          <div className="mt-4">
+            <MetaLine>
+              <label
+                className={cn(
+                  "relative inline-flex h-8 items-center gap-2 rounded-md border border-border-strong bg-surface pl-3 pr-8 text-sm",
+                  "text-secondary-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
+                )}
+              >
+                {t("import.structureEditor.onePer")}
+                <select
+                  value={cutoff}
+                  disabled={busy}
+                  onChange={(event) => commit(applyCutoff(divisions, Number(event.target.value)))}
+                  className="appearance-none border-0 bg-transparent font-medium text-foreground outline-none"
+                >
+                  {levels.map((level) => (
+                    <option key={level.level} value={level.level}>
+                      {t(`structure.kinds.${level.kind}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-2.5 size-3.5 text-secondary-foreground"
+                />
+              </label>
+              <Tooltip label={t("import.structureEditor.undo")} shortcut="⌘Z">
+                <Button
+                  variant="ghost"
+                  aria-label={t("import.structureEditor.undo")}
+                  disabled={busy || index === 0}
+                  onClick={undo}
+                >
+                  <Undo2 aria-hidden="true" />
+                  <Kbd>⌘Z</Kbd>
+                </Button>
+              </Tooltip>
+              <Tooltip label={t("import.structureEditor.redo")} shortcut="⌘⇧Z">
+                <Button
+                  variant="ghost"
+                  aria-label={t("import.structureEditor.redo")}
+                  disabled={busy || index >= history.length - 1}
+                  onClick={redo}
+                >
+                  <Redo2 aria-hidden="true" />
+                  <Kbd>⌘⇧Z</Kbd>
+                </Button>
+              </Tooltip>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  commit(
+                    readingOriginal,
+                    t(
+                      shownByAi
+                        ? "import.structureEditor.aiReading.restored"
+                        : "import.structureEditor.restored"
+                    )
+                  );
+                  setSelectedId(readingOriginal[0]?.id ?? null);
                 }}
-                onSelect={() => setSelectedId(division.id)}
-                onKeyDown={(event) => onRowKey(event, division.id)}
-                onToggleFold={() =>
-                  setFolded((current) => {
-                    const next = new Set(current);
-                    if (next.has(division.id)) next.delete(division.id);
-                    else next.add(division.id);
-                    return next;
-                  })
-                }
-                onRenameStart={() => setRenaming(division.id)}
-                onRename={(title) => {
-                  commit(rename(divisions, division.id, title));
-                  setRenaming(null);
-                  focusRow(division.id);
-                }}
-                onRenameCancel={() => {
-                  setRenaming(null);
-                  focusRow(division.id);
-                }}
-                onSplit={splitHere}
-                onMerge={() => {
-                  const target = mergeTarget(divisions, division.id);
-                  commit(mergeWithPrevious(divisions, division.id));
-                  if (target) focusRow(target.id);
-                }}
-                onMove={(offset) => moveSelected(division.id, offset)}
-                onSkip={(skip) => commit(setSkipped(divisions, division.id, skip))}
-                onFix={() => fix(division.id)}
-              />
-            );
-          })}
+              >
+                <RotateCcw aria-hidden="true" />
+                {t(
+                  shownByAi
+                    ? "import.structureEditor.aiReading.restore"
+                    : "import.structureEditor.restore"
+                )}
+              </Button>
+            </MetaLine>
+          </div>
+
+          <div
+            role="tree"
+            aria-label={t("import.structureEditor.title")}
+            className="mt-4 border-t border-border"
+          >
+            {rows.map((row) => {
+              const { division } = row;
+              const active = division.id === selectedId;
+              return (
+                <StructureTreeRow
+                  key={division.id}
+                  t={t}
+                  row={row}
+                  ordinal={numbers.get(division.id) ?? ""}
+                  active={active}
+                  tabbable={active || (!selectedId && division === rows[0]?.division)}
+                  folded={folded.has(division.id)}
+                  fixed={fixed.has(division.id)}
+                  problem={problems.get(division.id)}
+                  renaming={renaming === division.id}
+                  canSplit={boundaries.length > 0}
+                  canMerge={mergeTarget(divisions, division.id) !== null}
+                  canSkip={canSkip(divisions, division)}
+                  rowRef={(node) => {
+                    if (node) rowRefs.current.set(division.id, node);
+                    else rowRefs.current.delete(division.id);
+                  }}
+                  onSelect={() => setSelectedId(division.id)}
+                  onKeyDown={(event) => onRowKey(event, division.id)}
+                  onToggleFold={() =>
+                    setFolded((current) => {
+                      const next = new Set(current);
+                      if (next.has(division.id)) next.delete(division.id);
+                      else next.add(division.id);
+                      return next;
+                    })
+                  }
+                  onRenameStart={() => setRenaming(division.id)}
+                  onRename={(title) => {
+                    commit(rename(divisions, division.id, title));
+                    setRenaming(null);
+                    focusRow(division.id);
+                  }}
+                  onRenameCancel={() => {
+                    setRenaming(null);
+                    focusRow(division.id);
+                  }}
+                  onSplit={splitHere}
+                  onMerge={() => {
+                    const target = mergeTarget(divisions, division.id);
+                    commit(mergeWithPrevious(divisions, division.id));
+                    if (target) focusRow(target.id);
+                  }}
+                  onMove={(offset) => moveSelected(division.id, offset)}
+                  onSkip={(skip) => commit(setSkipped(divisions, division.id, skip))}
+                  onFix={() => fix(division.id)}
+                />
+              );
+            })}
+          </div>
         </div>
         <p className="m-0 mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-secondary-foreground">
           <span className="inline-flex items-center gap-1.5">

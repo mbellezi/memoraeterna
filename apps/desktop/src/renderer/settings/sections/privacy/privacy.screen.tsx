@@ -58,6 +58,15 @@ const routes = {
     routed: true,
     deciderMode: null,
     test
+  },
+  // The Structure reader follows Quick writing (no route of its own).
+  structure: {
+    profileId: null,
+    profileName: "ChatGPT subscription",
+    modelId: "gpt-5",
+    runtime: "remote",
+    remote: true,
+    providerName: "ChatGPT subscription"
   }
 };
 

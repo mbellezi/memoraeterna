@@ -56,6 +56,15 @@ const routes = (judgeRemote = true) => ({
     providerName: "ChatGPT subscription",
     routed: true,
     deciderMode: null
+  },
+  // The Structure reader follows Quick writing (no route of its own).
+  structure: {
+    profileId: null,
+    profileName: "ChatGPT subscription",
+    modelId: "m",
+    runtime: "remote",
+    remote: true,
+    providerName: "ChatGPT subscription"
   }
 });
 const decisions = (over: Record<string, unknown> = {}) => ({
@@ -94,6 +103,7 @@ describe("what leaves this Mac, by job", () => {
       ["writeFast", "cloud", true],
       ["writeQuality", "cloud", true],
       ["answer", "cloud", true],
+      ["structure", "cloud", true],
       ["judge", "cloud", true],
       ["decisions", "off", false],
       ["books", "internet", true]
@@ -104,6 +114,32 @@ describe("what leaves this Mac, by job", () => {
     );
     expect(named[2]?.where).toEqual({ kind: "cloud", name: "Assinatura ChatGPT" });
     expect(named[5]?.where).toEqual({ kind: "cloud", name: "Assinatura ChatGPT" });
+    expect(named[6]?.where).toEqual({ kind: "cloud", name: "Assinatura ChatGPT" });
+  });
+
+  it("lists the structure reading: the outline leaves only with a provider's reader", () => {
+    const withReader = (structure: Record<string, unknown>) =>
+      leaveRows(
+        input({
+          routes: {
+            ...routes(),
+            structure: { ...routes().structure, ...structure }
+          } as unknown as LeavesInput["routes"]
+        })
+      ).find((row) => row.job === "structure");
+    // It follows Quick writing's provider, named as the provider is.
+    expect(withReader({})).toEqual({
+      job: "structure",
+      where: { kind: "cloud", name: "ChatGPT subscription" },
+      leaves: true
+    });
+    expect(
+      withReader({ profileId: "0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61", remote: false })
+    ).toMatchObject({ where: { kind: "local" }, leaves: false });
+    expect(withReader({ modelId: null, remote: false })).toMatchObject({
+      where: { kind: "noModel" },
+      leaves: false
+    });
   });
 
   it("says formula images leave with a provider's OCR route, and nothing with a local or empty one", () => {
@@ -142,7 +178,8 @@ describe("what leaves this Mac, by job", () => {
   it("names a job with no model, turns OpenAI Decisions on when it is, and takes the book lookup as it is set", () => {
     const noModel = {
       classes: [route("embed", false, null)],
-      judge: { ...routes().judge, profileId: null }
+      judge: { ...routes().judge, profileId: null },
+      structure: { ...routes().structure, modelId: null, remote: false }
     } as unknown as LeavesInput["routes"];
     const rows = leaveRows(
       input({
@@ -152,13 +189,14 @@ describe("what leaves this Mac, by job", () => {
       })
     );
     expect(rows[0]).toMatchObject({ job: "embed", where: { kind: "noModel" }, leaves: false });
-    expect(rows[1]).toMatchObject({ job: "judge", where: { kind: "noModel" }, leaves: false });
-    expect(rows[2]).toMatchObject({
+    expect(rows[1]).toMatchObject({ job: "structure", where: { kind: "noModel" }, leaves: false });
+    expect(rows[2]).toMatchObject({ job: "judge", where: { kind: "noModel" }, leaves: false });
+    expect(rows[3]).toMatchObject({
       job: "decisions",
       where: { kind: "cloud", name: "OpenAI" },
       leaves: true
     });
-    expect(rows[3]).toMatchObject({ job: "books", where: { kind: "internet", source: "google" } });
+    expect(rows[4]).toMatchObject({ job: "books", where: { kind: "internet", source: "google" } });
     const off = leaveRows(
       input({ bookLookup: "off", decisions: { enabled: true, state: "unavailable_preset" } })
     );
@@ -213,6 +251,11 @@ describe("Privacy, drawn from the registry", () => {
       ["Escrita rápida", "Na nuvem · Assinatura ChatGPT", "Trechos das fontes e resumos"],
       ["Escrita cuidadosa", "Na nuvem · Assinatura ChatGPT", "Trechos das fontes"],
       ["Respostas", "Na nuvem · Assinatura ChatGPT", "Sua pergunta e as notas citadas"],
+      [
+        "Leitura de estrutura",
+        "Na nuvem · Assinatura ChatGPT",
+        "O sumário e as linhas de título de um documento, só quando você pede a leitura"
+      ],
       ["Juiz das conexões", "Na nuvem · Assinatura ChatGPT", "Notas e trechos comparados"],
       // The job is a task; the vendor product is the provider line, also while it is off.
       ["Decidir conexões", "Desligado · OpenAI Decisions", "Nada"],

@@ -83,7 +83,13 @@ export function confirmedStatus(
 
 type StructureOrigin =
   | { kind: "file"; file: FileMetadataExtractionResult }
-  | { kind: "stored"; structureId: string; rootId: string };
+  | {
+      kind: "stored";
+      structureId: string;
+      rootId: string;
+      /** The person kept it for later ("Continuar depois"): it holds their edits, not the detector's. */
+      current: boolean;
+    };
 
 type Phase =
   | { name: "start" }
@@ -135,6 +141,8 @@ export interface ImportPanelNextProps {
   onOpenSettings?: () => void;
   /** Opens Settings › IA (the cost line offers it when no writing model is ready). */
   onOpenAiSettings?: () => void;
+  /** Opens a Settings entry by its address (the structure reading's reader, the instructions). */
+  onOpenSetting?: (address: string) => void;
   /** Tests and the screens tool render dialogs in place. */
   portal?: boolean;
   /**
@@ -174,6 +182,7 @@ export function ImportPanelNext({
   onDirtyChange,
   onOpenSettings,
   onOpenAiSettings,
+  onOpenSetting,
   portal = true,
   onReadState,
   autoChooseFile = false,
@@ -841,7 +850,12 @@ export function ImportPanelNext({
       name: "structure",
       structure: { ...stored, divisions: stored.divisions.map(toCandidate) },
       draft,
-      origin: { kind: "stored", structureId: result.structureId!, rootId: result.sourceItemId }
+      origin: {
+        kind: "stored",
+        structureId: result.structureId!,
+        rootId: result.sourceItemId,
+        current: stored.status === "in_review"
+      }
     });
   }
 
@@ -1165,6 +1179,14 @@ export function ImportPanelNext({
         );
       case "structure": {
         const origin = phase.origin;
+        // The AI's reading is offered for a book's or a paper's review (main says which it reads).
+        const kind = phase.draft.kind;
+        const readingOrigin =
+          origin.kind === "stored"
+            ? ({ kind: "stored", structureId: origin.structureId } as const)
+            : kind === "Book" || kind === "AcademicPaper" || kind === "PeriodicalIssue"
+              ? ({ kind: "file", fileToken: origin.file.fileToken, sourceType: kind } as const)
+              : null;
         return (
           <StructureEditor
             t={t}
@@ -1209,6 +1231,17 @@ export function ImportPanelNext({
             onImport={(divisions) => void importStructure(phase, divisions)}
             onLater={(divisions) => void keepStructure(phase, divisions)}
             onEdited={setStructureEdited}
+            {...(readingOrigin
+              ? {
+                  reading: {
+                    origin: readingOrigin,
+                    plan,
+                    active,
+                    current: origin.kind === "stored" && origin.current,
+                    ...(onOpenSetting ? { onOpenSetting } : {})
+                  }
+                }
+              : {})}
             {...(origin.kind === "file" && !savedSource
               ? {
                   onBack: () => {

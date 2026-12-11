@@ -15,6 +15,7 @@ export type LeaveJob =
   | "writeQuality"
   | "answer"
   | "ocr"
+  | "structure"
   | "judge"
   | "decisions"
   | "books";
@@ -54,7 +55,7 @@ export interface LeaveRow {
 }
 
 export interface LeavesInput {
-  routes: Pick<AiClassRoutes, "classes" | "judge">;
+  routes: Pick<AiClassRoutes, "classes" | "judge" | "structure">;
   decisions: { enabled: boolean; state: "off" | "unavailable_preset" | "ready" | "fallback" };
   /** The book-lookup setting: "auto", "open-library", "google-books" or "off". */
   bookLookup: unknown;
@@ -111,6 +112,20 @@ export function leaveRows(input: LeavesInput): LeaveRow[] {
         leaves: route.profileId !== null && route.remote
       });
   }
+  // The Structure reader: its own route, or Quick writing's while it has none (`profileId` null);
+  // it sends only when the person asks for a reading in a structure review.
+  const reader = input.routes.structure;
+  const readerName = reader.providerName ?? reader.profileName;
+  const structure: Where =
+    reader.modelId === null
+      ? { kind: "noModel" }
+      : reader.remote
+        ? {
+            kind: "cloud",
+            name: readerName === null ? null : (input.providerNames?.get(readerName) ?? readerName)
+          }
+        : { kind: "local" };
+  rows.push({ job: "structure", where: structure, leaves: structure.kind === "cloud" });
   const judge = routeWhere(input.routes.judge, input.providerNames);
   rows.push({ job: "judge", where: judge, leaves: judge.kind === "cloud" });
   const decisionsOn = input.decisions.enabled && input.decisions.state !== "unavailable_preset";

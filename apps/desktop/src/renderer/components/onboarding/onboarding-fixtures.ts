@@ -200,6 +200,14 @@ function routesView(
       routed: true,
       deciderMode: null,
       test: testOf("judge")
+    },
+    structure: {
+      profileId: null,
+      profileName: null,
+      modelId: null,
+      runtime: null,
+      remote: false,
+      providerName: null
     }
   } as unknown as AiClassRoutes;
 }

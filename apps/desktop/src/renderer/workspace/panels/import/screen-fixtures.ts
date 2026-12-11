@@ -4,7 +4,9 @@ import type {
   EnrichmentCandidate,
   FileImportProgress,
   FileMetadataExtractionResult,
-  FileStructurePreview
+  FileStructurePreview,
+  StructureReadingDescription,
+  StructureReadingResult
 } from "../../../../shared/ipc";
 
 /**
@@ -261,6 +263,94 @@ export const sertoesMissingParent: FileStructurePreview = {
     item.title === "Notas à 2ª edição" ? { ...item, parentId: id(999), level: 1 } : item
   )
 };
+
+/** The Structure reader of the AI reading's samples. */
+export const readerModel = "gpt-5.6-luna";
+
+/**
+ * What the AI reads of "Os sertões" (F7, the structure reading): the same document, its divisions
+ * with ids of their own, each marked as the model's proposal, and the pair the detector left whole
+ * split at "V. A seca" (where the boundary is); the figure caption stays out. Eleven chapters
+ * against the automatic ten, all ten of whose starts it shares.
+ */
+export function sertoesAiReading(
+  structure: FileStructurePreview = sertoesStructure
+): Extract<StructureReadingResult, { ok: true }> {
+  const fresh = new Map(structure.divisions.map((item, index) => [item.id, id(400 + index)]));
+  const marked = (item: DocumentDivisionCandidate): DocumentDivisionCandidate => ({
+    ...item,
+    id: fresh.get(item.id) ?? item.id,
+    parentId: item.parentId === null ? null : (fresh.get(item.parentId) ?? item.parentId),
+    confidence: 0.8,
+    evidence: [{ kind: "ai-proposal", source: readerModel, score: 0.8, metadata: {} }],
+    metadata: { derivedFrom: "ai-proposal" }
+  });
+  const divisions: DocumentDivisionCandidate[] = [];
+  for (const item of structure.divisions) {
+    if (item.title !== "Capítulos IV e V") {
+      divisions.push(marked(item));
+      continue;
+    }
+    const split = starts[5]! + fourth.length;
+    divisions.push(
+      { ...marked(item), title: "Capítulo IV", endPage: 78, markdownEnd: split },
+      {
+        ...marked(item),
+        id: id(499),
+        title: "Capítulo V — A seca",
+        startPage: 79,
+        markdownStart: split
+      }
+    );
+  }
+  return {
+    ok: true,
+    divisions: divisions.map((item, position) => ({ ...item, position })),
+    boundaries: [],
+    warnings: [],
+    note: "The PDF outline lists chapters IV and V separately; the figure caption is not a division.",
+    confidence: "medium",
+    rejectedLines: 2,
+    demotedLines: 0,
+    usage: { model: readerModel, inputTokens: 5800, outputTokens: 900, costUsd: null, seconds: 14 }
+  };
+}
+
+/** The AI read exactly what the detector read: the same units, starts and titles. */
+export function sertoesSameReading(): Extract<StructureReadingResult, { ok: true }> {
+  return {
+    ...sertoesAiReading(),
+    divisions: sertoesStructure.divisions,
+    note: "",
+    rejectedLines: 0
+  };
+}
+
+/** What `describeStructureReading` answers when a reading can be asked, by how the route bills. */
+export function readingDescription(
+  billing: "subscription" | "per_token" | "per_token_unknown" | "local"
+): StructureReadingDescription {
+  return {
+    available: true,
+    reader: {
+      model:
+        billing === "local" ? "qwen3-8b-mlx" : billing === "subscription" ? readerModel : "gpt-4.1",
+      profileName: null,
+      runsOn: billing === "local" ? "this_computer" : "provider",
+      providerName:
+        billing === "local" ? null : billing === "subscription" ? "ChatGPT / Codex" : "OpenAI",
+      ownRoute: billing !== "subscription"
+    },
+    evidence: { lines: 214, characters: 9100, navigation: "pdf-outline" },
+    tokens: { inputAtMost: 9400, outputAtMost: 3000 },
+    cost:
+      billing === "local"
+        ? { billing: "local" }
+        : billing === "subscription"
+          ? { billing: "subscription" }
+          : { billing: "per_token", usdAtMost: 0.0342, known: billing === "per_token" }
+  };
+}
 
 /** "O Alienista" read: what `extractFileMetadata` answers for the design's book. */
 export const alienistaFile: FileMetadataExtractionResult = {
