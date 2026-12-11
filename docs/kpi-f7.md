@@ -751,5 +751,28 @@ same hour: a cassette that becomes obsolete is deleted without asking.
 - **Obsolete takes deleted** (his standing word): the first pass's take, the stub base of the
   morning's cassette, the replay's clones, the record passes' profiles and staging copies, and the
   small records of the morning's attempts. Kept: `journeys-f6` and its stub base.
-- **Not delivered to the trial yet**: `0a040d99` to this head changes what an import writes (the
-  first-page title, chunk pages, the reconversion's crops), so it is a full update point, on his word.
+- **Delivered at update point 6** (below): `0a040d99` to this head changes what an import writes
+  (the first-page title, chunk pages, the reconversion's crops), hence a full update point.
+
+### Update point 6 (Fri 2026-12-11, 18:02 to 18:05 -03): `0a040d99` → `fb047884`
+
+On the owner's word ("Sim atualize e remova backups antigos"), with his Memora closed (no process of
+the trial worktree, no `postmaster.pid` in the profile), after the full check on `e4085562` (18,767
+tests passed, 23 skipped) and the push (`bfb9c0d7..fb047884`, fast-forward, the outgoing diff scanned).
+
+- **Backup of the trial profile, restore-verified**: dump 12,419,737 bytes, sha256 `035c09a285c1…`,
+  no problem and no difference; 7 sources, 173 chunks, 88 notes on the clone and on the restore (the
+  profile did not change since update point 5); migrations ok (70 before and after).
+- **Old backups removed** (his word): update point 5's backup was set aside for the new run and
+  deleted once the new one verified (not moved to the Trash this time). Kept, because they are not
+  backups of the trial but the inputs of measurements that scripts and tests read:
+  `.cache/f0/backups` (59 folders, 1.7 GB) and `.cache/matching-benchmark/memora-backup-*`.
+- **`0a040d99` to `fb047884`**: no migration, no dependency, no native change.
+- **The trial worktree** at `fb04788402b56c6cc142183e9809fc4eda0ecdf3`, `npx tsc -b` clean (node
+  v24.18.0), the i18n and domain packages rebuilt. A start through the launcher on a scratch profile,
+  window in the background, reached "Database status: ready" and its window with no error line, and
+  stopped cleanly ("services down in 137 ms"); the scratch profile is removed.
+- **What his next imports do**: a PDF with no title of its own gets title, authors and year from its
+  first page when the import may use AI; chunks carry the page of their first character; "Reconverter
+  do original" keeps the descriptions of identical crops; the structure review offers the other
+  reading's version of one difference (⌘J). What is already imported is not rewritten.
