@@ -14,7 +14,7 @@
       "reason": "guard: EPUB archive entry and total size caps against archive bombs (D34 leaves guards out)"
     },
     {
-      "path": "packages/conversion/src/structure-detection.ts",
+      "path": "packages/conversion/src/structure/epub.ts",
       "reason": "guard: EPUB archive entry and total size caps against archive bombs (D34 leaves guards out)"
     },
     {

@@ -61,13 +61,12 @@ describe("PDF text sanitization", () => {
   it("strips NUL padding from PDF outline titles in the detected structure", async () => {
     const markdown = "## Abstract\n\nAbstract text.\n\n## Introduction\n\nIntroduction text.\n";
     const result = await detectPdfStructure(conversion(markdown), "paper", nulPaddedPdf());
+    // The outline's single root is the paper's own title: its sections are the divisions.
     expect(result.divisions.map((division) => division.title)).toEqual([
-      "Paper title",
       "Abstract",
       "Introduction"
     ]);
     expect(result.divisions.map((division) => division.startSelector.bookmark)).toEqual([
-      "Paper title",
       "Abstract",
       "Introduction"
     ]);

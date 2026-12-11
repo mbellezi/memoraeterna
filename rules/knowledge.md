@@ -13,10 +13,11 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
   keep, update or new version; imports never silently discard or overwrite.
 - Catalog containers (book, periodical issue, paper) may exist without a
   document. Parent/child links use IDs, never titles.
-- Native structure (EPUB nav/NCX, PDF outline and page labels) is authoritative
-  when present. Detected structure is a draft reviewed before materialization,
-  which is transactional and idempotent by division ID. A document division is a
-  navigation unit; a chunk is a search/AI unit; never substitute one for the other.
+- Native structure (EPUB nav/NCX, PDF outline and page labels) is authoritative when it is structure (export debris
+  such as word-processor bookmarks is not). Detected structure is a draft reviewed before materialization, which is
+  transactional and idempotent by division ID; what detection derives from the text is marked as a proposal. Units
+  (processable divisions) never overlap and never leave body text outside every unit: detection falls back or
+  proposes nothing instead. A division is a navigation unit; a chunk is a search/AI unit; never swap them.
 - Importing stays useful without AI. The processing plan DAG has one owner in
   `@app/domain`; UI and integrations never keep a second copy.
 - Interactive imports and processing a stored source default to full knowledge when a writer route is ready,

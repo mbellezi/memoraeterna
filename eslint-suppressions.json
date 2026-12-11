@@ -213,11 +213,6 @@
       "count": 1
     }
   },
-  "packages/conversion/src/structure-detection.ts": {
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
   "packages/db/src/repositories/obsidianLayoutRepository.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
