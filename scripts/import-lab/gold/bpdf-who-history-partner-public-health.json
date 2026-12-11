@@ -1,0 +1,131 @@
+{
+  "id": "bpdf-who-history-partner-public-health",
+  "basis": "PDF outline (14 themes under '14 Key Themes') checked against glyph-id-encoded headings",
+  "divisions": [
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Acknowledgments",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Contributors",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Executive summary",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introduction",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "14 Key Themes",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Theme one: Pandemic narratives",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme two: Social contracts",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme three: Data and trust",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme four: Mental health and emotional suffering",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme five: Rumours and conspiracy",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme six: Changed behaviours",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme seven: International versus national interests",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme eight: Political and social movements",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme nine: Getting the response right",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme ten: Inequalities",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme eleven: Community",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme twelve: Innovation",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme thirteen: Environment",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Theme fourteen: Economy",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "References",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "WHO report whose text layer is unmapped glyph ids ('/gid00004/gid00042...'); the headings were read by decoding the ids with a regex over heading lines (uppercase = id+63, lowercase = id+69). The outline is real and agrees with the decoded headings. The fourteen themes are the units, grouped under the '14 Key Themes' section (kind part); each theme opens with a 'THEME ONE' label line and its title, given as the outline words them ('Theme one: Pandemic narratives'). 'Acknowledgments' is printed (decoded heading after Contents) but not in the outline and is added as front matter. The Executive summary's fourteen numbered one-paragraph summaries ('1 Pandemic narratives' ...) and the contributors' names under 'Contributors' are not divisions; pull-quotes promoted to headings inside the themes are not divisions. Executive summary and Introduction are long and listed without the flag."
+}

@@ -1,0 +1,192 @@
+{
+  "id": "bio-scielo-csp-5gtvh4",
+  "basis": "Markdown headings, bullet typography, publisher HTML",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Métodos",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Categorias de adequação do atendimento dos serviços de água e esgoto",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Seleção dos dados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análises do princípio da igualdade",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Universalização dos serviços",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Associação espacial",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análise da não discriminação",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Desigualdades no acesso",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Resultados",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Universalização dos serviços",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Associação espacial",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Quanto aos serviços de água",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Quanto aos serviços de esgotamento sanitário",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Desigualdades no acesso",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Discussão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Universalização dos serviços",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Associação espacial",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Desigualdades no acesso",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "'Renda domiciliar'",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "'Situação do domicílio'",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "'Sexo do responsável pelo domicílio'",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "'Cor da pele (ou raça) do chefe do domicílio'",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "'Nível de instrução'",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Considerações finais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Colaboradores",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Informações adicionais",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Resumen",
+      "level": 1,
+      "kind": "frontmatter"
+    }
+  ],
+  "notes": "Headings printed with a leading bullet ('· Universalização dos serviços') are taken as level 3 under the preceding unbulleted subsection; the bullet glyph is dropped from the title. Abstract and Resumen are printed at the end, after the references. Quadro/Tabela/Figura captions and Correspondência are not divisions."
+}

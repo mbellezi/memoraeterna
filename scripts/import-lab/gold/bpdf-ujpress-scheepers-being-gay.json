@@ -1,0 +1,84 @@
+{
+  "id": "bpdf-ujpress-scheepers-being-gay",
+  "basis": "PDF outline agreeing with the printed Contents (Prologue, seven stories, Letters, back matter)",
+  "divisions": [
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prologue",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1 Negotiating spaces: Confronting myriad experiences",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "2 Defying heteronormativity: A black gay man’s experiences in a heteropatriarchal rural space",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3 The people you associate yourself with can either break or build you, watch out!",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "4 My journey to becoming",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "5 The Brotherhood",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "6 Mommy Knows, So Who Cares?",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "7 Breathe",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Letters to our younger selves",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Definition of concepts",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Acknowledgements",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Contributors",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The outline is real structure; it nests each story's author under its title (author lines are not divisions). The seven life-stories and the collective 'Letters to our younger selves' are the units; the per-person letters ('Dear Young Katlego'...), the concept entries under 'Definition of concepts' and the stories' unnumbered sub-headings ('Narrative moments', 'University', 'Conclusion'...) are not in the Contents and are left out. The running heads ('Being Gay is Not all Fabulous', '2 Defying heteronormativity', 'Prologue', 'Letters to our younger selves') that the converter made headings on many pages are page furniture. The Prologue (about 8,900 characters) is listed without the flag. No References section exists, contrary to the curators' hint."
+}

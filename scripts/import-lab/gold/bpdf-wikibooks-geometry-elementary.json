@@ -1,0 +1,151 @@
+{
+  "id": "bpdf-wikibooks-geometry-elementary",
+  "basis": "The print version's 'Book Chapters' list (22 lessons) checked against each lesson's page heading",
+  "divisions": [
+    {
+      "title": "Print version",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Introduction",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Our tools: Ruler and compass",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Points",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lines",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Constructing equilateral triangle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Copying a line segment",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Constructing a triangle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Why the constructions are not correct?",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Side-Side-Side congruence theorem",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Copying a triangle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Copying an angle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Bisecting an angle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Side-Angle-Side congruence theorem",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Bisecting a segment",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Some impossible constructions",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Pythagorean theorem",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Parallel lines",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Squares",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A proof of irrationality",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Fractals",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "What next?",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Notation",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "GNU Free Documentation License",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Wikibooks print export, no outline. The opening 'Print version' page (with 'Book Chapters', Feedback, Help, Further Reading, External Links) is front matter; its 'Book Chapters' list is the book's contents and gives the 22 lessons, whose wording is kept. Each lesson's own page heading words it differently ('Ruler and Compass', 'Constructing an Equilateral Triangle', 'Why the Constructions are not Correct', 'Side-Side-Side Congruence Theorem', \"What's Next?\"...). 'Notation' is listed in the Book Chapters and kept as a unit although it is a reference page. The sections inside lessons (Introduction, The construction, Claim, Proof, Note, Exercise...) are unnumbered, mostly proof labels, and not in the chapter list; they are left out. The GNU FDL with its numbered clauses and the 'Retrieved from' line close the export (back matter, clauses not listed)."
+}

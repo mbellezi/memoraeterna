@@ -1,0 +1,283 @@
+{
+  "id": "bpdf-castro-alves-antologia-camara",
+  "basis": "PDF outline matching the printed Sumário: three sections, six poem groups, 33 poems",
+  "divisions": [
+    {
+      "title": "Sumário",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Apresentação",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "A voz da esperança",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Castro Alves por ele mesmo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Os adeuses de Castro Alves",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Antologia",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Poemas de amor",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Adormecida",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Tirana",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Boa noite",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Canção do boêmio",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Murmúrios da tarde",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O gondoleiro do amor",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Os anjos da meia-noite",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O “adeus” de Teresa",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Hebreia",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Aves de arribação",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "É tarde!",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O hóspede",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O laço de fita",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poemas da liberdade e da escravidão",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "O navio negreiro (Tragédia no mar)",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Vozes d’África",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A visão dos mortos",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A cruz da estrada",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Saudação a Palmares",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Ode ao Dous de Julho",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O livro e a América",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poemas da natureza",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "A queimada",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Crepúsculo sertanejo",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Sub tegmine fagi",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Coup d’étrier",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poemas da saudade",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Versos de um viajante",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Boa Vista",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poemas do sono e da morte",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Hino ao sono",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Quando eu morrer",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Mocidade e morte",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poemas da graça e da desgraça de ser poeta",
+      "level": 2,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Dedicatória de Espumas flutuantes",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Ahasverus e o gênio",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Poesia e mendicidade",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Adeus, meu canto",
+      "level": 3,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Sobre o organizador",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The outline and the Sumário agree. 'Castro Alves por ele mesmo' and 'Os adeuses de Castro Alves' are the organizer's first two sections (prose with quoted verse, no sub-entries), so each is a unit; 'Antologia' groups six themed parts, whose 33 poems are the units (under 80, so flagged). 'A voz da esperança' is the organizer's short note on the book's plan (about 1,600 characters) and stays front matter. The outline nests 'Sobre o organizador' under the last poem group; it is the book's back matter and is listed at level 1. Markdown headings 'Barcarola', 'Dama-Negra' and 'Fotografias' are subtitles/dedications of 'O gondoleiro do amor' and 'Os anjos da meia-noite', and the numbered parts (II, III, IV...) and 'Sombras' inside poems are inside the units; none is in the Sumário. The 'adeus' de Teresa heading inside 'Os adeuses de Castro Alves' is a quotation, not the anthology entry. Typographic quotes follow the outline's wording."
+}

@@ -1,0 +1,305 @@
+{
+  "id": "bepub-adamastor-garrett-frei-luis-de-sousa",
+  "basis": "EPUB NCX (three acts with numbered scenes) matching the printed ÍNDICE and headings",
+  "divisions": [
+    {
+      "title": "Capa",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Ficha Técnica",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "ÍNDICE",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Memória",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "PESSOAS",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "ACTO PRIMEIRO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CENA I",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA II",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA III",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA V",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VIII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IX",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA X",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "ACTO SEGUNDO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CENA I",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA II",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA III",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA V",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VIII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IX",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA X",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XIII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XIV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "ACTO TERCEIRO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CENA I",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA II",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA III",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA V",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA VIII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA IX",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA X",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XI",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CENA XII",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Notas",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Contracapa",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Acts are the units, scenes subsections. The editor's Introdução (about 4,400 characters, empty heading in the Markdown) and Garrett's Memória (the address AO CONSERVATÓRIO REAL, about 20,000 characters) are listed without the processable flag. The list of characters (PESSOAS, on the play's title page before ACTO PRIMEIRO, not in the NCX) is front matter. The NCX lists the cover (Capa), kept as front matter. The Notas' per-act sub-headings and the closing author card are not listed separately."
+}

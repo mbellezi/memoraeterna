@@ -1,0 +1,187 @@
+{
+  "id": "bpdf-wikibooks-javascript-pt",
+  "basis": "Printed ÍNDICE (chapters with indented sub-entries) checked against the Markdown headings",
+  "divisions": [
+    {
+      "title": "Índice",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Tipos de dados",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Conversão de tipos",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Variáveis",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Definição",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Escopo da variável",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Constantes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Matrizes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Numéricas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Strings",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Operadores",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Fluxo de controle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Bloco de comandos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "If..else",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "While/do..while",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Switch/case",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "For",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Label",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Continue",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Break",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Throw",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Try/Catch/Finally",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Funções",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Objetos",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Definição",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Propriedades",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Objetos predefinidos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusão",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Referências na Internet",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The PDF outline has four entries (Definição, Atributos, Métodos, Eventos) that point at fragments of the object pages: not structure. The ÍNDICE lists nine chapters with sub-entries under Variáveis, Fluxo de controle and Objetos; titles follow its wording ('Numéricas' for its typo 'Númericas'). In the body these print as capitalised headings with the chapter as prefix ('VARIÁVEIS: ESCOPO:', 'FLUXO DE CONTROLE: COMANDO IF..ELSE:'); 'Variáveis' has no heading of its own. Deeper headings (the data types under Tipos de dados, the operator tables, the predefined objects Array/Date/Math/String/Number/XMLHttpRequest with their Atributos/Métodos tables, the examples) are not in the ÍNDICE and are left out. Conclusão (a few lines) is kept as a unit because the ÍNDICE lists it as a chapter."
+}

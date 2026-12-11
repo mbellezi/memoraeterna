@@ -1,0 +1,11 @@
+{
+  "id": "bpdf-synge-well-of-the-saints",
+  "basis": "OCR act openings (three acts, each closing with CURTAIN) and the cast page",
+  "divisions": [
+    { "title": "PERSONS IN THE PLAY", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "ACT I", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT II", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT III", "level": 1, "kind": "chapter", "processable": true }
+  ],
+  "notes": "Scan with OCR text, no outline or contents page. The play is in three acts without numbered scenes, so the acts are the only units. All three act headings are garbled by the OCR ('eee VV oe Or Ee SANG DS' before the Act I stage direction at offset ~1,600, 'AGL' at ~36,300 after the first CURTAIN, 'AG TIT' at ~61,860 after the second); each is recognised by its position and stage direction ('The same Scene as in first Act...'). The 'SCENE' heading on the cast page gives the play's setting and the first-production cast; together with 'PERSONS IN THE PLAY' it is one front-matter page. The 'By the same writer' advertisement page, title page, copyright line and the library's stamp are not divisions; 'CURTAIN' lines close acts and are not divisions."
+}

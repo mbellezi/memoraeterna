@@ -1,0 +1,31 @@
+{
+  "id": "bpdf-conto-de-escola-camara",
+  "basis": "Printed sumário (preface, ten stories under 'contos', chronology) checked against the Markdown headings",
+  "divisions": [
+    { "title": "Sumário", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "Prefácio: A apaixonante experiência da leitura",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    { "title": "Contos", "level": 1, "kind": "part", "processable": false },
+    { "title": "Um apólogo", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "A cartomante", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Três tesouros perdidos", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Conto de escola", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Jogo do bicho", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Um homem célebre", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Pai contra mãe", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Cantiga de esponsais", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "O caso da vara", "level": 2, "kind": "chapter", "processable": true },
+    { "title": "Umas férias", "level": 2, "kind": "chapter", "processable": true },
+    {
+      "title": "Cronologia: Momentos importantes na vida e na obra de Machado de Assis",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The PDF outline is a file name and 'Página 1', not structure. The sumário prints the stories in capitals under a 'contos' group line; titles are given in the body's sentence case. The converted text has no heading for 'A cartomante' (it runs on from 'Um apólogo' near offset 9,500) nor for 'Umas férias' (after 'O caso da vara', about offset 137,000); both stories are in the book and stay in the gold. Many Markdown headings are dialogue lines and page ornaments ('≈ 77 ≈') promoted by the converter; trailing numbers on some headings are footnote calls. The preface (about 1,700 characters, by Edmílson Caminha) is short front matter; the footnoted glossary entries are not divisions."
+}

@@ -1,0 +1,78 @@
+{
+  "id": "exa-arxiv-1706-03762-attention-neurips",
+  "basis": "PDF outline (LaTeX, three levels) with printed numbering from the Markdown; ar5iv hint adds the unnumbered end items",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1 Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "2 Background", "level": 1, "kind": "section", "processable": true },
+    { "title": "3 Model Architecture", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "3.1 Encoder and Decoder Stacks",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3.2 Attention", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "3.2.1 Scaled Dot-Product Attention",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2.2 Multi-Head Attention",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2.3 Applications of Attention in our Model",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.3 Position-wise Feed-Forward Networks",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.4 Embeddings and Softmax",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3.5 Positional Encoding", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "4 Why Self-Attention", "level": 1, "kind": "section", "processable": true },
+    { "title": "5 Training", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "5.1 Training Data and Batching",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5.2 Hardware and Schedule",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "5.3 Optimizer", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "5.4 Regularization", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "6 Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "6.1 Machine Translation", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "6.2 Model Variations", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "6.3 English Constituency Parsing",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "7 Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" },
+    { "title": "Attention Visualizations", "level": 1, "kind": "appendix", "processable": true }
+  ],
+  "notes": "'Acknowledgements' is a bold run-in label at the end of the Conclusion (named by the hint, not the outline). 'Attention Visualizations' is the unnumbered appendix after the references, three attention figures with captions; it is listed as an appendix. 'Scaled Dot-Product Attention' at @8905 is the label inside Figure 2, not the 3.2.1 heading; 'Input-Input Layer5' is figure text. Regularization's 'Residual Dropout' / 'Label Smoothing' and the 'Encoder:' / 'Decoder:' openers are run-in paragraph labels, not divisions."
+}

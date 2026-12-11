@@ -1,0 +1,40 @@
+{
+  "id": "hum-hlrf-139-104-qualified-immunity",
+  "basis": "Markdown headings (roman Parts, lettered subparts); publisher hint confirms the six Parts",
+  "divisions": [
+    {
+      "title": "I. ORIGINS OF THE 'JUST FOLLOWING ORDERS' DEFENSE",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "II. JUST FOLLOWING ORDERS: FOLLOWING THE ORDERS OF A SUPERIOR OR OTHER OFFICER",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "III. FOLLOWING A STATUTE, ORDINANCE, OR POLICY",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "IV. FOLLOWING THE ADVICE OF COUNSEL",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "A. Majority Approach", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "B. The Third Circuit's Presumption and the Second Circuit's Split",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "V. FOLLOWING COURT ORDERS", "level": 1, "kind": "section", "processable": true },
+    { "title": "VI. CONCLUSION", "level": 1, "kind": "section", "processable": true }
+  ],
+  "notes": "body starts without a heading: about 6,400 characters before the first section (the unheaded introduction of this Harvard Law Review Forum piece). Law-review style: the roman-numeral Parts are the units, footnotes are not divisions (the many numbered footnote lines in the sheet are citations). Part titles are printed in capitals as in the converted text; the hint gives them in title case. Two of the headings (Part IV and IV.A) were tagged as footnote blocks by the converter but are real headings. No references section: the citations live in the footnotes."
+}

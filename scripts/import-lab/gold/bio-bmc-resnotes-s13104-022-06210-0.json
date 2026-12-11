@@ -1,0 +1,23 @@
+{
+  "id": "bio-bmc-resnotes-s13104-022-06210-0",
+  "basis": "PDF outline (authored, flat under the title) for the body; Markdown headings for the BMC back-matter block; publisher HTML hint agrees",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Implementation", "level": 1, "kind": "section", "processable": true },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "Discussion and conclusions", "level": 1, "kind": "section", "processable": true },
+    { "title": "Limitations", "level": 1, "kind": "section", "processable": true },
+    { "title": "List of abbreviations", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "Authors' contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Funding", "level": 1, "kind": "backmatter" },
+    { "title": "Data availability", "level": 1, "kind": "backmatter" },
+    { "title": "Declarations", "level": 1, "kind": "backmatter" },
+    { "title": "Ethics approval and consent to participate", "level": 2, "kind": "backmatter" },
+    { "title": "Consent to publish", "level": 2, "kind": "backmatter" },
+    { "title": "Competing interests", "level": 2, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "The article title (outline root), the 'RESEARCH NOTE' label and the publisher's closing 'Publisher's Note' boilerplate are not divisions. The structured-abstract labels (Objective, Results) are not divisions. The BMC end block (abbreviations to competing interests) is listed in printed order as back matter; the three statements under 'Declarations' are its level-2 items."
+}

@@ -1,0 +1,112 @@
+{
+  "id": "bpdf-arxiv-martingale-inequalities",
+  "basis": "PDF outline (sections 0-7, subsections, References) agreeing with the numbered Markdown headings",
+  "divisions": [
+    {
+      "title": "0 Review of martingale basics",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "1 Maximal and square functions",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "1.1 Predictable square function",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "2 Lépingle inequality", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "2.1 Martingale convergence",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3 Vector-valued inequalities", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "3.1 Weighted and vector-valued Doob inequalities",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "4 Rough paths", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "4.1 Young integration with Hölder functions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2 Young integration with Vr functions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "4.3 Rough paths", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "4.3.1 Rough differential equations",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.3.2 Operations on controlled paths",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.3.3 Contractive iteration",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.3.4 Lipschitz dependence on data",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "5 Martingale transforms", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "5.1 Davis decomposition", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "5.2 Vector-valued maximal paraproduct estimate",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5.3 Stopping time construction",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "6 Itô integration", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "6.1 Quadratic covariation",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "7 A sharp inequality for the square function",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "7.1 A Bellman function", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "7.2 Sharp constant in the Davis inequality for the square function",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "References", "level": 1, "kind": "backmatter", "processable": false }
+  ],
+  "notes": "Lecture notes numbered from 0. The outline is real structure (three levels, matching the Markdown headings); titles take the Markdown's numbering, which the outline omits. The 'Theorem 5.7' heading in the Markdown is a theorem label, not a division. The opening abstract/licence block on page 1 and any contents page carry no heading and are not listed."
+}

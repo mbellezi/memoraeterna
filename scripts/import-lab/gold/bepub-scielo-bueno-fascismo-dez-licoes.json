@@ -1,0 +1,95 @@
+{
+  "id": "bepub-scielo-bueno-fascismo-dez-licoes",
+  "basis": "EPUB nav (ten 'Lição' units, preface, introduction, references) matching the Markdown headings",
+  "divisions": [
+    {
+      "title": "Front Matter / Elementos Pré-textuais / Páginas Iniciales",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Table of Contents / Sumário / Tabla de Contenido",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prefácio",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Lição 1 – O fascismo é emocionalmente projetivo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 2 – Fascismo, religião e alergia à diferença",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 3 – O fascismo é destrutividade cega",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 4 – Fascismo, mentira manifesta e fake news",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 5 – O fascista é um impostor perante si mesmo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 6 – Fascismo e fúria grupal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 7 – Fascismo e ressentimento",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 8 – Fascismo, coisificação do espírito e banalidade do mal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 9 – O fascismo é mal metafísico em estado radical",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 10 – Como combater o fascismo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The ten lessons are the units (nav wording with en dash; the heading of Lição 8 misspells 'epsírito', the nav's 'espírito' is kept). Prefácio (about 6,500 characters) and Introdução (about 6,900) are listed without the processable flag. The SciELO front-matter page (credits, catalogue record, epigraph) and the SciELO contents page are front matter; the repeated book-title headings on the cover and title page are not divisions."
+}

@@ -1,0 +1,6 @@
+{
+  "id": "exa-arxiv-2611-40456-prl-letter",
+  "basis": "Markdown (no headings) and text search; outline entries are RevTeX anchors without printed headings",
+  "divisions": [],
+  "notes": "A physics letter with no internal sections: the body uses run-in bold paragraph openers ('WGC fabrication and experimental setup.'), and the abstract, the acknowledgments paragraph and the reference list are printed without headings. The outline's Abstract / Acknowledgments / References entries (and the hint's) are hyperref anchors, not printed headings, so divisions is empty."
+}

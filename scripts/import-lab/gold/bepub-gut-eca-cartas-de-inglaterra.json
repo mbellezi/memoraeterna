@@ -1,0 +1,145 @@
+{
+  "id": "bepub-gut-eca-cartas-de-inglaterra",
+  "basis": "EPUB NCX (twelve numbered letters, inner parts) checked against the INDICE and headings",
+  "divisions": [
+    {
+      "title": "Obras de EÇA de QUEIROZ",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "INDICE",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "I Afghanistan e Irlanda",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "II Ácerca de livros",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "III O INVERNO EM LONDRES",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IV O NATAL",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "V Litteratura de Natal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VI Israelismo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VII A Irlanda e a Liga Agraria",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VIII Lord Beaconsfield",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "I",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IX Os inglezes no Egypto",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "I O que resta d'Alexandria.—A estreia d'Arabi Paxá.—Algemas ao café.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II A desforra de Arabi.—Reformadores e coroneis.—O programma fellah.—A conferencia de Constantinopla.—A confusão do Grão-Turco.—As esquadras.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III Episodio oriental.—Mussulmanos e christãos.—Uma estrumeira social.—Opiniões de mesa redonda.—Os funccionarios europeus do Cairo.—As dividas d'Ismail-Pachá.—O dia 11 de junho.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV A fuga dos europeus.—O grande sonho inglez.—O «casus belli».—A vespera do bombardeamento.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "V Depois do bombardeamento.—Os incendios.—As responsabilidades.—Uma Alexandria ingleza.—A invasão.—A attitude da Europa.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VI Situação dos exercitos.—O Nilo, a secca, os areaes.—Os perigos de um «Jehad».—O septicismo mussulmano.—O mundo ingleza-se.—Filaucias de John Bull.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "X O BRASIL E PORTUGAL",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XI A festa das creanças",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XII Uma partida feita ao «Times»",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The twelve letters are the units. Lord Beaconsfield (VIII) and Os inglezes no Egypto (IX) have numbered parts, listed as subsections; in IX each numeral is followed by a summary line, and the two make one title (numeral plus summary, with the NCX's em dashes; summaries the NCX truncates completed from the heading lines). 'Obras de EÇA de QUEIROZ' is the publisher's list of the author's works at the front (front matter). The INDICE is printed at the end of the book but placed at the front in this edition (transcriber's note); kept where it stands."
+}

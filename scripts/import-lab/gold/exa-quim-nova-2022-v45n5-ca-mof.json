@@ -1,0 +1,58 @@
+{
+  "id": "exa-quim-nova-2022-v45n5-ca-mof",
+  "basis": "Markdown headings; PDF outline is Word debris",
+  "divisions": [
+    {
+      "title": "INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "PARTE EXPERIMENTAL",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Materiais e métodos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Síntese das MOFs de cálcio",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "RESULTADOS E DISCUSSÕES",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "CONCLUSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "MATERIAL SUPLEMENTAR",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "AGRADECIMENTOS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The abstract (in English, opening with the title in capitals) is printed without a heading label, so it is not listed; body starts after it with INTRODUÇÃO. The PDF outline (MTBlankEqn, _Ref...) is Word debris."
+}

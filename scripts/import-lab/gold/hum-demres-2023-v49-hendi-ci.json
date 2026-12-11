@@ -1,0 +1,61 @@
+{
+  "id": "hum-demres-2023-v49-hendi-ci",
+  "basis": "PDF outline (authored) and printed contents page agree; Markdown headings confirm",
+  "divisions": [
+    { "title": "Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1. Introduction", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "2. When are standard errors necessary?",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3. Approaches for computing standard errors",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3.1 The delta method approach",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2 The Monte Carlo approach",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.3 The bootstrap approach",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.4 The jackknife approach",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4. Comparison of approaches and application to demographic decomposition",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5. Extensions to other demographic estimators",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "6. Conclusions", "level": 1, "kind": "section", "processable": true },
+    { "title": "7. Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Demographic Research. The cover page (journal, volume, DOI, 'Research Material', author) and the article title are not divisions; the contents list is a headed page of its own (outline p2). The structured-abstract labels (BACKGROUND, OBJECTIVE, METHODS, RESULTS, CONTRIBUTION) are not divisions. 'B. Multistage Stratified Sample of Survey Data' inside section 4 is a panel label of Table 2, not a heading (the contents list has no subsections under 4). '7. Acknowledgments' is numbered like a section but is back matter. No hint for this id."
+}

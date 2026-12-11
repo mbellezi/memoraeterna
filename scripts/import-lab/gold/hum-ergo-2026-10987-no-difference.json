@@ -1,0 +1,54 @@
+{
+  "id": "hum-ergo-2026-10987-no-difference",
+  "basis": "PDF outline (authored, two levels) with printed numbering from the Markdown; publisher hint agrees on level 1",
+  "divisions": [
+    {
+      "title": "1. Counterexamples to the No-Difference View",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2. An Alternative Explanation",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "3. Against Limited Scope", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "4. The No-Difference View Made More Precise",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5. Problems for the Difference View",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6. The Grounds of Deontological Considerations",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6.1. Grounds and Conditions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "6.2. A Superficial Distinction?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "6.3. Lack of Evidence", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "7. Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "body starts without a heading: about 6,200 characters before the first section (introduction with a Leibniz epigraph). The abstract is printed without a heading, so the hint's 'Abstract' is not listed; the hint's 'Notes' are footnotes in the PDF (no heading), not listed. The italic case titles inside sections ('I. Creating a deaf child or making a child deaf', II., III., 'Wasting time or killing', 'Saving time or rescuing', 'Injuring or playing loud music', 'Identity-preserving or identity-affecting missile') label thought-experiment cases, like numbered examples, and are not divisions (the outline omits them). The converter split the title's small capitals ('D eontological P opulation ...') and spaced the numbers ('6 . 1 .')."
+}

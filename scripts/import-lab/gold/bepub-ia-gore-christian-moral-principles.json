@@ -1,0 +1,72 @@
+{
+  "id": "bepub-ia-gore-christian-moral-principles",
+  "basis": "Printed CONTENTS page (OCR) with sermon openings located in the OCR text; no nav, no headings",
+  "divisions": [
+    {
+      "title": "PREFACE",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "CONTENTS",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "SERMON I THE WAY. PRELIMINARIES",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON II THE TEN COMMANDMENTS—THEIR ORIGINAL SENSE",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON III THE TEN COMMANDMENTS FOR CHRISTIANS",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON IV HUMILITY",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON V CHARITY",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON VI THE USE OF MONEY",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON VII THE RIGHT SELF-LOVE",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "APPENDIX THE TEN COMMANDMENTS IN THE CHRISTIAN CHURCH",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "By the Right Rev. CHARLES GORE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Internet Archive auto-EPUB with an empty nav and no Markdown headings. The OCR'd CONTENTS page lists Preface, Sermons I-VII and the Appendix; each was found where it opens in the text (the body prints 'i THE WAY. PRELIMINARIES', 'II THE TEN COMMANDMENTS', 'Ill THE TEN COMMANDMENTS FOR CHRISTIANS', 'IV HUMILITY', 'CHARITY', 'VI THE USE OF MONEY', 'VII THE RIGHT SELF-LOVE' as plain lines after page-accuracy notes). Titles take the contents' wording with OCR splits repaired ('ORIG INAL', 'THETENCOMMANDMENTS'). The Preface (about 5,100 characters) is listed without the processable flag. The publisher's advertisements at the end (opening 'By the Right Rev. CHARLES GORE, D.D. ...', no heading of their own) are back matter. The title page and the 'First impression, June, 1921' line are not divisions; the Internet Archive notice is the distributor's header."
+}

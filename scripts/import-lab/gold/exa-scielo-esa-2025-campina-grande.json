@@ -1,0 +1,176 @@
+{
+  "id": "exa-scielo-esa-2025-campina-grande",
+  "basis": "low-confidence: Markdown headings, inferred subsection nesting",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERENCIAL TEÓRICO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "MATERIAIS E METODOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Caracterização da área de estudo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Precipitação em Campina Grande (PB)",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Bacias hidrográficas",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Altimetria",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Relevo",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Uso e ocupação do solo",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Pontos de alagamentos e inundações frequentes no perímetro urbano",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Técnicas utilizadas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Importação de dados",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Aquisição de imagens de satélite",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Reprojeção da imagem",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Correção do modelo digital de elevação",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Extração de drenagem",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análise dos espaciais avançadas",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Mapeamento Kernel",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Áreas de preservação permanente",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "RESULTADOS E DISCUSSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Extração da drenagem",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análise de densidade Kernel",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Validação dos dados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CONSIDERAÇÕES FINAIS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "CONTRIBUIÇÕES DOS AUTORES",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "DECLARAÇÃO DE DISPONIBILIDADE DE DADOS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Level 1 is settled (Markdown + HTML hints). The split of the Materiais e métodos subsections into two level-2 groups (area characterisation; 'Técnicas utilizadas', whose text introduces the sequence of steps that follow) with level-3 children is inferred from content: the converted text shows all of them at one heading depth and the typography is not visible. ABSTRACT appears after INTRODUÇÃO in the Markdown because of the two-column page 1; it is placed with RESUMO, as on the printed page and in the HTML. Title 'MATERIAIS E METODOS' keeps the printed missing accent."
+}

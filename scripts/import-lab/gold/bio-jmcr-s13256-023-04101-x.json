@@ -1,0 +1,28 @@
+{
+  "id": "bio-jmcr-s13256-023-04101-x",
+  "basis": "PDF outline (authored) for the body; Markdown headings for the BMC back-matter block; publisher HTML hint agrees",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Background", "level": 1, "kind": "section", "processable": true },
+    { "title": "Case presentation", "level": 1, "kind": "section", "processable": true },
+    { "title": "Discussions", "level": 1, "kind": "section", "processable": true },
+    { "title": "Conclusion", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Strength and limitation of our case report",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "Abbreviations", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "Author contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Funding", "level": 1, "kind": "backmatter" },
+    { "title": "Availability of data and materials", "level": 1, "kind": "backmatter" },
+    { "title": "Declarations", "level": 1, "kind": "backmatter" },
+    { "title": "Ethics approval and consent to participate", "level": 2, "kind": "backmatter" },
+    { "title": "Consent for publication", "level": 2, "kind": "backmatter" },
+    { "title": "Competing interests", "level": 2, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Case report. The structured-abstract labels, the 'CASE REPORT' label, the closing 'Publisher's Note' and the BMC submission advertisement are not divisions. The three statements under 'Declarations' are its level-2 items."
+}

@@ -1,0 +1,111 @@
+{
+  "id": "exa-scielo-ac-2024-clt-vibracao",
+  "basis": "PDF outline (real) plus Markdown headings",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Materiais e métodos",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Materiais",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Concreto",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conectores",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Configuração dos acelerômetros nas placas de CLT-Concreto",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Acelerômetros utilizados como sensores de resposta",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Aquisição do sinal",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Impulso para excitar o sinal",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análise numérica",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Resultados e discussões",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Análise da frequência natural experimental",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Análise dos resultados numéricos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusões",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Resumo is a plain line in the converted text (not a # heading). The outline's two title entries (Portuguese and English title) are the article's title, not divisions. After Agradecimentos the PDF prints each author's name with their CRediT roles; no heading for that block survives in the converted text, so no division is listed for it; the author-name headings and 'Ambiente Construído' are not divisions. Printed order keeps Referências before Agradecimentos."
+}

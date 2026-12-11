@@ -15,6 +15,7 @@ export default defineConfig({
       "scripts/kpi/**/*.test.ts",
       "scripts/db/**/*.test.ts",
       "scripts/golden/**/*.test.ts",
+      "scripts/import-lab/**/*.test.ts",
       "scripts/legacy/**/*.test.ts",
       "scripts/lib/**/*.test.ts",
       "scripts/nightly/**/*.test.ts",

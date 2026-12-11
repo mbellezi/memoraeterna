@@ -1,0 +1,75 @@
+{
+  "id": "exa-scielo-tema-2020-v21n3-fractais",
+  "basis": "Numbered Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1 INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2 FRACTAIS DE SIERPINSKI",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1 O algoritmo determinístico",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3 DESCREVENDO A ENUMERAÇÃO POR SEUS SUBNÍVEIS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4 ENUMERAÇÃO E NUMERAÇÃO/NOTAÇÃO POSICIONAL",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5 SOBRE A “DISTRIBUIÇÃO FRACTAL” DOS PRIMOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5.1 Primos de Sophie Germain",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "6 CONSIDERAÇÕES FINAIS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "AGRADECIMENTOS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "RESUMO and ABSTRACT are run-in labels ('RESUMO.', 'ABSTRACT.'); the English abstract is printed at the end, after AGRADECIMENTOS and before REFERÊNCIAS (located with a regex over the converted text). 'Demonstração 1.' is a proof label, not a division. Titles restore the accents the converter split."
+}

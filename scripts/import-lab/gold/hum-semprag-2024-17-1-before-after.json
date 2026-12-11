@@ -1,0 +1,47 @@
+{
+  "id": "hum-semprag-2024-17-1-before-after",
+  "basis": "Markdown headings with printed numbering, checked by text search; no outline, no hint",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1 Introduction", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "2 Beaver and Condoravdi's analysis and its problems",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3 Comparison with the English progressive",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4 Implementation of B&C's proposal in terms of eventualities",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5 Empirical problems with the eventuality-based B&C proposal",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5.1 Examples that induce contradictions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5.2 Other issues for the revamped proposal",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "6 Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Semantics and Pragmatics. 'Abstract' is a run-in label (found by text search). The numbered linguistic examples the converter made into headings ('(5) Max died before he saw his grandchildren.', '(7) w1 ≃t w2 iff ...', '(15) Mary is buying a house next year.') are not divisions; the acknowledgments are the title footnote, not a section. Several headings were tagged as footnote or list blocks by the converter but are real headings."
+}

@@ -1,0 +1,66 @@
+{
+  "id": "bio-usgs-sir-2014-5217",
+  "basis": "Printed contents page and Markdown headings; outline is Word debris; hint top level partial",
+  "divisions": [
+    { "title": "Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "Conversion Factors and Datums",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Background Information", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Historical Range and Recent (2011) Occurrence of Target Mussel Species",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Purpose and Scope", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Methods of Investigation", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Site Selection and Reconnaissance",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Mussel Surveys", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Fish Collection and Field Processing",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Glochidia Recovery at U.S. Geological Survey Laboratory",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Juvenile Mussel and Glochidia Recovery at the U.S. Fish and Wildlife Service Hatchery",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Quality Assurance", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Abundance of Host Fish", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Frequency of Parasitism in Fish Assessed for Glochidia in Field and Laboratory Settings",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Frequency of Juvenile Mussels or Glochidia Recovered from Hatchery-Held Fish",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "Summary", "level": 1, "kind": "section", "processable": true },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "USGS Scientific Investigations Report. The outline ('Braun_BOOK.pdf', 'progress', '_GoBack', 'Blank Page') is export debris. Cover, title page, the Interior/USGS credits page and the report title repeated on page 1 are not divisions; the Figures and Tables lists belong to the contents pages. The contents page lost its indentation in conversion, so levels follow USGS report style: the three findings headings (Abundance of Host Fish; the two Frequency headings) are level 1 although the hint's top level, which seems partial, names only Abstract, Introduction, Methods of Investigation, Summary and References; 'Historical Range...' is taken as a level-3 child of 'Background Information' (uncertain). Running heads ('4 Abundance of Host Fish...', '48 ...') and the figure panel label 'A . Percentage of fish caught...' are not divisions; 'HatcheryHeld' is given as printed in the contents, 'Hatchery-Held'."
+}

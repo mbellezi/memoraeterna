@@ -1,0 +1,688 @@
+{
+  "id": "bepub-adamastor-antero-sonetos-completos",
+  "basis": "EPUB NCX (one entry per sonnet) plus the printed period lines grouping them",
+  "divisions": [
+    {
+      "title": "Ficha Técnica",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Índice",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "OS CATIVOS",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "OS VENCIDOS",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "ENTRE SOMBRAS",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "HINO DA MANHÃ",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "A FADA NEGRA",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "1860 - 1862",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "IGNOTO DEO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "LAMENTO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A M. C.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A SANTOS VALENTE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "TORMENTO DO IDEAL",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ASPIRAÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A FLORIDO TELES",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "SALMO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A M. C.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A JOÃO DE DEUS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A ALBERTO TELES",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A J. FÉLIX DOS SANTOS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A M. C.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A ALBERTO SAMPAIO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A GERMANO MEIRELES",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A M. C.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "AD AMICOS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A UM CRUCIFIXO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DESESPERANÇA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "BEATRICE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1862 - 1866",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "AMOR VIVO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "VISITA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "PEQUENINA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A SULAMITA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "SONHO ORIENTAL",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "QUINZE ANOS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "IDÍLIO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NOCTURNO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "SONHO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "AMARITUDO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ABNEGAÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "APARIÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ACORDANDO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "MÃE...",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NA CAPELA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "VELUT UMBRA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "MEA CULPA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "O PALÁCIO DA VENTURA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "JURA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "IDEAL",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ENQUANTO OUTROS COMBATEM",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DESPONDENCY",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DAS UNNENNBARE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "METEMPSICOSE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "UMA AMIGA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A UMA MULHER",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "VOZ DO OUTONO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "SEPULTURA ROMÂNTICA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1864 - 1874",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "A IDEIA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "V",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VI",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VII",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VIII",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "A UM CRUCIFIXO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DIÁLOGO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "MAIS LUZ!",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "TESE E ANTÍTESE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "JUSTITIA MATER",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "PALAVRAS DUM CERTO MORTO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "A UM POETA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "HINO À RAZÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1874 - 1880",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "HOMO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DISPUTA EM FAMÍLIA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "MORS LIBERATRIX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "O INCONSCIENTE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "MORS-AMOR",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ESTOICISMO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ANIMA MEA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "DIVINA COMÉDIA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ESPIRITUALISMO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "O CONVERTIDO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ESPECTROS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "À VIRGEM SANTÍSSIMA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NOX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "EM VIAGEM",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "QUIA ÆTERNUS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NO TURBILHÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "IGNOTUS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NO CIRCO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NIRVANA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "CONSULTA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "VISÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1880 - 1884",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "TRANSCENDENTALISMO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "EVOLUÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "ELOGIO DA MORTE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "V",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VI",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CONTEMPLAÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "LACRIMÆ RERUM",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "REDENÇÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "I",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VOZ INTERIOR",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "LUTA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "LOGOS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "COM OS MORTOS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "OCEANO NOX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "COMUNHÃO",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "SOLEMNIA VERBA",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "O QUE DIZ A MORTE",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "NA MÃO DE DEUS",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Notas",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Contracapa",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "98 poems are the units; being more than 80 short units they are listed without the processable flag. The NCX lists the poems flat, but the book groups them under printed period lines (1860 - 1862 ... 1880 - 1884, the spine's seccao_N_0 pages), kept as parts; the first five poems (OS CATIVOS to A FADA NEGRA) stand before any period line and stay at level 1. Numbered sonnets inside a poem (A IDEIA I-VIII, ELOGIO DA MORTE I-VI...) are subsections. Oliveira Martins' Introdução (about 34,500 characters, its heading empty in the Markdown) is listed without the flag; its I-III parts are not listed. Footnote links are dropped from titles. The full heading list was taken from the Markdown heading lines and the period lines located by pattern, since the sheet truncates both."
+}

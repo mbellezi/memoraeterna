@@ -1,0 +1,95 @@
+{
+  "id": "bpdf-scielo-bueno-fascismo-dez-licoes",
+  "basis": "Markdown headings (Prefácio, Introdução, Lições 1-10, Referências) with the Sumário's list",
+  "divisions": [
+    {
+      "title": "Sumário",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prefácio",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Lição 1 – O fascismo é emocionalmente projetivo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 2 – Fascismo, religião e alergia à diferença",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 3 – O fascismo é destrutividade cega",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 4 – Fascismo, mentira manifesta e fake news",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 5 – O fascista é um impostor perante si mesmo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 6 – Fascismo e fúria grupal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 7 – Fascismo e ressentimento",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 8 – Fascismo, coisificação do espírito e banalidade do mal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 9 – O fascismo é mal metafísico em estado radical",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lição 10 – Como combater o fascismo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Sobre o livro",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "No PDF outline. The Sumário page is mostly lost in conversion (only 'Prefácio 9 Introdução 13 ... Referências 101' survive as plain lines), but the body headings give the full sequence. Lesson headings are printed in small capitals that the converter rendered as mixed case ('o faSciSmo é emocionaLmente Projetivo'); titles are given in normal case, with an en dash after the number as in the EPUB sibling's navigation. The Prefácio (about 6,500 characters) and Introdução (about 6,900) are listed without the flag. 'Sobre o livro' is the colophon; the SciELO citation page, credits and catalogue record at the start are not divisions."
+}

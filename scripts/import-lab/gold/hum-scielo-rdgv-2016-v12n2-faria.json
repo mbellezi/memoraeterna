@@ -1,0 +1,57 @@
+{
+  "id": "hum-scielo-rdgv-2016-v12n2-faria",
+  "basis": "Roman-numeral Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "I",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "II",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "III",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "IV",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "V",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERÊNCIAS BIBLIOGRÁFICAS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "NOTA DE AGRADECIMENTO",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "body starts without a heading: about 13,500 characters before the first section. Sections are bare roman numerals with no title line. Palavras-chave/Keywords and the author bio heading are not divisions."
+}

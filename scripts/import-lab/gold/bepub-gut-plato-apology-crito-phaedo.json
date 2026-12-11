@@ -1,0 +1,39 @@
+{
+  "id": "bepub-gut-plato-apology-crito-phaedo",
+  "basis": "EPUB NCX (three dialogues, introductions, footnotes) matching printed contents and headings",
+  "divisions": [
+    { "title": "Contents.", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Introduction.", "level": 1, "kind": "frontmatter" },
+    { "title": "The Apology Of Socrates.", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Footnotes", "level": 2, "kind": "backmatter", "processable": false },
+    {
+      "title": "Introduction To The Crito.",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Crito; Or, The Duty Of A Citizen.",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Footnotes", "level": 2, "kind": "backmatter", "processable": false },
+    { "title": "Introduction To The Phædo.", "level": 1, "kind": "frontmatter" },
+    { "title": "Footnotes", "level": 2, "kind": "backmatter", "processable": false },
+    {
+      "title": "Phædo; Or, The Immortality Of The Soul.",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Footnotes", "level": 2, "kind": "backmatter", "processable": false },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The three dialogues are the units. The editor's general introduction (about 7,700 characters) and the introduction to the Phædo (about 13,000) are listed without the processable flag; the introduction to the Crito (about 1,800) is short front matter. Each dialogue's (and the Phædo introduction's) footnote block is back matter at level 2, as the NCX nests it. The NCX's first entry is the title page, left out."
+}

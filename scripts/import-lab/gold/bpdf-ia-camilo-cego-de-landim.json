@@ -1,0 +1,85 @@
+{
+  "id": "bpdf-ia-camilo-cego-de-landim",
+  "basis": "low-confidence: OCR text only; chapter numerals VI, IX, X, XI and 'Conclusão' found, the rest inferred",
+  "divisions": [
+    {
+      "title": "I",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "II",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "III",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IV",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "V",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VI",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VII",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VIII",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IX",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "X",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XI",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Conclusão",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Obras de Camillo Castello Branco",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Scan with poor OCR, no outline and no contents page. Certain: the novella opens after the title 'O CEGO DE LANDIM' and has roman-numbered chapters, of which VI (offset ~30,400), IX (~47,260), X (~51,870) and XI (~56,400) were found as lines (regex over short lines), and closes with a 'Conclusão' (~60,400). Inferred: chapters I-V, VII and VIII, whose numeral lines the OCR lost (a regex over all short lines found no trace of them); they are listed because XI chapters are implied by the numbering, but their positions are unknown. The opening section is assumed to be chapter I under the book's title heading. The dedication leaf (an OCR-garbled heading over the line 'Sejamos amigos como foram nossos pais...') is unreadable and is not listed; title pages and imprint are not divisions. After the text, the publisher's catalogue of Camilo's works (OCR-garbled heading) is back matter. The EPUB sibling's gold treats the novella as one unit because its OCR showed no numerals; this PDF's OCR does show them."
+}

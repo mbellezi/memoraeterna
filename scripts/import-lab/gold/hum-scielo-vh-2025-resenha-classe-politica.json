@@ -1,0 +1,12 @@
+{
+  "id": "hum-scielo-vh-2025-resenha-classe-politica",
+  "basis": "Book review; Markdown headings and hints",
+  "divisions": [
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Book review with no internal sections: divisions hold only the references. 'Obra resenhada:' (the reviewed book's reference), 'Resenha' (the journal section label), the review's title and 'E o autor continua:' (a sentence before a quotation) are not divisions."
+}

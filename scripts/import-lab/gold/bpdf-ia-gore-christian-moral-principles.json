@@ -1,0 +1,48 @@
+{
+  "id": "bpdf-ia-gore-christian-moral-principles",
+  "basis": "OCR'd CONTENTS page (Preface, Sermons I-VII, Appendix) checked against the Markdown headings",
+  "divisions": [
+    { "title": "PREFACE", "level": 1, "kind": "frontmatter" },
+    { "title": "CONTENTS", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "SERMON I THE WAY. PRELIMINARIES",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON II THE TEN COMMANDMENTS—THEIR ORIGINAL SENSE",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "SERMON III THE TEN COMMANDMENTS FOR CHRISTIANS",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "SERMON IV HUMILITY", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "SERMON V CHARITY", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "SERMON VI THE USE OF MONEY", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "SERMON VII THE RIGHT SELF-LOVE",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "APPENDIX THE TEN COMMANDMENTS IN THE CHRISTIAN CHURCH",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "By the Right Rev. CHARLES GORE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Scan with OCR, no outline. The CONTENTS page is scrambled into a table by the converter but lists Preface, Sermons I-VII and the Appendix; titles take its wording with OCR splits repaired ('ORIG INAL', 'THETENCOMMANDMENTS'). In the body each sermon opens with its numeral and title; the converter kept most titles as headings but split or dropped some numerals ('VI THE USE OF MONEY' as one heading, 'VII' and its title as two, the first sermon under a running 'CHRISTIAN MORAL PRINCIPLES' heading); Sermon II's heading reads only 'THE TEN COMMANDMENTS'. The Preface (about 5,800 characters) is listed without the flag. The publisher's advertisements at the end open with the line 'By the Right Rev. CHARLES GORE, D.D. ...' and carry book-title headings (THE RELIGION OF THE CHURCH. ...), which are advertisement entries, not divisions; the block is one back-matter division, named as in the EPUB sibling."
+}

@@ -1,0 +1,145 @@
+{
+  "id": "hum-scielo-rdgv-2016-v12n2-barahona",
+  "basis": "Numbered Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "INTRODUCCIÓN",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "1 LÍMITES PROCEDENTES DEL DERECHO NACIONAL",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "1.1 PROHIBICIONES DERIVADAS DE LA CONSTITUCIÓN",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.2 LÍMITES QUE COMUNICA LA LOFCA PARA EL ESTABLECIMIENTO DE IMPUESTOS PROPIOS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2 LÍMITES DEL DERECHO COMUNITARIO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1 LÍMITES QUE SE DESPRENDEN DEL DERECHO ORIGINARIO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.1.1 Derechos de aduana y medidas de efecto equivalente",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.1.2 Prohibiciones a tributos internos discriminatorios",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.1.3 Restricciones cuantitativas al tráfico intracomunitario",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.1.4 La cláusula Stand-still",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.1.5 Ayudas de Estado",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2 LÍMITES EMANADOS DEL DERECHO DERIVADO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.1 Directiva 92/81/CEE",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.2 Directiva 2008/118/CEE: exigencia al cumplimiento de fines específicos en los tributos indirectos",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.3 Directiva 2004/35/CE: exención de los costes producto de medidas reparadoras",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.4 Directiva 1999/62/CE: prevalencia de las políticas de carácter económico y social respecto a criterios de conservación medioambiental",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.5 Directiva 2001/80/CE: la no sujeción tributaria para ciertas instalaciones de combustión",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CONCLUSIONES",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "NOTA",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "REFERENCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Normativa e instrumentos jurídicos españoles y europeos",
+      "level": 2,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Jurisprudencia",
+      "level": 2,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Spanish article in a Portuguese journal: the abstract labels are printed as 'Resumo' and 'Abstract'. Fourth-level headings (2.1.5.1, 2.1.5.2) and the lettered items a), b) under 2.2.1 are left out (three levels at most). The full 2.2.4 title was read from a slice of the converted text. The two reference sub-lists are level-2 backmatter under REFERENCIAS. The author bio heading 'Anayibe Ome Barahona' is not a division."
+}

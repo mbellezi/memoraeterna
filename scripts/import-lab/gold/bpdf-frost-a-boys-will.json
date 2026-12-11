@@ -1,0 +1,229 @@
+{
+  "id": "bpdf-frost-a-boys-will",
+  "basis": "Printed Contents (three parts, 32 poems with glosses) checked against the OCR poem headings",
+  "divisions": [
+    {
+      "title": "To E. M. F.",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Part I",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Into My Own",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Ghost House",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "My November Guest",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Love and a Question",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Late Walk",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Stars",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Storm Fear",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Wind and Window Flower",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "To the Thawing Wind",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Prayer in Spring",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Flower-Gathering",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Rose Pogonias",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Asking for Roses",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Waiting—Afield at Dusk",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "In a Vale",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Dream Pang",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "In Neglect",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Vantage Point",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Mowing",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Going for Water",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Part II",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Revelation",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Trial by Existence",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "In Equal Sacrifice",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Tuft of Flowers",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Spoils of the Dead",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Pan with Us",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "The Demiurge's Laugh",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Part III",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Now Close the Windows",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Line-Storm Song",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "October",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "My Butterfly",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Reluctance",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    }
+  ],
+  "notes": "Scan with OCR text and no outline. The Contents groups the poems in Parts I-III and prints a one-line gloss after each title (not part of the title). The part boundaries come from the Contents (Part II opens with 'Revelation', Part III with 'Now Close the Windows'); the body text has no PART heading lines the converter kept, so the three part titles cannot be located in the text. 'Waiting—Afield at Dusk' is one poem (the Markdown splits it into 'WAITING' and 'AFIELD AT DUSK'). Titles are given in title case rather than the page's capitals. 32 poems, under 80, so each is a flagged unit."
+}

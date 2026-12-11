@@ -1,0 +1,147 @@
+{
+  "id": "exa-scielo-rmat-2025-casca-arroz",
+  "basis": "Numbered Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1. INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2. MATERIAL E MÉTODOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1. Materiais para a produção dos blocos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2. Composição do traço e cálculo do volume de concreto produzido",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.3. Teor de Umidade do agregado miúdo (areia)",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.4. Produção dos blocos intertravados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.5. Amostragem",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.6. Inspeção visual",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.7. Avaliação dimensional",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.8. Absorção de água",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.9. Resistência característica à compressão",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3. RESULTADOS E DISCUSSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3.1. Inspeção visual",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.1. Arestas",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.2. Ângulo de inclinação",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2. Dimensões e tolerâncias",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.3. Absorção de água",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.4. Resistência característica à compressão",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5. Densidade",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4. CONCLUSÕES",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5. AGRADECIMENTOS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "6. BIBLIOGRAFIA",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The hints' '5. ACKNOWLEDGMENTS' comes from the English HTML; the PDF prints '5. AGRADECIMENTOS'."
+}

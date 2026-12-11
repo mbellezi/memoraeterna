@@ -1,0 +1,217 @@
+{
+  "id": "bepub-gut-machado-papeis-avulsos",
+  "basis": "EPUB nav (twelve pieces, flat) re-nested by the headings and the end INDICE",
+  "divisions": [
+    {
+      "title": "ADVERTENCIA",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "O ALIENISTA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "I DE COMO ITAGUAHY GANHOU UMA CASA DE ORATES",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II TORRENTE DE LOUCOS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III DEUS SABE O QUE FAZ!",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV UMA THEORIA NOVA",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "V O TERROR",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VI A REBELIÃO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VII O INESPERADO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "VIII AS ANGUSTIAS DO BOTICARIO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IX DOUS LINDOS CASOS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "X A RESTAURAÇÃO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "XI O ASSOMBRO DE ITAGUAHY",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "XII O FINAL DO § 4°",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "XIII PLUS ULTRA!",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "THEORIA DO MEDALHÃO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A CHINELA TURCA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "NA ARCA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPITULO A",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CAPITULO B",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CAPITULO C",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "D. BENEDICTA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "I",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "O SEGREDO DO BONZO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O ANNEL DE POLYCRATES",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O EMPRESTIMO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A SERENISSIMA REPUBLICA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O ESPELHO",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "UMA VISITA DE ALCIBIADES",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VERBA TESTAMENTARIA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "INDICE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The twelve pieces the INDICE lists are the units. The nav lists the inner chapters of O ALIENISTA (II-XIII), NA ARCA (CAPITULO B, C) and D. BENEDICTA (II-IV) at the top level; they are subsections of their story here, and the first of each (I, CAPITULO A, I), which has no nav entry, is added. O Alienista's chapters are a numeral line plus a title line, one title each. Footnote markers ([1]) are dropped from the story titles; the subtitle lines under some stories (DIALOGO, TRES CAPITULOS INEDITOS DO GENESIS, UM RETRATO, ESBOÇO DE UMA NOVA THEORIA DA ALMA HUMANA...) are part of the story's opening, not divisions. The INDICE is printed at the end (back matter); the OBRAS DO AUTOR list on the title pages is not listed. The speaker letters A / Z in O ANNEL DE POLYCRATES are dialogue, not headings."
+}

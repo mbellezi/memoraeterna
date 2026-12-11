@@ -1,0 +1,38 @@
+{
+  "id": "bpdf-resumo-historia-portugal-1867",
+  "basis": "OCR chapter headings CAPITULO I-V (one per dynasty), reign sections not listed",
+  "divisions": [
+    { "title": "CAPITULO I Preliminar", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "CAPITULO II Dynastia Afonsina",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPITULO III Segundo periodo: Dynastia Avizense",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPITULO IV Terceiro periodo, ou Dynastia Philippina",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPITULO V Quarto periodo: Dynastia Brigantina",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Obras de João Felix Pereira",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Scan of an 1867 schoolbook with poor OCR, no outline and no contents page. The five chapters are certain: each opens with a 'CAPITULO' line (III read as 'CAPITULO III f jb') followed by its period and dynasty, and the text ends with 'FIM.' before the author's catalogue of works (back matter, with its own garbled numbered entries). Titles join the numeral and the printed period/dynasty line in the book's spelling; chapter II prints only the dates and 'DYNASTIA AFONSINA'. Inside chapters II-V each reign is a '§' section (§ I D. Afonso I, o Conquistador ... § VIII D. Pedro IV, D. Miguel, D. Maria II e D. Pedro V) followed by numbered paragraphs; the OCR mangles many of these lines (e.g. 'D. AFOXSO II', 'SSSXHIQfE.', 'ài y\"ij'), several § numerals are missing and some reigns could not be located at all, so the sections are left out rather than reconstructed. The library stamp on the first leaf and the title page are not divisions."
+}

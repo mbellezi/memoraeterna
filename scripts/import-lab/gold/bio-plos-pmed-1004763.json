@@ -1,0 +1,38 @@
+{
+  "id": "bio-plos-pmed-1004763",
+  "basis": "Markdown headings, levels from PLOS layout; publisher HTML hint confirms level 1",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Author summary", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Study sample", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Linkage to the prescription database",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Parental opioid prescriptions and chronic musculoskeletal pain",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Opioid prescriptions in offspring",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Other variables", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Statistical analysis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Supporting information", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "Author contributions", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "The structured-abstract labels (Background, Methods and findings, Conclusions) and the author-summary questions are not divisions. A regex over short lines of Results and Discussion found no further subheadings."
+}

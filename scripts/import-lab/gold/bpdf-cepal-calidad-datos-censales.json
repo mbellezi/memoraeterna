@@ -1,0 +1,142 @@
+{
+  "id": "bpdf-cepal-calidad-datos-censales",
+  "basis": "Printed Índice and headings, read through a font-shift-encoded text layer (decoded +29)",
+  "divisions": [
+    { "title": "Índice", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Resumen", "level": 1, "kind": "frontmatter" },
+    { "title": "Introducción", "level": 1, "kind": "frontmatter" },
+    {
+      "title": "I. Aspectos teóricos de la calidad censal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A. ¿Cómo definimos la calidad censal?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "B. ¿Por qué asegurar la calidad censal?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "C. ¿Para qué asegurar la calidad del censo?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "D. ¿Cuáles serían los posibles factores intervinientes que pueden poner en riesgo la calidad censal?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "E. ¿Cómo asegurar la calidad del censo?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "II. Metodologías de monitoreo y evaluación en la etapa pre censal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "A. Actividades", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "B. Metodologías y técnicas a aplicar",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "III. Metodologías de monitoreo y evaluación en la etapa censal o de relevamiento",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A. Actividades previas a la ejecución plena del operativo de campo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV. Metodologías de monitoreo y evaluación en la etapa post censal",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A. Evaluación de cobertura",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "B. Evaluación de contenido",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "C. Evaluación de la difusión de los datos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "V. Evaluación de la calidad censal global",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Bibliografía", "level": 1, "kind": "backmatter", "processable": false },
+    { "title": "Anexos", "level": 1, "kind": "part", "processable": false },
+    {
+      "title": "Anexo 1 Actualización cartográfica",
+      "level": 2,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "Anexo 2 Logística del operativo",
+      "level": 2,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "Anexo 3 Capacitación", "level": 2, "kind": "appendix", "processable": true },
+    { "title": "Anexo 4 Empadronamiento", "level": 2, "kind": "appendix", "processable": true },
+    {
+      "title": "Anexo 5 Captura de la información mediante graboverificación o a partir de lectura por escáner",
+      "level": 2,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "Anexo 6 Evaluación post censal: indicadores de evaluación de cobertura y contenido",
+      "level": 2,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "Anexo 7 Difusión", "level": 2, "kind": "appendix", "processable": true },
+    {
+      "title": "Anexo 8 Propuesta de indicadores globales de calidad censal (IG)",
+      "level": 2,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "Serie Manuales: números publicados",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The five chapters and eight annexes are certain; some section details are not. No PDF outline. The whole text layer is written in a font whose codes are shifted by 29 (e.g. '5HVXPHQ' = 'Resumen'); headings and the Índice were read by decoding that shift (regex over heading lines, decoded), and the gold gives the titles as a reader sees them, with accents restored. The converter's text has lost all digits and most accents in that encoding, so the annex numbers 1-8 are inferred from their order (the Índice prints 'Anexo' eight times) and the punctuation of section letters ('A.', 'I.') is the CEPAL house style, not read. Chapter III has a section A; the Índice cells after 'Censos de derecho' are garbled, so any further lettered section of chapter III could not be read and is not listed. Unlettered headings (Etapa pre censal, Métodos cuantitativos, Encuesta post censal...) are below three levels or unnumbered and are left out; the 'Recuadro' boxes and the 'Índice de recuadros/cuadros' lists are not divisions. Resumen (about 3,600 characters) and Introducción (about 3,700) are listed without the flag."
+}

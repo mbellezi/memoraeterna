@@ -1,0 +1,182 @@
+{
+  "id": "hum-feds-2020-053-foreclosure",
+  "basis": "PDF outline (authored, three levels) with printed numbering from the Markdown",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1 Data", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "2 Estimation Methodology: CFPLs and County REO Foreclosures",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "2.1 Synthetic control", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "2.2 Difference-in-difference-in-differences (triple-differences):",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3 The Impact of the CFPLs on Foreclosures",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3.1 County-level REO foreclosure analysis",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2 CFPL difference-in-difference-in-differences REO foreclosure loan-level estimates",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.3 CFPL transition probabilities from default to foreclosure",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.4 Alternative identification: CFPL border analysis",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5 Direct evidence of CFPL foreclosure impacts",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5.1 Owner-occupied versus non-owner-occupied homes within California",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5.2 Foreclosure maintenance and repair spending",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5.3 REO foreclosure durations",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "4 Mortgage Modifications", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "4.1 Did the CPFLs increase the cure rate for mortgages in default?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5 CFPL Foreclosure Reduction and House Price Growth",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6 Discussion and Other Results",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6.1 SB-1137 versus the California Foreclosure Prevention Act (CFPA)",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "6.2 External validity", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "6.3 Did the CFPLs create adverse side effects for new borrowers?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "6.4 Did the CFPLs induce strategic default?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "7 Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "References", "level": 1, "kind": "backmatter" },
+    {
+      "title": "A Online Appendix: The California Foreclosure Prevention Laws",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "B Online Appendix: State Synthetic Control Results",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "C Online Appendix: Data List",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "D Online Appendix: Random Forest Foreclosure Variable Importance",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "E Online Appendix: Synthetic Control Foreclosure County Counterfactual Regions",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "F Online Appendix: CFPL Foreclosure Estimate Robustness and Falsification Tests",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "G Online Appendix: Loan-level Foreclosure Alternate Rate DDD Estimates",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "H Online Appendix: California Border Region Maps",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "I Online Appendix: CFPLs and Maintenance Costs - All States",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "J Online Appendix: CFPL Zip Code House Price Growth Estimates",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "K Online Appendix: Did the CFPLs Create Adverse Side Effects for New Borrowers?",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    }
+  ],
+  "notes": "body starts without a heading: about 16,000 characters before the first section (the introduction is unheaded; the first numbered section is '1 Data'; a regex over short lines found no Introduction heading). FEDS working paper: the series cover page (series name, title, authors, number, citation) and the repeated title are not divisions. The figures and tables printed after the References stand under no heading and are not divisions; their panel labels ('A: CFPL loan-level probability...', 'B: ...') and figure-internal labels ('Household Income Quartile: 3', 'Random Forest Variable Importance -- %IncMSE') are not headings. The appendix letters come from the printed headings where present (A, C, E, F, G, I, J, K); B, D and H, named only in the outline, are given the letters their order implies, as their headings are missing from the converted text. The colon-ended labels inside appendices A and F ('SB-1137 :', 'Linear and Quadratic County Time Trends:', ...) are paragraph labels, not divisions. The outline's '?' in 'Maintenance Costs ? All States' is a lost dash."
+}

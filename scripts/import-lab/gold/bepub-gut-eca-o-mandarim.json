@@ -1,0 +1,22 @@
+{
+  "id": "bepub-gut-eca-o-mandarim",
+  "basis": "EPUB NCX (chapters I-VIII under the book title) checked against the Markdown headings",
+  "divisions": [
+    { "title": "PROLOGO", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "I", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "II", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "III", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "IV", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "V", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VI", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VII", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VIII", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The NCX nests the chapters under a repeated 'O MANDARIM' title entry and lists the publisher's imprint line; both are title-page furniture, not divisions. The PROLOGO is a ~600-character dialogue, short enough to stay front matter."
+}

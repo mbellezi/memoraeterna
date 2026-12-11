@@ -1,0 +1,98 @@
+{
+  "id": "hum-scielo-trans-2025-memoria",
+  "basis": "Numbered Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "1 PRESERVACIONISMO E GERACIONISMO SOBRE A MEMÓRIA",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "1.1 O DEBATE SOBRE O CONTEÚDO: PRESERVAÇÃO VS. RECONSTRUÇÃO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.2 PRESERVACIONISMO EPISTÊMICO: A VISÃO ORTODOXA E SUAS DIFICULDADES",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.3 ALTERNATIVAS AO PRESERVACIONISMO: GERACIONISMO EPISTÊMICO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2 O PONTO DE PARTIDA: O CASO DO MOTORISTA DESATENTO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3 UM DILEMA PARA O PRESERVACIONISMO EPISTÊMICO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4 RESOLVENDO O DILEMA: O PAPEL DA PERCEPÇÃO INCONSCIENTE",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5 A SOLUÇÃO GERACIONISTA: NEUTRALIDADE EPISTÊMICA E MEMÓRIA CONFIÁVEL",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6 A OBJEÇÃO DA LACUNA DE JUSTIFICAÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "CONCLUSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "AGRADECIMENTOS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Headings are set in small capitals, which the converter renders as mixed case ('introdUção'); titles are written in capitals as in the HTML. Resumo and Abstract are run-in labels ('Resumo:', 'Abstract:') on the journal's first page; the Resumo is printed again under the repeated title on the article's first page, and both printings are listed. Numbered footnotes ('10 O termo...') are not sections."
+}

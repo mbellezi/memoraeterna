@@ -1,0 +1,49 @@
+{
+  "id": "hum-sociolsci-2024-v11-senkevics",
+  "basis": "Markdown headings with text search for run-in labels; no outline, no hint",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    {
+      "title": "Educational Choice, Heterogeneous Effects of Social Background, and Institutional Designs",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "Brazilian Context", "level": 1, "kind": "section", "processable": true },
+    { "title": "Data and Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Data", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Dependent Variable and Focal Variables",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Empirical Strategy", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Comparing Probabilities and Controlling for Variables",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Robustness Check", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "The Access to Higher Education",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Indirect Effects and Heterogeneous Direct Effects",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Robustness Check", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Discussion and Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Notes", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "body starts without a heading: about 7,000 characters before the first section (Sociological Science prints the introduction unheaded). 'Abstract:' and 'Acknowledgments:' are run-in labels (found by text search); the acknowledgments follow the references. 'Compensatory advantages' / 'Multiplicative advantages' are panel labels of Figure 1, not headings. 'Comparing Probabilities and Controlling for Variables' may be a level-3 heading under 'Empirical Strategy'; without an outline it is kept at level 2. Run-in paragraph labels such as 'Pairwise comparisons and total inequality.' are not divisions."
+}

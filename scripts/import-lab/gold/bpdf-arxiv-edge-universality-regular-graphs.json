@@ -1,0 +1,155 @@
+{
+  "id": "bpdf-arxiv-edge-universality-regular-graphs",
+  "basis": "PDF outline (13 sections) agreeing with the printed Contents; numbered subsections from the Markdown headings",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "1 Introduction", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "1.1 Random d-regular graphs",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "1.2 Main Results", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "1.3 Parameters", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "2 Properties of the Green's functions",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "2.1 Resolvent identity", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "2.2 Woodbury formula", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "2.3 Schur complement formula",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "2.4 Ward identity", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "3 Local law for random d-regular graphs",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3.1 Locally tree-like graphs",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2 Green's function extension with general weights",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3.3 Local law of H", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "4 Edge universality.", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "4.1 Three-step strategy.", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "4.2 Loop equations and Green's function comparison",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.3 Self-consistent equation and the first loop equation",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "5 Local resampling", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "5.1 Green's function of resampled graph",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "6 Concentration via exchangeable pair",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "6.1 Sum of independent Bernoulli random variables",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "6.2 Random d-regular graphs",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "7 Expectation of Q(z).", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "7.1 Switching using the Schur complement formula",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "7.2 Proof of Theorem 7.3", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "8 Switching edges, the forest and admissible functions",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "8.1 Admissible functions", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "9 Switching using the Schur complement formula",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "10 Switching using the Woodbury formula",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "11 Proof for the self-consistent equation",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "11.1 Proof of Theorem 11.2",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "12 Proof of the first loop equation",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "13 Error from local resampling",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "13.1 Schur complement formula revisit",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "13.2 Proof of Theorem 13.1 and Theorem 13.2",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "References", "level": 1, "kind": "backmatter", "processable": false }
+  ],
+  "notes": "Lecture notes: the 13 numbered sections of the outline and printed Contents are the units; their numbered subsections (found with a regex over numbered short lines, which returned exactly the Markdown's own) are subsections. The run-in paragraph head 'Core and switching edges.' and theorem/proof labels are not divisions. The outline is real (titles match the Contents); titles carry the Contents' numbering and its trailing periods ('4 Edge universality.', '7 Expectation of Q(z).')."
+}

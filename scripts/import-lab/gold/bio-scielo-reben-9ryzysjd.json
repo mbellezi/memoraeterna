@@ -1,0 +1,93 @@
+{
+  "id": "bio-scielo-reben-9ryzysjd",
+  "basis": "Markdown headings and publisher HTML hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "RESUMEN",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "OBJETIVOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "MÉTODOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Aspectos éticos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Etapas do estudo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Justificativa para o estudo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "RESULTADOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "DISCUSSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Limitações do estudo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Contribuições para a área da enfermagem",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CONSIDERAÇÕES FINAIS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The 65 numbered questions marked as headings in RESULTADOS ('1) Os profissionais...') are items of the guide's tables (Quadros 1-5), not divisions. Author names, 'Como citar este artigo' and 'Autor Correspondente' are not divisions. The structured-abstract labels (Objetivos, Métodos...) inside the abstracts are not divisions."
+}

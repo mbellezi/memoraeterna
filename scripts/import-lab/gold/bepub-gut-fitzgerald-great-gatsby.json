@@ -1,0 +1,23 @@
+{
+  "id": "bepub-gut-fitzgerald-great-gatsby",
+  "basis": "EPUB nav (chapters I-IX) agreeing with the printed contents and the Markdown headings",
+  "divisions": [
+    { "title": "Table of Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "I", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "II", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "III", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "IV", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "V", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VI", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VII", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "VIII", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "IX", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav's first entry is the book's title line (no text of its own), left out as the document's title. The dedication and the d'Invilliers epigraph sit under the Table of Contents heading with no heading of their own."
+}

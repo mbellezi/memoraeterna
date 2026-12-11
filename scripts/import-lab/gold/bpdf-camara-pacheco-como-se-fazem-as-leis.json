@@ -1,0 +1,129 @@
+{
+  "id": "bpdf-camara-pacheco-como-se-fazem-as-leis",
+  "basis": "PDF outline and printed Sumário (five chapters) with numbered section headings from the Markdown",
+  "divisions": [
+    { "title": "Sumário", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Apresentação", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "Capítulo 1 Algumas noções iniciais",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Capítulo 2 Organização dos trabalhos legislativos",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "2.1 O Congresso Nacional e suas casas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "2.2 Órgãos internos", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "2.2.1 Mesas diretoras", "level": 3, "kind": "subsection", "processable": false },
+    { "title": "2.2.2 Lideranças", "level": 3, "kind": "subsection", "processable": false },
+    { "title": "2.2.3 Comissões", "level": 3, "kind": "subsection", "processable": false },
+    { "title": "2.2.4 Plenário", "level": 3, "kind": "subsection", "processable": false },
+    {
+      "title": "2.3 O princípio da proporcionalidade partidária",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.4 Legislaturas, sessões legislativas e sessões ordinárias",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 3 O processo legislativo ordinário",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3.1 O processo na Câmara dos Deputados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.1 Apresentação, recebimento e encaminhamento do projeto",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.2 O processo em cada comissão",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.3 Encaminhamentos após aprovação do parecer",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1.4 A apreciação no Plenário",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3.1.5 Redação final", "level": 3, "kind": "subsection", "processable": false },
+    {
+      "title": "3.2 Segunda parte: o processo no Senado Federal",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "3.2.1 Comissões", "level": 3, "kind": "subsection", "processable": false },
+    { "title": "3.2.2 Plenário", "level": 3, "kind": "subsection", "processable": false },
+    { "title": "3.2.3 Redação final", "level": 3, "kind": "subsection", "processable": false },
+    {
+      "title": "Capítulo 4 Procedimentos especiais de tramitação de proposições",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "4.1 Propostas de emenda à Constituição",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "4.2 Projetos de código", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "4.3 Medidas provisórias", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "4.4 Proposições em regime de urgência",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 5 A destinação das proposições aprovadas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "5.1 Os encaminhamentos entre as casas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5.2 Encaminhamento para sanção ou veto",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "5.3 Promulgação", "level": 2, "kind": "subsection", "processable": false }
+  ],
+  "notes": "The PDF outline and the printed Sumário list only the Apresentação and the five chapters; the numbered section headings (x.y, x.y.z) printed in the body are kept as subsections, as in the EPUB sibling. Unnumbered deeper headings (Providências iniciais, Discussão, Câmara/Senado lists, 'NÚMERO DE MEMBROS DAS COMISSÕES') and two list items the converter promoted to headings are left out. The Apresentação (about 2,700 characters, signed by the Chamber's president) is short front matter."
+}

@@ -1,0 +1,101 @@
+{
+  "id": "hum-hssc-2024-11-742-design-thinking",
+  "basis": "PDF outline (authored, two levels) cleaned of glued spaces; Markdown and run-in labels confirm; hint agrees on level 1",
+  "divisions": [
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Conceptual framework", "level": 1, "kind": "section", "processable": true },
+    { "title": "Design thinking", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "DT models", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "DT’s effects and research gaps",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Research purpose", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Method", "level": 1, "kind": "section", "processable": true },
+    { "title": "Literature searching", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Selecting criteria and process",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Literature Quality and Bias Assessment",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Coding potential moderators",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Background moderators", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Method moderators", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Data analysis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "Publication Bias", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Homogeneity test and sensitivity analysis",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "General characteristics of the included 25 studies",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Overall effect size", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Moderator analysis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Learning outcome", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Class size", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Treatment duration", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Grade level", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Subject", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "DT model", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Team size", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Region", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Discussions and implications", "level": 1, "kind": "section", "processable": true },
+    { "title": "Learning outcome", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Class size", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Treatment duration", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Grade level", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Subject", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "DT model", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Team size", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Region", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Implications for future practice and work",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusions, limitations and future research",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "Conclusions", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Limitations, research gaps, and future directions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Data availability", "level": 1, "kind": "backmatter" },
+    { "title": "References (*included in this meta-analysis)", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "Author contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Competing interests", "level": 1, "kind": "backmatter" },
+    { "title": "Ethical approval", "level": 1, "kind": "backmatter" },
+    { "title": "Informed consent", "level": 1, "kind": "backmatter" },
+    { "title": "Additional information", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Humanities and Social Sciences Communications (Nature family). The abstract is printed without a heading, so the hint's 'Abstract' is not listed; 'ARTICLE' and 'OPEN' are journal labels. 'Introduction' is a run-in heading before a drop cap, absent from the Markdown headings (found by a regex). All level-2 items except 'Moderator analysis' are bold run-in labels ending with a period; the outline lists them flat at level 2, which is followed, though in print 'Learning outcome' to 'Region' under Results probably sit under 'Moderator analysis' (level 3). The outline glues words ('DTmodels', 'Classsize', 'PublicationBias'); titles are given with their spaces. The outline repeats the References entry; listed once. 'Ethical approval' and 'Informed consent' are printed headings missing from the outline. 'Funnel Plot of Precision by Fisher's Z' is figure text."
+}

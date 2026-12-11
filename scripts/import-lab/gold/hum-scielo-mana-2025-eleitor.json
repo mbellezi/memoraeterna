@@ -1,0 +1,84 @@
+{
+  "id": "hum-scielo-mana-2025-eleitor",
+  "basis": "Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Palavras iniciais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "A saúde e a ajuda: argumentos e justificações",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "“Dei um voto para ajudar”: voto, escolhas eleitorais e condutas",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "“O eleitor não é bobo”: os políticos e os nexos entre a ajuda e o trabalho na saúde",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Temas inegociáveis e êxito político: moralidades e desmoralizações",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Favores prestigiosos, favores degradantes e “compra de votos”",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Palavras finais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Notas",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Resumen",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Declaração de Disponibilidade de Dados",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Resumo, Resumen and Abstract are printed at the end, after the references, each under its own translated title (the title lines are not divisions). Agradecimentos is a plain line in the converted text, printed after the abstracts together with the author's bio (not a division). Quotation marks follow the HTML (the converter writes straight single quotes)."
+}

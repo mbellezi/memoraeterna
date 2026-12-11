@@ -1,0 +1,67 @@
+{
+  "id": "bepub-wsexport-paine-common-sense",
+  "basis": "EPUB nav (Introduction, Common Sense, Appendix) with the four section titles found in the text",
+  "divisions": [
+    {
+      "title": "Title page",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Common Sense Addressed to the Inhabitants of America",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "INTRODUCTION.",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "COMMON SENSE.",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Of the Origin and Design of Government in general, with concise Remarks on the English Constitution.",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Of Monarchy and hereditary Succession.",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Thoughts on the present State of American Affairs.",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Of the present Ability of America, with some miscellaneous Reflections.",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Appendix",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "About",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav's three content entries are the Introduction, the body ('Common Sense') and the Appendix. The body holds the pamphlet's four sections, listed on the title page as subjects I-IV and printed as italic title lines in the text; they are the units, under 'COMMON SENSE.' as a part (no text of its own before the first section). The Appendix is a unit (appendix). Paine's Introduction (about 1,970 characters) is short front matter. The export's 'Title page' and the transcribed 1776 title page (nav 'Common Sense Addressed to the Inhabitants of America') are front matter; 'About this digital edition' is back matter. The scan transcription splits words at the long s ('Succe s s ion'); titles are written with the spaces removed. 'FINIS' lines are not divisions. Orchestrator: titles of the export's own pages and of the appendix use the navigation's wording, as the conventions ask."
+}

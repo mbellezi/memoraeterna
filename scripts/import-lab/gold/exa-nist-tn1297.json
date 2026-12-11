@@ -1,0 +1,88 @@
+{
+  "id": "exa-nist-tn1297",
+  "basis": "Markdown headings with printed numbering; NIST web hint for the appendix level",
+  "divisions": [
+    { "title": "Preface to the 1994 Edition", "level": 1, "kind": "frontmatter" },
+    { "title": "FOREWORD", "level": 1, "kind": "frontmatter" },
+    { "title": "1. Introduction", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "2. Classification of Components of Uncertainty",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3. Type A Evaluation of Standard Uncertainty",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4. Type B Evaluation of Standard Uncertainty",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5. Combined Standard Uncertainty",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "6. Expanded Uncertainty", "level": 1, "kind": "section", "processable": true },
+    { "title": "7. Reporting Uncertainty", "level": 1, "kind": "section", "processable": true },
+    { "title": "8. References", "level": 1, "kind": "backmatter" },
+    {
+      "title": "Appendix A Law of Propagation of Uncertainty",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "Appendix B Coverage Factors", "level": 1, "kind": "appendix", "processable": true },
+    {
+      "title": "Appendix C STATEMENTS OF UNCERTAINTY ASSOCIATED WITH MEASUREMENT RESULTS",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "1. Background", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "2. Policy", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "3. Responsibilities", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "4. Exceptions", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "5. References Cited", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Appendix D Clarification and Additional Guidance",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "D.1 Terminology", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "D.2 Identification of uncertainty components",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "D.3 Equation (A-2)", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "D.4 Measurand defined by the measurement method; characterization of test methods; simple calibration",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "D.5 t and the quantile t1−α",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "D.6 Uncertainty and units of the SI; proper use of the SI and quantity and unit symbols",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "D.7 References", "level": 2, "kind": "subsection", "processable": false }
+  ],
+  "notes": "NIST Technical Note (no PDF outline, no printed contents). Cover, title page, the Department of Commerce credits page and the report title repeated before section 1 are not divisions. Preface (about 2,500 characters) and Foreword (about 3,800 characters) are front matter. The numbered paragraphs (1.1, 2.1, ...), the 'NOTES' blocks, the glossary entries D.1.1.1-D.1.1.8 with their 'NOTES' and 'TN 1297 Comments' labels, and table captions are not divisions. Appendix C reproduces 'Appendix E' of the NIST Administrative Manual: its repeated 'NIST Technical Communications Program' line is that document's running head, 'APPENDIX E' its own label, and its numbered headings 1-5 are taken as level-2 subsections; the hint names Appendix C after the running head. '8. References' is numbered like a section but is the reference list (back matter). D.5's symbol is garbled in the converted text ('t 1 p α'); the title is approximate."
+}

@@ -1,0 +1,31 @@
+{
+  "id": "bio-pnas-pmc9926174",
+  "basis": "PDF outline (authored) checked against text slices; publisher XML hint confirms level 1",
+  "divisions": [
+    { "title": "Significance", "level": 1, "kind": "frontmatter" },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "The Repeat-Driven Expansion of Bsal.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "The “Two-Speed” Compartmentalized Genome of Bsal.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "M36 Metalloprotease Expansion Linked to TEs.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Materials and Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Data, Materials, and Software Availability", "level": 1, "kind": "backmatter" },
+    { "title": "ACKNOWLEDGMENTS", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "body starts without a heading: about 6,000 characters before the first section (the PNAS introduction, interrupted by the Significance box). The abstract is printed without a heading and the reference list without a title, so neither is listed. The three Results subsections, 'Data, Materials, and Software Availability' and 'ACKNOWLEDGMENTS' are run-in bold headings (named in the outline). The outline's 'Supporting Information' (p11, with an 'Anchor 19' child) has no heading in the converted text and is left out; the keyword line is not a division."
+}

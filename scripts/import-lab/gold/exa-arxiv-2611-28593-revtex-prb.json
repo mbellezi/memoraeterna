@@ -1,0 +1,85 @@
+{
+  "id": "exa-arxiv-2611-28593-revtex-prb",
+  "basis": "Markdown headings with RevTeX roman and letter numbering; arXiv HTML hint confirms level 1",
+  "divisions": [
+    { "title": "I. INTRODUCTION", "level": 1, "kind": "section", "processable": true },
+    { "title": "II. MODEL AND METHOD", "level": 1, "kind": "section", "processable": true },
+    { "title": "A. Model Hamiltonian", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "B. Magnetic observables", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "III. NONINTERACTING ELECTRONIC STRUCTURE",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "A. Momentum-dependent spin splitting and band reconstruction",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "B. Van Hove singularities",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "IV. EVOLUTION OF MAGNETIC CORRELATIONS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "A. Phase diagram of the NN altermagnetic model",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "B. Phase diagram of the combined model",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "C. Spatial range of the magnetic correlations",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "D. Magnetic correlations near and away from half filling",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "V. CONCLUSION", "level": 1, "kind": "section", "processable": true },
+    { "title": "ACKNOWLEDGMENT", "level": 1, "kind": "backmatter" },
+    {
+      "title": "APPENDIX A: NONINTERACTING ELECTRONIC STRUCTURE OF THE NN MODEL",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "APPENDIX B: FINITE-SIZE DEPENDENCE OF THE COMBINED MODEL PHASE DIAGRAM",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "APPENDIX C: EXACT DIAGONALIZATION",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "APPENDIX D: DEPENDENCE ON THE TRIAL WAVE FUNCTION",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    }
+  ],
+  "notes": "RevTeX (PRB) prints the abstract and the reference list without headings, so the hint's 'Abstract' and 'References' are not listed; the unheaded reference list starts in the converted text inside Appendix C (two-column reading order) and runs to the end. No PDF outline."
+}

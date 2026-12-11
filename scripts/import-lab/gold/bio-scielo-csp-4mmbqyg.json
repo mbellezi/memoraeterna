@@ -1,0 +1,72 @@
+{
+  "id": "bio-scielo-csp-4mmbqyg",
+  "basis": "Markdown headings and publisher HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Métodos",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Resultados",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Discussão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Conclusão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Colaboradores",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Informações adicionais",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Resumen",
+      "level": 1,
+      "kind": "frontmatter"
+    }
+  ],
+  "notes": "Brief communication (COMUNICAÇÃO BREVE). Abstract and Resumen are printed at the end, after the references; listed where printed. Correspondência and 'Figura 1' are not divisions."
+}

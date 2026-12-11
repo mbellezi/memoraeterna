@@ -1,0 +1,52 @@
+{
+  "id": "bio-bmcph-s12889-020-09639-9",
+  "basis": "PDF outline (authored, two levels) confirmed by the Markdown headings and the publisher HTML hint",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Background", "level": 1, "kind": "section", "processable": true },
+    { "title": "Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Search methods", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Inclusion and exclusion criteria",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Study selection", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Data extraction", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Quality appraisal", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Data synthesis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Meta-analysis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "Search result", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Description of included studies",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Risk of Bias assessment", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Qualitative synthesis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Meta-analyses", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Strengths of the review", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Limitations of the review",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Supplementary information", "level": 1, "kind": "backmatter" },
+    { "title": "Abbreviations", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "Authors’ contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Funding", "level": 1, "kind": "backmatter" },
+    { "title": "Availability of data and materials", "level": 1, "kind": "backmatter" },
+    { "title": "Ethics approval and consent to participate", "level": 1, "kind": "backmatter" },
+    { "title": "Consent for publication", "level": 1, "kind": "backmatter" },
+    { "title": "Competing interests", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "The structured-abstract labels (the outline's children of Abstract) are not divisions. 'Author details' (affiliations), the 'Received/Accepted' line and the closing 'Publisher's Note' boilerplate are left out. The 'Background' heading is a text block in the Markdown but is the first body section in the outline."
+}

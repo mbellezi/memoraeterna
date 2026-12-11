@@ -1,0 +1,70 @@
+{
+  "id": "bio-scielo-resr-swmbh",
+  "basis": "Numbered Markdown headings, run-in abstract labels",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1. Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2. Fundamentação teórica",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1. Análise territorial",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2. Territórios de Planejamento do estado de Sergipe",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.3. Programa Territórios da Cidadania",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3. Metodologia",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4. Resultados e discussão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "5. Conclusões",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "6. Referências",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Resumo and Abstract are printed as run-in labels ('Resumo:', 'Abstract:') at the start of the paragraphs. Numbered lines such as '4. O IBGE considera...' are footnotes, not sections."
+}

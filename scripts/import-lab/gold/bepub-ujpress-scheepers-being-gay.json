@@ -1,0 +1,84 @@
+{
+  "id": "bepub-ujpress-scheepers-being-gay",
+  "basis": "Printed Contents page (the nav only repeats 'Prelims'/'Introduction' per page file)",
+  "divisions": [
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prologue",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1 Negotiating spaces: Confronting myriad experiences",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "2 Defying heteronormativity: A black gay man's experiences in a heteropatriarchal rural space",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3 The people you associate yourself with can either break or build you, watch out!",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "4 My journey to becoming",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "5 The Brotherhood",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "6 Mommy Knows, So Who Cares?",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "7 Breathe",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Letters to our younger selves",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Definition of concepts",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Acknowledgements",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Contributors",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav has 98 entries, one per page file, all titled 'Prelims' or 'Introduction': not structure. The printed Contents lists the Prologue, seven numbered life-stories (each by a different author, the author line not part of the title), 'Letters to our younger selves', Definition of concepts, Acknowledgements and Contributors; the Markdown has no headings, and each title also recurs as a running head on every page, which is not a division. The seven stories and the collective 'Letters to our younger selves' are the units. The Prologue (editor's piece with a poem, about 8,500 characters) is listed without the processable flag. Unnumbered sub-headings inside stories (e.g. 'Narrative moments', 'Primary and high school', 'University' in story 1) are not in the Contents and are not listed. No 'References' heading was found, contrary to the curators' hint."
+}

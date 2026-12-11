@@ -1,0 +1,31 @@
+{
+  "id": "exa-scipost-2025-van-rees-lightcone",
+  "basis": "PDF outline (LaTeX) and printed contents with numbering; Markdown for unnumbered headings",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1 Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "2 Definitions", "level": 1, "kind": "section", "processable": true },
+    { "title": "3 Asymptotics", "level": 1, "kind": "section", "processable": true },
+    { "title": "4 Consequences", "level": 1, "kind": "section", "processable": true },
+    { "title": "Monomial twist density", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Lightcone limit on the second sheet",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "5 Outlook", "level": 1, "kind": "section", "processable": true },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "A Mathematical results", "level": 1, "kind": "appendix", "processable": true },
+    {
+      "title": "B Lightcone and conformal blocks",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "B.1 Lightcone blocks", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "B.2 Conformal blocks", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "SciPost Physics. The contents list on page 1 sits under the abstract on the title page, not on a page of its own, so it is not listed. 'Monomial twist density' and 'Lightcone limit on the second sheet' are unnumbered headings standing on their own lines in section 4 (absent from the outline and the contents list, so starred subsections); kept as level-2 subsections. Theorem and lemma labels are not divisions. The received/accepted/published block is title-page furniture. No hint for this id."
+}

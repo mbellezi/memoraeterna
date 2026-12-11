@@ -1,0 +1,30 @@
+{
+  "id": "exa-bjoc-20-100-silylene-c60",
+  "basis": "PDF outline (authored, two levels) confirmed by the Markdown headings and the publisher HTML hint",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Results and Discussion", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Synthesis of bis-silylene adduct 3",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Theoretical calculations", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Electrochemical measurements of 3",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Experimental", "level": 1, "kind": "section", "processable": true },
+    { "title": "Supporting Information", "level": 1, "kind": "backmatter" },
+    { "title": "Funding", "level": 1, "kind": "backmatter" },
+    { "title": "Author Contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Data Availability Statement", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "'Full Research Paper' (journal label), the Address / Email / Keywords lines, the two 'Supporting Information File' item labels and the closing 'License and Terms' boilerplate are not divisions. 'ORCID iDs' (outline entry, absent from the hint) is an author-identifier block, treated like affiliations and left out. The converter glued 'Results and Discussion' to its first subsection heading."
+}

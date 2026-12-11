@@ -1,0 +1,13 @@
+{
+  "id": "exa-ejc-2025-p4-58-oriented-paths",
+  "basis": "PDF outline (LaTeX) with printed numbering; arXiv HTML hint agrees",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "1 Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "2 The proof of Theorem 4", "level": 1, "kind": "section", "processable": true },
+    { "title": "3 Remarks", "level": 1, "kind": "section", "processable": true },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Mathematics paper. 'Case A. 2 ⩽ γ ⩽ t' and 'Case B. γ > t' are proof cases, and 'Claim 13/14/15' are claim labels inside the proof of Theorem 4; none is a division (the outline has no subsections). The subject-classification line is not a division."
+}

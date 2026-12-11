@@ -1,0 +1,49 @@
+{
+  "id": "exa-arxiv-2611-09796-ieee-access",
+  "basis": "PDF outline (LaTeX) with printed roman numbering from the Markdown; arXiv HTML hint agrees",
+  "divisions": [
+    { "title": "ABSTRACT", "level": 1, "kind": "frontmatter" },
+    { "title": "NOTATIONS", "level": 1, "kind": "frontmatter" },
+    { "title": "I. INTRODUCTION", "level": 1, "kind": "section", "processable": true },
+    { "title": "II. PROBLEM FORMULATION", "level": 1, "kind": "section", "processable": true },
+    { "title": "III. THE MAIN RESULT", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "IV. GENERALIZATION TO ARBITRARY LOADS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "V. COMPARISON TO RELATED PREVIOUS RESULTS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "VI. CASE STUDY 1: LOADS LOCATED ON THE SAME BUSES AS GENERATORS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "VII. CASE STUDY 2: STABILITY UNDER THE DC POWER-FLOW APPROXIMATION",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "VIII. CASE STUDY 3: NUMERICAL RESULTS FOR STANDARD “MATPOWER” CASE STUDIES",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "IX. DISCUSSION AND CONCLUSIONS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "REFERENCES", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "IEEE Access layout. 'ABSTRACT' and 'INDEX TERMS' are run-in labels on page 1 (the abstract is listed, the keywords are not). 'NOTATIONS' is an unnumbered nomenclature list before the Introduction (the hint lists it at level 1); taken as front matter. 'Theorem 1.' and 'Remarks concerning the theorem:' are theorem/remark labels, not divisions. The outline's four children of REFERENCES are the authors' biography paragraphs (a name in bold opening each), not headed sections, so they are left out. Converter garbles: section II's heading is merged with column text ('... prove that the matrix H') and section VII's heading is preceded by equation debris ('i =2 k =2 G 2 G')."
+}

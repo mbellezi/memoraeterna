@@ -1,0 +1,180 @@
+{
+  "id": "bpdf-usgs-eruptions-hawaiian-volcanoes",
+  "basis": "PDF outline (two levels) agreeing with the printed Contents and the Markdown headings",
+  "divisions": [
+    {
+      "title": "Preface",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Introduction",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Origin of the Hawaiian Islands",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Hawaiian Legends and Early Scientific Work",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Plate Tectonics and the Hawaiian Hot Spot",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Hawaiian Eruptions in Written History",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Volcano Monitoring and Research",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Volcano Monitoring",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Volcano Inflation and Deflation During Eruptions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Anticipating Eruptions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Kīlauea’s Volcanic “Plumbing System”",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Hawaiian Eruptive Style—Lava Flows to Powerful Explosions",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "“Nonexplosive” or Weakly Explosive Eruptions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Explosive Eruptions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Hawaiian Volcanic Products, Landforms, and Structures",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Lava Flows",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Fragmental Volcanic Products",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Volcanic Landforms and Structures",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Kama‘ehuakanaloa—The Newest Hawaiian Volcano",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Volcanic Hazards and Benefits",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Hazards and Risks",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Volcanic Air Pollution",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Volcanic Benefits",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Benefits of Research at the U.S. Geological Survey Hawaiian Volcano Observatory",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Selected Readings",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Selected Videos and DVDs",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Selected Websites",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Glossary",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "This is the 2024 version 3.0 of the booklet: the outline and Contents say 'Hawaiian Eruptions in Written History', 'Hawaiian Eruptive Style—Lava Flows to Powerful Explosions' and 'Kama‘ehuakanaloa—The Newest Hawaiian Volcano' where the curators' hint (older edition) has 'Recorded History', 'Powerful but Usually Benign' and 'Lō‘ihi'. The eight titled chapters are the units, their outline sub-entries subsections. 'Volcanic Landforms and Structures' (outline p. 51) has no heading in the converted text. The Introduction (about 4,000 characters) is listed without the flag; the Preface (about 2,700) is short front matter. The website URLs promoted to headings under 'Selected Websites', figure captions and sidebars are not divisions."
+}

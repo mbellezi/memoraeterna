@@ -1,0 +1,84 @@
+{
+  "id": "hum-scielo-delta-2025-relativas",
+  "basis": "Numbered Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1. Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2. O emprego de orações relativas nas línguas do mundo e nas línguas crioulas",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3. As relativas resumptivas no contexto da polarização sociolinguística do Brasil",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4. As orações relativas resumptivas na norma culta do Rio de Janeiro em três sincronias (1970-1990-2020)",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Condicionamentos estruturais do emprego do pronome resumptivo na norma urbana culta do Rio de Janeiro em três sincronias (1970-1990-2020)",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "O encaixamento social do emprego do pronome resumptivo na norma urbana culta do Rio de Janeiro em três sincronias (1970-1990-2020)",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "5. Considerações finais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Conflito de interesses",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Contribuição dos autores",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Disponibilidade de dados",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The two unnumbered subsections of section 4 were found by a regex over short lines of the converted text; the first one is a plain line there, not a # heading. '(5) Tem uns i lá...' is a numbered linguistic example and 'Artigos' the journal section label, not divisions. The converter writes '(19701990-2020)' in the subsection titles; the printed form is restored."
+}

@@ -1,0 +1,121 @@
+{
+  "id": "bpdf-macunaima-camara",
+  "basis": "PDF outline (Apresentação, chapters I-XVII, Epílogo) checked against the Markdown headings",
+  "divisions": [
+    {
+      "title": "Apresentação",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "I – Macunaíma",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "II – Maioridade",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "III – Ci, mãe do mato",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IV – Boiuna Luna",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "V – Piaimã",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VI – A francesa e o gigante",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VII – Macumba",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VIII – Vei, a Sol",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IX – Carta pras icamiabas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "X – Pauí-Pódole",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XI – A velha Ceiuci",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XII – Teque-teque, chupinzão e a injustiça dos homens",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XIII – A piolhenta do Jiguê",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XIV – Muiraquitã",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XV – A pacuera de Oibê",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XVI – Uraricoera",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XVII – Ursa Maior",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Epílogo",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    }
+  ],
+  "notes": "The outline is real structure and agrees with the curators' hint. The Apresentação is about 1,600 characters (the novel opens with 'No fundo do mato-virgem' near offset 3,700), so short front matter. Chapter headings missing from the converted text: I, III, V, VII, VIII and X (no numeral or title line found by a regex); XII, XIV and XVII survive only as plain lines; the rest are Markdown headings. Many Markdown headings are dialogue or verse lines promoted by the converter. The Epílogo is the narrative's close (the parrot passes the story to the narrator) and is a unit."
+}

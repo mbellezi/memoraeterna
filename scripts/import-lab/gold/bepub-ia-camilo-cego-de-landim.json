@@ -1,0 +1,25 @@
+{
+  "id": "bepub-ia-camilo-cego-de-landim",
+  "basis": "low-confidence: OCR text only (no nav, no headings); one novella between dedication and catalogue",
+  "divisions": [
+    {
+      "title": "AO S^í^t*iflí1M«",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "o CEGO DE LANDIM",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "DE Oaiiiillo Oaí!^tello Uraiieo A VEISJD^ ISA",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Internet Archive auto-EPUB: empty nav, no Markdown headings, OCR noise. Pattern searches for chapter numerals or capitalised headings found none, so the novella is one unit with no internal divisions, opening with the line 'o CEGO DE LANDIM' (OCR as printed) and ending with the date line 'S. Miguel de Seide- Julho de 1876.'. Before it: title pages and the imprint (not divisions) and a one-sentence dedication whose heading the OCR mangled ('AO S^í^t*iflí1M«', kept as read). After it: the publisher's catalogue of Camilo's works ('Obras de Camillo Castello Branco à venda na Empreza Litteraria Fluminense', OCR-mangled title kept as read), back matter. The Internet Archive notice is the distributor's header, not a division. Titles are OCR strings because no clean text exists; a matcher should treat them loosely."
+}

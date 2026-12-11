@@ -1,0 +1,204 @@
+{
+  "id": "bepub-arquivologia-patrimonio-musical",
+  "basis": "EPUB NCX (four essays, preface, presentation) plus the unmarked inner heading lines",
+  "divisions": [
+    {
+      "title": "Front Matter / Elementos Pré-textuais / Páginas Iniciales",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prefácio",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Apresentação",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Fundamentos para uma arquivologia musical",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introdução",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conceitos fundamentais",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Patrimônio musical",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Processos básicos",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Para concluir",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referências Bibliográficas",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Perspectivas de integração do patrimônio musical brasileiro",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introdução",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Patrimônio Cultural",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Integração e recuperação da informação",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusões em perspectiva",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referências Bibliográficas",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "O patrimônio musical na Bahia: diagnóstico, estratégias e propostas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Apresentação",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Antecedentes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Sobre o projeto e a sua articulação",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Primeira etapa do projeto - Chamado de atenção regional e nacional",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Problemas encontrados",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Soluções propostas",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Segunda etapa do projeto - Afirmação regional e articulação federal",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Breve descrição do SICAMB",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Outros aspectos e atividades desenvolvidas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Resultados esperados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referências Bibliográficas",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Acervo Curt Lange – UFMG: apresentação e perspectivas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introdução",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "O Acervo Curt Lange - UFMG",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "ACL-UFMG - Perspectivas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referências bibliográficas",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The four essays are the units. The Markdown has no '#' headings; the essays' inner section titles are plain lines, listed as subsections (figure and table captions, the a)-h) list items and the closing address block are left out). In the Bahia essay, 'Problemas encontrados', 'Soluções propostas' and 'Breve descrição do SICAMB' are read as level 3 under the project-stage sections, a judgement from their wording (no typography to confirm). The Prefácio (about 5,300 characters) is listed without the processable flag; the Apresentação (about 2,900) is short front matter. The SciELO front-matter page (cover, credits, catalogue record) is the NCX's first entry."
+}

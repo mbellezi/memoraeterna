@@ -1,0 +1,69 @@
+{
+  "id": "hum-scielo-rbh-2020-v40n83-jacobeus",
+  "basis": "Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Sobre a Jacobeia",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Prelados jacobeus na América portuguesa",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Rigorosos ma non troppo",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Olhares jacobeus sobre a sociedade luso-americana",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Pardos e negros",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Medidas relativas à população escravizada",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Considerações finais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "NOTAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "body starts without a heading: about 1,600 characters before the first section. The HTML hints give the section titles in capitals; the converted PDF text has them in sentence case, which is kept. 'Pardos e negros' and 'Medidas relativas à população escravizada' could be read as subsections of 'Olhares jacobeus...'; the HTML lists them at the top level, which is followed."
+}

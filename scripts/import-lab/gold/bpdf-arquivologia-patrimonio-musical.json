@@ -1,0 +1,34 @@
+{
+  "id": "bpdf-arquivologia-patrimonio-musical",
+  "basis": "Printed Sumário (preface, presentation, four contributions) checked against the Markdown headings",
+  "divisions": [
+    { "title": "Sumário", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Prefácio", "level": 1, "kind": "frontmatter" },
+    { "title": "Apresentação", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "Fundamentos para uma arquivologia musical",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Perspectivas de integração do patrimônio musical brasileiro",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "O Patrimônio Musical na Bahia: Diagnóstico, Estratégias e Propostas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Acervo Curt Lange - UFMG: apresentação e perspectivas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    }
+  ],
+  "notes": "No PDF outline. The Sumário lists only the preface, the presentation and the four contributions (with their authors, which are not divisions); the contributions' internal headings (Introdução, Conceitos fundamentais, Referências Bibliográficas...) are not in the Sumário and are left out. The Prefácio runs about 5,400 characters, so it is listed without the flag; the Apresentação is just under 3,000 and keeps processable false."
+}

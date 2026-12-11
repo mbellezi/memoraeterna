@@ -1,0 +1,49 @@
+{
+  "id": "bpdf-at4ssl-proceedings-2023",
+  "basis": "PDF outline (front matter, Long Papers, Short Papers, six papers) with author names stripped",
+  "divisions": [
+    { "title": "Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Preface by the Workshop Organizers", "level": 1, "kind": "frontmatter" },
+    { "title": "AT4SSL 2023 Committees", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Workshop Program", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Long Papers", "level": 1, "kind": "part", "processable": false },
+    {
+      "title": "Analyzing the Potential of Linguistic Features for Sign Spotting: A Look at Approximative Features",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "A Linked Data Approach for linking and aligning Sign Language and Spoken Language Data",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "An Open-Source Gloss-Based Baseline for Spoken to Signed Language Translation",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Short Papers", "level": 1, "kind": "part", "processable": false },
+    {
+      "title": "A New English-Dutch-NGT Corpus for the Hospitality Domain",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "BSL-Hansard: A parallel, multimodal corpus of English and interpreted British Sign Language data from parliamentary proceedings",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Towards Accommodating Gerunds within the Sign Language Lexicon",
+      "level": 2,
+      "kind": "chapter",
+      "processable": true
+    }
+  ],
+  "notes": "Proceedings: each paper is a unit. The outline entries prefix each paper with its authors ('Name, Name and Name. Title'); the gold keeps the title only. 'Long Papers' and 'Short Papers' are outline entries that only group papers (kind part). The papers' own sections (Abstract, 1 Introduction..., References, appendices, numbered 'Example' labels) are below what the outline and the Contents list and are left out. Two outline titles were cut in the evidence sheet; their full wording was checked against the Markdown heading and the curators' hint. The Preface runs about 4,800 characters, so it is listed without the flag."
+}

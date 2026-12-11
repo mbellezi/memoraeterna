@@ -1,0 +1,27 @@
+{
+  "id": "bepub-gut-wilde-importance-earnest",
+  "basis": "EPUB nav (three acts with a SCENE heading each) matching the Markdown headings",
+  "divisions": [
+    { "title": "THE PERSONS IN THE PLAY", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "THE SCENES OF THE PLAY", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "LONDON: ST. JAMES’S THEATRE",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    { "title": "FIRST ACT", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "SCENE", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "SECOND ACT", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "SCENE", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "THIRD ACT", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "SCENE", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The title and subtitle ('A Trivial Comedy for Serious People') entries of the nav are the document's title, not divisions. The first-night cast list (LONDON: ST. JAMES'S THEATRE) is front matter with the list of persons. Each act's SCENE heading opens a stage-setting description at the act's very start; kept as a subsection because the nav lists it."
+}

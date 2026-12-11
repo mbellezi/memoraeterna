@@ -1,0 +1,46 @@
+{
+  "id": "bio-scielo-cr-srwbkg",
+  "basis": "Markdown headings; no outline, no hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "MATERIAL E MÉTODOS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "RESULTADOS E DISCUSSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "CONCLUSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The English title line between ABSTRACT and INTRODUÇÃO is the article's title, not a division. No acknowledgements heading found (regex over short lines)."
+}

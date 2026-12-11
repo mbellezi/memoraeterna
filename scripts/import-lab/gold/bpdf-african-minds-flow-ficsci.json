@@ -1,0 +1,44 @@
+{
+  "id": "bpdf-african-minds-flow-ficsci",
+  "basis": "Printed table of contents (19 numbered pieces) checked against the Markdown headings",
+  "divisions": [
+    { "title": "Table of Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Acknowledgements", "level": 1, "kind": "frontmatter", "processable": false },
+    {
+      "title": "Notes from an Invited Scientist",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Sizakele to the Blood Ocean", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Igazi Liyathetha", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Abazindla: The Prologue", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Umcimbi Wegazi", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "The Form of the Fibre is Shaped by the Follicle",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Fix the Hair, Fix the Child", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "BLOOD/BRAIN/BARRIER: A Mindplay",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Coagulation: A Tribute", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "It Comes from Nowhere", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Poems", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Fractals", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Always in Motion", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Artefacts", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Unrooted", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Notes on Boundary and Flow", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "RatHeart-LoveSong", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "lab rat", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "An Interplay with Flow", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Biographies", "level": 1, "kind": "backmatter", "processable": false }
+  ],
+  "notes": "The PDF outline is nine '_GoBack' Word bookmarks, not structure. The contents page lists 19 numbered pieces with their authors ('... by Name'); the gold keeps the titles without the bylines. The headings inside pieces (the screenplay's scene lines and speaker names, the letters' sub-headings in 'Fix the Hair', 'Poems' with its two poems 'Overdrive' and 'Regenerate', the section heads of 'Notes on Boundary and Flow') are inside the units and below what the contents page lists, so they are left out. 'Biographies' is printed in the contents at p. 092 (the table row was split by the converter)."
+}

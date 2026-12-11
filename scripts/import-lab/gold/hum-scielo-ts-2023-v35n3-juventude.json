@@ -1,0 +1,52 @@
+{
+  "id": "hum-scielo-ts-2023-v35n3-juventude",
+  "basis": "Markdown headings and HTML hints",
+  "divisions": [
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "A estratificação do acesso à educação básica no Brasil",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Modos de articulação entre estudo e trabalho",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Discussão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Referências Bibliográficas",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Anexo 1 Coeficientes do modelo de regressão (2012-2022)",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    }
+  ],
+  "notes": "The annex (a regression table printed after the references, a plain line 'anexo 1 ...' in the converted text, small capitals in print) is taken as an appendix. Resumo and Abstract are printed at the end, each followed by the title in its language (not divisions)."
+}

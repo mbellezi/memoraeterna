@@ -1,0 +1,57 @@
+{
+  "id": "bio-plos-pone-0021200",
+  "basis": "Markdown headings; publisher HTML hint sets level 1 (Conclusion under Discussion)",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Genetic diversity, heterozygosity and clonality",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Genetic Structure among reefs and regions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Fine-scale spatial genetic structure (SGS) on reefs",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Population Structure", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Comparisons with brooding Indo-West Pacific P. damicornis populations",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Fine-scale Population Genetic Structure",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Clonal structure", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Conclusion", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Materials and Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Sampling Sites", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Sampling and Genetic analyses",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Population genetics", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Supporting Information", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "Author Contributions", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Methods-last PLOS ONE (2011). The hint's top level has no Conclusion, so 'Conclusion' is the last subsection of Discussion. 'Comparisons with brooding...' may be a level-3 heading under 'Population Structure' in print; with no outline it is kept at level 2. The structured-abstract labels are not divisions. The Markdown puts References before Supporting Information, Acknowledgments and Author Contributions (a reading-order slip of the two-column end page); the gold follows the journal's printed order, which ends with References."
+}

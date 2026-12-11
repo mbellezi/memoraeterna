@@ -1,0 +1,45 @@
+{
+  "id": "exa-rbef-2016-v38n3-castro-elliptical-orbits",
+  "basis": "PDF outline (authored, two levels) with printed numbering from the Markdown; SciELO hint agrees",
+  "divisions": [
+    { "title": "1. Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "2. History Overview", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "2.1. Niels Bohr's contributions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2. Arnold Sommerfeld's formulation",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3. Quantization of the Orbits",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    { "title": "4. A Few Shortcuts", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "4.1. Integrating in theta",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "4.2. Integrating in time", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "5. Further Developments", "level": 1, "kind": "section", "processable": true },
+    { "title": "A. Complex Integration", "level": 1, "kind": "appendix", "processable": true },
+    {
+      "title": "B. Solving the trigonometric integrals",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "The English abstract and the Portuguese 'resumo' are printed without headings (each ends with its keywords line), so the hint's 'Abstract' and 'Resumo' are not listed. The Portuguese title line is part of the title block. 'Integrating in theta' is the outline's spelling (the printed heading may use the Greek letter)."
+}

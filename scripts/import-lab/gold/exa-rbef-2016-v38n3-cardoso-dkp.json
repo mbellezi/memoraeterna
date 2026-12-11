@@ -1,0 +1,113 @@
+{
+  "id": "exa-rbef-2016-v38n3-cardoso-dkp",
+  "basis": "PDF outline plus numbered Markdown headings",
+  "divisions": [
+    {
+      "title": "1. Inspirações para o desenvolvimento da teoria",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "1.0.1. Caso I d(∂) = α + αν∂ν",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.0.2. Caso II d(∂) = α + αν∂ν + ανσ∂ν∂σ",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2. Propriedades gerais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1. A equação de DKP e a álgebra das matrizes βµ",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2. A equivalência entre o formalismo de DKP e os formalismos de Klein-Gordon-Fock e Proca: o caso livre",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.1. Os operadores de seleção",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.2. O setor de spin 0",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2.3. O setor de spin 1",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.3. A equivalência entre o formalismo de DKP e os formalismos de Klein-Gordon-Fock e Proca: o caso do acoplamento mínimo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3. O problema com o limite m = 0 na teoria de DKP",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3.0.1. O setor de spin 0",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.0.2. O setor de spin 1",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.1. As interações na teoria de DKP",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4. Comentários finais",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Apêndice - Uma representação para as matrizes βµ",
+      "level": 1,
+      "kind": "appendix",
+      "processable": true
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The Resumo and Abstract are printed without heading labels (the hints' 'Resumo / Abstract' comes from the HTML), so they are not listed. Subsections numbered 1.0.1, 1.0.2, 3.0.1, 3.0.2 have no x.1 parent; they are placed at level 2 as direct children of their section (the outline's nesting of 'Caso II' and the second 'O setor de spin 1' one level deeper is an export slip). Titles restore the accents and symbols the converter split (outline wording)."
+}

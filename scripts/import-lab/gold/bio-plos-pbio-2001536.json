@@ -1,0 +1,55 @@
+{
+  "id": "bio-plos-pbio-2001536",
+  "basis": "low-confidence: Markdown headings plus text slices; no outline, no hint headings",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Current approaches to study HTT",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "A functional ecology perspective on HTT",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Which requirements for HTT?",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Synergy between organisms promoting HTT",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Network theory to unravel HTT",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "HTT network characteristics",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Perspectives to promote the development of HTT network approaches",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Supporting information", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "PLOS Biology essay without an outline and without hint headings, so the levels come from the text: 'A functional ecology perspective' opens with an overview of the functions treated in 'Which requirements' and 'Synergy', and 'Network theory to unravel HTT' announces the characteristics and the near-term prospects that the next two headings treat, so those are level 2 (a section-vs-subsection call I could not confirm from typography). Boxes 1-3 are sidebars, and the headings inside Box 2 (Fully connected, Random, Scale-free, Modular, Bipartite networks) are box content, not divisions. The converter glued 'A functional' into 'Afunctional'; the title is given as printed. 'ESSAY' is the journal label."
+}

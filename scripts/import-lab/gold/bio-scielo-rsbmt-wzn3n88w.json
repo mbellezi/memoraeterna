@@ -1,0 +1,34 @@
+{
+  "id": "bio-scielo-rsbmt-wzn3n88w",
+  "basis": "Markdown headings; no outline, no hints",
+  "divisions": [
+    {
+      "title": "RESUMO",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "ABSTRACT",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "RELATO DE CASO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "DISCUSSÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "REFERÊNCIAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "body starts without a heading: about 4,300 characters before the first section (the introduction to the case report has no INTRODUÇÃO heading; checked with a slice and a regex over short lines). Table notes ('** Casos que surgem...', 'Fonte: SIVEP-malária') are not divisions."
+}

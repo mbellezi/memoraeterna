@@ -1,0 +1,27 @@
+{
+  "id": "hum-sociolsci-2024-v11-lu-asian-attitudes",
+  "basis": "Markdown headings with text search for run-in labels; no outline, no hint",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Data", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Experimental design", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Waning COVID-Induced Anti-Asian Attitudes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Persistent General Attitudes toward Asians",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Conclusion and Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "References", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgements", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "body starts without a heading: about 4,200 characters before the first section (Sociological Science prints the introduction unheaded). 'Abstract:' and 'Acknowledgements:' are run-in labels (found by text search); the acknowledgements follow the references. Keywords, the received/accepted/published dates, editors, DOI and copyright lines are title-page furniture."
+}

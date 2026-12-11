@@ -1,0 +1,48 @@
+{
+  "id": "bpdf-embrapa-agroindustria-familiar",
+  "basis": "Printed Sumário (eleven chapters) checked against the Markdown headings; BPF sub-headings from the Markdown",
+  "divisions": [
+    { "title": "Autores", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Apresentação", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Sumário", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Introdução", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "A importância da agroindústria familiar",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Características da agroindústria familiar",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Atores envolvidos", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Planejamento e instalação", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Matéria-prima e suprimentos", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Mercado dos produtos", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Recursos financeiros", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "Segurança dos alimentos", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "Legislação e exigências para o processamento de alimentos",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Boas práticas de fabricação de alimentos (BPF)",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Instalações", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Pessoal", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Procedimentos", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Armazenamento", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Controle de pragas", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Registros e controles", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Títulos lançados", "level": 1, "kind": "backmatter", "processable": false }
+  ],
+  "notes": "No PDF outline. The Sumário lists eleven chapters; the second is printed there as 'Importância da agroindústria familiar' and on its page as 'A importância da agroindústria familiar' (the page's wording is kept). The six headings inside the BPF chapter are not in the Sumário and are kept as subsections. The closing call-out on p. 52 ('Forme uma associação com seus vizinhos', 'A união faz a força!', 'Atenção!') is a box, not a division; 'Títulos lançados' is the series' list of titles (back matter)."
+}

@@ -1,0 +1,529 @@
+{
+  "id": "bepub-wsexport-gonzaga-marilia-de-dirceu",
+  "basis": "EPUB nav (one entry per lira/sonnet) grouped by the main page's contents table (Parte I-III, Sonetos, Ode)",
+  "divisions": [
+    {
+      "title": "Título",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Marília de Dirceu",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Parte I",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Lira I",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira II",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira III",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira V",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira X",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Parte II",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Lira I",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira II",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira III",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira V",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira X",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XVIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XIX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXVIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXIX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXX",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXIV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXVI",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXVII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira XXXVIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Parte III",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Lira I",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira II",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira III",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IV",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira V",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VI: Tradução",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira VIII",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira IX: A uma despedida",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lira X: Canção",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Sonetos",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "Soneto 1",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 2",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 3",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 4",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 5",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 6",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 7",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 8",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 9",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 10",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 11",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 12",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 13",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Soneto 14",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ode",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Sobre esta edição digital",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav lists the 96 poems flat; the export's main page ('Marília de Dirceu', front matter) prints a contents table grouping them under Parte I (33 liras), Parte II (38), Parte III (10) and Sonetos (14), followed by the Ode. The groups are parts, the poems their units at level 2, and the Ode stands at level 1. With 96 short units, no poem carries the processable flag. Poem titles are the nav's (the Markdown has no per-poem headings). 'Título' is the export's cover page; 'Sobre esta edição digital' (the nav's 'Sobre') is Wikisource's about-this-edition page, back matter."
+}

@@ -1,0 +1,116 @@
+{
+  "id": "bio-scielo-rod-7jbsppsx",
+  "basis": "Markdown headings and publisher HTML hints",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introdução",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Material e Métodos",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Área de estudo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Tratamento taxonômico",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Resultados e Discussão",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Chave para identificação das espécies de Chrysobalanaceae registradas no Nordeste Oriental",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Chrysobalanus L.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Couepia Aubl.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Hirtella L.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Leptobalanus (Benth.) Sothers & Prance",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Licania Aubl.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Microdesmia (Benth.) Sothers & Prance",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Moquilea Aubl.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Parinari Aubl.",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Lista de exsicatas",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Taxonomic treatment: the genus headings are level 2 under Resultados e Discussão; the 26 numbered species entries ('4. Couepia ovalifolia ...') are treatment entries and are left out (they would be level 3, but they are catalogue items rather than headings a contents page would list). 'Lista de exsicatas' is an index of examined specimens printed after the references; taken as backmatter, not an appendix unit (the publisher's HTML lists it before Agradecimentos; the printed order is kept). The heading line 'glabro próximo ao ápice; estigma truncado. Fruto não visto.' is a converter artefact."
+}

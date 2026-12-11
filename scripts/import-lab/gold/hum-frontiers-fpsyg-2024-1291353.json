@@ -1,0 +1,60 @@
+{
+  "id": "hum-frontiers-fpsyg-2024-1291353",
+  "basis": "PDF outline (authored, two levels) for the body; Markdown headings for the end statements",
+  "divisions": [
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Materials and methods", "level": 1, "kind": "section", "processable": true },
+    { "title": "Participants", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Design and procedure", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Tests and materials", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Children’s gambling task", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Intervention program", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Statistical analysis of pre-test results of experimental and control groups",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Effects of rhythmic-movement activity with rewards on children’s hot executive function, gratification delay, and affective decision-making ability",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Analysis of effectiveness of rhythmic-movement activity with rewards intervention",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Effect of rhythmic-movement activity with rewards on ability to delay gratification",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Effect of rhythmic-movement activity with rewards on affective decision-making ability",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Limitations and future directions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Conclusion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Data availability statement", "level": 1, "kind": "backmatter" },
+    { "title": "Ethics statement", "level": 1, "kind": "backmatter" },
+    { "title": "Author contributions", "level": 1, "kind": "backmatter" },
+    { "title": "Funding", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "Conflict of interest", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Frontiers layout: the abstract is printed without a heading, so the hint's 'Abstract' is not listed; the hint's 'Statements' is the web page's grouping of the end statements, not a printed heading. The first-page sidebar labels (OPEN ACCESS, EDITED BY, REVIEWED BY, CORRESPONDENCE, CITATION, COPYRIGHT, KEYWORDS) and the closing 'Publisher's note' boilerplate are not divisions. 'Children’s gambling task' may print as a level-3 heading under 'Tests and materials'; the outline puts it at level 2, which is followed. The second Results subsection's full title was read with a regex over the heading line (truncated in the sheet and the outline)."
+}

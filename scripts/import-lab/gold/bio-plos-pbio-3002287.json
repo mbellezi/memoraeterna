@@ -1,0 +1,47 @@
+{
+  "id": "bio-plos-pbio-3002287",
+  "basis": "Markdown headings, levels from PLOS layout; publisher HTML hint confirms level 1",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Introduction", "level": 1, "kind": "section", "processable": true },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Broad modulation of susceptibility to pathogens in varietal mixtures in the absence of epidemics",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Specific interactions between focal and neighbor plants are the major effect explaining NMS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Some genotypes are better than others in reducing susceptibility in their neighborhood",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Methods", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Plant material and growth conditions",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Pathogen inoculation and disease assessment",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Statistical analyses", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Supporting information", "level": 1, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 1, "kind": "backmatter" },
+    { "title": "Author Contributions", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Methods-last PLOS article. 'RST (Relative Susceptibility Total)' is figure text, not a heading. The lettered lines 'a) Relative susceptibility of the mixtures' and 'b) Statistical models for direct and indirect genetic effects on susceptibility' under 'Statistical analyses' are left out as lettered items (they would be level 3 if counted)."
+}

@@ -1,0 +1,117 @@
+{
+  "id": "hum-scielo-rdgv-2016-v12n2-schapiro",
+  "basis": "Numbered Markdown headings plus run-in lines",
+  "divisions": [
+    {
+      "title": "Resumo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Abstract",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "1 INTRODUÇÃO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2 DISCRICIONARIEDADE E DESENVOLVIMENTO",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2.1 DISCRICIONARIEDADE",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2 DISCRICIONARIEDADE NA GOVERNANÇA DESENVOLVIMENTISTA",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3 CONTROLES E DEMOCRACIA",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3.1 CONTROLES DEMOCRÁTICOS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2 OS MECANISMOS DE CONTROLE",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4 DISCRICIONARIEDADE DESENVOLVIMENTISTA E CONTROLES DEMOCRÁTICOS: MAPEANDO IMPASSES",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4.1 PROBLEMAS QUANTITATIVOS: CONTROLES DE MAIS E CONTROLES DE MENOS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2 PROBLEMAS QUALITATIVOS: DEMOCRÁTICOS, REPUBLICANOS E LIBERAIS",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2.1 Desajustes do controle democrático: populismo e paralisia",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2.2 Desajustes do controle republicano: inconsistência e elitismo tecnocrático",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2.3 Desajustes do controle liberal: expropriação pública e apropriação privada",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.3 SOBREPOSIÇÃO DOS CONTROLES: COOPERAÇÃO E COMPETIÇÃO",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CONSIDERAÇÕES FINAIS",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "NOTA DE AGRADECIMENTO",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "REFERÊNCIAS BIBLIOGRÁFICAS",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "Headings 4.2.2 and 4.2.3 are merged into the start of a paragraph in the converted text (found with a regex over the source). The section 4 title is split over two lines ('...CONTROLES DEMOCRÁTICOS:' / 'MAPEANDO IMPASSES') and is joined. QUADRO captions are not divisions."
+}

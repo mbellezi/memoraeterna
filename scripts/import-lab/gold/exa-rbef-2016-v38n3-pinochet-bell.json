@@ -1,0 +1,41 @@
+{
+  "id": "exa-rbef-2016-v38n3-pinochet-bell",
+  "basis": "PDF outline plus numbered Markdown headings",
+  "divisions": [
+    {
+      "title": "1. Introducción",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "2. Eludiendo las reglas cuánticas: El argumento EPRB",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "3. El argumento EPRB conduce a una desigualdad",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "4. ¿Es posible eludir las reglas de la mecánica cuántica?",
+      "level": 1,
+      "kind": "section",
+      "processable": true
+    },
+    {
+      "title": "Agradecimientos",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Referencias",
+      "level": 1,
+      "kind": "backmatter"
+    }
+  ],
+  "notes": "The Spanish and English abstracts are printed without heading labels, so they are not listed. The hints' extra entry '1' (from the HTML) has no printed counterpart in the converted text; taken as a footnote marker and left out."
+}

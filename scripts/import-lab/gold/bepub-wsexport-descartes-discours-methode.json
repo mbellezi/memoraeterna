@@ -1,0 +1,61 @@
+{
+  "id": "bepub-wsexport-descartes-discours-methode",
+  "basis": "EPUB nav (six parts, Wikisource export) matching the Markdown part headings",
+  "divisions": [
+    {
+      "title": "Page de couverture",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "DISCOURS DE LA MÉTHODE (1637)",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Première partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Deuxième partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Troisième partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Quatrième partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Cinquième partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Sixième partie",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "À propos",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The six parts are the units; nav wording is kept ('Deuxième partie' where the text prints 'SECONDE PARTIE.'). The nav entry 'DISCOURS DE LA MÉTHODE (1637)' is the main subpage: an editor's notice (about 2,000 characters) followed by the printed title; it is front matter, as is the export's cover page. The 'À propos' page (Wikisource's about-this-edition) is back matter. The text appears once: no 'Texte entier' duplicate in this export. Orchestrator: titles of the export's own pages and of the appendix use the navigation's wording, as the conventions ask."
+}

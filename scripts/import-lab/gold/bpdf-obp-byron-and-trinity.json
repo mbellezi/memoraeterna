@@ -1,0 +1,46 @@
+{
+  "id": "bpdf-obp-byron-and-trinity",
+  "basis": "Printed Contents agreeing with the PDF outline (subtitle and author entries merged, Word bookmarks dropped)",
+  "divisions": [
+    { "title": "Contents", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Acknowledgements", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "About the Contributors", "level": 1, "kind": "frontmatter" },
+    { "title": "List of Illustrations", "level": 1, "kind": "frontmatter", "processable": false },
+    { "title": "Foreword", "level": 1, "kind": "frontmatter" },
+    {
+      "title": "1. Lord Byron and Trinity: A Bicentenary Portrait",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "2. Pretensions to Permanency: Thorvaldsen's Bust and Statue of Byron",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3. On the Statue of Lord Byron by Thorwaldsen in Trinity College Library, Cambridge",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "4. Poets and Travellers", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "5. Byron, Stephens and the Future of Ruins",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    { "title": "Bibliography", "level": 1, "kind": "backmatter", "processable": false },
+    { "title": "Index", "level": 1, "kind": "backmatter", "processable": false },
+    { "title": "About the Team", "level": 1, "kind": "backmatter", "processable": false },
+    {
+      "title": "This book need not end here…",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Edited volume of five contributions. The PDF outline lists each chapter's title, subtitle and author as three flat entries, plus two '_Hlk' Word bookmarks; the gold merges title and subtitle as the Contents prints them ('1. Lord Byron and Trinity: A Bicentenary Portrait') and drops the author lines and bookmarks. Chapter 3 is a single sonnet by Charles Tennyson Turner, still a contribution. The Markdown heading 'Minerva then observes...' is a quoted line inside chapter 4; 'Primary Sources'/'Secondary Sources' are inside the Bibliography. After the Index the publisher's pages ('About the Team', 'This book need not end here…' with Share/Donate and 'You may also be interested in') are back matter not in the Contents. The Foreword (about 3,500 characters) and About the Contributors (about 3,600) are listed without the flag."
+}

@@ -1,0 +1,840 @@
+{
+  "id": "bepub-gut-machado-memorial-de-aires",
+  "basis": "Markdown year headings (1888, 1889) and the diary's dated entry lines; nav is title-page lines only",
+  "divisions": [
+    {
+      "title": "1888",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "9 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "14 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "16 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "4 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "5 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "6 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "6 de Fevereiro, á noite.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "11 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "24 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 do Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "27 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "4 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "7 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "8 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "11 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "19 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "7 de maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "14 de Maio, meia noite.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "16 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "17 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "23 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "24 de Maio, ao meio dia.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "26 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "29 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "14 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "15 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "16 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "17 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Junho, á noite.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "23 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "24 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "27 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "30 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1 de julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "5 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "27 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "28 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "31 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "3 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "4 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "7 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "11 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "17 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "19 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Agosto, cinco horas da tarde.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "24 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "27 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "31 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "3 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "4 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "5 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Setembro á tarde.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Setembro, á noite.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "14 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "30 de Setembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "3 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "6 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "17 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "17 de Outubro, duas horas.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "28 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "29 de Outubro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "11 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "30 de Novembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "3 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "5 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "15 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "28 de Dezembro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "1889",
+      "level": 1,
+      "kind": "part",
+      "processable": false
+    },
+    {
+      "title": "2 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "7 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "23 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "29 de Janeiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "2 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "6 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "10 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "12 de Fevereiro, onze horas da noite.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "15 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "16 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "26 de Fevereiro.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "9 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "13 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "20 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "21 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "22 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "26 de Março.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "4 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "8 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "15 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "19 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "28 de Abril.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "6 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "8 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "15 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "26 de Maio.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "11 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "25 de Junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "29 de junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "30 de junho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "18 de Julho.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "29 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "30 de Agosto.",
+      "level": 2,
+      "kind": "chapter"
+    },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav lists only title-page lines (POR, MACHADO DE ASSIS, DA ACADEMIA BRAZILEIRA) and FIM, none of them structure. The diary is divided by its two year headings (parts) and 163 dated entries; being more than 80 short units, the entries are listed without the processable flag. The 1908 imprint heading with the two cantiga epigraphs is title-page furniture. The entries before offset 249,928 were taken from the evidence sheet; the last 20 (the sheet truncates its list) were located by a date-line pattern over the text, not by reading it, and cross-checked with the sheet's list for the earlier ones. Italic time notes ('meia noite', 'onze horas da noite') are kept without the asterisks."
+}

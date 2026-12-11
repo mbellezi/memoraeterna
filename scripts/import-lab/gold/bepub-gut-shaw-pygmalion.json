@@ -1,0 +1,19 @@
+{
+  "id": "bepub-gut-shaw-pygmalion",
+  "basis": "EPUB nav (preface and five acts) matching the Markdown headings",
+  "divisions": [
+    { "title": "PREFACE TO PYGMALION.", "level": 1, "kind": "frontmatter" },
+    { "title": "ACT I", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT II", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT III", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT IV", "level": 1, "kind": "chapter", "processable": true },
+    { "title": "ACT V", "level": 1, "kind": "chapter", "processable": true },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The nav's first entry (PYGMALION, with author and year) is the title page, left out as the document's title. The preface runs about 8,700 characters, so it is listed without the processable flag. Act V is long (about 68,000 characters) because the prose sequel follows it without a heading of its own; no division is invented for it."
+}

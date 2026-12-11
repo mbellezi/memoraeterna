@@ -1,0 +1,287 @@
+{
+  "id": "bepub-scielo-deraso-ensayos-filosoficos",
+  "basis": "EPUB nav (six 'Capítulo N' essays, prologue, introduction) with each essay's Markdown section headings",
+  "divisions": [
+    {
+      "title": "Front Matter / Elementos Pré-textuais / Páginas Iniciales",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Dedicatoria",
+      "level": 2,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Agradecimientos",
+      "level": 2,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Table of Contents / Sumário / Tabla de Contenido",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prólogo",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Introducción",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Capítulo 1 Perspectiva filosófica del humanismo cosmoteándrico en la Era Antropoceno",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "La cuestión de la noesis académica profesional",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Tesis de la Era Antropoceno en discusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Mirada problémica del Antropoceno desde la perspectiva filosófica",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusiones",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 2 El humano como ser antropogénico",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Discusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "¿Será qué los seres humanos podemos controlar los límites de nuestros actos?",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 3 El derecho y el sexo en la educación",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Las sociedades discursivas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "El sexo y el derecho",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Problemas contemporáneos sobre el sexo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Sobre la educación",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusiones",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 4 El existencialismo: una concepción humana a través de Dios",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Sobre el Ser o el desvelo de la existencia",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "El hombre y Dios o sobre la existencia auténtica",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusiones",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 5 Escrituras situadas y literatura: construcciones de conocimiento desde lo sensible",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Discusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Capítulo 6 Una reflexión filosófica de Gadamer sobre el olvido y el acontecer del lenguaje",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Introducción",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Discusión",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Planteamientos platónicos sobre la comprensión del lenguaje",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Planteamientos agustinianos sobre la comprensión del lenguaje",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Conclusiones",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referencias",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Autores",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Notes",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "The six essays are the units, their sections level 2 (bold/italic marks dropped) and each essay's Referencias level-2 back matter. Two italic headings are read as level 3 under 'Discusión': in Capítulo 2 the question heading, and in Capítulo 6 both 'Planteamientos ...' headings (the Markdown marks the first ### and the second ##; they are parallel). 'Autores' (contributor notes, its per-author headings not listed) is printed after Capítulo 6's references but belongs to the book: level-1 back matter, as are the EPUB's collected Notes. Prólogo (about 7,000 characters) and Introducción (about 4,200) are listed without the processable flag. Dedicatoria and Agradecimientos sit inside the SciELO front-matter page; the title page's misspelled repeat of the book title is not a division."
+}

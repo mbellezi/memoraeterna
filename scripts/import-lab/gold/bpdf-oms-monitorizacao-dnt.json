@@ -1,0 +1,168 @@
+{
+  "id": "bpdf-oms-monitorizacao-dnt",
+  "basis": "PDF outline and CAPÍTULO headings (five chapters); deeper levels from both, indicators left out",
+  "divisions": [
+    {
+      "title": "Índice",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Prefácio",
+      "level": 1,
+      "kind": "frontmatter"
+    },
+    {
+      "title": "Agradecimentos",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Divulgação de interesses",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Siglas e acrónimos",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "CAPÍTULO 1 Contexto",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPÍTULO 2 Introdução",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "CAPÍTULO 3 Orientações para a monitorização de doenças não transmissíveis com base nas unidades de saúde",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Processo de desenvolvimento",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Áreas e indicadores de monitorização",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Fontes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CAPÍTULO 4 Aplicação das Orientações para a monitorização de doenças não transmissíveis com base nas unidades de saúde",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Seleccionar os indicadores de acordo com as prioridades e as capacidades",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Definir os valores de partida e as metas para cada indicador",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Superar as principais lacunas das fontes de dados relativos aos serviços de saúde, recorrendo a métodos inovadores e a tecnologias digitais",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Reforçar capacidades para a análise, interpretação e divulgação de dados",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Fazer revisões regulares para orientar decisões e iniciativas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "CAPÍTULO 5 Indicadores e metadados por doença",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Hipertensão e doenças cardiovasculares",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Diabetes",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Doenças respiratórias crónicas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Cancros",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Cancro da mama",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Cancro do colo do útero",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Cancro infantil",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Cancro em geral",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Referências",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "WHO guidance in Portuguese. The PDF outline is real but uneven (it nests chapter 5 under chapter 4 and gives every indicator its own entry, 226 in all); the body prints 'CAPÍTULO 1'-'CAPÍTULO 5', which decide the five units. Level 2: the sections of chapters 3 and 4 and the disease groups of chapter 5; level 3: the four cancers under 'Cancros'. The per-indicator entries (C1-C4, O1-O9 with their metadata tables) and the 'Indicadores principais/opcionais e respectivos metadados' groupings are deeper than three levels and are left out. The heading of chapter 4's third section, cut in the sheet, was read in full with a regex. The Prefácio (about 3,200 characters, signed by Dr Ren Minghui) is listed without the flag."
+}

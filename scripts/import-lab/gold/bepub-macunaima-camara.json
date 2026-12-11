@@ -1,0 +1,132 @@
+{
+  "id": "bepub-macunaima-camara",
+  "basis": "EPUB nav (seventeen numbered chapters and Epílogo) matching the Markdown headings",
+  "divisions": [
+    {
+      "title": "Apresentação",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "I – Macunaíma",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "II – Maioridade",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "III – Ci, mãe do mato",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IV – Boiuna Luna",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "V – Piaimã",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VI – A francesa e o gigante",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VII – Macumba",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "VIII – Vei, a Sol",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "IX – Carta pras icamiabas",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "X – Pauí-Pódole",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XI – A velha Ceiuci",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XII – Teque-teque, chupinzão e a injustiça dos homens",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XIII – A piolhenta do Jiguê",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XIV – Muiraquitã",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XV – A pacuera de Oibê",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XVI – Uraricoera",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "XVII – Ursa Maior",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Epílogo",
+      "level": 1,
+      "kind": "backmatter"
+    },
+    {
+      "title": "Sobre a obra",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "Sobre o autor",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "Seventeen chapters are the units (nav wording, numeral and en dash). The Epílogo (about 2,650 characters, the narrator's closing of the story) belongs to the work and is listed without the processable flag. The publisher's 'SOBRE A OBRA' and 'SOBRE O AUTOR' pages (headings with the work's or author's name as a second line; not in the nav) are back matter. The publisher's Apresentação is short front matter. Song and verse lines inside chapters are not divisions."
+}

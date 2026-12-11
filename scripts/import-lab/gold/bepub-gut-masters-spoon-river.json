@@ -1,0 +1,1249 @@
+{
+  "id": "bepub-gut-masters-spoon-river",
+  "basis": "EPUB nav (one entry per poem) matching the Markdown heading lines",
+  "divisions": [
+    {
+      "title": "Contents",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "The Hill",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hod Putt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ollie McGee",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Fletcher McGee",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Robert Fulton Tanner",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Cassius Hueffer",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Serepta Mason",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Amanda Barker",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Constance Hately",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Chase Henry",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Harry Carey Goodhue",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Judge Somers",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Kinsey Keene",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Benjamin Pantier",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Benjamin Pantier",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Reuben Pantier",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Emily Sparks",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Trainor, the Druggist",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Daisy Fraser",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Benjamin Fraser",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Minerva Jones",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "“Indignation” Jones",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "“Butch” Weldy",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Doctor Meyers",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Meyers",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Knowlt Hoheimer",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lydia Puckett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Frank Drummer",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hare Drummer",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Conrad Siever",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Doc Hill",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Andy The Night-Watch",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Sarah Brown",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Percy Bysshe Shelley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Flossie Cabanis",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Julia Miller",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Johnnie Sayre",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Charlie French",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Zenas Witt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Theodore the Poet",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "The Town Marshal",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jack McGuire",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jacob Goodpasture",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dorcas Gustine",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Nicholas Bindle",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Harold Arnett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Margaret Fuller Slack",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "George Trimble",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dr. Siegfried Iseman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "“Ace” Shaw",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lois Spears",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Justice Arnett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Willard Fluke",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Aner Clute",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lucius Atherton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Homer Clapp",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Deacon Taylor",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Sam Hookey",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Cooney Potter",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Fiddler Jones",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Nellie Clark",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Louise Smith",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Herbert Marshall",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "George Gray",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hon. Henry Bennett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Griffy the Cooper",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Sersmith the Dentist",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "A. D. Blood",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Robert Southey Burke",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dora Williams",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Williams",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "William and Emily",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "The Circuit Judge",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Blind Jack",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John Horace Burleson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Nancy Knapp",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Barry Holden",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "State's Attorney Fallas",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Wendell P. Bloyd",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Francis Turner",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Franklin Jones",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John M. Church",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Russian Sonia",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Isa Nutter",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Barney Hainsfeather",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Petit, the Poet",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Pauline Barrett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Charles Bliss",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. George Reece",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Rev. Lemuel Wiley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Thomas Ross, Jr.",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Rev. Abner Peet",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jefferson Howard",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Judge Selah Lively",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Albert Schirding",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jonas Keene",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Eugenia Todd",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Yee Bow",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Washington McNeely",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Paul McNeely",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mary McNeely",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Daniel M'Cumber",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Georgine Sand Miner",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Thomas Rhodes",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ida Chicken",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Penniwit, the Artist",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jim Brown",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Robert Davidson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Elsa Wertman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hamilton Greene",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ernest Hyde",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Roger Heston",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Amos Sibley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Sibley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Adam Weirauch",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ezra Bartlett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Amelia Garrick",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John Hancock Otis",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Anthony Findlay",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John Cabanis",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "The Unknown",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Alexander Throckmorton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "[Jonathan Swift Somers (Author of the Spooniad )](#chapS25)",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Widow McFarlane",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Carl Hamblin",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Editor Whedon",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Eugene Carman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Clarence Fawcett",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "W. Lloyd Garrison Standard",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Professor Newcomer",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ralph Rhodes",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mickey M'Grew",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Rosie Roberts",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Oscar Hummel",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Josiah Tompkins",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Roscoe Purkapile",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Purkapile",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Kessler",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Harmon Whitney",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Bert Kessler",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lambert Hutchins",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lillian Stewart",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hortense Robbins",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Batterton Dobyns",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jacob Godbey",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Walter Simmons",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Tom Beatty",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Roy Butler",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Searcy Foote",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Edmund Pollard",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Thomas Trevelyan",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Percival Sharp",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hiram Scates",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Peleg Poague",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jeduthan Hawley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Abel Melveny",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Oaks Tutt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Elliott Hawkins",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Voltaire Johnson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "English Thornton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Enoch Dunlap",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ida Frickey",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Seth Compton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Felix Schmidt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Schrœder The Fisherman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Richard Bone",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Silas Dement",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dillard Sissman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jonathan Houghton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "E. C. Culbertson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Shack Dye",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hildrup Tubbs",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Henry Tripp",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Granville Calhoun",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Henry C. Calhoun",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Alfred Moir",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Perry Zoll",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dippold the Optician",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Magrady Graham",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Archibald Higbie",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Tom Merritt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mrs. Merritt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Elmer Karr",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Elizabeth Childers",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Edith Conant",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Charles Webster",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Father Malloy",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ami Green",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Calvin Campbell",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Henry Layton",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Harlan Sewall",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Ippolit Konovaloff",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Henry Phipps",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Harry Wilmans",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John Wasson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Many Soldiers",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Godwin James",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lyman King",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Caroline Branson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Anne Rutledge",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hamlet Micure",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Mabel Osborne",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "William H. Herndon",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Rebecca Wasson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Rutherford McDowell",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Hannah Armstrong",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lucinda Matlock",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Davis Matlock",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Herman Altman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jennie M'Grew",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Columbus Cheney",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Wallace Ferguson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Marie Bateson",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Tennessee Claflin Shope",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Plymouth Rock Joe",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Imanuel Ehrenhardt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Samuel Gardner",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Dow Kritt",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "William Jones",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "William Goode",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "J. Milton Miles",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Faith Matheny",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Scholfield Hurley",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Willie Metcalf",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Willie Pennington",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "The Village Atheist",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "John Ballard",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Julian Scott",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Alfonso Churchill",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Zilpha Marsh",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "James Garber",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Lydia Humphrey",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Le Roy Goldman",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Gustav Richter",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Arlo Will",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Captain Orlando Killion",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Jeremy Carlisle",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Joseph Dixon",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Judson Stoddard",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Russell Kincaid",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Aaron Hatfield",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Isaiah Beethoven",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Elijah Browning",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Webster Ford",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "The Spooniad",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "Epilogue",
+      "level": 1,
+      "kind": "chapter"
+    },
+    {
+      "title": "THE FULL PROJECT GUTENBERG™ LICENSE",
+      "level": 1,
+      "kind": "backmatter",
+      "processable": false
+    }
+  ],
+  "notes": "246 poems (The Hill, the epitaphs, The Spooniad, Epilogue) are the units; more than 80 short units, so they are listed without the processable flag. The sheet shows only part of the nav; the full list was taken from the Markdown's '##' heading lines (titles only), which agree with the nav's count (249 entries = title + Contents + 246 poems + licence) and with the nav titles shown. Straight double quotes were turned into the nav's curly ones. The alphabetical Contents (index of names) is front matter; its letter lines are not divisions."
+}

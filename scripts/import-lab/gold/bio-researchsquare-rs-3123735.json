@@ -1,0 +1,76 @@
+{
+  "id": "bio-researchsquare-rs-3123735",
+  "basis": "Markdown headings with their numbering; publisher HTML hint confirms level 1",
+  "divisions": [
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Background", "level": 1, "kind": "section", "processable": true },
+    { "title": "MATERIALS AND METHODS", "level": 1, "kind": "section", "processable": true },
+    {
+      "title": "Sample information and preparation",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Detection Workflow", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "Probe design and target sequencing",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Measurement of fetal fraction and fetal genotype",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Quality control (QC)", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "MLPA analysis", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "Results", "level": 1, "kind": "section", "processable": true },
+    { "title": "1. Family information", "level": 2, "kind": "subsection", "processable": false },
+    { "title": "2. NIPD results", "level": 2, "kind": "subsection", "processable": false },
+    {
+      "title": "2.1 sequencing information",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.2 Fetal Fraction and haplotype outcomes",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.3 Four families redrew blood samples",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "2.4 Three recombination families",
+      "level": 3,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3. MLPA validation and follow-up result",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    { "title": "Discussion", "level": 1, "kind": "section", "processable": true },
+    { "title": "Declarations", "level": 1, "kind": "backmatter" },
+    { "title": "Ethics Statement", "level": 2, "kind": "backmatter" },
+    { "title": "Consent for publication", "level": 2, "kind": "backmatter" },
+    { "title": "Competing Interests", "level": 2, "kind": "backmatter" },
+    { "title": "Availability of data and materials", "level": 2, "kind": "backmatter" },
+    { "title": "Acknowledgments", "level": 2, "kind": "backmatter" },
+    { "title": "Funding", "level": 2, "kind": "backmatter" },
+    { "title": "Author Contributions", "level": 2, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" },
+    { "title": "Figures", "level": 1, "kind": "backmatter" },
+    { "title": "Supplementary Files", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "Research Square preprint. The author-name lines, 'Research Article', the licence link and the structured-abstract labels (Objective, Methods, Results, Conclusion) are not divisions; 'Figure 2' is a caption. The hint puts Declarations at level 1 and nothing else before References, so the statements after Discussion are its level-2 items. The figures collected at the end stand under a printed 'Figures' heading, so that heading is back matter. Converter garbles: 'Detection Workow' (lost fi ligature) and 'MlPA analysis' are given as 'Detection Workflow' and 'MLPA analysis'."
+}

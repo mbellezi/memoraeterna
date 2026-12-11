@@ -1,0 +1,17 @@
+{
+  "id": "hum-culanth-2025-40-3-deep-time",
+  "basis": "PDF outline (authored) confirmed by the Markdown headings and the publisher hint",
+  "divisions": [
+    { "title": "Un Bolillo Pa’l Susto", "level": 1, "kind": "section", "processable": true },
+    { "title": "Ungrounding Earths", "level": 1, "kind": "section", "processable": true },
+    { "title": "Angles of Uncertainty", "level": 1, "kind": "section", "processable": true },
+    { "title": "Internalizing Inhuman Times", "level": 1, "kind": "section", "processable": true },
+    { "title": "Touched by Deep Time", "level": 1, "kind": "section", "processable": true },
+    { "title": "Abstract", "level": 1, "kind": "frontmatter" },
+    { "title": "Resumen", "level": 1, "kind": "frontmatter" },
+    { "title": "Zusammenfassung", "level": 1, "kind": "frontmatter" },
+    { "title": "Notes", "level": 1, "kind": "backmatter" },
+    { "title": "References", "level": 1, "kind": "backmatter" }
+  ],
+  "notes": "body starts without a heading: about 3,300 characters before the first section. Headings are printed in small capitals (all capitals in the Markdown); titles follow the outline's wording. The last section repeats the article title ('Touched by Deep Time') and is a real section (outline p21), though the converter tagged it as a page header. Abstract, Resumen and Zusammenfassung are printed after the body (multilingual abstracts at the end); they keep kind frontmatter by what they are. 'Acknowledgments' is a run-in opener inside Notes. The reference-list author lines turned into headings ('Barba de Piña Chan, B.', 'Clark, Nigel', ...) are not divisions."
+}

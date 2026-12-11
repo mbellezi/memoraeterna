@@ -1,0 +1,169 @@
+{
+  "id": "bepub-scielo-oliven-metabolismo-social",
+  "basis": "EPUB NCX (five numbered essays with numbered sections) matching the unmarked heading lines",
+  "divisions": [
+    {
+      "title": "Front Matter / Elementos Pré-textuais / Páginas Iniciales",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "Table of Contents / Sumário / Tabla de Contenido",
+      "level": 1,
+      "kind": "frontmatter",
+      "processable": false
+    },
+    {
+      "title": "1 - Metabolismo social da cidade",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "1.1 - O episódio",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.2 - A cidade como pólo de irradiação e atração",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.3 - O êxodo rural",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.4 - A cidade e seu metabolismo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "1.5 - As regras do jogo",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Bibliografia Consultada",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "2 - Progresso, felicidade & Cia. LTDA",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "Bibliografia Consultada",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "3 - Cultura e personalidade",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "3.1 - Introdução",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.2 - Freud",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.3 - Koestler",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.4 - Bertrand Russell",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.5 - Malinowski e Radcliffe-Brown",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.6 - Durkheim",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.7 - Merton",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.8 - Estudos psicológicos e culturalistas",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "3.9 - Conclusão",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Bibliografia Consultada",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "4 - O mito de Abel e Caim e o surgimento da cidade bíblica",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    },
+    {
+      "title": "4.1 - O aspecto histórico-social",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "4.2 - A análise do mito",
+      "level": 2,
+      "kind": "subsection",
+      "processable": false
+    },
+    {
+      "title": "Bibliografia Consultada",
+      "level": 2,
+      "kind": "backmatter",
+      "processable": false
+    },
+    {
+      "title": "5 - América Latina: educação e desenvolvimento",
+      "level": 1,
+      "kind": "chapter",
+      "processable": true
+    }
+  ],
+  "notes": "The five essays are the units, their numbered sections subsections (NCX wording; the plain lines print some without the dash and with dropped hyphens, e.g. '3.5 Malinowski e RadcliffeBrown'). The Markdown has no '#' headings. Each of essays 1-4 ends with a 'Bibliografia Consultada' plain line, listed as level-2 back matter; essay 3's lettered notes follow it without a heading. Essay 5 shows no bibliography line. The SciELO front-matter page and contents page are front matter."
+}
