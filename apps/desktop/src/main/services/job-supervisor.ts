@@ -1330,12 +1330,12 @@ export class JobSupervisor {
   }
 
   /**
-   * A note-work job (the types `noteWorkPending` counts: an import, a note generation, a note's
-   * embedding) ended for good (succeeded, failed, canceled) or was set aside: a library without
-   * topics asks its build, which makes the early first tree once no note work is pending (an
-   * import's notes are placed while it still runs). Called once the job's row says so. A job the
-   * startup recovery ends (`recoverInterrupted`) needs no call: the startup sweep, claimed only
-   * after that recovery, asks the build itself.
+   * A note-work job (the types `noteWorkPending` counts: an ingestion, a note generation, the
+   * embedding of a note) ended for good (succeeded, failed, canceled) or was set aside: a library
+   * without topics asks its build, which makes the early first tree once no note work is pending
+   * (the notes of an ingestion are placed while it still runs). Called once the row of the job says
+   * so. A job the startup recovery ends (`recoverInterrupted`) needs no call: the startup sweep,
+   * claimed only after that recovery, asks the build itself.
    */
   private async noteWorkEnded(job: Pick<JobRecord, "type">): Promise<void> {
     if (!noteWorkJobTypes.includes(job.type)) return;
