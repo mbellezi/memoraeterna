@@ -3,6 +3,7 @@ import { extname } from "node:path";
 
 import {
   applyStructureProposal,
+  proposalDivisionTitle,
   readNativeNavigation,
   STRUCTURE_PROPOSAL_WARNINGS,
   structureReadingEvidence,
@@ -149,7 +150,12 @@ export interface StructureReadingServiceOptions {
   price?: (provider: string, modelId: string) => ResolvedPrice;
   readFile?: (path: string) => Promise<Uint8Array>;
   now?: () => number;
+  /** The content language (Settings): the model's note is written in it. English when unknown. */
+  contentLanguage?: () => Promise<string>;
 }
+
+/** How many set-aside titles a result names, and how long each may be. */
+export const setAsideTitleLimits = { count: 20, chars: 120 } as const;
 
 /** The reading's route: its own operation override first, then Quick writing (`write-fast`). */
 export const structureReadingRouteContext = {
@@ -233,6 +239,7 @@ export class StructureReadingService {
     if (signal.aborted) return failed("cancelled");
     if (!prepared.ok) return failed(prepared.reason);
     const { source, evidence, sheet, route } = prepared.value;
+    const language = (await this.options.contentLanguage?.().catch(() => null)) ?? "en";
     let outcome: Awaited<ReturnType<typeof proposeStructureReading>>;
     try {
       outcome = await proposeStructureReading(this.options.ai, sheet, {
@@ -243,6 +250,7 @@ export class StructureReadingService {
         origin: "import",
         ...(source.sourceItemIds.length ? { sourceItemIds: source.sourceItemIds } : {}),
         signal,
+        contentLanguage: language,
         ...(this.options.now ? { now: this.options.now } : {})
       });
     } catch (error) {
@@ -275,9 +283,12 @@ export class StructureReadingService {
       boundaries: structureBoundaries(source.markdown, divisions),
       warnings: applied.warnings,
       note: outcome.answer.note,
+      noteLanguage: language,
       confidence: outcome.answer.confidence,
       rejectedLines: applied.rejected.length,
       demotedLines: applied.demoted.length,
+      rejectedTitles: setAsideTitles(evidence, applied.rejected),
+      demotedTitles: setAsideTitles(evidence, applied.demoted),
       usage
     };
   }
@@ -521,6 +532,30 @@ function failureOf(reason: StructureProposalFailureReason): StructureReadingFail
     case "schema_mismatch":
       return "invalid_answer";
   }
+}
+
+/**
+ * The titles of the sheet lines the code set aside, so the person can check them: the lines the
+ * sheet printed (a line number the sheet never had has no title), bounded in count and length.
+ */
+export function setAsideTitles(
+  evidence: StructureEvidence,
+  entries: ReadonlyArray<{ line: number }>
+): string[] {
+  const byLine = new Map(evidence.lines.map((line) => [line.n, line]));
+  const titles: string[] = [];
+  for (const entry of entries) {
+    const line = byLine.get(entry.line);
+    const title = line ? proposalDivisionTitle(line).replace(/\s+/gu, " ").trim() : "";
+    if (!title) continue;
+    titles.push(
+      title.length > setAsideTitleLimits.chars
+        ? `${title.slice(0, setAsideTitleLimits.chars - 1)}…`
+        : title
+    );
+    if (titles.length === setAsideTitleLimits.count) break;
+  }
+  return titles;
 }
 
 function usageOf(usage: StructureProposalUsage): StructureReadingUsage {

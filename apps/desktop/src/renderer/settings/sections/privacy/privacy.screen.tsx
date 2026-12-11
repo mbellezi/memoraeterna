@@ -24,11 +24,12 @@ const local = (id: string) => ({
   remote: false,
   test
 });
+// The owner's writer (Codex Luna on the ChatGPT subscription), as the structure review's samples name it.
 const cloud = (id: string) => ({
   id,
   profileId: "1c3b5b8f-6a7f-4d9c-8b4c-2d3e4f5a6b72",
-  profileName: "ChatGPT subscription",
-  modelId: "gpt-5",
+  profileName: "ChatGPT / Codex",
+  modelId: "gpt-5.6-luna",
   runtime: "remote",
   remote: true,
   test
@@ -38,7 +39,7 @@ const cloud = (id: string) => ({
  * A Hybrid setup: the search and the comparison run on this Mac, the writing and the answers in the
  * cloud, OpenAI Decisions is off and book details come from the internet.
  */
-const routes = {
+const routes = (structureReader: "cloud" | "local") => ({
   preset: "hybrid",
   presets: [],
   classes: [
@@ -50,25 +51,36 @@ const routes = {
   ],
   judge: {
     profileId: "1c3b5b8f-6a7f-4d9c-8b4c-2d3e4f5a6b72",
-    profileName: "ChatGPT subscription",
-    modelId: "gpt-5",
+    profileName: "ChatGPT / Codex",
+    modelId: "gpt-5.6-luna",
     runtime: "remote",
     remote: true,
-    providerName: "ChatGPT subscription",
+    providerName: "ChatGPT / Codex",
     routed: true,
     deciderMode: null,
     test
   },
-  // The Structure reader follows Quick writing (no route of its own).
-  structure: {
-    profileId: null,
-    profileName: "ChatGPT subscription",
-    modelId: "gpt-5",
-    runtime: "remote",
-    remote: true,
-    providerName: "ChatGPT subscription"
-  }
-};
+  // The structure reading follows Quick writing (no route of its own); `settings-structure-local`
+  // gives it a model of this Mac.
+  structure:
+    structureReader === "local"
+      ? {
+          profileId: "0b2a4a7e-5f6e-4c8b-9a3b-1c2d3e4f5a61",
+          profileName: "Local",
+          modelId: "qwen3-8b-mlx",
+          runtime: "mlx",
+          remote: false,
+          providerName: null
+        }
+      : {
+          profileId: null,
+          profileName: "ChatGPT / Codex",
+          modelId: "gpt-5.6-luna",
+          runtime: "remote",
+          remote: true,
+          providerName: "ChatGPT / Codex"
+        }
+});
 
 /** Only the key paths of the variant reach `settings.describe`, as on the real channel. */
 const repairedOf = (data: { repaired: readonly string[] } | undefined) =>
@@ -84,7 +96,11 @@ export const fixtures: ScreenModule["fixtures"] = {
       }),
       ...repairedOf(screenVariant<{ repaired: readonly string[] }>("settings")?.data)
     }),
-    "ai.classRoutes": routes,
+    "ai.classRoutes": () =>
+      routes(
+        screenVariant<{ structureReader?: "cloud" | "local" }>("settings")?.data.structureReader ??
+          "cloud"
+      ),
     "ai.decisionsStatus": {
       state: "off",
       enabled: false,
@@ -102,7 +118,7 @@ export const fixtures: ScreenModule["fixtures"] = {
       lastUsedAt: null
     },
     "ai.listProviders": [
-      { provider: "openai-codex", displayName: "ChatGPT subscription", secretConfigured: true },
+      { provider: "openai-codex", displayName: "ChatGPT / Codex", secretConfigured: true },
       { provider: "openai-compatible", displayName: "OpenAI-compatible", secretConfigured: true }
     ],
     "settings.getGoogleBooksKeyStatus": { configured: false },

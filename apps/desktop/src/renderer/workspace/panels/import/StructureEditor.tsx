@@ -25,6 +25,7 @@ import type { MessageKey, Translator } from "@app/i18n";
 import type { FileStructurePreview, StructureReadingResult } from "../../../../shared/ipc";
 import { cn } from "../../../lib/cn";
 import { Button } from "../../../components/ui/button";
+import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { Kbd } from "../../../components/ui/kbd";
 import { Tooltip } from "../../../components/ui/tooltip";
 import {
@@ -66,14 +67,21 @@ import {
 import {
   compareReadings,
   comparisonSentence,
-  differingUnits,
   readByAi,
+  readingDifferences,
   unitKindOf,
   useStructureReading,
+  type DifferenceTag,
   type ReadingKey,
   type StructureReadingSource
 } from "./structure-reading";
-import { AiGlyph, ReadingNote, ReadingTabs, StructureReadingBar } from "./StructureReading";
+import {
+  AiGlyph,
+  failureSentence,
+  ReadingNote,
+  ReadingTabs,
+  StructureReadingBar
+} from "./StructureReading";
 
 /** The word a count of imported divisions takes, by the kind the cut-off names. */
 export function unitKey(kind: DocumentDivisionKind, count: number): MessageKey {
@@ -170,7 +178,8 @@ export function StructureEditor({
   onLater,
   onEdited,
   failure,
-  reading
+  reading,
+  portal = true
 }: {
   t: Translator;
   structure: FileStructurePreview;
@@ -196,6 +205,8 @@ export function StructureEditor({
   failure?: ReactNode;
   /** The AI's reading may be asked for (a book's or a paper's review). */
   reading?: StructureEditorReading;
+  /** Tests and the screens tool render the confirmation in place. */
+  portal?: boolean;
 }) {
   const original = useMemo(() => structure.divisions.map(toCandidate), [structure]);
   const start = initialDivisions ?? original;
@@ -263,21 +274,45 @@ export function StructureEditor({
     ? "import.structureEditor.aiReading.nameCurrent"
     : "import.structureEditor.aiReading.nameAuto";
   const firstByAi = useMemo(() => readByAi(original), [original]);
+  const firstTab = t(firstName);
+  const firstInlineName = t(firstInline);
 
+  // One live region says every outcome once (started, ready, same, failed, cancelled); the lines on
+  // screen carry no role of their own, so nothing is read twice.
   const [announcement, setAnnouncement] = useState("");
+  const [sameSentence, setSameSentence] = useState("");
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   // Nothing to read in a file with no divisions: it goes in as one document (`EmptyStructure`).
   const source =
     reading && original.length > 0 ? { origin: reading.origin, plan: reading.plan } : null;
   const ai = useStructureReading(source, {
     active: reading?.active ?? true,
+    // The model named is the one the offer named when it was asked.
+    onFailed: (reason) =>
+      setAnnouncement(
+        failureSentence(
+          t,
+          reason,
+          ai.offer.status === "available" ? ai.offer.description.reader.model : null
+        )
+      ),
     onArrived: (result) => {
       const arrived = result.divisions.map(toCandidate);
+      const unitOfAuto = (_: ReadingKey, n: number) => t(unitKey(unitKindOf(autoNow), n));
       if (compareReadings(autoNow, arrived).identical) {
-        setAnnouncement(
-          comparisonSentence(t, compareReadings(autoNow, arrived), t(firstInline), (_, n) =>
-            t(unitKey(unitKindOf(autoNow), n))
-          )
-        );
+        const sentence = comparisonSentence(t, autoNow, arrived, {
+          name: firstTab,
+          inline: firstInlineName,
+          unit: unitOfAuto
+        });
+        // Nothing to choose: an AI tab from an earlier reading goes, the first reading stays.
+        setAiReading(null);
+        setStates((current) => ({ ...current, ai: null }));
+        setActiveKey("auto");
+        setSameSentence(sentence);
+        setAnnouncement(sentence);
         return false;
       }
       setAiReading({
@@ -292,10 +327,23 @@ export function StructureEditor({
           result.usage.model ??
           (ai.offer.status === "available" ? ai.offer.description.reader.model : null)
       });
-      // Its tab opens on what differs: those parts unfolded, the first such row chosen.
-      const differing = differingUnits(autoNow, arrived);
-      setStates((current) => ({ ...current, ai: readingState(arrived, differing[0], differing) }));
-      setActiveKey("ai");
+      // The tab that is open stays open (A3): the AI's tab waits with what differs unfolded and the
+      // first difference chosen; the first tab unfolds the parts that hold its own differences.
+      const differences = readingDifferences(autoNow, arrived);
+      const aiRows = differences.points.flatMap((point) => (point.ai ? [point.ai] : []));
+      const autoRows = differences.points.flatMap((point) => (point.auto ? [point.auto] : []));
+      setStates((current) => {
+        const first = current.auto!;
+        const list = first.history[first.index] ?? [];
+        const parents = new Set(autoRows.flatMap((id) => ancestorIds(list, id)));
+        return {
+          auto: {
+            ...first,
+            folded: new Set([...first.folded].filter((id) => !parents.has(id)))
+          },
+          ai: readingState(arrived, aiRows[0], aiRows)
+        };
+      });
       const aiCount = importedCount(arrived);
       setAnnouncement(
         t("import.structureEditor.aiReading.arrived", {
@@ -306,6 +354,51 @@ export function StructureEditor({
     }
   });
   const leave = ai.cancelRunning;
+
+  // Where the two readings differ, as each stands now (its own edits included): the rows' tags,
+  // the sentence and "Próxima diferença" follow every edit.
+  const differences = useMemo(
+    () => (aiNow ? readingDifferences(autoNow, aiNow) : null),
+    [autoNow, aiNow]
+  );
+
+  const runStatus = ai.run.status;
+
+  // Focus never falls to the page (C1): each change of the bar puts it on the control that follows
+  // from it, unless it is somewhere else the person chose (the tree, the footer).
+  const lastStatus = useRef(runStatus);
+  /** "Cancelar leitura" was pressed: the bar goes back to where it was, the focus to its offer. */
+  const cancelled = useRef(false);
+  useEffect(() => {
+    const previous = lastStatus.current;
+    lastStatus.current = runStatus;
+    const byCancel = cancelled.current;
+    cancelled.current = false;
+    if (previous === runStatus) return;
+    const bar = barRef.current;
+    const focused = document.activeElement;
+    const inBar = !focused || focused === document.body || Boolean(bar?.contains(focused));
+    const pick = (selector: string) => bar?.querySelector<HTMLElement>(selector) ?? null;
+    let target: HTMLElement | null;
+    if (runStatus === "reading") target = pick("[data-ai-reading-cancel]");
+    else if (!inBar) return;
+    else if (runStatus === "failed")
+      target = pick("[data-ai-reading-retry]") ?? pick("[data-ai-reading-trigger]");
+    else if (runStatus === "disclosure")
+      target = previous === "failed" ? pick("[data-ai-reading-send]") : null;
+    else if (runStatus === "arrived" && previous === "reading" && !byCancel)
+      target =
+        tabsRef.current?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']") ?? null;
+    else target = pick("[data-ai-reading-trigger]");
+    if (!target) return;
+    target.focus();
+    // A dialog that closed in the same turn (the replace confirmation) hands its focus back a beat
+    // later, to a control that is gone: the target takes it again.
+    const node = target;
+    window.requestAnimationFrame(() => {
+      if (node.isConnected && document.activeElement === document.body) node.focus();
+    });
+  }, [runStatus]);
 
   // Edited: an edit in either reading, or the AI's reading itself (leaving would lose it).
   const edited = states.auto!.index > 0 || states.ai !== null;
@@ -353,6 +446,64 @@ export function StructureEditor({
       node?.scrollIntoView?.({ block: "nearest" });
       node?.focus();
     });
+  }
+
+  /**
+   * The title typed in an open rename, kept as an edit of the shown reading (A3: a tab change never
+   * drops it). Its field's own blur would do the same; this runs when the field goes without one.
+   */
+  function commitOpenRename() {
+    if (!renaming) return;
+    const field = rowRefs.current.get(renaming)?.querySelector("input");
+    const title = field?.value;
+    const id = renaming;
+    patch((current) => {
+      const list = current.history[current.index] ?? [];
+      const next = title === undefined ? list : rename(list, id, title);
+      return next === list
+        ? { ...current, renaming: null }
+        : {
+            ...current,
+            history: [...current.history.slice(0, current.index + 1), next],
+            index: current.index + 1,
+            renaming: null,
+            notices: []
+          };
+    });
+  }
+
+  function chooseReading(next: ReadingKey) {
+    if (next === key) return;
+    commitOpenRename();
+    setActiveKey(next);
+  }
+
+  /** "Próxima diferença" (⌘G, ⌘⇧G back): the next differing row of the open tab, cycling. */
+  function stepDifference(step: 1 | -1) {
+    if (!differences) return;
+    const ids = [
+      ...new Set(differences.points.flatMap((point) => (point[key] ? [point[key]!] : [])))
+    ];
+    if (ids.length === 0) return;
+    const order = new Map(divisions.map((division, at) => [division.id, at]));
+    const here = selectedId ? (order.get(selectedId) ?? -1) : -1;
+    const sorted = ids.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    const target =
+      step === 1
+        ? (sorted.find((id) => (order.get(id) ?? 0) > here) ?? sorted[0]!)
+        : ([...sorted].reverse().find((id) => (order.get(id) ?? 0) < here) ??
+          sorted[sorted.length - 1]!);
+    focusRow(target);
+  }
+
+  /** "Enviar e pedir leitura": a new reading replaces an edited AI tab only once the person agrees. */
+  function requestReading() {
+    if (states.ai && states.ai.index > 0) setConfirmReplace(true);
+    else sendReading();
+  }
+  function sendReading() {
+    setAnnouncement(t("import.structureEditor.aiReading.reading"));
+    void ai.send();
   }
 
   function splitHere() {
@@ -416,6 +567,10 @@ export function StructureEditor({
     } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && selectedId) {
       event.preventDefault();
       moveSelected(selectedId, event.key === "ArrowUp" ? -1 : 1);
+    } else if (key === "g" && differences && differences.points.length > 0) {
+      // As the platform's "find next" (⌘G, ⌘⇧G): the next place the readings differ.
+      event.preventDefault();
+      stepDifference(event.shiftKey ? -1 : 1);
     }
   }
 
@@ -495,20 +650,46 @@ export function StructureEditor({
     </>
   ) : null;
 
-  const shownByAi = key === "ai";
   const twoReadings = aiReading !== null && states.ai !== null;
+  // The divisions shown are an AI proposal (its tab, or a draft kept from one and reopened): the
+  // place line says the AI read them, with the AI's glyph (A5).
+  const shownByAi = key === "ai" || firstByAi;
+  const shownModel =
+    key === "ai"
+      ? (aiReading?.model ?? null)
+      : (original
+          .flatMap((division) => division.evidence)
+          .find((evidence) => evidence.kind === "ai-proposal")?.source ?? null);
   const unitOf = (reading: ReadingKey, n: number) =>
     t(unitKey(unitKindOf(reading === "ai" && aiNow ? aiNow : autoNow), n));
+  const differenceWords: Record<DifferenceTag, string> = {
+    onlyAi: t("import.structureEditor.aiReading.tagOnlyAi"),
+    onlyAuto: t(
+      reading?.current
+        ? "import.structureEditor.aiReading.tagOnlyCurrent"
+        : "import.structureEditor.aiReading.tagOnlyAuto"
+    ),
+    title: t("import.structureEditor.aiReading.tagTitle")
+  };
+  const readingName = !twoReadings
+    ? null
+    : key === "ai"
+      ? t("import.structureEditor.aiReading.footerAi")
+      : t(
+          reading?.current
+            ? "import.structureEditor.aiReading.footerCurrent"
+            : "import.structureEditor.aiReading.footerAuto"
+        );
   const readingChoice =
     twoReadings && aiNow ? (
-      <div className="mt-4 grid gap-3">
+      <div ref={tabsRef} className="mt-3 grid gap-2">
         <ReadingTabs
           t={t}
           id={tabsId}
           active={key}
           labels={{
             auto: {
-              name: t(firstName),
+              name: firstTab,
               count: `${importedCount(autoNow)} ${unitOf("auto", importedCount(autoNow))}`,
               ai: firstByAi
             },
@@ -518,18 +699,22 @@ export function StructureEditor({
               ai: true
             }
           }}
-          onChoose={(next) => {
-            setActiveKey(next);
-            setRenaming(null);
-          }}
+          onChoose={chooseReading}
         />
         <ReadingNote
           t={t}
           result={aiReading.result}
-          sentence={comparisonSentence(t, compareReadings(autoNow, aiNow), t(firstInline), unitOf)}
+          points={differences?.points.length ?? 0}
+          onNextDifference={() => stepDifference(1)}
+          sentence={comparisonSentence(t, autoNow, aiNow, {
+            name: firstTab,
+            inline: firstInlineName,
+            unit: unitOf
+          })}
         />
       </div>
     ) : null;
+  const laterNoteId = `${tabsId}-later`;
 
   return (
     <ImportPageFrame
@@ -580,6 +765,7 @@ export function StructureEditor({
                 <strong>
                   {count} {unit}
                 </strong>{" "}
+                {readingName ? <>{readingName} </> : null}
                 {t("import.structureEditor.nextAfter", {
                   values: { title: sourceTitle, mode: modeName }
                 })}
@@ -609,16 +795,36 @@ export function StructureEditor({
                 </Button>
               ) : null}
               {onLater ? (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    leave();
-                    onLater(divisions);
-                  }}
-                >
-                  {t("import.structureEditor.later")}
-                </Button>
+                twoReadings ? (
+                  // Two readings: it keeps the open one only, and says so (A4).
+                  <Tooltip label={t("import.structureEditor.aiReading.laterTwo")} portal={portal}>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      aria-describedby={laterNoteId}
+                      onClick={() => {
+                        leave();
+                        onLater(divisions);
+                      }}
+                    >
+                      {t("import.structureEditor.later")}
+                      <span id={laterNoteId} className="sr-only">
+                        {t("import.structureEditor.aiReading.laterTwo")}
+                      </span>
+                    </Button>
+                  </Tooltip>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      leave();
+                      onLater(divisions);
+                    }}
+                  >
+                    {t("import.structureEditor.later")}
+                  </Button>
+                )
               ) : null}
               <FooterPrimary
                 disabled={!canImport}
@@ -643,10 +849,10 @@ export function StructureEditor({
               sourceTitle,
               ...byline,
               fileName,
-              shownByAi && aiReading
-                ? aiReading.model
+              shownByAi
+                ? shownModel
                   ? t("import.structureEditor.aiReading.readBy", {
-                      values: { model: aiReading.model }
+                      values: { model: shownModel }
                     })
                   : t("import.structureEditor.aiReading.readByAi")
                 : t("import.structureEditor.detected")
@@ -670,32 +876,49 @@ export function StructureEditor({
           </QuietTag>
         </div>
         {reading ? (
-          <div className="mt-3">
+          <div ref={barRef} className="mt-2">
             <StructureReadingBar
               t={t}
               offer={ai.offer}
               run={ai.run}
+              asked={ai.asked}
+              sameSentence={sameSentence}
               busy={busy}
               panelId={readingPanelId}
               onOpen={ai.open}
               onClose={ai.close}
-              onSend={() => void ai.send()}
-              onCancel={ai.cancel}
+              onSend={requestReading}
+              onCancel={() => {
+                cancelled.current = true;
+                ai.cancel();
+                setAnnouncement(t("import.structureEditor.aiReading.cancelled"));
+              }}
               onRecheck={() => void ai.recheck()}
               onOpenSetting={reading.onOpenSetting}
             />
-            {ai.run.status === "same" ? (
-              <p className="m-0 flex items-start gap-1.5 text-sm text-foreground [text-wrap:pretty]">
-                <AiGlyph className="mt-0.5 text-secondary-foreground" />
-                <span>{announcement}</span>
-              </p>
-            ) : null}
           </div>
         ) : null}
-        {/* What arrives is said once, for a screen reader; the tabs and the sentence show it. */}
-        <span role="status" aria-live="polite" className="sr-only">
-          {ai.run.status === "arrived" ? announcement : ""}
+        {/* Every outcome of the reading is said here once, for a screen reader. */}
+        <span role="status" aria-live="polite" className="sr-only" data-ai-reading-live="">
+          {announcement}
         </span>
+        {reading && states.ai ? (
+          <ConfirmDialog
+            t={t}
+            open={confirmReplace}
+            onOpenChange={setConfirmReplace}
+            title={t("import.structureEditor.aiReading.replaceTitle")}
+            description={t("import.structureEditor.aiReading.replaceBody", {
+              values: { name: firstTab }
+            })}
+            confirmLabel={t("import.structureEditor.aiReading.replaceConfirm")}
+            portal={portal}
+            onConfirm={() => {
+              sendReading();
+              return null;
+            }}
+          />
+        ) : null}
         {readingChoice}
         <div
           {...(twoReadings
@@ -757,9 +980,13 @@ export function StructureEditor({
                   commit(
                     readingOriginal,
                     t(
-                      shownByAi
+                      key === "ai" || (firstByAi && !twoReadings)
                         ? "import.structureEditor.aiReading.restored"
-                        : "import.structureEditor.restored"
+                        : !twoReadings
+                          ? "import.structureEditor.restored"
+                          : reading?.current
+                            ? "import.structureEditor.aiReading.restoredCurrent"
+                            : "import.structureEditor.aiReading.restoredAuto"
                     )
                   );
                   setSelectedId(readingOriginal[0]?.id ?? null);
@@ -767,9 +994,13 @@ export function StructureEditor({
               >
                 <RotateCcw aria-hidden="true" />
                 {t(
-                  shownByAi
+                  key === "ai" || (firstByAi && !twoReadings)
                     ? "import.structureEditor.aiReading.restore"
-                    : "import.structureEditor.restore"
+                    : !twoReadings
+                      ? "import.structureEditor.restore"
+                      : reading?.current
+                        ? "import.structureEditor.aiReading.restoreCurrent"
+                        : "import.structureEditor.aiReading.restoreAuto"
                 )}
               </Button>
             </MetaLine>
@@ -794,6 +1025,10 @@ export function StructureEditor({
                   folded={folded.has(division.id)}
                   fixed={fixed.has(division.id)}
                   problem={problems.get(division.id)}
+                  difference={(() => {
+                    const tag = differences?.tags[key].get(division.id);
+                    return tag ? differenceWords[tag] : undefined;
+                  })()}
                   renaming={renaming === division.id}
                   canSplit={boundaries.length > 0}
                   canMerge={mergeTarget(divisions, division.id) !== null}

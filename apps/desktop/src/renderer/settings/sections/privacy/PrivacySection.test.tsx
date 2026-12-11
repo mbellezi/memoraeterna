@@ -254,7 +254,7 @@ describe("Privacy, drawn from the registry", () => {
       [
         "Leitura de estrutura",
         "Na nuvem · Assinatura ChatGPT",
-        "O sumário e as linhas de título de um documento, só quando você pede a leitura"
+        "O sumário e as linhas que parecem títulos, só quando você pede"
       ],
       ["Juiz das conexões", "Na nuvem · Assinatura ChatGPT", "Notas e trechos comparados"],
       // The job is a task; the vendor product is the provider line, also while it is off.

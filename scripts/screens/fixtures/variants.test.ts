@@ -51,6 +51,7 @@ describe("the variant names", () => {
         "relation-narrow",
         "settings-repaired-2",
         "settings-repaired-object",
+        "settings-structure-local",
         "inbox-sample-typed",
         "inbox-sample-untyped",
         "inbox-sample-contradiction",

@@ -9,6 +9,8 @@ import {
 } from "../../shared/ipc.js";
 import { structureProposalOperation } from "./ai-task-parameters.js";
 import {
+  setAsideTitleLimits,
+  setAsideTitles,
   StructureReadingService,
   storedPageRuns,
   type PreparedStructureFile,
@@ -327,6 +329,38 @@ describe("requesting a structure reading", () => {
       priority: "P1",
       budgetClass: "user"
     });
+  });
+
+  it("asks for the note in the content language and names the lines it set aside", async () => {
+    const { reading, runDefaultTask } = service({ contentLanguage: async () => "pt-BR" });
+    const result = await reading.request({ origin: fileOrigin, plan: fullPlan, requestId });
+    if (!result.ok) throw new Error(result.reason);
+    expect(runDefaultTask.mock.calls[0]![2]).toMatchObject({ contentLanguage: "pt-BR" });
+    expect(result).toMatchObject({ noteLanguage: "pt-BR", rejectedTitles: [], demotedTitles: [] });
+    // Without a content language to read, the note stays in English, as the lab measured it.
+    const english = await service().reading.request({
+      origin: fileOrigin,
+      plan: fullPlan,
+      requestId
+    });
+    expect(english).toMatchObject({ ok: true, noteLanguage: "en" });
+  });
+
+  it("names a set-aside line by its sheet title, bounded, and skips a line the sheet never had", () => {
+    const line = (n: number, text: string) => ({ n, text }) as unknown as EvidenceLineLike;
+    type EvidenceLineLike = Parameters<typeof setAsideTitles>[0]["lines"][number];
+    const evidence = {
+      lines: [line(1, "## 2  Method"), line(2, "x".repeat(300))]
+    } as unknown as Parameters<typeof setAsideTitles>[0];
+    const titles = setAsideTitles(evidence, [{ line: 1 }, { line: 99 }, { line: 2 }]);
+    expect(titles[0]).toBe("2 Method");
+    expect(titles).toHaveLength(2);
+    expect(titles[1]).toHaveLength(setAsideTitleLimits.chars);
+    const many = setAsideTitles(
+      evidence,
+      Array.from({ length: 40 }, () => ({ line: 1 }))
+    );
+    expect(many).toHaveLength(setAsideTitleLimits.count);
   });
 
   it("says why there are no divisions: an invalid answer, a failed call, no writer, no unit", async () => {

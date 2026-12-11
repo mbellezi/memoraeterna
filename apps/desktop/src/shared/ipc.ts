@@ -965,12 +965,17 @@ export const structureReadingResultSchema = z.discriminatedUnion("ok", [
       boundaries: documentStructureViewSchema.shape.boundaries,
       /** `structure.proposal.*` codes of what the code repaired or dropped. */
       warnings: z.array(z.string()),
-      /** The model's own short note (English, at most 200 characters) and confidence. */
+      /** The model's own short note (at most 200 characters) and confidence. */
       note: z.string(),
+      /** The language the note was asked in: the content language. */
+      noteLanguage: z.string().min(1),
       confidence: z.enum(["high", "medium", "low"]),
       /** Lines the answer named that the code dropped, and units it made navigation only. */
       rejectedLines: z.number().int().nonnegative(),
       demotedLines: z.number().int().nonnegative(),
+      /** The titles of those lines where the sheet printed one (at most 20, 120 characters each). */
+      rejectedTitles: z.array(z.string().min(1).max(120)).max(20),
+      demotedTitles: z.array(z.string().min(1).max(120)).max(20),
       usage: structureReadingUsageSchema
     })
     .strict(),

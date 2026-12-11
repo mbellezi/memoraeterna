@@ -82,6 +82,7 @@ export function StructureTreeRow({
   folded,
   fixed,
   problem,
+  difference,
   renaming,
   canSplit,
   canMerge,
@@ -107,6 +108,8 @@ export function StructureTreeRow({
   folded: boolean;
   fixed: boolean;
   problem: RowProblem | undefined;
+  /** Where the other reading differs here, in words ("só na IA", "título diferente"). */
+  difference?: string | undefined;
   renaming: boolean;
   canSplit: boolean;
   canMerge: boolean;
@@ -233,6 +236,7 @@ export function StructureTreeRow({
               {division.title}
             </span>
           )}
+          {difference ? <QuietTag>{difference}</QuietTag> : null}
           {skip ? (
             <QuietTag>
               <CircleSlash aria-hidden="true" className="size-3" />

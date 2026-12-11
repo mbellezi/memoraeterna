@@ -1190,6 +1190,7 @@ export function ImportPanelNext({
         return (
           <StructureEditor
             t={t}
+            portal={portal}
             structure={phase.structure}
             sourceTitle={phase.draft.values.title ?? ""}
             {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}

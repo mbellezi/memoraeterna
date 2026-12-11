@@ -828,7 +828,8 @@ void app.whenReady().then(() => {
       preparedFile: ({ fileToken, sourceType }) =>
         ingestionService!.preparedStructureSource({ fileToken, sourceType }),
       storedOriginal: (sourceItemId) => ingestionService!.storedOriginalFile(sourceItemId),
-      price: (provider, modelId) => remoteBudget!.price(provider, modelId)
+      price: (provider, modelId) => remoteBudget!.price(provider, modelId),
+      contentLanguage: async () => (await settingsService!.getApp()).contentLanguage
     })
   );
   const relationReviewService = new RelationReviewService({

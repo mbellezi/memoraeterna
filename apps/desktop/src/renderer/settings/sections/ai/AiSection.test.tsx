@@ -398,7 +398,7 @@ describe("the model of each job", () => {
     // By default it follows Quick writing, whose model is a provider's: the row says what it sends.
     expect(select.value).toBe("follows-write-fast");
     expect(select.textContent).toContain("Same as Quick writing");
-    expect(structureRow.textContent).toContain("outline and heading lines");
+    expect(structureRow.textContent).toContain("outline and the lines that look like headings");
     // Only writers can read: the ranker and the embedder are not offered.
     expect(select.textContent).toContain("gpt-6-luna");
     expect(select.textContent).not.toContain("Qwen3-Reranker-0.6B");

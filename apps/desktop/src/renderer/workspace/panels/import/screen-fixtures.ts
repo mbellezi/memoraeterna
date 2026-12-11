@@ -264,7 +264,7 @@ export const sertoesMissingParent: FileStructurePreview = {
   )
 };
 
-/** The Structure reader of the AI reading's samples. */
+/** The owner's reader of the AI reading's samples (Codex Luna, on the ChatGPT subscription). */
 export const readerModel = "gpt-5.6-luna";
 
 /**
@@ -308,11 +308,46 @@ export function sertoesAiReading(
     divisions: divisions.map((item, position) => ({ ...item, position })),
     boundaries: [],
     warnings: [],
-    note: "The PDF outline lists chapters IV and V separately; the figure caption is not a division.",
+    note: "O sumário do PDF separa os capítulos IV e V; a legenda da figura não é uma divisão.",
+    noteLanguage: "pt-BR",
     confidence: "medium",
     rejectedLines: 2,
     demotedLines: 0,
+    rejectedTitles: ["Índice das gravuras", "Mapa do sertão da Bahia"],
+    demotedTitles: [],
     usage: { model: readerModel, inputTokens: 5800, outputTokens: 900, costUsd: null, seconds: 14 }
+  };
+}
+
+/**
+ * A reading that differs at four points: it leaves "Nota preliminar" out, names the first chapter
+ * otherwise, splits the pair at "V. A seca" and joins the two chapters of "O homem".
+ */
+export function sertoesAiReadingSeveral(): Extract<StructureReadingResult, { ok: true }> {
+  const base = sertoesAiReading();
+  const conselheiro = base.divisions.find((item) => item.title === "Antônio Conselheiro")!;
+  const divisions = base.divisions
+    .filter((item) => item.title !== "Nota preliminar" && item.title !== "Antônio Conselheiro")
+    .map((item) =>
+      item.title === "Preliminares"
+        ? { ...item, title: "Capítulo I — Preliminares" }
+        : item.title === "O sertanejo"
+          ? {
+              ...item,
+              title: "O sertanejo e o Conselheiro",
+              endPage: conselheiro.endPage,
+              markdownEnd: conselheiro.markdownEnd
+            }
+          : item
+    );
+  return {
+    ...base,
+    divisions: divisions.map((item, position) => ({ ...item, position })),
+    note: "Sem título para a nota preliminar; os dois capítulos de O homem formam um só no sumário.",
+    rejectedLines: 0,
+    rejectedTitles: [],
+    demotedLines: 1,
+    demotedTitles: ["Fig. 3 — Esboço geológico do sertão"]
   };
 }
 
@@ -322,9 +357,19 @@ export function sertoesSameReading(): Extract<StructureReadingResult, { ok: true
     ...sertoesAiReading(),
     divisions: sertoesStructure.divisions,
     note: "",
-    rejectedLines: 0
+    rejectedLines: 0,
+    rejectedTitles: []
   };
 }
+
+/**
+ * A draft kept from the AI's reading ("Continuar depois" on its tab) and opened again: the stored
+ * structure's divisions carry the AI's evidence.
+ */
+export const sertoesKeptAiReading: FileStructurePreview = {
+  ...sertoesStructure,
+  divisions: sertoesAiReading().divisions
+};
 
 /** What `describeStructureReading` answers when a reading can be asked, by how the route bills. */
 export function readingDescription(

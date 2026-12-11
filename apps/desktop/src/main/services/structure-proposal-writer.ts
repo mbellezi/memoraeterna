@@ -116,6 +116,11 @@ export interface StructureProposalOptions {
   ingestionRunId?: string;
   signal?: AbortSignal;
   now?: () => number;
+  /**
+   * The language the answer's note is written in. The import lab measured the reading with English
+   * (the default); the app asks for the content language, so the person reads the note in theirs.
+   */
+  contentLanguage?: string;
 }
 
 /** The route key a call states (an `op:` override of the operation is read first). */
@@ -312,8 +317,8 @@ async function askWriter(
     ...(options.promptVersion ? { promptVersion: options.promptVersion } : {}),
     ...(options.promptCompositions ? { promptCompositions: options.promptCompositions } : {}),
     outputContract: structureProposalOutputContract,
-    // The instructions ask for an English note; the content language would ask for another.
-    contentLanguage: "en",
+    // The lab measured an English note; the app passes the content language (rules/ai.md).
+    contentLanguage: options.contentLanguage ?? "en",
     ...(options.sourceItemId ? { sourceItemId: options.sourceItemId } : {}),
     ...(options.sourceItemIds?.length ? { sourceItemIds: options.sourceItemIds } : {}),
     ...(options.jobId ? { jobId: options.jobId } : {}),

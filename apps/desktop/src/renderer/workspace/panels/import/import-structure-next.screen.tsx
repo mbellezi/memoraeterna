@@ -9,6 +9,8 @@ import {
   estimateFixture,
   readingDescription,
   sertoesAiReading,
+  sertoesAiReadingSeveral,
+  sertoesKeptAiReading,
   sertoesMissingParent,
   sertoesSameReading,
   sertoesStructure,
@@ -33,40 +35,57 @@ const noop = () => undefined;
  * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal";
  * - "estimate": a book file's review with the cost line in the footer (EST: the review is where a
  *   priced route's amount shows; the file's preview was cut, so the amount reads "pelo menos").
- * The structure reading (F7), on the clean sample, each pressed as a person would:
- * - "aiDisclosure", "aiDisclosureLocal": "Pedir leitura da IA" opened, on a per-token route and
- *   on a model on this computer (the default success shows the offer on a subscription);
+ * The structure reading (F7), on the clean sample, one story with the owner's reader (gpt-5.6-luna
+ * on the ChatGPT subscription; the default success shows its offer), each pressed as a person would:
+ * - "aiDisclosure": "Pedir leitura da IA" opened; "aiDisclosurePerToken",
+ *   "aiDisclosureUnknownPrice" and "aiDisclosureLocal": the same on a priced route, on one whose
+ *   price the app does not know, and on a model on this Mac;
  * - "aiNoWriter", "aiOversized": the offer unavailable, with the way to fix it and without one;
- * - "aiReading": asked, the AI still reading; "aiArrived": its reading arrived, its tab open;
- * - "aiSame": it read exactly the automatic reading; "aiFailed": the call failed, to try again.
+ * - "aiReading": asked, the AI still reading;
+ * - "aiArrived": its reading arrived, the first tab still open with its differences tagged;
+ *   "aiArrivedAiTab": the AI's tab opened after it; "aiSeveral": a reading that differs at four
+ *   points, with "Próxima diferença";
+ * - "aiSame": it read exactly the automatic reading; "aiFailed": the call failed, to ask again;
+ * - "aiKept": a draft kept from the AI's reading and opened again ("Atual", read by the AI).
  */
 const variant = screenVariant;
 const aiVariant = variant?.startsWith("ai") ? variant : null;
 /** The variants that press "Pedir leitura da IA", and those that then send it. */
-const opens = aiVariant !== null && !["aiNoWriter", "aiOversized"].includes(aiVariant);
-const sends = ["aiReading", "aiArrived", "aiSame", "aiFailed"].includes(aiVariant ?? "");
+const opens = aiVariant !== null && !["aiNoWriter", "aiOversized", "aiKept"].includes(aiVariant);
+const sends = [
+  "aiReading",
+  "aiArrived",
+  "aiArrivedAiTab",
+  "aiSeveral",
+  "aiSame",
+  "aiFailed"
+].includes(aiVariant ?? "");
 
 const preview =
-  variant === "stored" || aiVariant
-    ? sertoesStructure
-    : variant === "missingParent"
-      ? sertoesMissingParent
-      : sertoesWithProblem;
+  aiVariant === "aiKept"
+    ? sertoesKeptAiReading
+    : variant === "stored" || aiVariant
+      ? sertoesStructure
+      : variant === "missingParent"
+        ? sertoesMissingParent
+        : sertoesWithProblem;
 
 const describeAnswer =
-  aiVariant === "aiDisclosure"
+  aiVariant === "aiDisclosurePerToken"
     ? readingDescription("per_token")
-    : aiVariant === "aiDisclosureLocal"
-      ? readingDescription("local")
-      : aiVariant === "aiNoWriter"
-        ? { available: false, reason: "no_writer", reader: null }
-        : aiVariant === "aiOversized"
-          ? {
-              available: false,
-              reason: "oversized",
-              reader: readingDescription("subscription").reader
-            }
-          : readingDescription("subscription");
+    : aiVariant === "aiDisclosureUnknownPrice"
+      ? readingDescription("per_token_unknown")
+      : aiVariant === "aiDisclosureLocal"
+        ? readingDescription("local")
+        : aiVariant === "aiNoWriter"
+          ? { available: false, reason: "no_writer", reader: null }
+          : aiVariant === "aiOversized"
+            ? {
+                available: false,
+                reason: "oversized",
+                reader: readingDescription("subscription").reader
+              }
+            : readingDescription("subscription");
 
 /** The answer to "Pedir leitura": still reading (never answers), arrived, the same, or failed. */
 const requestAnswer = () =>
@@ -76,7 +95,9 @@ const requestAnswer = () =>
       ? sertoesSameReading()
       : aiVariant === "aiFailed"
         ? { ok: false, reason: "call_failed", usage: null }
-        : sertoesAiReading();
+        : aiVariant === "aiSeveral"
+          ? sertoesAiReadingSeveral()
+          : sertoesAiReading();
 
 /** The design's chosen row: the low-confidence pair, with a boundary inside it. */
 const pairId = (structure: { divisions: Array<{ id: string; title: string }> }) =>
@@ -159,9 +180,14 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
         ask.click();
       } else if (step.current === 1 && sends) {
         const send = element.querySelector<HTMLButtonElement>("[data-ai-reading-send]");
-        if (!send || send.disabled) return;
+        if (!send || send.getAttribute("aria-disabled") === "true") return;
         step.current = 2;
         send.click();
+      } else if (step.current === 2 && aiVariant === "aiArrivedAiTab") {
+        const tab = element.querySelector<HTMLButtonElement>('[data-reading-tab="ai"]');
+        if (!tab) return;
+        step.current = 3;
+        tab.click();
       }
     };
     press();
@@ -175,7 +201,7 @@ function StructureScreen() {
   const host = useRef<HTMLDivElement>(null);
   useSplitOnce(host);
   useAskOnce(host);
-  const stored = variant === "stored";
+  const stored = variant === "stored" || aiVariant === "aiKept";
   return (
     <div ref={host} className="contents">
       <FramedImportNext
@@ -224,6 +250,7 @@ function StructureScreen() {
                     ? { kind: "stored", structureId }
                     : { kind: "file", fileToken, sourceType: "Book" },
                   plan: planOfMode("secondBrain"),
+                  current: aiVariant === "aiKept",
                   onOpenSetting: noop
                 }}
               />

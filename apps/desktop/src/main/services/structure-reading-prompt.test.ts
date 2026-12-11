@@ -7,7 +7,12 @@ import { promptDefinition, STRUCTURE_PROMPT_INSTRUCTIONS as domainInstructions }
 import { describe, expect, it, vi } from "vitest";
 
 import { structureProposalOperation } from "./ai-task-parameters.js";
-import { defaultPromptPin, promptAudit, withPromptPin } from "./prompt-runtime.js";
+import {
+  defaultPromptPin,
+  promptAudit,
+  withOutputLanguageInstruction,
+  withPromptPin
+} from "./prompt-runtime.js";
 import {
   buildStructureProposalPrompt,
   proposeStructureReading,
@@ -96,6 +101,21 @@ describe("the catalog prompt structure.propose", () => {
     );
   });
 
+  it("differs from what the lab sent only by the output language the note is asked in", () => {
+    const lab = renderStructurePrompt(reading.evidence, meta);
+    const { app, measured } = withPromptPin(defaultPromptPin(), () => ({
+      // AiService composes the language instruction before the prompt: the app's content language…
+      app: withOutputLanguageInstruction(renderStructureReadingPrompt(sheet), "pt-BR"),
+      // …where the lab's measurement asked for English.
+      measured: withOutputLanguageInstruction(
+        buildStructureProposalPrompt(lab.instructions, lab.sheet),
+        "en"
+      )
+    }));
+    expect(app).not.toBe(measured);
+    expect(app.replace("Brazilian Portuguese", "English")).toBe(measured);
+  });
+
   it("keeps variable-like document text literal and records the composition", () => {
     const { prompt, audit } = withPromptPin(defaultPromptPin(), () => {
       const rendered = renderStructureReadingPrompt(sheet);
@@ -139,6 +159,23 @@ describe("proposeStructureReading", () => {
       (context.promptCompositions as Array<{ promptId: string }>).map((c) => c.promptId)
     ).toContain(structureReadingPromptId);
     expect(limits.maxOutputTokens).toBeGreaterThan(0);
+  });
+
+  it("asks for the note in the language the caller states (the app's content language)", async () => {
+    const ai = { runDefaultTask: vi.fn(async () => result as never) };
+    await withPromptPin(defaultPromptPin(), () =>
+      proposeStructureReading(ai, sheet, { contentLanguage: "pt-BR" })
+    );
+    const [, input, context] = ai.runDefaultTask.mock.calls[0] as unknown as [
+      string,
+      string,
+      Record<string, unknown>
+    ];
+    expect(context.contentLanguage).toBe("pt-BR");
+    // The prompt itself is the catalog's, unchanged: AiService adds the language instruction.
+    expect(input).toBe(
+      withPromptPin(defaultPromptPin(), () => renderStructureReadingPrompt(sheet))
+    );
   });
 
   it("refuses before any call a sheet over the request's bound, an empty one, or one with a delimiter line", async () => {
