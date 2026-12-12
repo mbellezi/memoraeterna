@@ -8,6 +8,12 @@ conflicts with a rule, follow the rule and fix the document.
 - [plan.md](plan.md) — the Memora Eterna 2.0 refactoring roadmap: target
   architecture, phases F0-F7 with exit criteria, and the current phase.
 
+## After F7
+
+- [F8 design review](design/f8-emergent-ideas.md) — emerging ideas, the owner's decision on
+  correcting relation directions, a worked example and a proposed pilot. Read with the
+  [original proposal](ideias-emergentes-proposta.md) and its [six reviews](ideias-emergentes-passadas.md).
+
 ## Operational runbooks
 
 - [postgres-sidecar.md](postgres-sidecar.md) — install and validate PostgreSQL,

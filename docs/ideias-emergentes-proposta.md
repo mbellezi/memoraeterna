@@ -2,6 +2,8 @@
 
 · 2026-12-08 · Marcos
 
+[F8 review and the owner's decision on correcting arrows · 2026-12-12](design/f8-emergent-ideas.md)
+
 Uma função que parte de uma semente sua (um tema, uma área de pesquisa ou uma pergunta), percorre as notas, as relações e o grafo da biblioteca e devolve pistas e ideias que nenhuma nota diz sozinha, sempre marcando o que não vem da biblioteca. Esta é a versão final depois de seis passadas de revisão, registradas em [ideias-emergentes-passadas.md](ideias-emergentes-passadas.md). Continua o documento do chat ([chat-biblioteca-ideias.md](chat-biblioteca-ideias.md)). É um esboço para depois da F7: nada aqui está implementado.
 
 ## Em uma página
