@@ -76,6 +76,13 @@ import { AssetStorageService, resolveInside, type StoredAsset } from "./asset-st
 import { publishObjectKindChanged } from "./object-events.js";
 import { transcriptParagraphs, YouTubeService } from "./youtube-service.js";
 import { normalizeCaptureUrl } from "./capture-url.js";
+import {
+  chapterReviewType,
+  chapterReviewUnits,
+  enoughUnitsForChapterReview,
+  longEnoughForChapterReview,
+  type ChapterReviewType
+} from "./chapter-review.js";
 import { createCropKeeper } from "./crop-keeper.js";
 import type { AiService } from "./ai-service.js";
 import { createFigureDescriber } from "./figure-describer.js";
@@ -662,6 +669,27 @@ export class IngestionService {
       divisions: detection.divisions,
       boundaries: structureBoundaries(prepared.conversion.markdown, detection.divisions)
     };
+  }
+
+  /**
+   * Whether a quick add of this prepared file stops at the structure review (`chapter-review.ts`):
+   * the kind the review opens on and how many sources it would make, or null when the file is
+   * imported at once as one document. A short text is answered without asking the detector.
+   */
+  public async preparedChapterReview(
+    fileToken: string
+  ): Promise<{ sourceType: ChapterReviewType; units: number } | null> {
+    this.removeExpiredPreparedFiles();
+    const prepared = this.preparedFiles.get(fileToken);
+    if (!prepared) throw new Error("errors.ingestion.fileSelectionExpired");
+    if (!longEnoughForChapterReview(prepared.conversion.markdown.length)) return null;
+    const sourceType = chapterReviewType({
+      mimeType: prepared.mimeType,
+      values: prepared.draft.values
+    });
+    const detection = await this.preparedStructure({ fileToken, sourceType });
+    const units = chapterReviewUnits(detection.divisions);
+    return enoughUnitsForChapterReview(units) ? { sourceType, units } : null;
   }
 
   /**

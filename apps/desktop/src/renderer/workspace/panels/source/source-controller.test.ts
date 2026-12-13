@@ -549,6 +549,17 @@ describe("starting work", () => {
     expect(h.api.getSourceDetail).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for the parts' notes, never the whole text again, on a book that has chapters", async () => {
+    const h = harness(() => ({ ...doneProgress(now), run: null }));
+    h.controller.show(sourceId, true);
+    await settle();
+    await h.controller.run("notes", { parts: true });
+    const request = h.api.process.mock.calls[0]?.[0];
+    expect(request.plan.scope).toBe("children_only");
+    expect(request.plan.targetSourceItemIds).toEqual([sourceId]);
+    expect(request.runKind).toBe("missing_stages");
+  });
+
   it("retries a searchable-only source without asking for notes", async () => {
     const searchOnly = (): LibrarySourceProgress => ({
       ...doneProgress(now),

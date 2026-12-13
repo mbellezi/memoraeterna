@@ -13,15 +13,20 @@ import {
   fixProblem,
   importedCount,
   initialFolded,
+  isNotesLater,
   isSkipped,
   mergeTarget,
   mergeWithPrevious,
   move,
+  notesLaterCount,
+  notesNowText,
   ordinals,
   pageRange,
   rename,
   roleOf,
   rowProblems,
+  setAllNotesLater,
+  setNotesLater,
   setSkipped,
   skippedCount,
   splitAt,
@@ -355,3 +360,65 @@ describe(
     });
   }
 );
+
+describe("notes kept for later, chapter by chapter", () => {
+  const intro = paper[0]!;
+  const method = paper[1]!;
+  const sample = paper[2]!;
+
+  it("keeps one unit's notes for later and asks for them again, the same list when nothing changes", () => {
+    const kept = setNotesLater(paper, method.id, true);
+    expect(notesLaterCount(kept)).toBe(1);
+    expect(isNotesLater(byTitle(kept, "Método"))).toBe(true);
+    expect(setNotesLater(kept, method.id, true)).toBe(kept);
+    const back = setNotesLater(kept, method.id, false);
+    expect(notesLaterCount(back)).toBe(0);
+    expect(back.map((division) => division.metadata)).toEqual(
+      paper.map((division) => division.metadata)
+    );
+    // The same sources are made either way: the choice is about the notes, not the import.
+    expect(madeByMain(kept)).toBe(madeByMain(paper));
+    expect(importedCount(kept)).toBe(importedCount(paper));
+  });
+
+  it("gives the choice to units only: text inside a chapter and a skipped row carry none", () => {
+    expect(setNotesLater(paper, sample.id, true)).toBe(paper);
+    const skipped = setSkipped(paper, intro.id, true);
+    expect(setNotesLater(skipped, intro.id, true)).toBe(skipped);
+    // A unit kept for later and then skipped makes no source, so it counts as neither.
+    const keptThenSkipped = setSkipped(setNotesLater(paper, intro.id, true), intro.id, true);
+    expect(notesLaterCount(keptThenSkipped)).toBe(0);
+  });
+
+  it("keeps every unit for later at once, and asks for all of them again", () => {
+    const all = setAllNotesLater(paper, true);
+    expect(notesLaterCount(all)).toBe(importedCount(paper));
+    expect(setAllNotesLater(all, true)).toBe(all);
+    expect(notesLaterCount(setAllNotesLater(all, false))).toBe(0);
+    expect(setAllNotesLater(paper, false)).toBe(paper);
+  });
+
+  it("travels through the confirm and the save contracts", () => {
+    const kept = setNotesLater(divisions, byTitle(divisions, "Preliminares").id, true);
+    const input = { structureId: "00000000-0000-4000-8000-000000000302", divisions: kept };
+    const saved = structureSaveInputSchema.parse(input);
+    expect(saved.divisions.filter(isNotesLater)).toHaveLength(1);
+    const confirmed = structureConfirmInputSchema.parse({
+      ...input,
+      plan: planOfMode("secondBrain")
+    });
+    expect(confirmed.divisions.filter(isNotesLater)).toHaveLength(1);
+  });
+
+  it("counts for the cost line only the text of the units read now", () => {
+    const markdown = "x".repeat(400);
+    expect(notesNowText(markdown, paper)).toHaveLength(100 + 200 + 100 + 2 * 2);
+    const kept = setNotesLater(paper, method.id, true);
+    expect(notesNowText(markdown, kept)).toHaveLength(100 + 100 + 2);
+    expect(notesNowText(markdown, setAllNotesLater(paper, true))).toBe("");
+    const unknown = paper.map((division) =>
+      division.id === intro.id ? { ...division, markdownStart: undefined } : division
+    ) as Division[];
+    expect(notesNowText(markdown, unknown)).toBeNull();
+  });
+});

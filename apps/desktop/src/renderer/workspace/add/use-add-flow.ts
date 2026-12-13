@@ -3,7 +3,7 @@ import { createContext, useState, useSyncExternalStore } from "react";
 import type { SourceItemType } from "@app/domain";
 
 import { useStableCallback } from "../../lib/stable-callback";
-import { AddFlow, type AddFlowSnapshot } from "./add-flow";
+import { AddFlow, type AddFlowOptions, type AddFlowSnapshot } from "./add-flow";
 
 function browserStorage(): Pick<Storage, "getItem" | "setItem"> | null {
   try {
@@ -22,10 +22,12 @@ export function useAddFlow(callbacks: {
   openSource: (sourceItemId: string) => void;
   openImportPanel: (kind?: SourceItemType) => void;
   openPart: (parentId: string, slot?: number) => void;
+  reviewChapters: NonNullable<AddFlowOptions["reviewChapters"]>;
 }): AddFlow {
   const openSource = useStableCallback(callbacks.openSource);
   const openImportPanel = useStableCallback(callbacks.openImportPanel);
   const openPart = useStableCallback(callbacks.openPart);
+  const reviewChapters = useStableCallback(callbacks.reviewChapters);
   const [flow] = useState(
     () =>
       new AddFlow({
@@ -33,6 +35,7 @@ export function useAddFlow(callbacks: {
         openSource,
         openImportPanel,
         openPart,
+        reviewChapters,
         storage: browserStorage()
       })
   );

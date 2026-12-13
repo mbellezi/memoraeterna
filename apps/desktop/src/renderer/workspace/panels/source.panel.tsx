@@ -171,7 +171,8 @@ export function Component({
     () => ({
       onOpen,
       onRetryStrip: () => controller.retryStrip(),
-      onRun: (request: "notes" | "retry") => void controller.run(request),
+      onRun: (request: "notes" | "retry", options?: { parts?: boolean }) =>
+        void controller.run(request, options),
       onRefreshSummary: () => void controller.refreshSummary(),
       onFresh: (fresh: SourceDetail) => controller.accept(fresh),
       onUpdateNotes: () => void controller.updateNotes(),

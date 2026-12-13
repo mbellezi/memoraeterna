@@ -6,14 +6,18 @@ import {
   ProcessingStages,
   RetiredProcessingStages,
   defaultInteractivePreset,
+  divisionNotesLater,
   isGraphIncomplete,
   isRetiredProcessingStage,
+  notesLaterPlan,
   processingPresetStages,
   processingStageDependencies,
   readStoredStageCheckpoint,
   resolveProcessingPlan,
   retiredStageSkipReason,
+  splitNotesLater,
   validateDivisionTree,
+  withDivisionNotesLater,
   type DocumentDivisionCandidate
 } from "./hierarchical-ingestion.js";
 
@@ -379,5 +383,65 @@ describe("hierarchical ingestion", () => {
     expect(validateDivisionTree(divisions)).toEqual([
       { code: "overlap", divisionIds: [divisions[0]!.id, divisions[1]!.id] }
     ]);
+  });
+});
+
+describe("notes kept for later in a structure review", () => {
+  const one = "11111111-1111-4111-8111-111111111111";
+  const two = "22222222-2222-4222-8222-222222222222";
+
+  it("marks a division in its metadata and takes the mark away again", () => {
+    const plain = { metadata: { derivedFrom: "outline" } };
+    expect(divisionNotesLater(plain)).toBe(false);
+    const kept = withDivisionNotesLater(plain, true);
+    expect(divisionNotesLater(kept)).toBe(true);
+    expect(kept.metadata).toEqual({ derivedFrom: "outline", notesLater: true });
+    expect(withDivisionNotesLater(kept, false).metadata).toEqual({ derivedFrom: "outline" });
+  });
+
+  it("returns the same division when the choice does not change", () => {
+    const plain = { metadata: {} };
+    expect(withDivisionNotesLater(plain, false)).toBe(plain);
+    const kept = withDivisionNotesLater(plain, true);
+    expect(withDivisionNotesLater(kept, true)).toBe(kept);
+  });
+
+  it("reads only a true mark: another value asks for the notes now", () => {
+    expect(divisionNotesLater({ metadata: { notesLater: "yes" } })).toBe(false);
+    expect(divisionNotesLater({ metadata: { notesLater: false } })).toBe(false);
+  });
+
+  it("indexes a chapter kept for later for search, with no writing model", () => {
+    const request = {
+      preset: "full_knowledge",
+      requestedStages: [],
+      scope: "source_only",
+      targetSourceItemIds: [],
+      forceRegeneration: false,
+      previousArtifactPolicy: "reuse_valid"
+    } as const;
+    const later = notesLaterPlan(request);
+    expect(later).not.toBeNull();
+    const stages = resolveProcessingPlan(later!).effectiveStages;
+    expect(stages).toEqual(expect.arrayContaining(["chunking", "embedding"]));
+    for (const stage of ["summarization", "atomicNotes", "knowledgeGraph", "atomicNoteMatching"])
+      expect(stages).not.toContain(stage);
+    // A plan that asks for no writing model already: nothing to hold back, so no second plan.
+    expect(notesLaterPlan({ ...request, preset: "search_ready" })).toBeNull();
+    expect(notesLaterPlan({ ...request, preset: "import_only" })).toBeNull();
+  });
+
+  it("splits the children a confirm made into the ones read now and the ones kept for later", () => {
+    const materialized = [
+      { sourceItemId: "a", divisionId: one },
+      { sourceItemId: "b", divisionId: two },
+      { sourceItemId: "c", divisionId: "33333333-3333-4333-8333-333333333333" }
+    ];
+    const split = splitNotesLater(materialized, [
+      { id: one, metadata: {} },
+      { id: two, metadata: { notesLater: true } }
+    ]);
+    expect(split.now.map((item) => item.sourceItemId)).toEqual(["a", "c"]);
+    expect(split.later.map((item) => item.sourceItemId)).toEqual(["b"]);
   });
 });

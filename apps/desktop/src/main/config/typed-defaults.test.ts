@@ -402,6 +402,20 @@ const constants: Constant[] = [
     reads: ["webImages.heldMaxBytes"]
   },
   {
+    name: "chapter review: shortest text asked about",
+    file: `${services}chapter-review.ts`,
+    key: "import.chapterReview.minCharacters",
+    value: 60_000,
+    reads: ["chapterReview.minCharacters"]
+  },
+  {
+    name: "chapter review: fewest units asked about",
+    file: `${services}chapter-review.ts`,
+    key: "import.chapterReview.minUnits",
+    value: 2,
+    reads: ["chapterReview.minUnits"]
+  },
+  {
     name: "chunk target (conversion)",
     file: "packages/conversion/src/chunking.ts",
     key: "chunking.targetCharacters",

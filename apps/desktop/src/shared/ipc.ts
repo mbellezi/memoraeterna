@@ -266,6 +266,7 @@ export const ipcChannels = {
   ingestionReconvertSource: "app:ingestion:reconvert-source",
   ingestionExtractFileMetadata: "app:ingestion:extract-file-metadata",
   ingestionPreviewFileStructure: "app:ingestion:preview-file-structure",
+  ingestionChapterReview: "app:ingestion:chapter-review",
   ingestionEnrichMetadata: "app:ingestion:enrich-metadata",
   ingestionApplyEnrichmentCover: "app:ingestion:apply-enrichment-cover",
   ingestionFindDuplicate: "app:ingestion:find-duplicate",
@@ -732,6 +733,21 @@ export const fileStructurePreviewInputSchema = z
     sourceType: z.enum(["Book", "AcademicPaper", "PeriodicalIssue"])
   })
   .strict();
+/**
+ * Whether a quick add of a prepared file stops at the structure review: a long text in which the
+ * detector finds chapters. The answer names the kind the review opens on and how many sources it
+ * would make; null means the file is imported at once, as one document.
+ */
+export const chapterReviewInputSchema = z.object({ fileToken: z.string().uuid() }).strict();
+export const chapterReviewSchema = z
+  .object({
+    sourceType: z.enum(["Book", "AcademicPaper"]),
+    units: z.number().int().positive()
+  })
+  .strict()
+  .nullable();
+export type ChapterReviewInput = z.infer<typeof chapterReviewInputSchema>;
+export type ChapterReview = z.infer<typeof chapterReviewSchema>;
 export const metadataEnrichmentResultSchema = EnrichmentCandidateSchema.array();
 export const enrichmentCoverInputSchema = z.object({ coverUrl: z.string().url() }).strict();
 export const enrichmentCoverResultSchema = z
@@ -2186,6 +2202,7 @@ export interface DesktopApi {
       input: FileMetadataExtractionInput
     ) => Promise<FileMetadataExtractionResult | null>;
     previewFileStructure: (input: FileStructurePreviewInput) => Promise<FileStructurePreview>;
+    chapterReview: (input: ChapterReviewInput) => Promise<ChapterReview>;
     enrichMetadata: (input: MetadataEnrichmentInput) => Promise<EnrichmentCandidate[]>;
     applyEnrichmentCover: (coverUrl: string) => Promise<EnrichmentCoverResult>;
     findDuplicate: (input: DuplicateCheckInput) => Promise<DuplicateCandidate | null>;

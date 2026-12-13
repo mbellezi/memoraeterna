@@ -421,7 +421,7 @@ describe("the parts model: states, names and neighbours", () => {
     });
     expect(rows.map((row) => stateHelp(row, "chapters", pt))).toEqual([
       "Capítulo lido: as notas estão prontas.",
-      "Texto guardado, sem notas: foi salvo em “Só guardar”.",
+      "Sem notas por enquanto: abra e use “Gerar notas” quando quiser.",
       "Está no plano do livro e é o próximo a escrever.",
       "Está no plano do livro e ainda não foi escrito."
     ]);

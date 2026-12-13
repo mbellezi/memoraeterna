@@ -268,9 +268,11 @@ export class SourceController {
 
   /**
    * Starts the work this source lacks: its notes, or the stage that failed. The strip shows the
-   * run as soon as the queue admits it (`object.changed` and `job.progress` tell it so).
+   * run as soon as the queue admits it (`object.changed` and `job.progress` tell it so). A
+   * container with parts (`parts`) asks for its parts' notes, the ones that still lack them: its
+   * own text, which holds every part again, is not read as one source over them.
    */
-  async run(request: "notes" | "retry"): Promise<void> {
+  async run(request: "notes" | "retry", options: { parts?: boolean } = {}): Promise<void> {
     const sourceId = this.sourceId;
     const load = this.snapshot.load;
     if (sourceId === null || load.status !== "ready" || this.snapshot.action.status === "pending")
@@ -285,7 +287,10 @@ export class SourceController {
         plan: {
           ...defaultProcessingPlan(searchOnly ? "search_ready" : "full_knowledge"),
           targetSourceItemIds: [sourceId],
-          scope: load.detail.documents.length > 0 ? "source_only" : "children_only"
+          scope:
+            load.detail.documents.length > 0 && !(request === "notes" && options.parts)
+              ? "source_only"
+              : "children_only"
         },
         runKind: "missing_stages",
         trigger: "library_action"

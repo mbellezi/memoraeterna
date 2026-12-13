@@ -103,7 +103,7 @@ export const addEntryKeys: Readonly<
 };
 
 /** Why an add failed, for the sentence of the notice: a refusal of the drop, or something else. */
-export type AddFailureReason = DroppedRefusal | "noText" | "generic";
+export type AddFailureReason = DroppedRefusal | "noText" | "generic" | "reviewBusy";
 
 export const failureKeys: Readonly<Record<AddFailureReason, MessageKey>> = {
   notAFile: "addFlow.failure.notAFile",
@@ -113,7 +113,9 @@ export const failureKeys: Readonly<Record<AddFailureReason, MessageKey>> = {
   unsupported: "addFlow.failure.unsupported",
   unreadable: "addFlow.failure.unreadable",
   noText: "addFlow.failure.noText",
-  generic: "addFlow.failure.generic"
+  generic: "addFlow.failure.generic",
+  // A long file with chapters that found the import panel holding other work.
+  reviewBusy: "addFlow.failure.reviewBusy"
 };
 
 /** The sentences for a failure whose file is not known yet (the picker failed before it named one). */

@@ -84,7 +84,11 @@ import { BookCard, BookLine, ContainerMargin, PartLine, PlanLine } from "./parts
 export interface SourcePanelHandlers {
   onOpen: (address: string, options?: { replace?: boolean }) => void;
   onRetryStrip: () => void;
-  onRun: (request: "notes" | "retry") => void;
+  /**
+   * `parts`: the source is a container with parts, so its notes are its parts' (a book's own text
+   * holds every chapter again and is never read whole from here).
+   */
+  onRun: (request: "notes" | "retry", options?: { parts?: boolean }) => void;
   /** The places of the notes on screen. */
   want: (noteIds: readonly string[]) => void;
   /** Opens the confirmation to delete the source; without it the page has no overflow. */
@@ -692,6 +696,10 @@ export function SourcePanelView({
     workbench.read.status === "ready"
       ? workbench.read.parts.length + (workbench.read.truncated ? 1 : 0)
       : null;
+  // "Gerar notas" on a book that has chapters asks for the chapters that still lack them, each as
+  // its own source: never one reading of the whole book's text over them.
+  const run = (request: "notes" | "retry") =>
+    handlers.onRun(request, container !== null && (partCount ?? 0) > 0 ? { parts: true } : {});
   const reconvert = useSourceReconvert({
     detail,
     edit,
@@ -827,7 +835,7 @@ export function SourcePanelView({
                 <Button
                   variant="secondary"
                   disabled={action.status === "pending"}
-                  onClick={() => handlers.onRun("notes")}
+                  onClick={() => run("notes")}
                 >
                   {t("sourcePage.actions.generateNotes")}
                 </Button>
@@ -942,7 +950,7 @@ export function SourcePanelView({
               handlers.onOpen(
                 formatView({ view: "ask", scope: { kind: "source", id: detail.id } })
               ),
-            onRun: handlers.onRun,
+            onRun: run,
             onChooseModel: chooseModel,
             onHistory: showTab ? () => showTab("history") : undefined
           }}

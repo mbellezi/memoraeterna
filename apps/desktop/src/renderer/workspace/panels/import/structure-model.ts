@@ -1,5 +1,7 @@
 import {
+  divisionNotesLater,
   validateDivisionTree,
+  withDivisionNotesLater,
   type DocumentDivisionCandidate,
   type DocumentDivisionKind
 } from "@app/domain";
@@ -192,6 +194,51 @@ export function setSkipped(divisions: Division[], id: string, skipped: boolean):
         }
       : division
   );
+}
+
+/**
+ * A unit whose notes wait ("notas depois"): its source is made and indexed for search like the
+ * others, and no writing model reads it (no atomic notes, no relations) until the person asks for
+ * its notes on that source's page. Only a unit carries the choice: a skipped row makes no source,
+ * and a heading's children answer for themselves.
+ */
+export const isNotesLater = (division: Division): boolean =>
+  isImported(division) && divisionNotesLater(division);
+
+export function notesLaterCount(divisions: readonly Division[]): number {
+  return divisions.filter(isNotesLater).length;
+}
+
+/** Keeps a unit's notes for later, or asks for them now. The same list when nothing changes. */
+export function setNotesLater(divisions: Division[], id: string, later: boolean): Division[] {
+  const target = divisions.find((division) => division.id === id);
+  if (!target || !isImported(target) || divisionNotesLater(target) === later) return divisions;
+  return divisions.map((division) =>
+    division.id === id ? withDivisionNotesLater(division, later) : division
+  );
+}
+
+/** Every unit at once ("Todos depois", "Todos agora"). The same list when nothing changes. */
+export function setAllNotesLater(divisions: Division[], later: boolean): Division[] {
+  if (!divisions.some((division) => isImported(division) && divisionNotesLater(division) !== later))
+    return divisions;
+  return divisions.map((division) =>
+    isImported(division) ? withDivisionNotesLater(division, later) : division
+  );
+}
+
+/**
+ * The text of the units whose notes are asked for now, for the cost line: what the AI reads of this
+ * import. Null when a unit's range is not known, so the line keeps the file's own size.
+ */
+export function notesNowText(markdown: string, divisions: readonly Division[]): string | null {
+  const parts: string[] = [];
+  for (const division of divisions) {
+    if (!isImported(division) || divisionNotesLater(division)) continue;
+    if (division.markdownStart === undefined || division.markdownEnd === undefined) return null;
+    parts.push(markdown.slice(division.markdownStart, division.markdownEnd));
+  }
+  return parts.join("\n\n");
 }
 
 /** A row and the rows under it, as one block of the list (the detector lists them together). */

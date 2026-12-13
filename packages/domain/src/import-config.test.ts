@@ -51,7 +51,8 @@ describe("the import caps (F6 D34, T190)", () => {
         minHeightPixels: 100,
         heldTtlMs: 300_000,
         heldMaxBytes: 80 * 1024 * 1024
-      }
+      },
+      chapterReview: { minCharacters: 60_000, minUnits: 2 }
     });
   });
 

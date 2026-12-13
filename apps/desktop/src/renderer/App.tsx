@@ -56,6 +56,7 @@ import {
   WorkbenchStatus,
   workbenchStatus
 } from "./workspace/panels/import/composer/workbench-status";
+import { chapterReviewHandoff } from "./workspace/panels/import/chapter-review-handoff";
 import { composerSession } from "./workspace/panels/import/composer/composer-session";
 import { useSwallowFileDrops } from "./workspace/add/use-window-drop";
 import { showSourceActions } from "./workspace/add/add-navigation";
@@ -386,7 +387,14 @@ export function App({
       // D46 "One composer": an open import panel is focused, never opened twice.
       for (const action of importPanelActions(workspace).actions) dispatch(action);
     },
-    openPart
+    openPart,
+    // A long file with chapters stops at its structure review: the import panel is opened (or the
+    // open one focused) and takes the file; a panel holding other work answers "busy".
+    reviewChapters: (request, onRefused) => {
+      const outcome = chapterReviewHandoff.offer(request, onRefused);
+      for (const action of importPanelActions(workspace).actions) dispatch(action);
+      return outcome;
+    }
   });
 
   // What a shortcut of the workspace does: the commands of a stack that is not there yet do nothing.

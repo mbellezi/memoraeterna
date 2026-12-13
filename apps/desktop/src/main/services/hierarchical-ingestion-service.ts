@@ -8,7 +8,9 @@ import {
 import {
   DocumentDivisionCandidateSchema,
   ProcessingStages,
+  notesLaterPlan,
   resolveProcessingPlan,
+  splitNotesLater,
   validateDivisionTree,
   type DocumentDivisionCandidate,
   type EffectiveProcessingPlan,
@@ -151,14 +153,36 @@ export class HierarchicalIngestionService {
     const structure = await repository.findById(input.structureId);
     if (!structure) throw new Error("structure_not_found");
     const plan = resolveProcessingPlan(input.plan);
-    const batch = await this.queueSources(
-      materialized.map((item) => item.sourceItemId),
-      plan,
-      "initial",
-      "interactive_import",
-      [structure.rootSourceItemId]
-    );
-    return { structure, materialized, ...batch };
+    // A chapter the person kept for later is made and indexed for search, and no writing model
+    // reads it: its notes and relations are asked for on its own page ("Gerar notas"). The rest
+    // follow the import's plan, as every chapter does when that plan asks for no writer.
+    const laterPlan = notesLaterPlan(input.plan);
+    const { now, later } = laterPlan
+      ? splitNotesLater(materialized, divisions)
+      : { now: materialized, later: [] };
+    const ids = (items: typeof materialized) => items.map((item) => item.sourceItemId);
+    const read =
+      now.length > 0 || later.length === 0
+        ? await this.queueSources(ids(now), plan, "initial", "interactive_import", [
+            structure.rootSourceItemId
+          ])
+        : null;
+    const stored =
+      laterPlan && later.length > 0
+        ? await this.queueSources(
+            ids(later),
+            resolveProcessingPlan(laterPlan),
+            "initial",
+            "interactive_import"
+          )
+        : null;
+    const batch = read ?? stored!;
+    return {
+      structure,
+      materialized,
+      batchId: batch.batchId,
+      queued: [...(read?.queued ?? []), ...(stored?.queued ?? [])]
+    };
   }
 
   public async process(input: {

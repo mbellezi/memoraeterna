@@ -1,6 +1,11 @@
 import type { SourceItemType } from "@app/domain";
 
-import type { DesktopApi, IngestionResult } from "../../../shared/ipc";
+import type {
+  ChapterReview,
+  DesktopApi,
+  FileMetadataExtractionResult,
+  IngestionResult
+} from "../../../shared/ipc";
 import type { DroppedFile, DroppedFileHandle } from "../../../shared/ipc-drop";
 import { isWriterRouteReady } from "../../lib/writer-route";
 import { descriptorFromFile } from "./add-descriptor";
@@ -39,6 +44,20 @@ export interface AddFlowOptions {
    * the open one when there is one. Absent (tests, screens), the rows do nothing.
    */
   openPart?: (parentId: string, slot?: number) => void;
+  /**
+   * A long file with chapters stops at its structure review in the import panel instead of being
+   * imported at once (`chapter-review-handoff.ts`): the app opens or focuses the panel and hands
+   * the file over. "busy": the panel holds other work, and the file is not added. `onRefused` tells
+   * the same of a panel that mounted for it and could not take it. Absent (tests, screens), every
+   * file is imported at once.
+   */
+  reviewChapters?: (
+    request: {
+      file: FileMetadataExtractionResult;
+      sourceType: NonNullable<ChapterReview>["sourceType"];
+    },
+    onRefused: () => void
+  ) => "taken" | "waiting" | "busy";
   /** Where the chosen mode is remembered (a per-person convenience); absent, it lasts the session. */
   storage?: Pick<Storage, "getItem" | "setItem"> | null;
 }
@@ -226,6 +245,7 @@ export class AddFlow {
       if (!file) return; // The picker was canceled: nothing to say.
       name = file.fileName;
       this.set({ busy: { name, waiting: this.queue.length } });
+      if (await this.stopsForReview(file)) return;
       const result = await api.ingestion.importFile({
         fileToken: file.fileToken,
         descriptor: descriptorFromFile(file),
@@ -304,6 +324,15 @@ export class AddFlow {
         return;
       }
       const ready: Extract<DroppedFile, { status: "ready" }> = prepared;
+      if (
+        await this.stopsForReview({
+          fileToken: ready.fileToken,
+          fileName: ready.name,
+          mimeType: ready.mimeType,
+          draft: ready.draft
+        })
+      )
+        return;
       const result = await api.ingestion.importFile({
         fileToken: ready.fileToken,
         descriptor: descriptorFromFile({
@@ -319,6 +348,38 @@ export class AddFlow {
     } catch (error) {
       this.run.failures.push(failureOfError(error, file.name));
     }
+  }
+
+  /**
+   * Whether this file goes to its structure review instead of being imported now: main says so of
+   * a long text with chapters (`ingestion.chapterReview`). A file already in the Library, a "no"
+   * and a question that could not be asked all answer false, and the import goes on as it always
+   * did. A file handed over opens no source of this run: the review has the screen.
+   */
+  private async stopsForReview(file: FileMetadataExtractionResult): Promise<boolean> {
+    const hand = this.options.reviewChapters;
+    if (!hand) return false;
+    let review: ChapterReview;
+    try {
+      const { ingestion } = this.options.api();
+      const existing = await ingestion
+        .findDuplicate({ descriptor: descriptorFromFile(file), fileToken: file.fileToken })
+        .catch(() => null);
+      if (existing) return false;
+      review = await ingestion.chapterReview({ fileToken: file.fileToken });
+    } catch {
+      return false;
+    }
+    if (!review) return false;
+    const busy = { reason: "reviewBusy", name: file.fileName } as const;
+    const outcome = hand({ file, sourceType: review.sourceType }, () => {
+      // The panel that mounted for it could not take it: said in place, as a busy panel is.
+      if (this.working) this.run.failures.push(busy);
+      else if (!this.snapshot.failure) this.set({ failure: { ...busy, more: 0, saved: false } });
+    });
+    if (outcome === "busy") this.run.failures.push(busy);
+    else this.opened = true;
+    return true;
   }
 
   private open(result: IngestionResult | null): boolean {

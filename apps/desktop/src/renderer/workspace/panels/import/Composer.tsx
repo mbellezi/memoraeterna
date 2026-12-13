@@ -82,6 +82,7 @@ import {
   type CarryPlan
 } from "./composer/composer-model";
 import type { ComposerNotice, DirectSave, SaveIntent } from "./composer/composer-save";
+import { titleFromFileName } from "../../add/add-descriptor";
 import { composerSession } from "./composer/composer-session";
 import { ComposerFooter, DuplicateStrip } from "./composer/ComposerFooter";
 import { PasteStatus, pasteOtherForm } from "./composer/PasteStatus";
@@ -191,6 +192,26 @@ interface Applied {
   provenanceBefore: FieldProvenance;
   /** The only record of a typed ISBN or DOI, filled on arrival ("Preenchido pelo catálogo", T242). */
   alone?: "isbn" | "doi" | undefined;
+}
+
+/**
+ * The draft a file's details page would hand on untouched: the kind's empty fields under the
+ * file's own metadata, with its provenance and cover. A quick add that stops at the structure
+ * review starts from it (the file's details stay one step back), with the file name as the title
+ * when the file names none.
+ */
+export function draftOfFile(
+  file: FileMetadataExtractionResult,
+  kind: SourceItemType
+): ComposerDraft {
+  const values = { ...initialValues(kind), ...draftToValues(file.draft.values) };
+  return {
+    kind,
+    values: values.title?.trim() ? values : { ...values, title: titleFromFileName(file.fileName) },
+    provenance: expandProvenance(file.draft.provenance),
+    coverAssetId: fileCover(file),
+    content: ""
+  };
 }
 
 const fileCover = (file: FileMetadataExtractionResult | null): string | null => {

@@ -23,6 +23,11 @@ relations, the graph, the topic tree, search, Ask or maintenance (Gardener).
 - Interactive imports and processing a stored source default to full knowledge when a writer route is ready,
   otherwise to searchable processing (chunks and embeddings, no generative AI); integrations use
   searchable processing. Import-only stays an explicit choice. A finished import opens its source.
+- A quick add (a picked or dropped file) of a long text in which the detector finds chapters stops at the
+  structure review before anything is created. There each unit's notes are asked for now or kept for later: a
+  unit kept for later is materialized and gets searchable processing, and no writing model reads it (no atomic
+  notes, no relations) until the person asks for its notes. Generating notes on a container that has parts
+  processes its parts, never the container's own text over them.
 - Saving source content or metadata creates revisions and never starts generative AI work.
   Reviewed or human-edited artifacts are never silently overwritten or deleted by reprocessing.
   A reingestion under `preserve_reviewed_archive_pending` archives the notes it replaces only in

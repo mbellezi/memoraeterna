@@ -7,10 +7,11 @@ import {
   useState,
   type ReactNode
 } from "react";
-import type { SourceItemType } from "@app/domain";
+import { notesLaterPlan, type SourceItemType } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
 import type {
+  ChapterReview,
   DuplicateCandidate,
   DuplicatePolicy,
   FileImportProgress,
@@ -18,7 +19,12 @@ import type {
   FileStructurePreview,
   IngestionResult
 } from "../../../../shared/ipc";
-import { importChunkBasis, type ChunkBasis } from "../../../components/onboarding/import-estimate";
+import {
+  chunksOfText,
+  importChunkBasis,
+  planUsesWriter,
+  type ChunkBasis
+} from "../../../components/onboarding/import-estimate";
 import { Button } from "../../../components/ui/button";
 import { ConfirmDialog } from "../../../components/ui/confirm-dialog";
 import { watchImportProgress } from "../../../lib/bus-followers";
@@ -27,7 +33,8 @@ import { descriptorFromFile } from "../../add/add-descriptor";
 import { modeCopy } from "../../add/add-model";
 import { markContainerLanding } from "../../add/container-landing";
 import { AddFlowContext } from "../../add/use-add-flow";
-import { Composer, type ComposerDraft } from "./Composer";
+import { chapterReviewHandoff, type ChapterReviewRequest } from "./chapter-review-handoff";
+import { Composer, draftOfFile, type ComposerDraft } from "./Composer";
 import { fieldIn, scopedId, useComposerScope } from "./composer/composer-ids";
 import { entryFocusOf } from "./composer/composer-model";
 import type { ComposerNotice, PartPanel, SaveIntent, SaveOutcome } from "./composer/composer-save";
@@ -416,6 +423,9 @@ export function ImportPanelNext({
       file,
       committed: true
     });
+    // Except a long file with chapters: its review opens first, so the person says which chapters
+    // the AI reads now. Nothing is created before that.
+    if (await openChapterReview(file)) return;
     try {
       const processingPlan = await settledPlan();
       const result = await window.app.ingestion.importFile({
@@ -442,6 +452,48 @@ export function ImportPanelNext({
           stored: stored ? { id: stored.id, title: stored.title } : null,
           stage: importStage.current
         });
+    }
+  }
+
+  /**
+   * A quick add's question (the default path here, Adicionar's picker, a drop): does this file stop
+   * at the structure review? Main answers (`ingestion.chapterReview`: a long text with chapters).
+   * A file already in the Library, a "no" and a question that could not be asked all answer false:
+   * the import goes on as it always did.
+   */
+  async function openChapterReview(
+    file: FileMetadataExtractionResult,
+    known?: NonNullable<ChapterReview>["sourceType"]
+  ): Promise<boolean> {
+    try {
+      let sourceType = known;
+      if (!sourceType) {
+        const existing = await window.app.ingestion
+          .findDuplicate({ descriptor: descriptorFromFile(file), fileToken: file.fileToken })
+          .catch(() => null);
+        if (existing) return false;
+        sourceType = (await window.app.ingestion.chapterReview({ fileToken: file.fileToken }))
+          ?.sourceType;
+      }
+      if (!sourceType) return false;
+      const structure = await window.app.ingestion.previewFileStructure({
+        fileToken: file.fileToken,
+        sourceType
+      });
+      if (structure.divisions.length === 0) return false;
+      if (!mounted.current) return true;
+      remember(null);
+      setFailure(null);
+      setStructureEdited(false);
+      setPhase({
+        name: "structure",
+        structure,
+        draft: draftOfFile(file, sourceType),
+        origin: { kind: "file", file }
+      });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -526,6 +578,36 @@ export function ImportPanelNext({
       () => anchor.current
     );
   }, [active, isPart]);
+
+  // A quick add (Adicionar's picker, Cmd-N, a drop) that met a long file with chapters hands it
+  // here. The panel takes it only where nothing of the person's is open (the start page, a read
+  // or import that failed); otherwise the quick add says the panel is busy. Should the review not
+  // open after all, the file's details do: nothing is ever imported unasked from here.
+  const takeChapterReview = useRef<(request: ChapterReviewRequest) => boolean>(() => false);
+  useLayoutEffect(() => {
+    takeChapterReview.current = (request) => {
+      const at = entryState.current.phase.name;
+      if (busy || (at !== "start" && at !== "readError" && at !== "importFailed")) return false;
+      setPhase({
+        name: "reading",
+        progress: {
+          requestId: window.crypto.randomUUID(),
+          stage: "storing_cover",
+          progress: 1
+        },
+        file: request.file,
+        committed: true
+      });
+      void openChapterReview(request.file, request.sourceType).then((opened) => {
+        if (!opened && mounted.current) setPhase({ name: "fileDetails", file: request.file });
+      });
+      return true;
+    };
+  });
+  useEffect(() => {
+    if (isPart) return undefined;
+    return chapterReviewHandoff.onOffer((request) => takeChapterReview.current(request));
+  }, [isPart]);
 
   /**
    * D46's direct save: the duplicate is looked up first (nothing is saved while one is found and
@@ -1195,19 +1277,22 @@ export function ImportPanelNext({
             sourceTitle={phase.draft.values.title ?? ""}
             {...(origin.kind === "file" ? { fileName: origin.file.fileName } : {})}
             modeName={modeName}
+            notesChoice={planUsesWriter(plan)}
             {...(origin.kind === "file"
               ? {
-                  estimate: (
+                  // What the AI reads now: with chapters kept for later, their text is left out
+                  // of the amount; with every chapter kept, the line is the searchable plan's.
+                  estimate: (now: { text: string | null; none: boolean }) => (
                     <ImportEstimate
                       t={t}
                       variant="row"
-                      plan={plan}
+                      plan={now.none ? (notesLaterPlan(plan) ?? plan) : plan}
                       model={writerModel}
-                      basis={importChunkBasis({
-                        origin: "file",
-                        content: "",
-                        file: origin.file
-                      })}
+                      basis={
+                        now.text === null
+                          ? importChunkBasis({ origin: "file", content: "", file: origin.file })
+                          : { kind: "known", chunks: chunksOfText(now.text) }
+                      }
                       {...(onOpenAiSettings ? { onOpenAiSettings } : {})}
                     />
                   )

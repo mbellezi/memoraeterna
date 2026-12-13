@@ -1941,6 +1941,18 @@
       "pages": "p. {range}",
       "nextBefore": "Next: create",
       "nextAfter": "in {title} and process them as {mode}",
+      "nextAfterSome": "in {title}: notes for {now} now, as {mode}; {later} without notes for now",
+      "nextAfterNone": "in {title} and index them for search, without notes for now",
+      "notesLaterTag": "notes later",
+      "notesLater": "Notes later",
+      "notesNow": "Notes now",
+      "notesLaterTip": "Imported and indexed for search, with no notes or connections; generate them later on the source’s page.",
+      "notesNowTip": "The AI writes this part’s notes and connections on import.",
+      "keysNotes": "notes now or later",
+      "notesLine": "Notes and connections now: {now} of {total} {unit}",
+      "notesLineHint": "What waits is imported and indexed for search; you generate its notes and connections on each source’s page.",
+      "notesAllLater": "All later",
+      "notesAllNow": "All now",
       "noneNext": "Next: import as a single document and process it as",
       "noneImport": "Import as a single document",
       "openFailedTitle": "Structure not loaded",
@@ -3598,9 +3610,9 @@
           "sections": "Section read: its notes are ready."
         },
         "stored": {
-          "articles": "Text stored, no notes: it was saved with “Store only”.",
-          "chapters": "Text stored, no notes: it was saved with “Store only”.",
-          "sections": "Text stored, no notes: it was saved with “Store only”."
+          "articles": "No notes yet: open it and use “Generate notes” when you want them.",
+          "chapters": "No notes yet: open it and use “Generate notes” when you want them.",
+          "sections": "No notes yet: open it and use “Generate notes” when you want them."
         }
       },
       "tab": {
@@ -5750,6 +5762,7 @@
       "symlink": "{name} is a shortcut. Drop the original file instead.",
       "tooLarge": "{name} is too large to import.",
       "tooLargeNoName": "That file is too large to import.",
+      "reviewBusy": "{name} has chapters to review, and the Import panel is busy. Finish there and add it again.",
       "unreadable": "{name} could not be read.",
       "unsupported": "Memora does not read files like {name} yet.",
       "unsupportedNoName": "Memora does not read that kind of file yet."

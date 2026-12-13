@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleSlash,
+  Clock,
   Combine,
   PencilLine,
   Split
@@ -96,6 +97,7 @@ export function StructureTreeRow({
   canSplit,
   canMerge,
   canSkip,
+  notesLater,
   rowRef,
   onSelect,
   onKeyDown,
@@ -107,6 +109,7 @@ export function StructureTreeRow({
   onMerge,
   onMove,
   onSkip,
+  onNotesLater,
   onFix
 }: {
   t: Translator;
@@ -139,6 +142,11 @@ export function StructureTreeRow({
   canSplit: boolean;
   canMerge: boolean;
   canSkip: boolean;
+  /**
+   * The import writes notes, so a unit may keep its own for later: whether this row does. Absent
+   * when the import writes none, or the row is no unit: the row then offers no such choice.
+   */
+  notesLater?: boolean | undefined;
   rowRef: (node: HTMLDivElement | null) => void;
   onSelect: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
@@ -150,6 +158,7 @@ export function StructureTreeRow({
   onMerge: () => void;
   onMove: (offset: -1 | 1) => void;
   onSkip: (skipped: boolean) => void;
+  onNotesLater?: ((later: boolean) => void) | undefined;
   onFix: () => void;
 }) {
   const { division, depth, role, hasChildren, childCount } = row;
@@ -165,6 +174,13 @@ export function StructureTreeRow({
   useEffect(() => {
     if (renaming) done.current = null;
   }, [renaming]);
+  // With the take or the notes verb in it, the strip keeps one line: the edit verbs leave their
+  // keys to the legend under the tree, and "Unir ao anterior" says "Unir" (its name and tooltip
+  // say it whole).
+  const compact = Boolean(take || takeRefused) || notesLater !== undefined;
+  const notesVerb = t(
+    notesLater ? "import.structureEditor.notesNow" : "import.structureEditor.notesLater"
+  );
   const unitWord = t(
     `import.structureEditor.units.chapter${childCount === 1 ? "One" : ""}` as MessageKey
   );
@@ -295,6 +311,14 @@ export function StructureTreeRow({
               {t("import.structureEditor.skippedTag")}
             </QuietTag>
           ) : null}
+          {notesLater ? (
+            <span className="contents" data-notes-later="">
+              <QuietTag>
+                <Clock aria-hidden="true" className="size-3" />
+                {t("import.structureEditor.notesLaterTag")}
+              </QuietTag>
+            </span>
+          ) : null}
           {!skip && !heading && lowConfidence(division) ? (
             <QuietTag tone="warning">{t("import.structureEditor.lowConfidence")}</QuietTag>
           ) : null}
@@ -317,6 +341,20 @@ export function StructureTreeRow({
               }}
             >
               {t("import.structureEditor.include")}
+            </Button>
+          ) : null}
+          {notesLater && onNotesLater ? (
+            <Button
+              variant="link"
+              size="sm"
+              tabIndex={-1}
+              className="ml-1.5 underline"
+              onClick={(event) => {
+                event.stopPropagation();
+                onNotesLater(false);
+              }}
+            >
+              {t("import.structureEditor.notesNow")}
             </Button>
           ) : null}
         </span>
@@ -344,10 +382,8 @@ export function StructureTreeRow({
         </div>
       ) : null}
       {active && !renaming ? (
-        // With the take in it, the strip keeps one line: the edit verbs leave their keys to the
-        // legend under the tree, "Unir ao anterior" says "Unir" (its name and tooltip say it
-        // whole), and the buttons sit a little closer.
-        <RowActions t={t} depth={depth} tight={Boolean(take || takeRefused)}>
+        // Compact (see `compact`), the buttons also sit a little closer.
+        <RowActions t={t} depth={depth} tight={compact}>
           {take ? (
             // The other reading's version is not an edit verb: its own group, first, set apart.
             <span
@@ -385,7 +421,7 @@ export function StructureTreeRow({
           <Button variant="ghost" size="sm" onClick={onRenameStart}>
             <PencilLine aria-hidden="true" />
             {t("import.structureEditor.rename")}
-            {take || takeRefused ? null : <Kbd>↵</Kbd>}
+            {compact ? null : <Kbd>↵</Kbd>}
           </Button>
           <Button variant="ghost" size="sm" disabled={!canSplit} onClick={onSplit}>
             <Split aria-hidden="true" />
@@ -401,16 +437,10 @@ export function StructureTreeRow({
 
                 disabled={!canMerge}
                 onClick={onMerge}
-                {...(take || takeRefused
-                  ? { "aria-label": t("import.structureEditor.merge") }
-                  : {})}
+                {...(compact ? { "aria-label": t("import.structureEditor.merge") } : {})}
               >
                 <Combine aria-hidden="true" />
-                {t(
-                  take || takeRefused
-                    ? "import.structureEditor.mergeShort"
-                    : "import.structureEditor.merge"
-                )}
+                {t(compact ? "import.structureEditor.mergeShort" : "import.structureEditor.merge")}
               </Button>
             </span>
           </Tooltip>
@@ -450,10 +480,34 @@ export function StructureTreeRow({
               >
                 <CircleSlash aria-hidden="true" />
                 {t(skip ? "import.structureEditor.include" : "import.structureEditor.skip")}
-                {take || takeRefused ? null : <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>}
+                {compact ? null : <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>}
               </Button>
             </span>
           </Tooltip>
+          {notesLater !== undefined && onNotesLater ? (
+            <Tooltip
+              label={`${notesVerb}: ${t(
+                notesLater
+                  ? "import.structureEditor.notesNowTip"
+                  : "import.structureEditor.notesLaterTip"
+              )}`}
+              shortcut="N"
+            >
+              {/* Beside the other reading's version the strip has no room for the words: the
+                  clock alone, named whole for a screen reader and in its tooltip. */}
+              <Button
+                variant="ghost"
+                size={take || takeRefused ? "iconSm" : "sm"}
+                aria-keyshortcuts="N"
+                aria-label={notesVerb}
+                data-notes-choice={notesLater ? "later" : "now"}
+                onClick={() => onNotesLater(!notesLater)}
+              >
+                <Clock aria-hidden="true" />
+                {take || takeRefused ? null : notesVerb}
+              </Button>
+            </Tooltip>
+          ) : null}
         </RowActions>
       ) : null}
     </div>

@@ -76,6 +76,46 @@ export const DocumentDivisionCandidateSchema = z
 
 export type DocumentDivisionCandidate = z.infer<typeof DocumentDivisionCandidateSchema>;
 
+/**
+ * A division the person keeps for later in the structure review: its source is made, stored and
+ * indexed for search like the others, and no writing model reads it (no atomic notes, no
+ * relations) until they ask for its notes on that source. The choice travels in the division's
+ * metadata, so a draft kept for later ("Continuar depois") keeps it too.
+ */
+export const divisionNotesLaterKey = "notesLater";
+
+export function divisionNotesLater(division: Pick<DocumentDivisionCandidate, "metadata">): boolean {
+  return division.metadata?.[divisionNotesLaterKey] === true;
+}
+
+/** The division with its notes kept for later, or asked for now (the key is removed, never false). */
+export function withDivisionNotesLater<T extends Pick<DocumentDivisionCandidate, "metadata">>(
+  division: T,
+  later: boolean
+): T {
+  if (divisionNotesLater(division) === later) return division;
+  const rest = Object.fromEntries(
+    Object.entries(division.metadata ?? {}).filter(([key]) => key !== divisionNotesLaterKey)
+  );
+  return { ...division, metadata: later ? { ...rest, [divisionNotesLaterKey]: true } : rest };
+}
+
+/**
+ * What a confirmed structure queues: the children whose notes are asked for now, under the
+ * import's plan, and the ones kept for later, under `notesLaterPlan`. Children of a division the
+ * list no longer names are processed now, as before the choice existed.
+ */
+export function splitNotesLater<T extends { divisionId: string }>(
+  materialized: readonly T[],
+  divisions: ReadonlyArray<Pick<DocumentDivisionCandidate, "id" | "metadata">>
+): { now: T[]; later: T[] } {
+  const kept = new Set(divisions.filter(divisionNotesLater).map((division) => division.id));
+  return {
+    now: materialized.filter((item) => !kept.has(item.divisionId)),
+    later: materialized.filter((item) => kept.has(item.divisionId))
+  };
+}
+
 export const DocumentStructureStatusSchema = z.enum([
   "draft",
   "in_review",
@@ -343,6 +383,17 @@ export function processingPlanUsesWriter(plan: ProcessingPlanRequest): boolean {
   return resolveProcessingPlan(plan).effectiveStages.some((stage) =>
     writerProcessingStages.has(stage)
   );
+}
+
+/**
+ * The plan of the chapters kept for later ("notas depois"): searchable processing (chunks and
+ * embeddings), so they are found and can be asked about, with no writing model. Null when the
+ * import's own plan asks for no writing model: every chapter then follows that plan, and the
+ * choice changes nothing.
+ */
+export function notesLaterPlan(plan: ProcessingPlanRequest): ProcessingPlanRequest | null {
+  if (!processingPlanUsesWriter(plan)) return null;
+  return { ...plan, preset: "search_ready", requestedStages: [] };
 }
 
 export interface DivisionValidationIssue {

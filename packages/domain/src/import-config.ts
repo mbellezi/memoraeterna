@@ -105,6 +105,19 @@ export const ImportConfigSchema = z
         heldTtlMs: positive(60 * 60_000),
         heldMaxBytes: positive(1024 * 1024 * 1024)
       })
+      .strict(),
+    /**
+     * When a quick add (a picked or dropped file) stops at the structure review instead of
+     * importing at once: a long text in which the detector finds chapters, so the person says
+     * which chapters the writing model reads now.
+     */
+    chapterReview: z
+      .object({
+        /** The converted text must be at least this long, in characters. */
+        minCharacters: positive(100_000_000),
+        /** The detector must find at least this many units (sources the review would make). */
+        minUnits: positive(10_000)
+      })
       .strict()
   })
   .strict();
@@ -158,6 +171,7 @@ export const defaultImportConfig: Readonly<ImportConfig> = deepFreeze(
       minHeightPixels: 100,
       heldTtlMs: 5 * 60_000,
       heldMaxBytes: 80 * 1024 * 1024
-    }
+    },
+    chapterReview: { minCharacters: 60_000, minUnits: 2 }
   })
 );

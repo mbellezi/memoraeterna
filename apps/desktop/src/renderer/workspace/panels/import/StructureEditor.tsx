@@ -49,14 +49,20 @@ import {
   fixProblem,
   importedCount,
   initialFolded,
+  isImported,
+  isNotesLater,
   isSkipped,
   mergeTarget,
   mergeWithPrevious,
   move,
+  notesLaterCount,
+  notesNowText,
   ordinals,
   pageRange,
   rename,
   rowProblems,
+  setAllNotesLater,
+  setNotesLater,
   setSkipped,
   skippedCount,
   splitAt,
@@ -192,6 +198,7 @@ export function StructureEditor({
   byline = [],
   modeName,
   estimate,
+  notesChoice = false,
   busy = false,
   onImport,
   onBack,
@@ -212,8 +219,17 @@ export function StructureEditor({
   byline?: readonly string[];
   /** The import mode's name, for the footer's sentence. */
   modeName: string;
-  /** The cost line of a file's import (`ImportEstimate`): the review is where its amount shows. */
-  estimate?: ReactNode;
+  /**
+   * The cost line of a file's import (`ImportEstimate`): the review is where its amount shows. As
+   * a function it prices what the AI reads now: the text of the units whose notes are not kept for
+   * later (null when a unit's range is unknown: the file's own size then), and whether none is.
+   */
+  estimate?: ReactNode | ((now: { text: string | null; none: boolean }) => ReactNode);
+  /**
+   * The import writes notes and relations (its plan asks a writing model): each unit may keep its
+   * own for later ("Notas depois"), made and indexed for search all the same.
+   */
+  notesChoice?: boolean;
   busy?: boolean;
   onImport: (divisions: Division[]) => void;
   onBack?: () => void;
@@ -276,6 +292,9 @@ export function StructureEditor({
   const firstProblem = divisions.find((division) => problems.has(division.id)) ?? null;
   const count = importedCount(divisions);
   const skipped = skippedCount(divisions);
+  // The units whose notes wait; without the choice (the import writes none) the marks say nothing.
+  const notesLater = notesChoice ? notesLaterCount(divisions) : 0;
+  const notesNow = count - notesLater;
   const levels = cutoffLevels(divisions);
   const cutoff = currentCutoff(divisions);
   const unitKind = levels.find((level) => level.level === cutoff)?.kind ?? "chapter";
@@ -988,6 +1007,12 @@ export function StructureEditor({
       const division = divisions.find((item) => item.id === id);
       if (division && canSkip(divisions, division))
         commit(setSkipped(divisions, id, !isSkipped(divisions, division)));
+    } else if (notesChoice && !event.altKey && event.key.toLowerCase() === "n") {
+      // N: this unit's notes now or later. On a row that is no unit the key does nothing.
+      const division = divisions.find((item) => item.id === id);
+      if (!division || !isImported(division)) return;
+      event.preventDefault();
+      commit(setNotesLater(divisions, id, !isNotesLater(division)));
     }
   }
 
@@ -1280,9 +1305,26 @@ export function StructureEditor({
                   {count} {unit}
                 </strong>{" "}
                 {readingName ? <>{readingName} </> : null}
-                {t("import.structureEditor.nextAfter", {
-                  values: { title: sourceTitle, mode: modeName }
-                })}
+                <span
+                  data-structure-next={notesLater === 0 ? "all" : notesNow > 0 ? "some" : "none"}
+                >
+                  {notesLater === 0
+                    ? t("import.structureEditor.nextAfter", {
+                        values: { title: sourceTitle, mode: modeName }
+                      })
+                    : notesNow > 0
+                      ? t("import.structureEditor.nextAfterSome", {
+                          values: {
+                            title: sourceTitle,
+                            mode: modeName,
+                            now: notesNow,
+                            later: notesLater
+                          }
+                        })
+                      : t("import.structureEditor.nextAfterNone", {
+                          values: { title: sourceTitle }
+                        })}
+                </span>
               </span>
             );
             // Two readings: "Continuar depois" keeps the open one only, said where it can be read.
@@ -1321,11 +1363,18 @@ export function StructureEditor({
                   {t(laterKey(), { values: { count: brought } })}
                 </span>
               ) : null;
-            return estimate || later ? (
+            const cost =
+              typeof estimate === "function"
+                ? estimate({
+                    text: notesLater > 0 ? notesNowText(structure.rootMarkdown, divisions) : null,
+                    none: count > 0 && notesNow === 0
+                  })
+                : estimate;
+            return cost || later ? (
               <div className="grid gap-1.5">
                 {sentence}
                 {later}
-                {estimate}
+                {cost}
               </div>
             ) : (
               sentence
@@ -1544,6 +1593,47 @@ export function StructureEditor({
             </MetaLine>
           </div>
 
+          {notesChoice && count > 0 ? (
+            // The question the review asks of a long file: whose notes the AI writes now. Every
+            // unit is made and indexed either way.
+            <div
+              role="group"
+              aria-label={t("import.structureEditor.notesLine", {
+                values: { now: notesNow, total: count, unit }
+              })}
+              data-notes-line={notesLater === 0 ? "all" : notesNow > 0 ? "some" : "none"}
+              className="mt-4 grid gap-1"
+            >
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="m-0 text-sm font-medium text-foreground">
+                  {t("import.structureEditor.notesLine", {
+                    values: { now: notesNow, total: count, unit }
+                  })}
+                </p>
+                <span className="inline-flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || notesLater === 0}
+                    onClick={() => commit(setAllNotesLater(divisions, false))}
+                  >
+                    {t("import.structureEditor.notesAllNow")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || notesNow === 0}
+                    onClick={() => commit(setAllNotesLater(divisions, true))}
+                  >
+                    {t("import.structureEditor.notesAllLater")}
+                  </Button>
+                </span>
+              </div>
+              <p className="m-0 text-xs text-secondary-foreground [text-wrap:pretty]">
+                {t("import.structureEditor.notesLineHint")}
+              </p>
+            </div>
+          ) : null}
           <div
             role="tree"
             aria-label={t("import.structureEditor.title")}
@@ -1623,6 +1713,13 @@ export function StructureEditor({
                   }}
                   onMove={(offset) => moveSelected(division.id, offset)}
                   onSkip={(skip) => commit(setSkipped(divisions, division.id, skip))}
+                  {...(notesChoice && row.role === "unit"
+                    ? {
+                        notesLater: isNotesLater(division),
+                        onNotesLater: (later: boolean) =>
+                          commit(setNotesLater(divisions, division.id, later))
+                      }
+                    : {})}
                   onFix={() => fix(division.id)}
                 />
               );
@@ -1653,6 +1750,12 @@ export function StructureEditor({
             <Kbd>{t("import.structureEditor.spaceKey")}</Kbd>
             {t("import.structureEditor.keysSkip")}
           </span>
+          {notesChoice ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Kbd>N</Kbd>
+              {t("import.structureEditor.keysNotes")}
+            </span>
+          ) : null}
           {differences && differences.points.length > 1 ? (
             <span className="inline-flex items-center gap-1.5">
               <Kbd>⌘G</Kbd>

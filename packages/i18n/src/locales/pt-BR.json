@@ -1941,6 +1941,18 @@
       "pages": "p. {range}",
       "nextBefore": "Próximo: criar",
       "nextAfter": "em {title} e processar como {mode}",
+      "nextAfterSome": "em {title}: notas de {now} agora, como {mode}; {later} sem notas por enquanto",
+      "nextAfterNone": "em {title} e indexar para busca, sem notas por enquanto",
+      "notesLaterTag": "notas depois",
+      "notesLater": "Notas depois",
+      "notesNow": "Notas agora",
+      "notesLaterTip": "Importa e indexa para busca, sem notas nem conexões; você gera depois, na página da fonte.",
+      "notesNowTip": "A IA escreve as notas e as conexões desta parte ao importar.",
+      "keysNotes": "notas agora ou depois",
+      "notesLine": "Notas e conexões agora: {now} de {total} {unit}",
+      "notesLineHint": "O que fica para depois é importado e indexado para busca; as notas e conexões você gera na página de cada fonte.",
+      "notesAllLater": "Tudo depois",
+      "notesAllNow": "Tudo agora",
       "noneNext": "Próximo: importar como documento único e processar como",
       "noneImport": "Importar como documento único",
       "openFailedTitle": "Estrutura não carregada",
@@ -3598,9 +3610,9 @@
           "sections": "Seção lida: as notas estão prontas."
         },
         "stored": {
-          "articles": "Texto guardado, sem notas: foi salvo em “Só guardar”.",
-          "chapters": "Texto guardado, sem notas: foi salvo em “Só guardar”.",
-          "sections": "Texto guardado, sem notas: foi salvo em “Só guardar”."
+          "articles": "Sem notas por enquanto: abra e use “Gerar notas” quando quiser.",
+          "chapters": "Sem notas por enquanto: abra e use “Gerar notas” quando quiser.",
+          "sections": "Sem notas por enquanto: abra e use “Gerar notas” quando quiser."
         }
       },
       "tab": {
@@ -5750,6 +5762,7 @@
       "symlink": "{name} é um atalho. Solte o arquivo original.",
       "tooLarge": "{name} é grande demais para importar.",
       "tooLargeNoName": "Esse arquivo é grande demais para importar.",
+      "reviewBusy": "{name} tem capítulos para revisar, e o painel Importar está ocupado. Termine lá e adicione de novo.",
       "unreadable": "Não foi possível ler {name}.",
       "unsupported": "O Memora ainda não lê arquivos como {name}.",
       "unsupportedNoName": "O Memora ainda não lê esse tipo de arquivo."

@@ -423,6 +423,101 @@ describe("the Add flow", () => {
   });
 });
 
+describe("a long file with chapters met by a quick add", () => {
+  /** The flow as the app builds it: main answers the question, the import panel takes the file. */
+  function reviewing(
+    review: { sourceType: "Book" | "AcademicPaper"; units: number } | null,
+    panel: "taken" | "waiting" | "busy" = "taken",
+    existing: { id: string } | null = null
+  ) {
+    const api = fakeApi({ writer: true });
+    const chapterReview = vi.fn(async () => review);
+    const findDuplicate = vi.fn(async () => existing);
+    Object.assign(api.ingestion, { chapterReview, findDuplicate });
+    const openSource = vi.fn();
+    const refusals: Array<() => void> = [];
+    const reviewChapters = vi.fn((_request: unknown, onRefused: () => void) => {
+      refusals.push(onRefused);
+      return panel;
+    });
+    const flow = new AddFlow({
+      api: () => api as never,
+      openSource,
+      openImportPanel: vi.fn(),
+      reviewChapters
+    });
+    return { api, flow, openSource, reviewChapters, chapterReview, refusals };
+  }
+
+  it("hands the picked file to the import panel and imports nothing", async () => {
+    const { api, flow, openSource, reviewChapters } = reviewing({ sourceType: "Book", units: 12 });
+    await flow.pickFile();
+    expect(api.ingestion.importFile).not.toHaveBeenCalled();
+    expect(openSource).not.toHaveBeenCalled();
+    expect(reviewChapters).toHaveBeenCalledTimes(1);
+    expect(reviewChapters.mock.calls[0]![0]).toMatchObject({
+      file: { fileToken: token, fileName: "aula-05.pdf" },
+      sourceType: "Book"
+    });
+    expect(flow.getSnapshot().failure).toBeNull();
+    expect(flow.getSnapshot().busy).toBeNull();
+  });
+
+  it("imports at once a file main reads whole, and one already in the Library unasked", async () => {
+    const whole = reviewing(null);
+    await whole.flow.pickFile();
+    expect(whole.api.ingestion.importFile).toHaveBeenCalledTimes(1);
+    expect(whole.reviewChapters).not.toHaveBeenCalled();
+
+    const known = reviewing({ sourceType: "Book", units: 12 }, "taken", { id: sourceId });
+    await known.flow.pickFile();
+    expect(known.chapterReview).not.toHaveBeenCalled();
+    expect(known.api.ingestion.importFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("imports as before when the question cannot be asked", async () => {
+    const { api, flow, chapterReview } = reviewing(null);
+    chapterReview.mockRejectedValueOnce(new Error("unavailable"));
+    await flow.pickFile();
+    expect(api.ingestion.importFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a dropped book over and still imports the other files, opening none of them", async () => {
+    const { api, flow, openSource, reviewChapters, chapterReview } = reviewing(null);
+    chapterReview.mockResolvedValueOnce({ sourceType: "Book", units: 30 });
+    await flow.importDropped([{ name: "livro.pdf" }, { name: "b.md" }]);
+    expect(reviewChapters).toHaveBeenCalledTimes(1);
+    expect(reviewChapters.mock.calls[0]![0]).toMatchObject({ file: { fileName: "livro.pdf" } });
+    expect(api.ingestion.importFile).toHaveBeenCalledTimes(1);
+    // The review has the screen: the file imported behind it does not take it.
+    expect(openSource).not.toHaveBeenCalled();
+  });
+
+  it("says so in place when the panel holds other work, and adds nothing", async () => {
+    const { api, flow } = reviewing({ sourceType: "Book", units: 12 }, "busy");
+    await flow.pickFile();
+    expect(api.ingestion.importFile).not.toHaveBeenCalled();
+    expect(flow.getSnapshot().failure).toEqual({
+      reason: "reviewBusy",
+      name: "aula-05.pdf",
+      more: 0,
+      saved: false
+    });
+    const pt = createTranslator("pt-BR");
+    expect(pt("addFlow.failure.reviewBusy", { values: { name: "aula-05.pdf" } })).toContain(
+      "painel Importar está ocupado"
+    );
+  });
+
+  it("says the same when the panel that mounted for it could not take it", async () => {
+    const { flow, refusals } = reviewing({ sourceType: "Book", units: 12 }, "waiting");
+    await flow.pickFile();
+    expect(flow.getSnapshot().failure).toBeNull();
+    refusals[0]!();
+    expect(flow.getSnapshot().failure).toMatchObject({ reason: "reviewBusy", name: "aula-05.pdf" });
+  });
+});
+
 describe("what the workspace does for Adicionar", () => {
   const run = (actions: ReturnType<typeof showSourceActions>) =>
     actions.reduce((state, action) => reduce(state, action), defaultWorkspace("2026-11-12"));

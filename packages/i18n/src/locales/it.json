@@ -1941,6 +1941,18 @@
       "pages": "p. {range}",
       "nextBefore": "Poi: creare",
       "nextAfter": "in {title} ed elaborarli come {mode}",
+      "nextAfterSome": "in {title}: note di {now} ora, come {mode}; {later} senza note per ora",
+      "nextAfterNone": "in {title} e indicizzarli per la ricerca, senza note per ora",
+      "notesLaterTag": "note dopo",
+      "notesLater": "Note dopo",
+      "notesNow": "Note ora",
+      "notesLaterTip": "Importato e indicizzato per la ricerca, senza note né collegamenti; li generi dopo, nella pagina della fonte.",
+      "notesNowTip": "L’IA scrive le note e i collegamenti di questa parte all’importazione.",
+      "keysNotes": "note ora o dopo",
+      "notesLine": "Note e collegamenti ora: {now} di {total} {unit}",
+      "notesLineHint": "Ciò che aspetta viene importato e indicizzato per la ricerca; generi le sue note e i suoi collegamenti nella pagina di ogni fonte.",
+      "notesAllLater": "Tutto dopo",
+      "notesAllNow": "Tutto ora",
       "noneNext": "Poi: importare come documento unico ed elaborarlo come",
       "noneImport": "Importa come documento unico",
       "openFailedTitle": "Struttura non caricata",
@@ -3598,9 +3610,9 @@
           "sections": "Sezione letta: le note sono pronte."
         },
         "stored": {
-          "articles": "Testo conservato, senza note: salvato con “Solo conserva”.",
-          "chapters": "Testo conservato, senza note: salvato con “Solo conserva”.",
-          "sections": "Testo conservato, senza note: salvato con “Solo conserva”."
+          "articles": "Senza note per ora: aprilo e usa “Genera le note” quando vuoi.",
+          "chapters": "Senza note per ora: aprilo e usa “Genera le note” quando vuoi.",
+          "sections": "Senza note per ora: aprila e usa “Genera le note” quando vuoi."
         }
       },
       "tab": {
@@ -5750,6 +5762,7 @@
       "symlink": "{name} è un collegamento. Rilascia il file originale.",
       "tooLarge": "{name} è troppo grande per essere importato.",
       "tooLargeNoName": "Quel file è troppo grande per essere importato.",
+      "reviewBusy": "{name} ha capitoli da rivedere e il pannello Importa è occupato. Finisci lì e aggiungilo di nuovo.",
       "unreadable": "Non è stato possibile leggere {name}.",
       "unsupported": "Memora non legge ancora file come {name}.",
       "unsupportedNoName": "Memora non legge ancora quel tipo di file."

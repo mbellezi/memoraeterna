@@ -19,6 +19,7 @@ import {
 } from "./screen-fixtures";
 import { screenVariant } from "./screen-variant";
 import { StructureEditor } from "./StructureEditor";
+import { setNotesLater, toCandidate, type Division } from "./structure-model";
 
 export const surface = "import-structure-next";
 
@@ -35,7 +36,9 @@ const noop = () => undefined;
  *   authorship on the place line, "Continuar depois" beside the import;
  * - "missingParent": a row whose parent is not in the list, with "Mover para o nível principal";
  * - "estimate": a book file's review with the cost line in the footer (EST: the review is where a
- *   priced route's amount shows; the file's preview was cut, so the amount reads "pelo menos").
+ *   priced route's amount shows; the file's preview was cut, so the amount reads "pelo menos");
+ * - "notesLater": three chapters keep their notes for later ("Notas depois"): their tags, the
+ *   line over the tree counting whose notes the AI writes now, and the footer's sentence.
  * The structure reading (F7), on the clean sample, one story with the owner's reader (gpt-5.6-luna
  * on the ChatGPT subscription; the default success shows its offer), each pressed as a person would:
  * - "aiDisclosure": "Pedir leitura da IA" opened; "aiDisclosurePerToken",
@@ -351,6 +354,14 @@ function useAskOnce(host: RefObject<HTMLDivElement | null>) {
   }, [host]);
 }
 
+/** "notesLater": three chapters keep their notes for later (the first of them the chosen row). */
+const someNotesLater = (divisions: Division[]): Division[] =>
+  ["Capítulo II", "Capítulo III", "Capítulos IV e V"].reduce(
+    (list, title) =>
+      setNotesLater(list, list.find((division) => division.title === title)?.id ?? "", true),
+    divisions
+  );
+
 function StructureScreen() {
   const host = useRef<HTMLDivElement>(null);
   useSplitOnce(host);
@@ -384,6 +395,11 @@ function StructureScreen() {
                   : { fileName: "os-sertoes.pdf" })}
                 onLater={noop}
                 modeName={t("addFlow.modes.secondBrain.name")}
+                // Segundo cérebro writes notes, so each chapter's may be kept for later.
+                notesChoice
+                {...(variant === "notesLater"
+                  ? { initialDivisions: someNotesLater(structure.divisions.map(toCandidate)) }
+                  : {})}
                 {...(variant === "estimate"
                   ? {
                       estimate: (

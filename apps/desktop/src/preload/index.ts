@@ -198,6 +198,8 @@ import {
   ipcChannels,
   fileImportInputSchema,
   fileMetadataExtractionInputSchema,
+  chapterReviewInputSchema,
+  chapterReviewSchema,
   fileStructurePreviewInputSchema,
   fileStructurePreviewSchema,
   fileMetadataExtractionResultSchema,
@@ -787,6 +789,14 @@ const api: DesktopApi = {
       const payload = fileMetadataExtractionInputSchema.parse({ ...input, requestId });
       const result = await ipcRenderer.invoke(ipcChannels.ingestionExtractFileMetadata, payload);
       return result === null ? null : fileMetadataExtractionResultSchema.parse(result);
+    },
+    async chapterReview(input) {
+      return chapterReviewSchema.parse(
+        await ipcRenderer.invoke(
+          ipcChannels.ingestionChapterReview,
+          chapterReviewInputSchema.parse(input)
+        )
+      );
     },
     async previewFileStructure(input) {
       return fileStructurePreviewSchema.parse(

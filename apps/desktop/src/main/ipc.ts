@@ -54,6 +54,8 @@ import {
   fileImportInputSchema,
   fileImportProgressSchema,
   fileMetadataExtractionInputSchema,
+  chapterReviewInputSchema,
+  chapterReviewSchema,
   fileStructurePreviewInputSchema,
   fileStructurePreviewSchema,
   metadataEnrichmentInputSchema,
@@ -342,6 +344,13 @@ export function registerIpcHandlers(
   });
   ipcMain.handle(ipcChannels.ingestionEnrichMetadata, (_event, payload: unknown) =>
     metadataEnrichmentService.search(metadataEnrichmentInputSchema.parse(payload))
+  );
+  ipcMain.handle(ipcChannels.ingestionChapterReview, async (_event, payload: unknown) =>
+    chapterReviewSchema.parse(
+      await ingestionService.preparedChapterReview(
+        chapterReviewInputSchema.parse(payload).fileToken
+      )
+    )
   );
   ipcMain.handle(ipcChannels.ingestionPreviewFileStructure, async (_event, payload: unknown) =>
     fileStructurePreviewSchema.parse(
