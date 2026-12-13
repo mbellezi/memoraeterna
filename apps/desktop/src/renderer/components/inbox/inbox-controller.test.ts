@@ -10,7 +10,9 @@ import {
   type InboxList,
   type InboxListInput,
   type InboxResolved,
-  type InboxResolvedInput
+  type InboxResolvedInput,
+  type NotePage,
+  type RelationExplainOutcome
 } from "@app/domain";
 import { createTranslator } from "@app/i18n";
 
@@ -29,11 +31,32 @@ import {
   doneMessage,
   InboxController,
   inboxErrorMessage,
+  whyAfter,
   type InboxApi
 } from "./inbox-controller";
 import { keyOf } from "./inbox-state";
 
 type Listener = AppEventHandler<"inbox.changed">;
+type DeltaListener = AppEventHandler<"explanation.delta">;
+type ExplainInput = { relationId: string; requestId?: string };
+
+/** The part of a note's page the Inbox reads: what the note says. */
+const notePage = (noteId: string, text: { idea?: string; body?: string } = {}): NotePage =>
+  ({
+    note: {
+      id: noteId,
+      ideaStatement: text.idea ?? `Idea of ${noteId}`,
+      bodyMarkdown: text.body ?? `Idea of ${noteId}\n\nThe whole text of ${noteId}.`,
+      language: "en"
+    }
+  }) as NotePage;
+
+const explanation = (relationId: string, text = "They rest on the same finding.") => ({
+  relationId,
+  text,
+  writtenBy: "writer-model",
+  writtenAt: "2026-10-24T07:00:00.000Z"
+});
 
 interface Harness {
   controller: InboxController;
@@ -45,15 +68,29 @@ interface Harness {
     diff: ReturnType<
       typeof vi.fn<(input: { kind: string; id: string }) => Promise<ChangesDiff | null>>
     >;
+    notePage: ReturnType<typeof vi.fn<(input: { noteId: string }) => Promise<NotePage | null>>>;
+    explain: ReturnType<
+      typeof vi.fn<(input: ExplainInput) => Promise<RelationExplainOutcome | null>>
+    >;
+    cancelExplain: ReturnType<typeof vi.fn<(input: ExplainInput) => Promise<boolean>>>;
   };
   items: InboxItem[];
   emit(counts: InboxCounts): void;
+  /** A piece of an explanation as it is written, on the bus. */
+  delta(event: { requestId: string; relationId: string; text: string }): void;
   listening(): boolean;
+  /** Whether the controller follows the explanation's pieces now. */
+  followingDeltas(): boolean;
 }
 
-function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Harness {
+function harness(
+  initial: InboxItem[] = [item("review"), item("duplicate")],
+  deps: { whyDwellMs?: number } = {}
+): Harness {
   const state = { items: initial };
   let listener: Listener | null = null;
+  let deltaListener: DeltaListener | null = null;
+  let requests = 0;
   const api = {
     list: vi.fn<(input?: InboxListInput) => Promise<InboxList>>(async (input) =>
       page(state.items.filter((entry) => !input?.kinds || input.kinds.includes(entry.kind)))
@@ -72,19 +109,43 @@ function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Ha
         id: string;
         includeSiblings?: boolean;
       }) => Promise<ChangesDiff | null>
-    >(async () => topicDiff())
+    >(async () => topicDiff()),
+    notePage: vi.fn<(input: { noteId: string }) => Promise<NotePage | null>>(async ({ noteId }) =>
+      notePage(noteId)
+    ),
+    explain: vi.fn<(input: ExplainInput) => Promise<RelationExplainOutcome | null>>(
+      async ({ relationId }) => explanation(relationId)
+    ),
+    cancelExplain: vi.fn<(input: ExplainInput) => Promise<boolean>>(async () => true)
   };
   const fake: InboxApi = {
     inbox: { list: api.list, counts: api.counts, act: api.act, resolved: api.resolved },
     changes: { diff: api.diff as InboxApi["changes"]["diff"] },
-    onAppEvent: ((type: string, handler: Listener) => {
-      if (type === "inbox.changed") listener = handler;
+    notes: { page: api.notePage as InboxApi["notes"]["page"] },
+    relations: {
+      explain: api.explain as InboxApi["relations"]["explain"],
+      cancelExplain: api.cancelExplain as InboxApi["relations"]["cancelExplain"]
+    },
+    onAppEvent: ((type: string, handler: Listener | DeltaListener) => {
+      if (type === "inbox.changed") {
+        listener = handler as Listener;
+        return () => {
+          listener = null;
+        };
+      }
+      deltaListener = handler as DeltaListener;
       return () => {
-        listener = null;
+        if (deltaListener === handler) deltaListener = null;
       };
     }) as InboxApi["onAppEvent"]
   };
-  const controller = new InboxController({ api: () => fake, pageSize: 2 });
+  const controller = new InboxController({
+    api: () => fake,
+    pageSize: 2,
+    // No dwell unless a test asks for one: the explanation is asked for as the item is selected.
+    whyDwellMs: deps.whyDwellMs ?? 0,
+    requestId: () => uuid(7000 + ++requests)
+  });
   return {
     controller,
     api,
@@ -95,7 +156,9 @@ function harness(initial: InboxItem[] = [item("review"), item("duplicate")]): Ha
       state.items = next;
     },
     emit: (counts) => listener?.({ type: "inbox.changed", ...counts }),
-    listening: () => listener !== null
+    delta: (event) => deltaListener?.({ type: "explanation.delta", ...event }),
+    listening: () => listener !== null,
+    followingDeltas: () => deltaListener !== null
   } as Harness;
 }
 
@@ -802,5 +865,249 @@ describe("Resolvidas hoje", () => {
       status: "refused",
       message: "inbox.errors.unavailable"
     });
+  });
+});
+
+describe("a connection between two notes", () => {
+  const suggestion = item("suggestion");
+  const first = suggestion.objects[0]!;
+  const second = suggestion.objects[1]!;
+  const pending = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  };
+
+  it("reads both notes whole when it is selected: the idea and the text, never a cut", async () => {
+    const h = harness([suggestion]);
+    await shown(h);
+    expect(h.api.notePage.mock.calls.map(([input]) => input)).toEqual([
+      { noteId: first.id, relationLimit: 1 },
+      { noteId: second.id, relationLimit: 1 }
+    ]);
+    expect(h.controller.getSnapshot().notes[first.id]).toEqual({
+      status: "ready",
+      ideaStatement: `Idea of ${first.id}`,
+      bodyMarkdown: `Idea of ${first.id}\n\nThe whole text of ${first.id}.`,
+      language: "en"
+    });
+    expect(h.controller.getSnapshot().notes[second.id]?.status).toBe("ready");
+  });
+
+  it("says a note is gone, and keeps a failed read retryable", async () => {
+    const h = harness([suggestion]);
+    h.api.notePage.mockImplementation(async ({ noteId }) => {
+      if (noteId === first.id) return null;
+      throw new Error("offline");
+    });
+    await shown(h);
+    expect(h.controller.getSnapshot().notes[first.id]).toEqual({ status: "missing" });
+    expect(h.controller.getSnapshot().notes[second.id]).toEqual({ status: "error" });
+    h.api.notePage.mockImplementation(async ({ noteId }) => notePage(noteId));
+    h.controller.retryNote(second.id);
+    await settle();
+    expect(h.controller.getSnapshot().notes[second.id]?.status).toBe("ready");
+  });
+
+  it("reads nothing for an item that is no connection between two notes", async () => {
+    const h = harness([item("review"), item("budget")]);
+    await shown(h);
+    expect(h.api.notePage).not.toHaveBeenCalled();
+    expect(h.api.explain).not.toHaveBeenCalled();
+  });
+
+  it("a refresh of the list reads no note again; a note read again keeps its text meanwhile", async () => {
+    const h = harness([suggestion, item("review")]);
+    await shown(h);
+    expect(h.api.notePage).toHaveBeenCalledTimes(2);
+    h.emit(countsOf(h.items));
+    await settle();
+    expect(h.api.notePage).toHaveBeenCalledTimes(2);
+    expect(h.api.explain).toHaveBeenCalledTimes(1);
+    // Coming back to the item reads its notes again, with the text on screen until the answer.
+    h.controller.command({ type: "move", delta: 1 });
+    const again = pending<NotePage | null>();
+    h.api.notePage.mockImplementation(() => again.promise);
+    h.controller.command({ type: "move", delta: -1 });
+    expect(h.api.notePage).toHaveBeenCalledTimes(4);
+    expect(h.controller.getSnapshot().notes[first.id]?.status).toBe("ready");
+    again.reject(new Error("offline"));
+    await settle();
+    expect(h.controller.getSnapshot().notes[first.id]?.status).toBe("ready");
+  });
+
+  it("asks why the AI connected the notes and shows the text as it is written", async () => {
+    const h = harness([suggestion]);
+    const answer = pending<RelationExplainOutcome | null>();
+    h.api.explain.mockImplementation(() => answer.promise);
+    await shown(h);
+    const requestId = uuid(7001);
+    expect(h.api.explain).toHaveBeenCalledWith({ relationId: suggestion.id, requestId });
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({ status: "writing" });
+    // Another request's pieces, or another relation's, are not this one's.
+    h.delta({ requestId: uuid(9999), relationId: suggestion.id, text: "Not mine" });
+    h.delta({ requestId, relationId: uuid(9998), text: "Not mine" });
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({ status: "writing" });
+    h.delta({ requestId, relationId: suggestion.id, text: "They rest" });
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({
+      status: "streaming",
+      text: "They rest"
+    });
+    // A refused text is taken back while the writer repairs it.
+    h.delta({ requestId, relationId: suggestion.id, text: "" });
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({ status: "writing" });
+    answer.resolve(explanation(suggestion.id));
+    await settle();
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({
+      status: "ready",
+      text: "They rest on the same finding.",
+      writtenAt: "2026-10-24T07:00:00.000Z"
+    });
+    expect(h.followingDeltas()).toBe(false);
+    expect(h.api.cancelExplain).not.toHaveBeenCalled();
+  });
+
+  it("asks only once the item has stayed selected: moving through the list asks for none", async () => {
+    vi.useFakeTimers();
+    try {
+      const other = item("suggestion", {
+        id: uuid(83),
+        objects: [
+          { kind: "note", id: uuid(84), title: "Magnesium" },
+          { kind: "note", id: uuid(85), title: "Evening routines" }
+        ]
+      });
+      const h = harness([suggestion, other], { whyDwellMs: 600 });
+      h.controller.show(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.controller.getSnapshot().selectedKey).toBe(keyOf(suggestion));
+      await vi.advanceTimersByTimeAsync(599);
+      h.controller.command({ type: "move", delta: 1 });
+      await vi.advanceTimersByTimeAsync(599);
+      expect(h.api.explain).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.api.explain).toHaveBeenCalledTimes(1);
+      expect(h.api.explain.mock.calls[0]![0].relationId).toBe(other.id);
+      // Nothing was sent for the first one, so there is nothing to cancel.
+      expect(h.api.cancelExplain).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moving on, or hiding the Inbox, stops waiting for the answer and drops the unfinished text", async () => {
+    const h = harness([suggestion, item("review")]);
+    h.api.explain.mockImplementation(() => new Promise(() => undefined));
+    await shown(h);
+    const requestId = uuid(7001);
+    h.delta({ requestId, relationId: suggestion.id, text: "They rest" });
+    h.controller.command({ type: "move", delta: 1 });
+    await settle();
+    expect(h.api.cancelExplain).toHaveBeenCalledWith({ relationId: suggestion.id, requestId });
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toBeUndefined();
+    expect(h.followingDeltas()).toBe(false);
+    // Back on it, it is asked for again; hidden, it stops again.
+    h.controller.command({ type: "move", delta: -1 });
+    expect(h.api.explain).toHaveBeenCalledTimes(2);
+    h.controller.show(false);
+    await settle();
+    expect(h.api.cancelExplain).toHaveBeenLastCalledWith({
+      relationId: suggestion.id,
+      requestId: uuid(7002)
+    });
+    // Shown again, the selection is still there: its notes and its explanation are read again.
+    h.controller.show(true);
+    await settle();
+    expect(h.api.explain).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps an explanation it has read on screen while it asks again", async () => {
+    const h = harness([suggestion, item("review")]);
+    await shown(h);
+    expect(h.controller.getSnapshot().whys[suggestion.id]?.status).toBe("ready");
+    h.controller.command({ type: "move", delta: 1 });
+    h.api.explain.mockImplementation(() => new Promise(() => undefined));
+    h.controller.command({ type: "move", delta: -1 });
+    expect(h.api.explain).toHaveBeenCalledTimes(2);
+    expect(h.controller.getSnapshot().whys[suggestion.id]?.status).toBe("ready");
+    // Leaving again stops waiting and leaves the text it had.
+    h.controller.command({ type: "move", delta: 1 });
+    expect(h.controller.getSnapshot().whys[suggestion.id]?.status).toBe("ready");
+  });
+
+  it("asks nothing for a calibration sample, which has no relation yet, nor for the list alone", async () => {
+    const sample = item("suggestion", {
+      id: `${uuid(81)}:${uuid(82)}`,
+      variant: "sample",
+      params: { relationType: "related", probability: null }
+    });
+    const h = harness([sample]);
+    await shown(h);
+    // Its notes are read whole like any connection's.
+    expect(h.api.notePage).toHaveBeenCalledTimes(2);
+    expect(h.api.explain).not.toHaveBeenCalled();
+
+    const compact = harness([suggestion]);
+    compact.controller.showDetail(false);
+    await shown(compact);
+    expect(compact.api.notePage).not.toHaveBeenCalled();
+    expect(compact.api.explain).not.toHaveBeenCalled();
+    compact.controller.showDetail(true);
+    await settle();
+    expect(compact.api.notePage).toHaveBeenCalledTimes(2);
+    expect(compact.api.explain).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed explanation says which failure it was and is asked again on Retry", async () => {
+    const h = harness([suggestion]);
+    h.api.explain.mockRejectedValueOnce(new Error("errors.ai.noCompatibleModel"));
+    await shown(h);
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({
+      status: "failed",
+      kind: "noModel"
+    });
+    h.api.explain.mockRejectedValueOnce(new Error("timeout"));
+    h.controller.retryWhy();
+    await settle();
+    expect(h.controller.getSnapshot().whys[suggestion.id]).toEqual({
+      status: "failed",
+      kind: "failed"
+    });
+    h.controller.retryWhy();
+    await settle();
+    expect(h.controller.getSnapshot().whys[suggestion.id]?.status).toBe("ready");
+    expect(h.api.explain).toHaveBeenCalledTimes(3);
+    // Nothing to retry once it is written.
+    h.controller.retryWhy();
+    expect(h.api.explain).toHaveBeenCalledTimes(3);
+  });
+
+  it("a writer that finds the notes unrelated withdraws the relation: the list is read again and the selection follows it", async () => {
+    const h = harness([suggestion, item("review")]);
+    h.api.explain.mockImplementation(async ({ relationId }) => {
+      // The relation is listed as withdrawn from now on, under the same id.
+      h.items = [
+        item("review"),
+        item("withdrawn", { id: suggestion.id, objects: suggestion.objects })
+      ];
+      return { relationId, vetoed: true };
+    });
+    await shown(h);
+    await settle();
+    const state = h.controller.getSnapshot();
+    expect(state.whys[suggestion.id]).toEqual({ status: "vetoed" });
+    expect(state.selectedKey).toBe(`withdrawn:${suggestion.id}`);
+    // The verdict stands: the withdrawn item asks nobody again.
+    expect(h.api.explain).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps what relations.explain answers", () => {
+    expect(whyAfter(null)).toEqual({ status: "unavailable" });
+    expect(whyAfter({ relationId: uuid(1), vetoed: true })).toEqual({ status: "vetoed" });
+    expect(whyAfter({ relationId: uuid(1), unrelated: true })).toEqual({ status: "unexplained" });
   });
 });

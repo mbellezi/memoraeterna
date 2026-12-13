@@ -2,7 +2,9 @@ import type { InboxItem, InboxVerb } from "@app/domain";
 import type { MessageKey } from "@app/i18n";
 
 import { isInsideDialog, isTypingTarget, type KeyTarget } from "../topics/ops/notice-key";
-import { keyCarries } from "./inbox-state";
+import { isConnection, keyCarries } from "./inbox-state";
+
+export { isConnection };
 
 /**
  * The Inbox's keyboard (F5 D34, which replaces F4 D29's key list): `j`, `k` and the arrows move,
@@ -70,19 +72,6 @@ const letters: Readonly<Record<string, InboxCommand>> = {
   r: { type: "verb", verb: "retry" },
   u: { type: "undo" }
 };
-
-/**
- * Whether the item is a verdict on a connection between two notes: its `dismiss` verb is the
- * `relations.review` remove verdict (status rejected), which changes something. A Divergence an
- * overview patch kept is a finding, not a connection, and dismissing it changes nothing.
- */
-export function isConnection(item: Pick<InboxItem, "kind" | "variant">): boolean {
-  return (
-    item.kind === "suggestion" ||
-    item.kind === "withdrawn" ||
-    (item.kind === "contradiction" && item.variant !== "divergence")
-  );
-}
 
 /** Whether `a` keeps what the item proposes (its button reads "Keep"): a connection or a finding. */
 export function keepsOnApply(item: Pick<InboxItem, "kind" | "variant">): boolean {

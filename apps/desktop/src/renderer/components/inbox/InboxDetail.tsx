@@ -1,20 +1,19 @@
 import { Fragment, type Ref } from "react";
 import { Undo2, X } from "lucide-react";
-import { formatObjectAddress, type InboxItem, type InboxObject, type InboxVerb } from "@app/domain";
+import type { InboxItem, InboxObject, InboxVerb } from "@app/domain";
 import type { MessageKey, Translator } from "@app/i18n";
 
-import { ObjectKindGlyph, StanceGlyph } from "../ui/glyphs";
+import { ObjectKindGlyph } from "../ui/glyphs";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/button";
 import { structureConsequence } from "../viz/alluvial/alluvial-copy";
 import { alluvialModel } from "../viz/alluvial/alluvial-model";
 import { InboxDiff } from "./InboxDiff";
+import { NotePair, WhySection } from "./InboxNotePair";
 import { kindIcon, RiskMark, SampleTag } from "./inbox-marks";
 import {
   ageText,
   confidenceText,
-  excerptEnd,
-  fitExcerpt,
   itemBody,
   itemHint,
   isSample,
@@ -26,10 +25,16 @@ import {
   verbLabel
 } from "./inbox-model";
 import { isConnection, keyHint } from "./inbox-keys";
-import { type InboxDiffLoad, type InboxItemAction, type InboxUndo } from "./inbox-state";
-import { relationTypeView, stanceTextClass } from "../../lib/relation-stance";
-import { useResolved } from "../../workspace/palette/use-resolved";
-import { useFittedLines } from "../../workspace/destinations/fitted-lines";
+import {
+  notePairOf,
+  relationIdOf,
+  type InboxDiffLoad,
+  type InboxItemAction,
+  type InboxNoteLoad,
+  type InboxUndo,
+  type InboxWhy
+} from "./inbox-state";
+import { relationTypeView } from "../../lib/relation-stance";
 
 /** The ID of the line that says what a verdict's verb stores (the button's description). */
 const verdictLineId = (item: Pick<InboxItem, "kind" | "id">, verb: InboxVerb): string =>
@@ -42,21 +47,15 @@ const objectCardClass = cn(
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 );
 
-/**
- * A note of a connection: a taller card with what the note says (its own classes, never merged).
- * Nothing inside draws past its border: the excerpt's fitted lines are clipped by the card.
- */
-const noteCardClass = cn(
-  "flex h-full w-full min-w-0 flex-col items-start gap-1.5 overflow-hidden rounded-lg border border-border bg-surface px-3 py-3",
-  "text-left text-sm font-medium text-foreground hover:bg-soft",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-);
-
 export interface InboxDetailProps {
   t: Translator;
   item: InboxItem | null;
   action: InboxItemAction | undefined;
   diff: InboxDiffLoad | undefined;
+  /** The whole text of the notes of the connections selected so far, by note id. */
+  notes: Readonly<Record<string, InboxNoteLoad>>;
+  /** Why the AI connected the two notes of the selected connection; undefined until asked. */
+  why: InboxWhy | undefined;
   now: number;
   /** The region itself takes the focus on Enter from the list. */
   regionRef: Ref<HTMLElement>;
@@ -66,25 +65,32 @@ export interface InboxDetailProps {
   /** Opens the calibration sample's setting (Ajustes › Avançado e diagnóstico); a sample's "why" line. */
   onOpenSampleSetting?: () => void;
   onRetryDiff: () => void;
+  onRetryNote: (noteId: string) => void;
+  onRetryWhy: () => void;
 }
 
 /**
  * The selected item: what it is, which objects it names (each a button that opens it), the verbs it
  * offers with the key that carries each one, and, for a change that waits for review, what it
- * would change. A refusal stays beside the verbs, as text.
+ * would change. A connection between two notes shows both notes whole and why the AI connected
+ * them. A refusal stays beside the verbs, as text.
  */
 export function InboxDetail({
   t,
   item,
   action,
   diff,
+  notes,
+  why,
   now,
   regionRef,
   onVerb,
   onOpenObject,
   onOpenSettings,
   onOpenSampleSetting,
-  onRetryDiff
+  onRetryDiff,
+  onRetryNote,
+  onRetryWhy
 }: InboxDetailProps) {
   if (!item)
     return (
@@ -103,14 +109,15 @@ export function InboxDetail({
   const pending = action?.status === "pending";
   // A connection between two notes shows both notes as cards, with the relation between them
   // (design record §7.4), so the verdict can be judged by what each note says.
+  const pair = notePairOf(item);
   const pairType =
-    isConnection(item) &&
-    item.objects.length === 2 &&
-    item.objects.every((object) => object.kind === "note")
-      ? typeof item.params.relationType === "string"
+    pair === null
+      ? null
+      : typeof item.params.relationType === "string"
         ? item.params.relationType
-        : "related"
-      : null;
+        : "related";
+  // The explanation is the stored relation's: a calibration sample has none to explain yet.
+  const explained = pair !== null && relationIdOf(item) !== null;
   // A suggestion's sentence, or the pair's cards, already name the relation: no line of its own.
   const relationType =
     item.kind !== "suggestion" && pairType === null && typeof item.params.relationType === "string"
@@ -184,17 +191,33 @@ export function InboxDetail({
         ) : null}
       </header>
 
+      {pair !== null && explained ? (
+        // Above the notes, so it is read at once however long they are. Another connection's
+        // section starts over (its live region, its place on the page).
+        <WhySection
+          key={item.id}
+          t={t}
+          why={why}
+          objects={pair}
+          withdrawn={item.kind === "withdrawn"}
+          now={now}
+          onRetry={onRetryWhy}
+        />
+      ) : null}
+
       {item.objects.length > 0 ? (
         <section className="flex flex-col gap-1">
           <h3 className="text-xs font-semibold text-secondary-foreground">
             {t("inbox.detail.involves")}
           </h3>
-          {pairType !== null ? (
+          {pair !== null && pairType !== null ? (
             <NotePair
               t={t}
-              objects={[item.objects[0]!, item.objects[1]!]}
+              objects={pair}
               relationType={pairType}
+              notes={notes}
               onOpenObject={onOpenObject}
+              onRetryNote={onRetryNote}
             />
           ) : (
             <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
@@ -338,104 +361,6 @@ function SampleWhy({ t, onOpen }: { t: Translator; onOpen: (() => void) | undefi
       )}
       {after}
     </p>
-  );
-}
-
-/**
- * A note's excerpt on at most three lines, cut after a whole word with the one ending of
- * `excerptEnd` (gate U2: the CSS clamp ended "Posteriormente,…" here and "memória …" there). Until
- * its width is known it is the plain clamp; the whole text stays for a screen reader. The box is
- * stretched to the card's width (the card's column aligns its items to the start): sized by its own
- * nowrap lines, it grew with them and the fit measured the grown width (gate U2, 11-18).
- */
-export function Excerpt({ text }: { text: string }) {
-  const { box, lines } = useFittedLines(text, (measure, width) => fitExcerpt(text, measure, width));
-  return (
-    <span
-      ref={box}
-      data-excerpt=""
-      className={cn(
-        "block w-full min-w-0 self-stretch overflow-hidden font-reading text-sm font-normal text-secondary-foreground",
-        lines === null && "line-clamp-3 [overflow-wrap:anywhere]"
-      )}
-    >
-      {lines === null ? (
-        excerptEnd(text)
-      ) : (
-        <>
-          <span aria-hidden="true">
-            {lines.map((line, at) => (
-              <span key={at} className="block overflow-hidden text-ellipsis whitespace-nowrap">
-                {line}
-              </span>
-            ))}
-          </span>
-          <span className="sr-only">{text}</span>
-        </>
-      )}
-    </span>
-  );
-}
-
-/**
- * Two notes a connection joins, side by side with the relation's glyph and word between them: each
- * card gives the note's title, what it says (its preview, in reading type) and where it sits, and
- * opens the note. What the read cannot give stays out; the title alone is never wrong.
- */
-function NotePair({
-  t,
-  objects,
-  relationType,
-  onOpenObject
-}: {
-  t: Translator;
-  objects: readonly [InboxObject, InboxObject];
-  relationType: string;
-  onOpenObject: (object: InboxObject) => void;
-}) {
-  const addresses = objects.map((object) =>
-    formatObjectAddress({ kind: object.kind, id: object.id })
-  );
-  const resolved = useResolved(addresses);
-  const relation = relationTypeView(relationType);
-  const card = (object: InboxObject, address: string) => {
-    const name = objectName(t, object);
-    const read = resolved.get(address);
-    const place = read?.path?.at(-1)?.title ?? null;
-    return (
-      <button
-        type="button"
-        aria-label={t("inbox.detail.open", { values: { name } })}
-        onClick={() => onOpenObject(object)}
-        className={noteCardClass}
-      >
-        <span className="flex min-w-0 items-start gap-2">
-          <ObjectKindGlyph kind={object.kind} className="mt-0.5 shrink-0 text-object-note" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-        </span>
-        {read?.preview ? <Excerpt text={read.preview} /> : null}
-        {place ? (
-          <span className="text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
-            {place}
-          </span>
-        ) : null}
-      </button>
-    );
-  };
-  return (
-    <div className="grid items-stretch gap-2 min-[1180px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-      {card(objects[0], addresses[0]!)}
-      <p
-        className={cn(
-          "m-0 inline-flex items-center gap-1.5 self-center justify-self-center text-xs font-medium",
-          stanceTextClass[relation.stance]
-        )}
-      >
-        <StanceGlyph stance={relation.stance} size={14} />
-        {t(relation.wordKey)}
-      </p>
-      {card(objects[1], addresses[1]!)}
-    </div>
   );
 }
 

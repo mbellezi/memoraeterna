@@ -731,6 +731,16 @@
         "renamed": "renamed",
         "same": "no change"
       }
+    },
+    "why": {
+      "title": "Why the AI connected these notes",
+      "writing": "The AI is writing its explanation…",
+      "byline": "Explanation written by the AI · {when}",
+      "failed": "The explanation could not be written.",
+      "noModel": "No model is set up to write explanations.",
+      "unrelated": "While writing the explanation, the AI found these notes unrelated, so the connection was withdrawn. Keep it to restore it, or remove it for good.",
+      "unexplained": "No explanation is available. The AI did not find a link between these notes, and the connection stays as it is.",
+      "unavailable": "This connection is no longer available, so it cannot be explained."
     }
   },
   "consultation": {

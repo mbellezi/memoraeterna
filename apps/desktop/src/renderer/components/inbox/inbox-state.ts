@@ -5,6 +5,7 @@ import {
   type InboxCounts,
   type InboxItem,
   type InboxKind,
+  type InboxObject,
   type InboxResolved,
   type InboxVerb
 } from "@app/domain";
@@ -48,6 +49,36 @@ export type InboxDiffLoad =
   | { status: "missing" }
   | { status: "ready"; diff: ChangesDiff };
 
+/** What a note says, whole: its idea and its text (the cards of a connection show both). */
+export interface InboxNoteText {
+  ideaStatement: string;
+  bodyMarkdown: string;
+  /** The content language; null when it was stored as unknown. */
+  language: string | null;
+}
+
+/** The whole text of a note a selected connection joins: being read, read, gone or failed. */
+export type InboxNoteLoad =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "missing" }
+  | ({ status: "ready" } & InboxNoteText);
+
+/**
+ * Why the AI connected the two notes of a selected connection: the explanation `relations.explain`
+ * writes when the relation is opened and keeps with it. `writing` and `streaming` are the request
+ * under way; `vetoed` is the writer finding the notes unrelated (the relation is withdrawn),
+ * `unexplained` the same for a relation that stays, `unavailable` a relation that is gone.
+ */
+export type InboxWhy =
+  | { status: "writing" }
+  | { status: "streaming"; text: string }
+  | { status: "ready"; text: string; writtenAt: string }
+  | { status: "vetoed" }
+  | { status: "unexplained" }
+  | { status: "unavailable" }
+  | { status: "failed"; kind: "noModel" | "failed" };
+
 /**
  * What "Resolvidas hoje" holds: not asked yet, being read, read, or failed. A failed read never fails
  * the open list: the section says so by itself and offers its own retry.
@@ -73,6 +104,10 @@ export interface InboxState {
   undo: InboxUndo | null;
   /** Per change-set id: its diff, loaded when its item is selected. */
   diffs: Readonly<Record<string, InboxDiffLoad>>;
+  /** Per note id: the whole text of a note of a connection, read when its item is selected. */
+  notes: Readonly<Record<string, InboxNoteLoad>>;
+  /** Per relation id: why the AI connected its notes, asked for when its item stays selected. */
+  whys: Readonly<Record<string, InboxWhy>>;
   /** When the first page on screen was read: ages are measured to it (a render is not a clock). */
   readAt: number;
   helpOpen: boolean;
@@ -99,6 +134,8 @@ export const initialInboxState = (): InboxState => ({
   actions: {},
   undo: null,
   diffs: {},
+  notes: {},
+  whys: {},
   readAt: 0,
   helpOpen: false,
   resolved: { status: "idle" },
@@ -140,6 +177,10 @@ export type InboxEvent =
   | { type: "undoRefused"; message: MessageKey }
   | { type: "clearUndo" }
   | { type: "diff"; changeSetId: string; load: InboxDiffLoad | null }
+  | { type: "note"; noteId: string; load: InboxNoteLoad }
+  | { type: "why"; relationId: string; why: InboxWhy | null }
+  /** A piece of the explanation as it is written: the whole text so far ("" takes it back). */
+  | { type: "whyText"; relationId: string; text: string }
   | { type: "help"; open?: boolean }
   | { type: "resolvedLoading" }
   | { type: "resolvedLoaded"; resolved: InboxResolved }
@@ -184,7 +225,11 @@ export function selectionAfterRemoval(
   return next ? keyOf(next) : null;
 }
 
-/** The selection after a reload: the same item when it is still listed, else its place. */
+/**
+ * The selection after a reload: the same item when it is still listed; else the same connection
+ * under the kind it has now (a suggestion its explanation withdrew is listed as withdrawn, under
+ * the same relation id); else its place.
+ */
 export function selectionAfterReload(
   before: readonly InboxItem[],
   after: readonly InboxItem[],
@@ -193,12 +238,57 @@ export function selectionAfterReload(
   if (after.length === 0) return null;
   if (selectedKey !== null && after.some((item) => keyOf(item) === selectedKey)) return selectedKey;
   const index = before.findIndex((item) => keyOf(item) === selectedKey);
+  const relationId = index < 0 ? null : relationIdOf(before[index]!);
+  const moved =
+    relationId === null ? undefined : after.find((item) => relationIdOf(item) === relationId);
+  if (moved) return keyOf(moved);
   const next = after[Math.max(0, Math.min(index < 0 ? 0 : index, after.length - 1))];
   return next ? keyOf(next) : null;
 }
 
 export function selectedItem(state: Pick<InboxState, "items" | "selectedKey">): InboxItem | null {
   return state.items.find((item) => keyOf(item) === state.selectedKey) ?? null;
+}
+
+/**
+ * Whether the item is a verdict on a connection between two notes: its `dismiss` verb is the
+ * `relations.review` remove verdict (status rejected), which changes something. A Divergence an
+ * overview patch kept is a finding, not a connection, and dismissing it changes nothing.
+ */
+export function isConnection(item: Pick<InboxItem, "kind" | "variant">): boolean {
+  return (
+    item.kind === "suggestion" ||
+    item.kind === "withdrawn" ||
+    (item.kind === "contradiction" && item.variant !== "divergence")
+  );
+}
+
+/** The two notes a connection joins; null for any other item (or a connection of other objects). */
+export function notePairOf(
+  item: Pick<InboxItem, "kind" | "variant" | "objects">
+): readonly [InboxObject, InboxObject] | null {
+  const [first, second] = item.objects;
+  return isConnection(item) &&
+    item.objects.length === 2 &&
+    first?.kind === "note" &&
+    second?.kind === "note"
+    ? [first, second]
+    : null;
+}
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+/**
+ * The relation a connection between two notes is stored as: the one its explanation is written for
+ * and kept with. Null for a calibration sample, which has no relation until the owner's verdict
+ * (its id is the pair's key), and for every item that is not a connection between two notes.
+ */
+export function relationIdOf(
+  item: Pick<InboxItem, "kind" | "variant" | "objects" | "id">
+): string | null {
+  return notePairOf(item) !== null && item.variant !== "sample" && uuidPattern.test(item.id)
+    ? item.id
+    : null;
 }
 
 /** Whether a verb is on offer for an item right now. */
@@ -331,6 +421,21 @@ export function reduceInbox(state: InboxState, event: InboxEvent): InboxState {
         ...state,
         diffs: event.load ? { ...diffs, [event.changeSetId]: event.load } : diffs
       };
+    }
+    case "note":
+      return { ...state, notes: { ...state.notes, [event.noteId]: event.load } };
+    case "why": {
+      const whys = without(state.whys, event.relationId);
+      return { ...state, whys: event.why ? { ...whys, [event.relationId]: event.why } : whys };
+    }
+    case "whyText": {
+      const current = state.whys[event.relationId];
+      // An empty piece takes the streamed text back (the writer's answer is being repaired).
+      const next: InboxWhy =
+        event.text === "" ? { status: "writing" } : { status: "streaming", text: event.text };
+      if (event.text === "" && current?.status !== "streaming") return state;
+      if (current?.status === "streaming" && current.text === event.text) return state;
+      return { ...state, whys: { ...state.whys, [event.relationId]: next } };
     }
     case "help":
       return { ...state, helpOpen: event.open ?? !state.helpOpen };

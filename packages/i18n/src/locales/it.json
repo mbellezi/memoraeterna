@@ -731,6 +731,16 @@
         "renamed": "rinominato",
         "same": "senza modifiche"
       }
+    },
+    "why": {
+      "title": "Perché l’IA ha collegato queste note",
+      "writing": "L’IA sta scrivendo la spiegazione…",
+      "byline": "Spiegazione scritta dall’IA · {when}",
+      "failed": "Non è stato possibile scrivere la spiegazione.",
+      "noModel": "Nessun modello è configurato per scrivere spiegazioni.",
+      "unrelated": "Scrivendo la spiegazione, l’IA ha concluso che queste note non sono collegate, e il collegamento è stato ritirato. Mantienilo per ripristinarlo, oppure rimuovilo definitivamente.",
+      "unexplained": "Nessuna spiegazione disponibile. L’IA non ha trovato un legame tra queste note, e il collegamento resta com’è.",
+      "unavailable": "Questo collegamento non è più disponibile, quindi non può essere spiegato."
     }
   },
   "consultation": {

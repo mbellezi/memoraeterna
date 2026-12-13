@@ -63,7 +63,25 @@ export const fixtures: ScreenModule["fixtures"] = {
     "changes.diff": topicDiff(),
     "inbox.act": { status: "done" },
     // Decided today: the foot of the list ("Resolvidas hoje").
-    "inbox.resolved": () => resolvedToday(Date.now())
+    "inbox.resolved": () => resolvedToday(Date.now()),
+    // A selected connection reads its two notes whole and asks why the AI connected them.
+    "notes.page": (input: { noteId: string }) => ({
+      note: {
+        id: input.noteId,
+        ideaStatement: "Morning light moves the body clock earlier.",
+        bodyMarkdown:
+          "Morning light moves the body clock earlier.\n\nAn hour of daylight before noon advances " +
+          "sleep timing by about half an hour within a week.",
+        language: "en"
+      }
+    }),
+    "relations.explain": (input: { relationId: string }) => ({
+      relationId: input.relationId,
+      text: "Both notes describe how daylight sets the timing of sleep.",
+      writtenBy: "fixture-writer",
+      writtenAt: new Date(Date.now() - 3_600_000).toISOString()
+    }),
+    "relations.cancelExplain": true
   },
   empty: {
     "inbox.list": list([]),

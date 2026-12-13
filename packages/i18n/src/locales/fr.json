@@ -731,6 +731,16 @@
         "renamed": "renommé",
         "same": "sans changement"
       }
+    },
+    "why": {
+      "title": "Pourquoi l’IA a relié ces notes",
+      "writing": "L’IA rédige son explication…",
+      "byline": "Explication rédigée par l’IA · {when}",
+      "failed": "L’explication n’a pas pu être rédigée.",
+      "noModel": "Aucun modèle n’est configuré pour rédiger des explications.",
+      "unrelated": "En rédigeant l’explication, l’IA a conclu que ces notes ne sont pas liées, et le lien a été retiré. Conservez-le pour le rétablir, ou supprimez-le définitivement.",
+      "unexplained": "Aucune explication disponible. L’IA n’a pas trouvé de lien entre ces notes, et celui-ci reste tel quel.",
+      "unavailable": "Ce lien n’est plus disponible ; il ne peut donc pas être expliqué."
     }
   },
   "consultation": {

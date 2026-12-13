@@ -8,8 +8,10 @@ import {
   keyCarries,
   keyOf,
   mergeItems,
+  notePairOf,
   offers,
   reduceInbox,
+  relationIdOf,
   selectedItem,
   selectionAfterReload,
   selectionAfterRemoval,
@@ -288,5 +290,70 @@ describe("the diff and the help", () => {
     expect(inboxKinds.map((kind) => keyOf(item(kind)))).toEqual(
       inboxKinds.map((kind) => inboxItemKey(item(kind)))
     );
+  });
+});
+
+describe("a connection between two notes", () => {
+  it("names its two notes and the relation it is stored as", () => {
+    const suggestion = item("suggestion");
+    expect(notePairOf(suggestion)?.map((note) => note.id)).toEqual([uuid(81), uuid(82)]);
+    expect(relationIdOf(suggestion)).toBe(suggestion.id);
+    expect(relationIdOf(item("withdrawn"))).toBe(uuid(30));
+    expect(relationIdOf(item("contradiction"))).toBe(uuid(20));
+    // A calibration sample has no relation until the owner's verdict: its id is the pair's key.
+    const sample = item("suggestion", { id: `${uuid(81)}:${uuid(82)}`, variant: "sample" });
+    expect(notePairOf(sample)).not.toBeNull();
+    expect(relationIdOf(sample)).toBeNull();
+    // Two notes that are no connection, a Divergence, and items of other objects have neither.
+    for (const other of [
+      item("duplicate"),
+      item("review"),
+      item("budget"),
+      item("contradiction", { id: `divergence:${uuid(5)}`, variant: "divergence" })
+    ]) {
+      expect(notePairOf(other)).toBeNull();
+      expect(relationIdOf(other)).toBeNull();
+    }
+  });
+
+  it("keeps the selection on a connection that is listed under another kind after a reload", () => {
+    const suggestion = item("suggestion");
+    const before = [item("review"), suggestion, ...duplicates(2)];
+    const withdrawn = item("withdrawn", { id: suggestion.id, objects: suggestion.objects });
+    const after = [item("review"), ...duplicates(2), withdrawn];
+    expect(selectionAfterReload(before, after, keyOf(suggestion))).toBe(keyOf(withdrawn));
+    // Gone for good, the selection takes its place as before.
+    expect(
+      selectionAfterReload(before, [item("review"), ...duplicates(2)], keyOf(suggestion))
+    ).toBe(keyOf(duplicates(2)[0]!));
+  });
+
+  it("holds each note's text and each relation's explanation by id", () => {
+    const note = {
+      status: "ready" as const,
+      ideaStatement: "An idea.",
+      bodyMarkdown: "An idea.\n\nMore.",
+      language: null
+    };
+    let state = run(
+      loaded([item("suggestion")]),
+      { type: "note", noteId: uuid(81), load: { status: "loading" } },
+      { type: "note", noteId: uuid(81), load: note },
+      { type: "why", relationId: uuid(80), why: { status: "writing" } }
+    );
+    expect(state.notes).toEqual({ [uuid(81)]: note });
+    expect(state.whys).toEqual({ [uuid(80)]: { status: "writing" } });
+    // The text so far replaces the writing line; the same piece twice changes nothing.
+    state = reduceInbox(state, { type: "whyText", relationId: uuid(80), text: "So far" });
+    expect(state.whys[uuid(80)]).toEqual({ status: "streaming", text: "So far" });
+    expect(reduceInbox(state, { type: "whyText", relationId: uuid(80), text: "So far" })).toBe(
+      state
+    );
+    // An empty piece takes the text back; with no text shown it changes nothing.
+    state = reduceInbox(state, { type: "whyText", relationId: uuid(80), text: "" });
+    expect(state.whys[uuid(80)]).toEqual({ status: "writing" });
+    expect(reduceInbox(state, { type: "whyText", relationId: uuid(80), text: "" })).toBe(state);
+    state = reduceInbox(state, { type: "why", relationId: uuid(80), why: null });
+    expect(state.whys).toEqual({});
   });
 });

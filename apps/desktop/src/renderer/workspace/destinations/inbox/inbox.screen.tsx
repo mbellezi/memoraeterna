@@ -124,6 +124,59 @@ const resolveMany = (input: { addresses: string[] }) => ({
   missing: []
 });
 
+/**
+ * What the selected connection's notes say, whole (`notes.page`): the first paragraph is the idea
+ * and the rest the text, so the cards show a long note beside a shorter one. A note with no text of
+ * its own here says its preview as its idea.
+ */
+const texts: Record<string, string> = {
+  [titles.shape.id]:
+    "A curva cai depressa nas primeiras horas e depois quase se estabiliza.\n\n" +
+    "Nos dados de 1885, mais da metade da economia se perde na primeira hora; entre o segundo e o " +
+    "trigésimo primeiro dia a perda adicional é pequena. Ebbinghaus descreveu a forma por uma " +
+    "função logarítmica; replicações posteriores discutem se uma função de potência a descreve " +
+    "melhor.\n\n" +
+    "- Queda acentuada entre 20 minutos e 9 horas.\n" +
+    "- Um pequeno ganho por volta das 24 horas, atribuído ao sono.\n" +
+    "- Estabilização a partir do sexto dia.",
+  [titles.curve.id]:
+    "A replicação reproduz a curva de 1885 com um único participante e listas de sílabas sem sentido.\n\n" +
+    "O participante aprendeu 70 horas de listas ao longo de 75 dias e as reaprendeu em sete " +
+    "intervalos, de 20 minutos a 31 dias. A economia medida em cada intervalo ficou próxima da " +
+    "original, com a mesma queda inicial."
+};
+
+const notePage = (input: { noteId: string }) => {
+  const idea =
+    sampleVariant()?.previews[input.noteId] ??
+    previews[input.noteId] ??
+    "Uma ideia registrada a partir da fonte.";
+  const text = texts[input.noteId];
+  return {
+    note: {
+      id: input.noteId,
+      ideaStatement: text ? text.slice(0, text.indexOf("\n")) : idea,
+      bodyMarkdown: text ? text.slice(text.indexOf("\n")).trim() : idea,
+      language: "pt-BR"
+    }
+  };
+};
+
+/** `relations.explain`: the explanation kept with the relation, written an hour before the capture. */
+const explain = (input: { relationId: string }) => {
+  const [first, second] = listed().find((entry) => entry.id === input.relationId)?.objects ?? [];
+  const ref = (id: string | undefined) => (id ? `<note-ref id="${id}" />` : "a outra nota");
+  return {
+    relationId: input.relationId,
+    text:
+      `${ref(first?.id)} descreve uma queda rápida seguida de estabilização, e ` +
+      `${ref(second?.id)} mede essa mesma queda nos sete intervalos da replicação: ` +
+      "as duas tratam do mesmo resultado, uma pela forma, a outra pela medida.",
+    writtenBy: "fixture-writer",
+    writtenAt: new Date(Date.now() - 3_600_000).toISOString()
+  };
+};
+
 export const fixtures: ScreenModule["fixtures"] = {
   success: {
     "inbox.list": () => page(listed()),
@@ -131,7 +184,10 @@ export const fixtures: ScreenModule["fixtures"] = {
     "changes.diff": null,
     "inbox.act": { status: "done" },
     "inbox.resolved": () => resolvedToday(Date.now()),
-    "objects.resolveMany": resolveMany
+    "objects.resolveMany": resolveMany,
+    "notes.page": notePage,
+    "relations.explain": explain,
+    "relations.cancelExplain": true
   },
   empty: inboxFixtures.empty
 };

@@ -109,6 +109,11 @@ export function InboxScreen({
     if (kind !== undefined) controller.setFilter({ kind });
   }, [controller, kind]);
 
+  // Declared before `show`: the previous panel shows the list alone and reads no detail.
+  useEffect(() => {
+    controller.showDetail(!compact);
+  }, [controller, compact]);
+
   useEffect(() => {
     controller.show(active);
   }, [controller, active]);
@@ -243,6 +248,8 @@ export function InboxScreen({
       onHideUndo={() => controller.dismissUndo()}
       onToggleHelp={() => controller.setHelp(!state.helpOpen)}
       onRetryDiff={() => controller.retryDiff()}
+      onRetryNote={(noteId) => controller.retryNote(noteId)}
+      onRetryWhy={() => controller.retryWhy()}
       onToggleResolved={() => controller.toggleResolved()}
       onUndoResolved={(item) => void controller.undoResolved(item.kind, item.id)}
       onRetryResolved={() => controller.retryResolved()}

@@ -15,23 +15,31 @@ import type { MessageKey } from "@app/i18n";
 import type { AppEventHandler } from "../../../shared/app-events";
 import type { DesktopApi } from "../../../shared/ipc";
 import { isSilentRefresh, type LoadOutcome } from "../../lib/hidden-view";
+import { notePageTiming } from "../note-page/note-page-model";
 import { verbForKey, type InboxCommand } from "./inbox-keys";
 import {
   initialInboxState,
   keyOf,
   mergeItems,
+  notePairOf,
   offers,
   reduceInbox,
+  relationIdOf,
   selectedItem,
   type InboxEvent,
   type InboxFilter,
-  type InboxState
+  type InboxState,
+  type InboxWhy
 } from "./inbox-state";
 
 /** What the controller needs of `window.app`. */
 export interface InboxApi {
   inbox: Pick<DesktopApi["inbox"], "list" | "counts" | "act" | "resolved">;
   changes: Pick<DesktopApi["changes"], "diff">;
+  /** The whole text of the two notes of a connection. */
+  notes: Pick<DesktopApi["notes"], "page">;
+  /** Why the AI connected them: written when the connection is opened, kept with the relation. */
+  relations: Pick<DesktopApi["relations"], "explain" | "cancelExplain">;
   onAppEvent: DesktopApi["onAppEvent"];
 }
 
@@ -41,6 +49,33 @@ export interface InboxControllerDeps {
   pageSize?: number;
   /** The clock ages are measured with (tests pass a fixed one). */
   now?: () => number;
+  /**
+   * How long a connection stays selected before its explanation is asked for, so moving through
+   * the list by the keys asks for none (the Note page's own dwell by default).
+   */
+  whyDwellMs?: number;
+  /** Names a request for an explanation on the delta channel (tests pass a fixed one). */
+  requestId?: () => string;
+}
+
+/** The request for the explanation of the selected connection: waiting its dwell, asked, answered. */
+interface WhyRun {
+  relationId: string;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Set once the request is sent. */
+  requestId: string | null;
+  stopListening: (() => void) | null;
+  settled: boolean;
+}
+
+/** What the detail holds once `relations.explain` answered. */
+export function whyAfter(
+  result: Awaited<ReturnType<DesktopApi["relations"]["explain"]>>
+): InboxWhy {
+  if (result === null) return { status: "unavailable" };
+  if ("vetoed" in result) return { status: "vetoed" };
+  if ("unrelated" in result) return { status: "unexplained" };
+  return { status: "ready", text: result.text, writtenAt: result.writtenAt };
 }
 
 /** Pages a refresh reads again at most to keep what the person loaded (500 items at 50 a page). */
@@ -105,6 +140,12 @@ export function inboxErrorMessage(error: unknown): MessageKey {
  * first page again, keeping the selection on its item. A verb goes through `inbox.act`, which uses
  * the store's own writer; what it answers decides what the list shows, and a verb that can be taken
  * back leaves an Undo that `u` and the banner reach until the next verb.
+ *
+ * A selected connection between two notes reads both notes whole, and, once it has stayed selected
+ * for a dwell, asks why the AI connected them (`relations.explain`: written now when the relation
+ * has no current explanation, and kept with it). Moving on, hiding the view or showing the list
+ * alone stops waiting for the answer; nothing of it is asked for a calibration sample, which has no
+ * relation yet.
  */
 export class InboxController {
   private state = initialInboxState();
@@ -117,6 +158,10 @@ export class InboxController {
   private dayTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: (() => void) | null = null;
   private readonly diffTokens = new Map<string, number>();
+  private readonly noteTokens = new Map<string, number>();
+  /** False while only the item list is on screen (the previous panel of a stack). */
+  private detail = true;
+  private why: WhyRun | null = null;
 
   constructor(private readonly deps: InboxControllerDeps) {}
 
@@ -134,7 +179,15 @@ export class InboxController {
     this.state = reduceInbox(before, event);
     if (this.state === before) return;
     for (const listener of [...this.listeners]) listener();
-    if (this.state.selectedKey !== before.selectedKey || event.type === "loaded") this.ensureDiff();
+    const moved = this.state.selectedKey !== before.selectedKey;
+    if (moved || event.type === "loaded") this.ensureDetail(moved);
+  }
+
+  /** What the selected item's detail reads beyond the item itself. */
+  private ensureDetail(fresh: boolean): void {
+    this.ensureDiff();
+    this.ensureNotes(fresh);
+    this.ensureWhy();
   }
 
   private key(): string {
@@ -148,12 +201,19 @@ export class InboxController {
       this.active = false;
       this.wasHidden = true;
       this.stopListening();
+      this.stopWhy();
       return;
     }
     const silent = isSilentRefresh(this.wasHidden, this.outcome, this.key());
+    const shownAgain = !this.active;
     this.active = true;
     this.wasHidden = false;
     this.listen();
+    // The selection survived while hidden: its notes are read again and its explanation asked for.
+    if (shownAgain) {
+      this.ensureNotes(true);
+      this.ensureWhy();
+    }
     // A good load of the same filter is left alone while the view stays shown.
     if (this.outcome?.key === this.key() && this.outcome.ok && !silent) return;
     void this.load(silent);
@@ -169,6 +229,18 @@ export class InboxController {
     this.active = false;
     this.wasHidden = true;
     this.stopListening();
+    this.stopWhy();
+  }
+
+  /**
+   * Whether the selected item's detail is on screen: the previous panel of a stack shows the item
+   * list alone, and reads nothing for a detail nobody sees.
+   */
+  showDetail(shown: boolean): void {
+    if (this.detail === shown) return;
+    this.detail = shown;
+    if (shown) this.ensureNotes(true);
+    this.ensureWhy();
   }
 
   private listen(): void {
@@ -396,6 +468,160 @@ export class InboxController {
     } catch {
       if (this.diffTokens.get(id) === token)
         this.dispatch({ type: "diff", changeSetId: id, load: { status: "error" } });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The two notes of a connection, whole, and why the AI connected them
+
+  /**
+   * Reads the notes of the selected connection. `fresh` reads again a note already read (the
+   * selection came to it, the view is shown again), keeping its text on screen meanwhile; a refresh
+   * of the list reads only what is missing or failed.
+   */
+  private ensureNotes(fresh: boolean): void {
+    if (!this.active || !this.detail) return;
+    const item = selectedItem(this.state);
+    const pair = item ? notePairOf(item) : null;
+    if (!pair) return;
+    for (const note of pair) {
+      const status = this.state.notes[note.id]?.status;
+      if (status === "loading" || (!fresh && status !== undefined && status !== "error")) continue;
+      void this.loadNote(note.id);
+    }
+  }
+
+  /** Reads a note's text again, after it failed. */
+  retryNote(noteId: string): void {
+    if (this.active && this.detail) void this.loadNote(noteId);
+  }
+
+  private async loadNote(noteId: string): Promise<void> {
+    const token = (this.noteTokens.get(noteId) ?? 0) + 1;
+    this.noteTokens.set(noteId, token);
+    const known = () => this.state.notes[noteId]?.status === "ready";
+    if (!known()) this.dispatch({ type: "note", noteId, load: { status: "loading" } });
+    try {
+      // The page's relations are not shown here: the smallest page is asked for.
+      const page = await this.deps.api().notes.page({ noteId, relationLimit: 1 });
+      if (this.noteTokens.get(noteId) !== token) return;
+      this.dispatch({
+        type: "note",
+        noteId,
+        load: page
+          ? {
+              status: "ready",
+              ideaStatement: page.note.ideaStatement,
+              bodyMarkdown: page.note.bodyMarkdown,
+              language: page.note.language
+            }
+          : { status: "missing" }
+      });
+    } catch {
+      // A read again that failed keeps the text already on screen.
+      if (this.noteTokens.get(noteId) === token && !known())
+        this.dispatch({ type: "note", noteId, load: { status: "error" } });
+    }
+  }
+
+  /**
+   * Follows the selection: the explanation of the connection that is selected, with its detail on
+   * screen, is asked for once it has stayed selected for the dwell; the request of the one the
+   * selection left stops waiting. A refresh of the list asks for nothing again.
+   */
+  private ensureWhy(): void {
+    const item = this.active && this.detail ? selectedItem(this.state) : null;
+    const relationId = item ? relationIdOf(item) : null;
+    if ((this.why?.relationId ?? null) === relationId) return;
+    this.stopWhy();
+    if (relationId === null) return;
+    const status = this.state.whys[relationId]?.status;
+    // The writer's verdict, or a relation that is gone, is not asked for again.
+    const final = status === "vetoed" || status === "unexplained" || status === "unavailable";
+    this.startWhy(
+      relationId,
+      final ? null : (this.deps.whyDwellMs ?? notePageTiming.explainDwellMs)
+    );
+  }
+
+  /** `delayMs` null: nothing is asked (the answer is known); 0 asks at once. */
+  private startWhy(relationId: string, delayMs: number | null): void {
+    const run: WhyRun = {
+      relationId,
+      timer: null,
+      requestId: null,
+      stopListening: null,
+      settled: delayMs === null
+    };
+    this.why = run;
+    if (delayMs === null) return;
+    if (delayMs <= 0) void this.askWhy(run);
+    else
+      run.timer = setTimeout(() => {
+        run.timer = null;
+        void this.askWhy(run);
+      }, delayMs);
+  }
+
+  /** The person asked for the explanation again after it failed: asked at once. */
+  retryWhy(): void {
+    const run = this.why;
+    if (!run || !run.settled || this.state.whys[run.relationId]?.status !== "failed") return;
+    this.startWhy(run.relationId, 0);
+  }
+
+  /** Stops waiting for the explanation under way; a text that was not finished is dropped. */
+  private stopWhy(): void {
+    const run = this.why;
+    this.why = null;
+    if (!run) return;
+    if (run.timer !== null) clearTimeout(run.timer);
+    run.stopListening?.();
+    if (run.requestId === null || run.settled) return;
+    const { relationId, requestId } = run;
+    run.settled = true;
+    // Only this request stops waiting: a card of the same relation elsewhere goes on.
+    void Promise.resolve()
+      .then(() => this.deps.api().relations.cancelExplain({ relationId, requestId }))
+      .catch(() => undefined);
+    const status = this.state.whys[relationId]?.status;
+    if (status === "writing" || status === "streaming")
+      this.dispatch({ type: "why", relationId, why: null });
+  }
+
+  private async askWhy(run: WhyRun): Promise<void> {
+    if (this.why !== run || run.settled) return;
+    const { relationId } = run;
+    const requestId = (this.deps.requestId ?? (() => crypto.randomUUID()))();
+    run.requestId = requestId;
+    const api = this.deps.api();
+    // The text arrives as it is written, for this request only.
+    const onDelta: AppEventHandler<"explanation.delta"> = (event) => {
+      if (event.requestId !== requestId || event.relationId !== relationId || run.settled) return;
+      this.dispatch({ type: "whyText", relationId, text: event.text });
+    };
+    run.stopListening = api.onAppEvent("explanation.delta", onDelta);
+    // An explanation read before stays on screen while it is asked for again (it is answered from
+    // the relation with no call while its inputs stand).
+    if (this.state.whys[relationId]?.status !== "ready")
+      this.dispatch({ type: "why", relationId, why: { status: "writing" } });
+    const settle = (why: InboxWhy): boolean => {
+      if (this.why !== run || run.settled) return false;
+      run.settled = true;
+      run.stopListening?.();
+      run.stopListening = null;
+      this.dispatch({ type: "why", relationId, why });
+      return true;
+    };
+    try {
+      const result = await api.relations.explain({ relationId, requestId });
+      // The writer withdrew the relation: the list reads it again, under the kind it has now.
+      if (settle(whyAfter(result)) && result !== null && "vetoed" in result) void this.load(true);
+    } catch (error) {
+      settle({
+        status: "failed",
+        kind: String(error).includes("errors.ai.noCompatibleModel") ? "noModel" : "failed"
+      });
     }
   }
 

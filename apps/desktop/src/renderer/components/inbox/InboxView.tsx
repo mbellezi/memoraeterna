@@ -52,6 +52,8 @@ export interface InboxViewProps {
   onHideUndo: () => void;
   onToggleHelp: () => void;
   onRetryDiff: () => void;
+  onRetryNote: (noteId: string) => void;
+  onRetryWhy: () => void;
   /** "Resolvidas hoje": opens or closes it, takes an item back, reads it again after a failure. */
   onToggleResolved: () => void;
   onUndoResolved: (item: InboxResolvedItem) => void;
@@ -350,6 +352,8 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
             item={item}
             action={item ? state.actions[`${item.kind}:${item.id}`] : undefined}
             diff={item?.changeSet ? state.diffs[item.changeSet.id] : undefined}
+            notes={state.notes}
+            why={item ? state.whys[item.id] : undefined}
             now={state.readAt}
             regionRef={props.detailRef}
             onVerb={props.onVerb}
@@ -359,6 +363,8 @@ export function InboxView({ rootRef, ...props }: InboxViewProps) {
               ? { onOpenSampleSetting: props.onOpenSampleSetting }
               : {})}
             onRetryDiff={props.onRetryDiff}
+            onRetryNote={props.onRetryNote}
+            onRetryWhy={props.onRetryWhy}
           />
         </div>
       )}

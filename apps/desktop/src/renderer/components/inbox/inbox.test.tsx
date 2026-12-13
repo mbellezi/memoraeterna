@@ -15,7 +15,7 @@ import {
   type InboxEvent,
   type InboxState
 } from "./inbox-state";
-import { Excerpt } from "./InboxDetail";
+import { Excerpt } from "./InboxNotePair";
 import { createWholeRows, type WholeRowsElement } from "../../lib/use-whole-rows";
 import { inboxListStops, quietFocusAttribute } from "./InboxList";
 import { InboxView, type InboxViewProps } from "./InboxView";
@@ -55,6 +55,8 @@ function view(
       onHideUndo={noop}
       onToggleHelp={noop}
       onRetryDiff={noop}
+      onRetryNote={noop}
+      onRetryWhy={noop}
       onToggleResolved={noop}
       onUndoResolved={noop}
       onRetryResolved={noop}
@@ -626,12 +628,177 @@ describe("the Inbox after gate U2", () => {
     )?.[1];
     for (const token of ["w-full", "min-w-0", "self-stretch", "overflow-hidden"])
       expect(box?.split(" "), token).toContain(token);
-    const html = view(stateOf(pairs), {}, "pt-BR");
-    const cards = [...html.matchAll(/<button[^>]*aria-label="Abrir [^"]*"[^>]*class="([^"]*)"/gu)]
-      .map((match) => match[1]!)
-      .filter((classes) => classes.includes("flex-col"));
-    expect(cards).toHaveLength(2);
-    for (const card of cards) expect(card.split(" ")).toContain("overflow-hidden");
+  });
+
+  it("shows each note whole in its card: the idea and the text, with the title as the button that opens it", () => {
+    const firstNote = pairs[0]!.objects[0]!;
+    const secondNote = pairs[0]!.objects[1]!;
+    const body =
+      "A medida de economia permaneceu popular por décadas.\n\n" + "Detalhe. ".repeat(80);
+    const html = view(
+      stateOf(
+        pairs,
+        {
+          type: "note",
+          noteId: firstNote.id,
+          load: {
+            status: "ready",
+            ideaStatement: "A medida de economia permaneceu popular por décadas.",
+            bodyMarkdown: body,
+            language: "pt-BR"
+          }
+        },
+        { type: "note", noteId: secondNote.id, load: { status: "error" } }
+      ),
+      {},
+      "pt-BR"
+    );
+    const cards = [...html.matchAll(/<article[^>]*data-note-card="([^"]*)"[^>]*class="([^"]*)"/gu)];
+    expect(cards.map((match) => match[1])).toEqual(["ready", "error"]);
+    // Nothing clips a card: the text runs to its end and the detail scrolls.
+    for (const card of cards) expect(card[2]!.split(" ")).not.toContain("overflow-hidden");
+    const first = html.slice(
+      html.indexOf('data-note-card="ready"'),
+      html.indexOf('data-note-card="error"')
+    );
+    expect(first).toContain('lang="pt-BR"');
+    expect(first).toContain("A medida de economia permaneceu popular por décadas.");
+    expect(first.match(/Detalhe\./gu)).toHaveLength(80);
+    expect(first).not.toContain("line-clamp");
+    expect(first).not.toContain("…");
+    // The title is the one button of the card; the text is not inside it.
+    expect(first).toMatch(
+      /<button[^>]*aria-label="Abrir “Evolução do uso da medida de economia”"/u
+    );
+    expect(first.slice(first.indexOf("</button>"))).toContain("Detalhe.");
+    // A note whose read failed says so, with a retry.
+    const second = html.slice(html.indexOf('data-note-card="error"'));
+    expect(second).toContain("Não foi possível ler o texto desta nota.");
+    expect(second).toContain(">Tentar de novo<");
+  });
+
+  it("does not draw the idea twice when the note's text opens with it", () => {
+    const firstNote = pairs[0]!.objects[0]!;
+    const html = view(
+      stateOf(pairs, {
+        type: "note",
+        noteId: firstNote.id,
+        load: {
+          status: "ready",
+          ideaStatement: "Uma ideia só.",
+          bodyMarkdown: "Uma ideia só.\n\nE o que vem depois dela.",
+          language: null
+        }
+      }),
+      {},
+      "pt-BR"
+    );
+    expect(html.match(/Uma ideia só\./gu)).toHaveLength(1);
+    expect(html).toContain("E o que vem depois dela.");
+  });
+
+  it("does not repeat a text that is only the note's idea", () => {
+    const firstNote = pairs[0]!.objects[0]!;
+    const html = view(
+      stateOf(pairs, {
+        type: "note",
+        noteId: firstNote.id,
+        load: {
+          status: "ready",
+          ideaStatement: "Uma ideia só.",
+          bodyMarkdown: "Uma ideia só.",
+          language: null
+        }
+      }),
+      {},
+      "pt-BR"
+    );
+    expect(html.match(/Uma ideia só\./gu)).toHaveLength(1);
+  });
+
+  describe("why the AI connected the notes", () => {
+    const relationId = pairs[0]!.id;
+    const firstNote = pairs[0]!.objects[0]!;
+    const secondNote = pairs[0]!.objects[1]!;
+    const why = (html: string) => {
+      const start = html.indexOf("data-inbox-why=");
+      return start < 0 ? "" : html.slice(start, html.indexOf("</section>", start));
+    };
+
+    it("holds its place with the writing line until the answer, above the notes", () => {
+      const html = view(stateOf(pairs), {}, "pt-BR");
+      expect(why(html)).toContain('data-inbox-why="waiting"');
+      expect(why(html)).toContain(">Por que a IA ligou estas notas<");
+      expect(why(html)).toContain("A IA está escrevendo a explicação…");
+      expect(html.indexOf("data-inbox-why=")).toBeGreaterThan(html.indexOf("Manter esta conexão?"));
+      expect(html.indexOf("data-inbox-why=")).toBeLessThan(html.indexOf("data-note-card="));
+    });
+
+    it("shows the text as it is written, then with who wrote it and when; a note reference reads as the note's title", () => {
+      const text = `<note-ref id="${firstNote.id}" /> sustenta <note-ref id="${secondNote.id}" />, ao lado de <note-ref id="${uuid(999)}" />.`;
+      const streaming = why(
+        view(stateOf(pairs, { type: "whyText", relationId, text }), {}, "pt-BR")
+      );
+      expect(streaming).toContain('data-inbox-why="streaming"');
+      expect(streaming).toContain("“Evolução do uso da medida de economia”");
+      expect(streaming).toContain("“Questões investigadas pela nova replicação”");
+      expect(streaming).not.toContain("note-ref");
+      expect(streaming).not.toContain(firstNote.id);
+      expect(streaming).not.toContain(uuid(999));
+      expect(streaming).not.toContain("Explicação escrita pela IA");
+      const ready = why(
+        view(
+          stateOf(pairs, {
+            type: "why",
+            relationId,
+            why: { status: "ready", text, writtenAt: new Date(now - 3_600_000).toISOString() }
+          }),
+          {},
+          "pt-BR"
+        )
+      );
+      expect(ready).toContain('data-inbox-why="ready"');
+      expect(ready).toContain("sustenta");
+      expect(ready).toMatch(/Explicação escrita pela IA · hoje, /u);
+    });
+
+    it("says each way it has no text: failed with a retry, no model, unrelated, unexplained, gone", () => {
+      const said = (status: Parameters<typeof stateOf>[1] & { type: "why" }) =>
+        why(view(stateOf(pairs, status), {}, "pt-BR"));
+      const failed = said({ type: "why", relationId, why: { status: "failed", kind: "failed" } });
+      expect(failed).toContain("Não foi possível escrever a explicação.");
+      expect(failed).toContain(">Tentar de novo<");
+      expect(
+        said({ type: "why", relationId, why: { status: "failed", kind: "noModel" } })
+      ).toContain("Nenhum modelo está configurado para escrever explicações.");
+      expect(said({ type: "why", relationId, why: { status: "vetoed" } })).toContain(
+        "a IA concluiu que estas notas não estão relacionadas"
+      );
+      expect(said({ type: "why", relationId, why: { status: "unexplained" } })).toContain(
+        "A IA não encontrou uma ligação entre estas notas"
+      );
+      expect(said({ type: "why", relationId, why: { status: "unavailable" } })).toContain(
+        "Esta conexão não está mais disponível"
+      );
+    });
+
+    it("is absent where there is no relation to explain, and silent where the item already says the verdict", () => {
+      const sample = item("suggestion", {
+        id: `${uuid(311)}:${uuid(312)}`,
+        variant: "sample",
+        objects: pairs[0]!.objects
+      });
+      expect(view(stateOf([sample]), {}, "pt-BR")).not.toContain("data-inbox-why=");
+      expect(view(stateOf([item("review")]), {}, "pt-BR")).not.toContain("data-inbox-why=");
+      const withdrawn = item("withdrawn", { id: relationId, objects: pairs[0]!.objects });
+      expect(
+        view(
+          stateOf([withdrawn], { type: "why", relationId, why: { status: "vetoed" } }),
+          {},
+          "pt-BR"
+        )
+      ).not.toContain("data-inbox-why=");
+    });
   });
 
   it("marks the selected row as a raised sheet with the accent bar, the ring only for the keyboard", () => {
