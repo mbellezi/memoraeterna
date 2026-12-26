@@ -640,8 +640,14 @@ export function StructureEditor({
   }
   function focusRow(id: string) {
     revealRow(id);
+    focusOnNextFrame(id);
+  }
+
+  function focusOnNextFrame(id: string) {
     window.requestAnimationFrame(() => {
       const node = rowRefs.current.get(id);
+      // Enter may already have opened the rename field. Blurring it commits the edit.
+      if (node?.contains(document.activeElement) && isTextField(document.activeElement)) return;
       node?.scrollIntoView?.({ block: "nearest" });
       node?.focus();
     });
@@ -720,11 +726,7 @@ export function StructureEditor({
     });
     setHighlight({ key, ids: new Set(ids) });
     setStepAt({ key, at: stop.point.at });
-    window.requestAnimationFrame(() => {
-      const node = rowRefs.current.get(land);
-      node?.scrollIntoView?.({ block: "nearest" });
-      node?.focus();
-    });
+    focusOnNextFrame(land);
   }
 
   /**

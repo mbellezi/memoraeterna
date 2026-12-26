@@ -1391,12 +1391,25 @@ describe("choosing point by point", () => {
     await click(rowNamed("Preliminares"));
     await settle();
     expect(takeLink()?.textContent).toBe("Rename like the AI");
-    dom.key(rowNamed("Preliminares"), "j", { metaKey: true });
-    await settle();
-    expect(footerText()).toContain("with 1 point from the AI");
-    dom.key(rowNamed("Capítulo I — Preliminares"), "Enter");
-    await settle();
+    // Press Enter before the focus requested by the take reaches the row.
+    const frames: FrameRequestCallback[] = [];
+    const frame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((cb) => frames.push(cb));
+    try {
+      dom.key(rowNamed("Preliminares"), "j", { metaKey: true });
+      await settle();
+      expect(footerText()).toContain("with 1 point from the AI");
+      dom.key(rowNamed("Capítulo I — Preliminares"), "Enter");
+      await settle();
+    } finally {
+      frame.mockRestore();
+    }
+    expect(frames.length).toBeGreaterThan(0);
+    await dom.act(() => frames.forEach((cb) => cb(performance.now())));
     const field = dom.document.querySelector<HTMLInputElement>("[role='treeitem'] input")!;
+    expect(field).not.toBeNull();
+    expect(focused() === field).toBe(true);
     field.value = "Preliminares de Os sertões";
     dom.key(field, "Enter");
     await settle();
