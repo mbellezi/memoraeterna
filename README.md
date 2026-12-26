@@ -1,24 +1,46 @@
 # Memora Eterna
 
-Memora Eterna is a local-first desktop application for organizing sources,
-documents, notes, evidence, and long-term knowledge. The Electron desktop owns
-the embedded PostgreSQL database, ingestion/indexing pipeline, AI runtimes, and
-the local integrations used by Chrome and Obsidian.
+Memora Eterna is a local-first desktop app for building a personal knowledge
+base. Import a book, turn selected chapters into notes, and follow a connection
+or a cited answer back to the passage it came from. The Electron app manages
+the embedded PostgreSQL database, document conversion, AI jobs and integrations.
 
-## Current capabilities
+**Branch status.** `refactoring` contains Memora Eterna 2.0 in the F7 owner
+trial and fixes phase. See the [trial record](docs/kpi-f7.md) for the builds
+under test and the [documentation index](docs/index.md) for the roadmap and
+runbooks.
 
-- **Source intake and editing:** import files, paste or compose Markdown, and
-  preview supported web and YouTube URLs before import. Typed descriptors,
-  duplicate review, provenance-aware metadata, and document revision history
-  preserve the identity and evidence of every source.
-- **Catalogs and hierarchy:** enrich books through Open Library or Google Books
-  and academic papers through Crossref. Books, periodical issues, and papers can
-  be organized into processable chapters, articles, or sections with canonical
-  breadcrumbs and independently editable children.
-- **Auditable AI processing:** choose only the stages needed for a source or
-  batch—chunking, embeddings, summaries, atomic notes, matching, and knowledge
-  graph extraction. Runs are checkpointed, resumable, and trace their model,
-  profile, parameters, evidence, token usage, and estimated cost when available.
+## From a first source to a cited answer
+
+1. **Set up a workspace.** On first launch, choose the interface and content
+   languages separately, configure AI and add a source. You can skip setup and
+   use import and text search without a model.
+2. **Add a source.** Press ⌘N, drop a file, paste Markdown or preview a web
+   page or YouTube URL. Review duplicates before importing. Books, periodicals
+   and papers can have independently editable chapters, articles or sections.
+3. **Review chapters.** When quick add detects chapters in a long document,
+   it opens a structure review before creating anything. Compare proposed
+   divisions, accept individual differences and undo them. When generating
+   notes, choose which chapters to process now. Deferred chapters are indexed
+   for search. The writing model reads them only when you request notes later.
+   The estimate covers the work requested now.
+4. **Review connections.** Open a suggested connection in Inbox to read both
+   notes in full and see why the model linked them. Accept or reject the
+   connection. That decision survives reprocessing.
+5. **Ask a question.** Press ⌘K and type `?` followed by your question.
+   Open a citation in the streamed answer to see the highlighted passage in
+   the source reader. Ask saves the exchange as a Question you can revisit.
+
+## Workspace and processing
+
+- **Source evidence.** Conversion produces normalized Markdown. PDF and page
+  image imports can retain figures, tables and formulas alongside the text.
+  Metadata records where each value came from. Source edits create revisions
+  without starting generative AI work.
+- **Processing choices.** Interactive imports default to full processing when
+  a writing model is ready. Otherwise they prepare the source for search.
+  Import only is also available. Jobs resume from checkpoints and record the
+  model, parameters, token usage and cost when available.
 - **Local and remote models:** configure task-specific profiles for Gemini,
   OpenAI-compatible APIs, ChatGPT/Codex OAuth, GGUF models, and MLX models on
   Apple Silicon. Local embedding models can remain loaded between jobs to make
@@ -28,11 +50,9 @@ the local integrations used by Chrome and Obsidian.
   as stacked panels by their `memora://` address, each with its path in the topic
   tree; a context panel beside them shows Connections, Mentions, Evidence, Graph,
   History and Ask for the object in focus.
-- **Search and Ask:** Cmd-K searches every kind of object in one request
-  (`search.omni`: title trigrams, full text, passages and vectors fused), with
-  prefixes for actions (`>`), Ask (`?`), topics (`#`) and entities (`@`). Ask
-  streams an answer with citation chips that open the exact passage, and keeps
-  it as a Question.
+- **Search.** ⌘K combines title, full-text, passage and vector matches.
+  Use `>` for actions, `#` for topics and `@` for entities. Text search
+  remains available without embeddings.
 - **Topic tree:** the Topic Tree Engine places every note and source in one
   tree, names topics in the content language and rebalances it with reversible
   change sets. Explore shows the tree with counts; a topic panel shows its map of
@@ -40,11 +60,13 @@ the local integrations used by Chrome and Obsidian.
 - **Graphs and maps:** the context panel's Graph tab draws an object's local
   neighbourhood; the Map destination shows the tree's size and growth (Tree)
   and a branch's relations as a graph with a synchronized table (Graph).
-- **Inbox and integrations:** the Inbox gathers what needs the person's
-  judgment (low-confidence suggested relations, contradictions, duplicates,
-  changes to protected content, Obsidian conflicts, budget stops) with keyboard
-  triage. Chrome capture, YouTube metadata and transcripts, and bidirectional
-  Obsidian synchronization connect through the local integration gateway.
+- **Background maintenance.** The Gardener responds to changes in the library
+  and workload thresholds. Off prevents generative and remote background work.
+  Suggest sends proposals for review. Auto applies eligible changes with undo
+  available during the retention window. Changes to human-created, pinned or
+  protected content require approval in Inbox.
+- **Integrations.** Capture pages and YouTube transcripts from Chrome or sync
+  with an Obsidian vault. Inbox surfaces sync conflicts for review.
 - **Operational safety:** credentials use the desktop encrypted store, remote
   processing uses the routed or explicitly selected model, and background work
   shows in the Activity pill and drawer (now, waiting, needs you, done, budget).
@@ -126,15 +148,16 @@ details.
 ## Development commands
 
 ```bash
-npm run typecheck
-npm test
+npm run check:changed  # Incremental checks for the current change
+npm run check          # Full verification for milestones or cross-cutting changes
 npm run build
-npm run format:check
 ```
 
-Run the desktop in development:
+Run the desktop from the repository root with a dedicated development profile.
+Keep the export in effect for subsequent launches in the same shell.
 
 ```bash
+export MEMORA_USER_DATA_DIR="$HOME/Memora-dev"
 npm run dev -w @app/desktop
 ```
 
@@ -209,29 +232,25 @@ models, import GGUF files, test installations, and remove unused models.
 Platforms without MLX explicitly mark MLX models as incompatible; supported
 GGUF and remote adapters remain available.
 
-In **Settings > AI**, each model defines defaults. Profiles bind one model and
-task-specific parameter overrides. Task routes select which profile executes
-embeddings, summarization, note generation, graph generation, reranking and
-structured output. Generated content follows the global content-language setting.
-The model itself determines local or remote execution; there is no separate
-“Allow remote models” or “Local models only” permission.
+First-run setup offers three presets. The choice determines which work can
+send content to a remote provider.
 
-Organization, cited consultation, weekly/monthly maintenance, cleanup and their
-instruction samples all use **Structured output** (`structured-output`). Configure
-that route once in the AI task router. Hybrid consultation additionally uses the
-independent **Embedding** route for query vectors.
+| Preset | Connection checks | Writing and answers |
+| --- | --- | --- |
+| Local | On device | On device |
+| Hybrid | On device | Remote |
+| Cloud | On device when available, otherwise remote | Remote |
 
-Outside AI configuration, operations use the router by default. Enable **Force
-another model** to reveal the selector with **Default model** and compatible
-profiles. Selecting **Default model**, or turning the switch off, uses the task
-route again. An explicit override takes priority over the task route; the global
-default profile is used only when there is no route. An incompatible or unavailable
-selection reports an error instead of silently switching models. An organization
-override in a processing batch does not change other stages' routes.
+In **Settings > AI**, profiles combine a model with parameter overrides.
+An explicit operation override takes priority, followed by the workload class
+route and then the task route. If the selected model is unavailable or
+incompatible, the app reports the problem. Jobs already admitted keep their
+model and parameters when you change routes.
 
-An admitted harness run retains its model and parameters after router changes.
-New runs use the updated route. Model-enabled maintenance can use the router
-without a profile override; diagnostic-only maintenance needs no model.
+Formula OCR has its own route. Without it, the original formula image stays
+available and import continues. The Local preset keeps OCR on device. Figure
+descriptions require a remote writing model that accepts images. Otherwise
+the figure note uses text extracted by Docling.
 
 See `docs/local-models-and-packaging.md` for catalog, storage, and helper details.
 
@@ -312,16 +331,10 @@ publication; credentials are external to the repository.
 
 ## Engineering specifications
 
-AI coding agents read only:
-
-1. `RULES.md`;
-2. `STACK.md`;
-3. `rules/index.md`;
-4. the domain rules selected by that index for the task.
-
-Durable behavior is specified in the routed rule hierarchy. The refactoring
-roadmap and current phase live in `docs/plan.md`; operational runbooks remain in
-`docs/`, and earlier plans and reports are archived in `docs/archive/`.
+Start with [RULES.md](RULES.md), then use the [rule index](rules/index.md)
+to select the relevant domain rules. Consult [STACK.md](STACK.md) for
+dependency or version changes. The [plan](docs/plan.md) describes the target
+architecture and roadmap.
 
 Do not commit `.env`, `apps/*/.env`, `.cache/`, generated build directories, or
 `vendor/sidecars/`.
