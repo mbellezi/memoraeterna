@@ -158,7 +158,7 @@ writing and answers. Remote tasks send the relevant content to the selected prov
 
 These dark-mode screenshots use the English desktop interface and fictional
 sample libraries. They show both the workspace and individual panels.
-Expand a section to browse the screens, then click an image to open it at full size.
+Click an image to see it at full size or a section title to collapse it.
 
 **Atlas → Flat** gives each note a cell. **Graph → 3D globe** shows notes as
 points and connections as lines. Select a note to see which ideas it links
@@ -168,7 +168,7 @@ to across branches.
 | --- | --- |
 | [![Atlas · Flat view](docs/screenshots/map-atlas-flat.webp)](docs/screenshots/map-atlas-flat.webp) | [![Graph · 3D globe](docs/screenshots/globe-overview.webp)](docs/screenshots/globe-overview.webp) |
 
-<details>
+<details open>
 <summary><strong>Atlas and whole-library graphs</strong> · 10 views</summary>
 
 | Spaced repetition and its neighbors | Topic boundaries on the flat map |
@@ -193,7 +193,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Connections, trees and branches</strong> · 14 views</summary>
 
 | Connections within one branch | Connections in a table |
@@ -226,7 +226,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Getting started and navigating</strong> · 10 views</summary>
 
 | Interface and content languages | Local, Hybrid and Cloud setup |
@@ -251,7 +251,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Search, Ask and saved questions</strong> · 8 views</summary>
 
 | Command palette and search prefixes | Results across object types |
@@ -272,7 +272,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Import and structure review</strong> · 10 views</summary>
 
 | Files, links and text | Processing and review options |
@@ -297,7 +297,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Books, articles and chapter plans</strong> · 10 views</summary>
 
 | Chapter progress | Book and chapter side by side |
@@ -322,7 +322,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Reading sources, notes, topics and entities</strong> · 10 views</summary>
 
 | Source overview and processing | Sections and their notes |
@@ -347,7 +347,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Source edits and revision history</strong> · 14 views</summary>
 
 | Bibliographic details | Renaming a source |
@@ -380,7 +380,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Inbox and topic review</strong> · 2 views</summary>
 
 | Changes to a topic overview | Reviewing a proposed reorganization |
@@ -389,7 +389,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Quick actions and activity</strong> · 2 views</summary>
 
 | Ways to add a source | Background activity |
@@ -398,7 +398,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Context panels</strong> · 8 views</summary>
 
 | Connections | Local graph | Evidence | Mentions |
@@ -411,7 +411,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Compact navigation</strong> · 4 views</summary>
 
 | Explore navigator | Library navigator | Inbox navigator | Map navigator |
@@ -420,7 +420,7 @@ to across branches.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Settings, integrations and diagnostics</strong> · 14 views</summary>
 
 | General and appearance | Language preferences |
