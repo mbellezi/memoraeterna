@@ -1932,8 +1932,13 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
 
   it("re-queues a dropped name with its reason and reports repeated drops until it is written", async () => {
     const w = await world();
+    const requests = vi.spyOn(w.services.naming!, "requestIfNeeded");
     try {
       await runNaming(w);
+      // Finish the initial naming notifications before clearing A1. Otherwise their listener
+      // can see a pending retry and enqueue a job after the last drop.
+      w.services.changes.flush();
+      await Promise.all(requests.mock.results.map((result) => result.value));
       // A rebuild cleared A1's name; while the model answers, another writer keeps retitling it.
       await retitle(w, [{ topicId: w.topics.A1, after: unnamedPayload }]);
       let interfere = true;
@@ -2002,6 +2007,7 @@ describe.skipIf(!sidecarAvailable)("topic naming on the PostgreSQL sidecar", () 
       expect(named.result).toMatchObject({ llmNamed: 1, dropped: 0, repeatedDrops: [] });
       expect((await rows(w)).A1).toMatchObject({ title: "Prática de recuperação", state: "named" });
     } finally {
+      requests.mockRestore();
       await w.dispose();
     }
   }, 60_000);
