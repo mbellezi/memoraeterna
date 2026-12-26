@@ -155,7 +155,7 @@ export class HierarchicalIngestionService {
     const plan = resolveProcessingPlan(input.plan);
     // A chapter the person kept for later is made and indexed for search, and no writing model
     // reads it: its notes and relations are asked for on its own page ("Gerar notas"). The rest
-    // follow the import's plan, as every chapter does when that plan asks for no writer.
+    // follow the selected plan, as every chapter does when that plan asks for no writer.
     const laterPlan = notesLaterPlan(input.plan);
     const { now, later } = laterPlan
       ? splitNotesLater(materialized, divisions)

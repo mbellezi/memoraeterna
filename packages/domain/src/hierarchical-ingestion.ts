@@ -102,7 +102,7 @@ export function withDivisionNotesLater<T extends Pick<DocumentDivisionCandidate,
 
 /**
  * What a confirmed structure queues: the children whose notes are asked for now, under the
- * import's plan, and the ones kept for later, under `notesLaterPlan`. Children of a division the
+ * selected plan, and the ones kept for later, under `notesLaterPlan`. Children of a division the
  * list no longer names are processed now, as before the choice existed.
  */
 export function splitNotesLater<T extends { divisionId: string }>(
