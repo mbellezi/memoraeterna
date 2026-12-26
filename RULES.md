@@ -6,15 +6,12 @@ This is the small contract that applies to every repository task. Read it with
 ## 1. What rules are for
 
 - Rules hold only durable invariants: product guarantees, boundaries, data
-  integrity, security, privacy and workflow. They are acceptance criteria, not
-  background reading.
-- Numbers, thresholds, limits and defaults live in typed configuration with
-  tests, not in rules.
+  integrity, security, privacy and workflow. They are acceptance criteria, not background reading.
+- Numbers, thresholds, limits and defaults live in typed configuration with tests, not in rules.
 - When a change alters an invariant, update its rule in the same change. Never
   leave code and rules knowingly inconsistent.
 - Delete a superseded rule instead of adding an exception elsewhere. Do not turn
-  plans, implementation diaries, incident notes or versioned compatibility
-  contracts into rules.
+  plans, implementation diaries, incident notes or versioned compatibility contracts into rules.
 - `docs/plan.md` describes the target architecture, the roadmap and the current
   phase. Rules describe what must stay true while it is built.
 - Project documentation and rules are written in English; the owner's trial guide follows his language (pt-BR).
@@ -23,16 +20,14 @@ This is the small contract that applies to every repository task. Read it with
 
 - The product is a local-first Electron desktop application, TypeScript-first.
 - PostgreSQL is the canonical store. Files, vault paths, search indexes,
-  embeddings, AGE graphs, layouts and read-only projection views are derived and
-  never define identity.
+  embeddings, AGE graphs, layouts and read-only projection views are derived and never define identity.
 - Stable IDs and source evidence survive derivation, synchronization and
   reprocessing. Derived knowledge keeps its provenance to exact sources and spans.
 - Automation on AI-managed content is automatic but reversible: every automatic
   change is recorded in a change-set that can be undone for its retention window.
 - Human-created, human-edited, pinned or protected content is never changed by
   automation without explicit approval.
-- Validate data with Zod whenever it crosses a process, worker, integration or
-  sidecar boundary.
+- Validate data with Zod whenever it crosses a process, worker, integration or sidecar boundary.
 - Privileged work (database, filesystem, secrets, native runtimes, network
   adapters) stays out of the renderer and external clients.
 - Never expose or log secrets.
